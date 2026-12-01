@@ -108,7 +108,7 @@ export default async function BlogListPage({
                         </div>
                       ) : null}
                       <div className="text-xs text-muted">
-                        {post.requiresTierId != null && !post.excerpt ? "No excerpt — non-members see only the title." : post.excerpt}
+                        {post.requiresTierId != null && !post.excerpt ? "No excerpt — non-members see only the title and cover." : post.excerpt}
                       </div>
                     </td>
                     <td className="px-4 py-3">

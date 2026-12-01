@@ -105,7 +105,10 @@ export function BlogPostForm({
       coverAlt: coverAlt.trim(),
       author: author.trim(),
       seo: seoPayload(seo),
-      requiresTierId: tiers.some((t) => t.id === requiresTierId) ? requiresTierId : null,
+      // Sent as held, never filtered against the loaded tiers: if that list failed to load or
+      // misses the post's tier, "not in the list" would turn into null and every save of any
+      // field would publish a members-only post to everyone. The server checks the tier.
+      requiresTierId,
     };
   }
 
