@@ -695,7 +695,13 @@ audit row) zips one store whole for `pnpm store:import` on a self-hosted deploym
 table is either in `STORE_TABLES` or in `LEFT_OUT` with a reason** (`lib/store-export/spec.ts`) — a
 unit test fails on a new table that is neither, so **classify any table you add**; ids inside JSON need a
 `remap` hook there, and anything that must not leave this deployment from inside a column needs a
-`scrub` (run at export). The marketplace is not built. **Version diff is built (2026-11-21)** — `GET
+`scrub` (run at export). **The theme marketplace is built (2026-11-30, D54, `docs/API.md` §29,
+migration 0055)** — owner decisions: any org lists a store's *published* design after a **platform
+operator approves it**; a theme may be **paid, to the designer's own Stripe account** (a Checkout Session
+on their connected account, no fee — D4), the licence granted only once Stripe says paid
+(`marketplace.confirmPurchase`), never on the redirect. Submissions freeze a version (own-upload images
+only, no head code); buyers get the approved one; an operator takedown stops every install. Installing is
+`builder.importTheme` into a draft. **Version diff is built (2026-11-21)** — `GET
 /api/builder/sites/:idOrSlug/diff`, any two of draft, live and a stored version, over a pure
 `lib/builder/design-diff.ts`; nodes are followed by id. **A page's lead image loads eagerly** at high
 priority (`leadImageId`, §13) — every image had been lazy, hero included. **Storefront redirects are built

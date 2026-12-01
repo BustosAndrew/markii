@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ApiError, conflict, forbidden, notFound } from "../../api";
 import { removeAllMfaFactors } from "../../auth/admin";
 import { revokeAllUserSessions } from "../../auth/sessions";
-import { mfaRecoveryCodes, organizations, sql, staff } from "../../db";
+import { mfaRecoveryCodes, organizations, sql, staff, themeListings } from "../../db";
 import { sendPlatformMail } from "../../email";
 import { mfaReset } from "../../email/templates/mfa-reset";
 import { defineAction } from "../registry";
@@ -309,5 +309,98 @@ export const resetMfa = defineAction({
       noticeTo: notifyTo,
       note: "They will be asked to set up a new authenticator at their next sign-in.",
     };
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Theme marketplace review (D54)
+// ---------------------------------------------------------------------------
+
+/**
+ * The listing an operator acts on — always the target org's own, so the audit
+ * row lands in the designer's log as "Markii operator", like a suspension.
+ */
+async function targetListing(ctx: ActionContext, listingId: number) {
+  if (ctx.actor.type !== "operator") throw forbidden("Only a platform operator may do this.");
+  const [row] = await ctx.db
+    .select()
+    .from(themeListings)
+    .where(and(eq(themeListings.id, listingId), eq(themeListings.orgId, ctx.actor.orgId ?? "")))
+    .limit(1);
+  if (!row) throw notFound("Listing");
+  return row;
+}
+
+/**
+ * Approve or reject the version waiting for review (owner, 2026-11-30: any
+ * org may list, after review). Approving lists that version — buyers get it
+ * from then on. Rejecting needs a note, which the designer reads; a listing
+ * that already had an approved version goes on selling that one.
+ */
+export const reviewListing = defineAction({
+  id: "platform.reviewListing",
+  description:
+    "Approve or reject the theme version waiting for review. A rejection needs a note for the " +
+    "designer. Markii-only; recorded in the designer's audit log.",
+  input: z
+    .object({
+      listingId: z.number().int().positive(),
+      decision: z.enum(["approve", "reject"]),
+      note: z.string().trim().max(1000).optional(),
+    })
+    .strict()
+    .refine((v) => v.decision === "approve" || (v.note?.length ?? 0) >= 3, { message: "Say why it was rejected.", path: ["note"] }),
+  permission: "platform.operate",
+  riskTier: "medium",
+  async run(input, ctx) {
+    const row = await targetListing(ctx, input.listingId);
+    if (row.status !== "pending") throw conflict("This listing has no version waiting for review.");
+    const now = new Date();
+    const approved = input.decision === "approve";
+    const status = approved ? "listed" : row.listedVersion !== null ? "listed" : "rejected";
+    await ctx.db
+      .update(themeListings)
+      .set({
+        status,
+        listedVersion: approved ? row.latestVersion : row.listedVersion,
+        reviewNote: input.note ?? null,
+        reviewedAt: now,
+        reviewedBy: ctx.actor.id,
+        updatedAt: now,
+      })
+      .where(eq(themeListings.id, row.id));
+    ctx.recordDiff({ entity: "themeListing", entityId: String(row.id), path: "status", before: row.status, after: status });
+    if (approved) ctx.recordDiff({ entity: "themeListing", entityId: String(row.id), path: "listedVersion", before: row.listedVersion, after: row.latestVersion });
+    if (input.note) ctx.recordDiff({ entity: "themeListing", entityId: String(row.id), path: "reviewNote", before: row.reviewNote, after: input.note });
+    return { listingId: row.id, status, listedVersion: approved ? row.latestVersion : row.listedVersion, version: row.latestVersion };
+  },
+});
+
+/**
+ * Take a listed theme down — a rights holder's take-down request for an image
+ * in it (D53), or a theme that breaks the rules. Buyers can no longer install
+ * it, including orgs that bought it: content someone has no right to ship
+ * must stop shipping. Coming back takes a new submission and review.
+ */
+export const delistListing = defineAction({
+  id: "platform.delistListing",
+  description:
+    "Take a marketplace theme down. Nobody can install it afterwards, buyers included. The reason " +
+    "is shown to the designer. Markii-only.",
+  input: z.object({ listingId: z.number().int().positive(), reason: z.string().trim().min(3).max(1000) }).strict(),
+  permission: "platform.operate",
+  riskTier: "high",
+  requiresStepUp: true,
+  async run(input, ctx) {
+    const row = await targetListing(ctx, input.listingId);
+    if (row.status === "delisted") throw conflict("This theme is already taken down.");
+    const now = new Date();
+    await ctx.db
+      .update(themeListings)
+      .set({ status: "delisted", reviewNote: input.reason, reviewedAt: now, reviewedBy: ctx.actor.id, updatedAt: now })
+      .where(eq(themeListings.id, row.id));
+    ctx.recordDiff({ entity: "themeListing", entityId: String(row.id), path: "status", before: row.status, after: "delisted" });
+    ctx.recordDiff({ entity: "themeListing", entityId: String(row.id), path: "reviewNote", before: row.reviewNote, after: input.reason });
+    return { listingId: row.id, status: "delisted" as const };
   },
 });

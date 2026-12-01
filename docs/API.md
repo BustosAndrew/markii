@@ -44,6 +44,7 @@ carry an explicit status — **never call a `PLANNED` endpoint and never fake it
 | 26 | Platform operations — org suspension | ✅ LIVE (2026-09-15, G12). Operator-only (`PLATFORM_OPERATOR_EMAILS`), registry actions `platform.suspendOrg` / `unsuspendOrg`, `403 ACCOUNT_SUSPENDED` to the merchant's writes, derived per request | — |
 | 27 | **Merchant agents** — Catalog agent, assistant | ✅ **LIVE, beta** (2026-10-15, D47). Chat that proposes catalog edits; a person approves each, and approval runs as them. Free with a monthly token cap. Supersedes §21's "build last". **The assistant** (2026-10-17, D48) — dashboard-wide, read-only: answers questions from curated help topics, reads the setup checklist, routes to pages and agents | **D47 · D48** |
 | 28 | **Setup checklist** — `GET /api/setup` | ✅ **LIVE** (2026-10-17, D48). First-run checklist derived per request from readiness's own store facts; backs the assistant's `setup_status` tool | **D48** |
+| 29 | **Theme marketplace** | ✅ **LIVE** (2026-11-30, D54) · **migration 0055**. Any org lists a store's published design after operator review; paid themes are paid to the designer's own Stripe account, Markii takes nothing | **D54** |
 
 **v3 note.** Markii is now a full commerce platform (`docs/PLAN.md` v3). §16 was a **breaking change
 to everything above it**, and as of 2026-07-31 that change has landed: **every `/api/*` route
@@ -4592,6 +4593,59 @@ store's first required step (drafts before live stores), then `choose_plan`, the
 integration suite checks it moves when the store does.
 
 ---
+
+## 29. Theme marketplace ✅ LIVE (2026-11-30, D54) · migration 0055
+
+Owner decisions (2026-11-30, on D53's open questions): **any org may list a theme, and a platform
+operator approves it before buyers see it**; a theme may be **paid, to the designer's own Stripe
+account**. Markii is never in the funds flow and takes no fee (D4): the Checkout Session is created
+on the designer's connected account with no application fee, so the sale settles in the designer's
+balance, the receipt is theirs and so are refunds. **Not metered** toward the designer's threshold fee
+(it is not a storefront sale) — an open point for `docs/PRICING.md`. Typed client:
+`lib/api/marketplace.ts`.
+
+**What a listing sells.** Each `marketplace.submitListing` freezes the source store's **published**
+design as a theme package file (§19 "Theme packages"), images inside by content hash, into the private
+bucket at `{orgId}/marketplace/{listingId}/v{n}.json`. **Every image must be the designer's own upload**
+(`409 external_images` with `external[]`/`unreadable[]`, D53) and **head code never travels**. Versions
+are immutable; review approves one, and buyers get that one (`listedVersion`) — a later edit to the
+source store changes nothing until it is resubmitted and approved, and the approved version keeps
+selling while a new one waits.
+
+**Statuses.** `draft` → `pending` (submitted) → `listed` (approved) or `rejected` (note shown);
+`delisted` is an operator's takedown. A rejection of a resubmission leaves an already-listed version
+`listed`. `withdrawListing` takes it back to `draft` and unlists it.
+
+**Who installs what** (`installableVersion`): your own listing, any version, any time; a free theme
+while listed; a paid theme for an org that **bought** it — the approved version, or the version it paid
+for if the designer withdrew the listing; **nothing once delisted**, buyers included (how a rights
+holder's take-down is honoured, D53). A purchase is the **org's** licence for all its stores.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/marketplace/themes` | `{ items: MarketplaceTheme[] }` — approved themes: `slug, name, summary, description, previewImages, priceMinor, currency, free, designer { name }, demoUrl, version, themeId, documents, owned, yours`. `cms.read` |
+| `GET` | `/api/marketplace/themes/:slug` | One theme; also one your org bought after the designer withdrew it. `404` otherwise |
+| `POST` | `/api/marketplace/themes/:slug/install` | `{ siteId, discardUnpublished? }` → the theme-import path: images stored in your org's uploads, then **`builder.importTheme`** into the store's **draft** (`high`, a person; nothing goes live until published). `?dryRun=1`. `409 not_owned`, `409 delisted`, `409 unpublished_changes`. `cms.write` |
+| `GET` | `/api/marketplace/listings` | Your org's listings with `status`, `reviewNote`, `versions[]` and `sales` (a count — never who bought) |
+| `GET` | `/api/admin/marketplace?status=` | Operator: the queue, pending first, with the designer named |
+| `GET` | `/api/admin/marketplace/:id` | Operator: one listing, `demoUrl` (the designer's live store), and a five-minute `packageUrl` for the latest version's file |
+| `POST` | `/api/admin/marketplace/:id/review` | Operator: `{ decision: "approve" \| "reject", note? }` → `platform.reviewListing` |
+| `POST` | `/api/admin/marketplace/:id/delist` | Operator: `{ reason }` → `platform.delistListing` (`high`, step-up) |
+
+| Action | Risk | Permission | What |
+|---|---|---|---|
+| `marketplace.createListing` | low | `cms.write`, org-wide | From one of the org's stores. `slug` is global (`409 slug_taken`); 50 per org. Price in the org's currency: 0 or ≥ 100 minor units, ≤ 1,000,000; a price needs Stripe connected (`409 seller_not_connected`). Preview images must be the org's own uploads |
+| `marketplace.updateListing` | low | `cms.write`, org-wide | Name, summary, description, previews, price, source store. Undoable. Refused on a delisted listing |
+| `marketplace.submitListing` | medium | `cms.write`, org-wide | Freeze + send for review. `409 nothing_published`, `409 external_images`, `409 no_source` |
+| `marketplace.withdrawListing` | medium | `cms.write`, org-wide | Out of the marketplace or the queue |
+| `marketplace.buyTheme` | medium | `billing.write`, org-wide | `{ purchaseId, checkoutUrl }` — a Stripe Checkout Session **on the designer's account**. `409 free_theme`, `own_theme`, `already_owned`, `seller_unavailable`. Grants nothing |
+| `marketplace.confirmPurchase` | low | `billing.write`, org-wide | Asks Stripe (on the designer's account) whether the session is paid; grants the licence when it is. Idempotent. **The success redirect is never proof of payment** |
+| `platform.reviewListing` | medium | operator | Approve (lists the latest version) or reject (note required); in the designer's audit log |
+| `platform.delistListing` | **high**, step-up | operator | Take down; reason shown to the designer |
+
+**Not built:** refunds do not revoke a licence (a refund is the designer's, made in their own Stripe; no
+Connect webhook is subscribed for it yet — revoke by hand until then), and there is no payout or tax
+handling because there is nothing of Markii's to handle: the designer's Stripe settings decide both.
 
 ## Build-order notes
 

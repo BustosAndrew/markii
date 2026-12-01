@@ -3424,3 +3424,138 @@ export const storefrontKeys = pgTable(
 );
 
 export type StorefrontKey = typeof storefrontKeys.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Theme marketplace (D53 / D54, migration 0055)
+// ---------------------------------------------------------------------------
+
+/**
+ * A theme an org offers in the marketplace (D53, owner decisions 2026-11-30):
+ * **any org may list, after a platform operator approves it**, and a theme may
+ * be **paid — to the designer's own Stripe account**, never to Markii (D4).
+ *
+ * The design itself is not here: each submission freezes the source store's
+ * published design into a theme package file (`theme_listing_versions`), so
+ * buyers get what was reviewed and a later edit to the store changes nothing
+ * they bought. `listedVersion` is the version buyers get; a new submission
+ * goes back to review and the listed one keeps selling meanwhile.
+ *
+ * Price is in the designer org's own currency, in minor units (D31). Zero is
+ * free. Never deleted — buyers' purchases point at it — only delisted.
+ */
+export const themeListings = pgTable(
+  "theme_listings",
+  {
+    id: serial("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** The store whose published design a submission freezes. Null once that store is gone. */
+    sourceSiteId: integer("source_site_id").references(() => sites.id, { onDelete: "set null" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    summary: text("summary").notNull().default(""),
+    description: text("description").notNull().default(""),
+    /** https screenshots from the designer's own uploads; the first is the card image. */
+    previewImages: jsonb("preview_images").$type<string[]>().notNull().default([]),
+    priceMinor: integer("price_minor").notNull().default(0),
+    currency: text("currency").notNull().default("USD"),
+    status: text("status", { enum: ["draft", "pending", "listed", "rejected", "delisted"] })
+      .notNull()
+      .default("draft"),
+    /** What the reviewer said — shown to the designer, so written to them. */
+    reviewNote: text("review_note"),
+    latestVersion: integer("latest_version").notNull().default(0),
+    /** The version buyers get; null until one is approved. */
+    listedVersion: integer("listed_version"),
+    createdBy: text("created_by").notNull(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewedBy: text("reviewed_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("theme_listings_slug_uq").on(t.slug),
+    index("theme_listings_org_idx").on(t.orgId),
+    index("theme_listings_status_idx").on(t.status),
+  ],
+);
+export type ThemeListing = typeof themeListings.$inferSelect;
+
+/**
+ * One frozen submission: the theme package file (images inside, by content
+ * hash) in the private bucket. Immutable once written; review approves one.
+ */
+export const themeListingVersions = pgTable(
+  "theme_listing_versions",
+  {
+    id: serial("id").primaryKey(),
+    listingId: integer("listing_id")
+      .notNull()
+      .references(() => themeListings.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    /** Private-bucket path of the package file. */
+    packagePath: text("package_path").notNull(),
+    themeId: text("theme_id").notNull(),
+    documents: integer("documents").notNull(),
+    images: integer("images").notNull(),
+    bytes: integer("bytes").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("theme_listing_versions_listing_version_uq").on(t.listingId, t.version)],
+);
+export type ThemeListingVersion = typeof themeListingVersions.$inferSelect;
+
+/**
+ * An org's purchase of a paid theme — its licence to install it on its own
+ * stores. **The money never passes through Markii**: the Checkout Session is
+ * created on the designer's connected account (`Stripe-Account`), with no
+ * application fee, so the sale settles in the designer's balance and refunds
+ * are theirs to make, exactly as a shopper's purchase from a merchant (D4).
+ *
+ * `pending` until the buyer returns and Stripe confirms the session paid —
+ * nothing is granted on the strength of a redirect. Free themes need no row.
+ */
+export const themePurchases = pgTable(
+  "theme_purchases",
+  {
+    id: serial("id").primaryKey(),
+    /**
+     * Cascades: a designer deleting their account takes their listings with it,
+     * and a purchase cannot hold that deletion hostage. What the buyer already
+     * installed is a copy in their own draft and stays.
+     */
+    listingId: integer("listing_id")
+      .notNull()
+      .references(() => themeListings.id, { onDelete: "cascade" }),
+    buyerOrgId: text("buyer_org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /**
+     * The version bought. A buyer may always reinstall it, even after the
+     * designer withdraws the listing — what they paid for does not vanish with
+     * the shop window. An operator's takedown (`delisted`) stops installs, because
+     * that is how an image's rights holder has it removed.
+     */
+    version: integer("version").notNull(),
+    priceMinor: integer("price_minor").notNull(),
+    currency: text("currency").notNull(),
+    /** The designer's connected account the charge is on, as at purchase. */
+    sellerAccountId: text("seller_account_id").notNull(),
+    checkoutSessionId: text("checkout_session_id"),
+    paymentIntentId: text("payment_intent_id"),
+    status: text("status", { enum: ["pending", "paid", "refunded"] }).notNull().default("pending"),
+    createdBy: text("created_by").notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("theme_purchases_session_uq").on(t.checkoutSessionId),
+    // One licence per org and theme: a second payment for the same theme is refused before checkout.
+    uniqueIndex("theme_purchases_paid_uq").on(t.listingId, t.buyerOrgId).where(sql`${t.status} = 'paid'`),
+    index("theme_purchases_buyer_idx").on(t.buyerOrgId),
+  ],
+);
+export type ThemePurchase = typeof themePurchases.$inferSelect;

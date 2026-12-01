@@ -271,6 +271,9 @@ export const LEFT_OUT: Record<string, string> = {
   stripeWebhookEvents: "This deployment's webhook receipts.",
   sitePreviewSessions: "Editor preview links on this deployment.",
   rateLimitCounters: "This deployment's request counters.",
+  themeListings: "Marketplace listings are the org's, on this deployment's marketplace, not one store's.",
+  themeListingVersions: "Frozen submissions to this deployment's marketplace.",
+  themePurchases: "Licences bought on this deployment's marketplace; the theme itself is in the design rows.",
 };
 
 /** Every Drizzle table the schema exports, by its export name. */

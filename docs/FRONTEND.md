@@ -555,6 +555,33 @@ the **blocklist** are customer data — gate them on `commerce.read` / `commerce
   filled from `listForms`. Publishing refuses `UNKNOWN_FORM` / `FORM_NOT_CHOSEN`.
 - Help: `lib/ops-agents/assistant/help.ts` (`site_design`) names the Forms tab.
 
+### 🆕 New 2026-11-30 — theme marketplace — **screens to build**
+
+Contract: `docs/API.md` §29; typed client `lib/api/marketplace.ts` (its header walks the whole flow).
+**Migration 0055.** Owner decisions: any org lists after operator review; paid themes are paid to the
+designer's own Stripe account — say so wherever a price shows ("Paid to {designer}. Markii takes nothing.").
+
+- **Marketplace (buyer)** — `/dashboard/marketplace`: cards from `listMarketplaceThemes` (first preview
+  image, name, designer, price via the currency's own exponent, *Free* / *Owned* / *Yours* chips, a
+  *See it live* link when `demoUrl`). A theme page `/dashboard/marketplace/{slug}`: previews, description,
+  then **Install** (owned or free) — pick a store, `installTheme(slug, { siteId }, { dryRun: true })` first
+  to show what it replaces, then for real; on `409 unpublished_changes` confirm and resend with
+  `discardUnpublished: true`; on success link to the store's Design editor ("Installed into your draft —
+  publish when ready"). **Buy** (paid, not owned) → `buyTheme` → `window.location = checkoutUrl`. Stripe
+  brings them back to the same page with `?purchase={id}`: call `confirmThemePurchase(id)`; `paid` → show
+  *Owned* and Install; `pending` → "Payment not confirmed yet" with a *Check again* button. Never show it as
+  bought from the URL alone. `buyTheme` needs `billing.write`; hide Buy for roles without it.
+- **My listings (designer)** — e.g. a *Sell* tab: `listMyThemeListings`; create (store picker, name,
+  summary, description, preview images via the usual upload, price with "Paid to your Stripe account" and
+  `409 seller_not_connected` → link to Settings → Payments); **Submit for review** (`409 external_images`
+  lists the images to re-upload — render `details.external[].where`); status chips; `reviewNote` shown
+  prominently when rejected or delisted; *Withdraw*. Sales is a count only.
+- **Operator** — under `/admin`: queue (`listReviewQueue`), a listing page (`getReviewListing`: demo store
+  link and a package download to inspect), Approve / Reject (note required, it is shown to the designer),
+  Take down (`delistThemeListing`, step-up — the existing `MfaStepUpProvider` handles it).
+- **Help:** `lib/ops-agents/assistant/help.ts` does not mention the marketplace yet, on purpose — it would
+  send merchants to a page that does not exist. Add it in the same commit as the screens.
+
 ### 🟢 New 2026-11-26 — members-only posts and pages — screens built
 
 Contract: `docs/API.md` §18.9 "Members-only posts and pages". **Migration 0054 is applied** to the shared

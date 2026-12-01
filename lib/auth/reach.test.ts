@@ -49,8 +49,8 @@ describe("reach", () => {
    * that forgets the flag fails here rather than shipping as a store-scoped
    * member's way into the whole org.
    */
-  it("marks every billing, payments, integrations and email action org-wide", () => {
-    const orgModules = /^(billing|payments|integrations|email)\./;
+  it("marks every billing, payments, integrations, email and marketplace action org-wide", () => {
+    const orgModules = /^(billing|payments|integrations|email|marketplace)\./;
     const missing = allActions()
       .filter((a) => orgModules.test(a.id) && !a.orgWide)
       .map((a) => a.id);

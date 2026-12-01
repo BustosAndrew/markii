@@ -306,6 +306,8 @@ describe("billing action registration", () => {
       "orders.refund",
       "payments.connectRail",
       "payments.disconnectRail",
+      // Markii taking a theme away from every org that bought it (D54): a rights take-down.
+      "platform.delistListing",
       // Access moves in the other direction: Markii removing a store (G12).
       "platform.resetMfa",
       "platform.suspendOrg",

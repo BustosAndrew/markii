@@ -40,6 +40,7 @@ import "./definitions/store-export";
 import "./definitions/redirects";
 import "./definitions/blog";
 import "./definitions/forms";
+import "./definitions/marketplace";
 
 export { defineAction, getAction, allActions, describeAction } from "./registry";
 export {
