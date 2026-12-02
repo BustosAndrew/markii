@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canSubmit, canWithdraw, priceSchema, slugFromName, visibleToBuyers } from "./rules";
+import { canSubmit, canWithdraw, isFree, isFullRefund, licenceOptionsSchema, lowestPrice, placesLeft, priceSchema, slugFromName, visibleToBuyers } from "./rules";
+import { BUYER_LICENSE, SELLER_TERMS, THEME_TERMS_VERSION } from "./terms";
 import { checkoutSessionBody, createThemeCheckout, retrieveThemeCheckout, versionPath } from "./store";
 
 /**
@@ -103,5 +104,64 @@ describe("buying a paid theme", () => {
     const out = await createThemeCheckout("acct_designer", input);
     expect(out.ok).toBe(false);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("the terms", () => {
+  it("are versioned in both texts, and the version is what buyers and sellers accept", () => {
+    expect(BUYER_LICENSE).toContain(`Version ${THEME_TERMS_VERSION}`);
+    expect(SELLER_TERMS).toContain(`Version ${THEME_TERMS_VERSION}`);
+  });
+
+  it("say the things the owner decided: one store, the designer owns it, no training, no commission", () => {
+    expect(BUYER_LICENSE).toMatch(/as many of your stores as your licence covers/i);
+    expect(SELLER_TERMS).toMatch(/You choose how your theme is licensed and priced/);
+    expect(BUYER_LICENSE).toMatch(/Markii does not own marketplace themes/);
+    expect(BUYER_LICENSE).toMatch(/does not use marketplace themes to train AI models/);
+    expect(SELLER_TERMS).toMatch(/Markii does not own it/);
+    expect(SELLER_TERMS).toMatch(/does not use your theme to train AI models/);
+    expect(SELLER_TERMS).toMatch(/Markii takes no commission/);
+  });
+});
+
+describe("refunds", () => {
+  it("end a licence only when the whole price comes back", () => {
+    expect(isFullRefund({ priceMinor: 4900 }, 4900)).toBe(true);
+    expect(isFullRefund({ priceMinor: 4900 }, 5000)).toBe(true);
+    expect(isFullRefund({ priceMinor: 4900 }, 1000)).toBe(false);
+    expect(isFullRefund({ priceMinor: 4900 }, 0)).toBe(false);
+  });
+});
+
+describe("licence options — the designer's tiers", () => {
+  const parse = (v: unknown) => licenceOptionsSchema.safeParse(v);
+
+  it("takes up to four tiers of stores and price, sorted smallest first with all-stores last", () => {
+    const out = parse([{ stores: null, priceMinor: 19900 }, { stores: 5, priceMinor: 9900 }, { stores: 1, priceMinor: 4900 }]);
+    expect(out.success).toBe(true);
+    expect(out.data!.map((o) => o.stores)).toEqual([1, 5, null]);
+    expect(lowestPrice(out.data!)).toBe(4900);
+    expect(parse([1, 2, 3, 4, 5].map((n) => ({ stores: n, priceMinor: 100 * n }))).success).toBe(false);
+    expect(parse([]).success).toBe(false);
+  });
+
+  it("lets price scale however the designer likes, but not two tiers for the same store count", () => {
+    expect(parse([{ stores: 1, priceMinor: 9900 }, { stores: 3, priceMinor: 4900 }]).success).toBe(true);
+    expect(parse([{ stores: 2, priceMinor: 4900 }, { stores: 2, priceMinor: 6900 }]).success).toBe(false);
+    expect(parse([{ stores: null, priceMinor: 4900 }, { stores: null, priceMinor: 6900 }]).success).toBe(false);
+  });
+
+  it("makes a free theme one unlimited tier at 0, never free for a few stores", () => {
+    expect(isFree([{ stores: null, priceMinor: 0 }])).toBe(true);
+    expect(parse([{ stores: null, priceMinor: 0 }]).success).toBe(true);
+    expect(parse([{ stores: 1, priceMinor: 0 }]).success).toBe(false);
+    expect(parse([{ stores: null, priceMinor: 0 }, { stores: 1, priceMinor: 4900 }]).success).toBe(false);
+    expect(parse([{ stores: 0, priceMinor: 4900 }]).success).toBe(false);
+  });
+
+  it("counts the places left in a licence", () => {
+    expect(placesLeft(3, 1)).toBe(2);
+    expect(placesLeft(1, 1)).toBe(0);
+    expect(placesLeft(null, 40)).toBe(Infinity);
   });
 });

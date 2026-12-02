@@ -30,7 +30,9 @@ export default async function AdminListingPage({ params }: { params: Promise<{ i
           <div className="flex flex-wrap gap-2">
             <Badge variant="neutral">{listing.status}</Badge>
             <span className="text-sm text-muted">
-              {listing.priceMinor === 0 ? "Free" : formatMinor(listing.priceMinor, listing.currency)}
+              {listing.licenceOptions
+                .map((o) => (o.priceMinor === 0 ? "Free" : `${o.stores === null ? "All stores" : `${o.stores} store${o.stores === 1 ? "" : "s"}`}: ${formatMinor(o.priceMinor, listing.currency)}`))
+                .join(" · ")}
             </span>
           </div>
           {listing.summary ? <p className="text-sm leading-6 text-foreground">{listing.summary}</p> : null}

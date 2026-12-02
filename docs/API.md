@@ -4598,7 +4598,12 @@ integration suite checks it moves when the store does.
 
 Owner decisions (2026-11-30, on D53's open questions): **any org may list a theme, and a platform
 operator approves it before buyers see it**; a theme may be **paid, to the designer's own Stripe
-account**. Markii is never in the funds flow and takes no fee (D4): the Checkout Session is created
+account**; **the designer decides the licence options and how price scales** — up to four tiers, each a
+number of the buyer's stores (or all of them) at its own price; and the terms follow other platforms'
+theme stores — licence by store count, customise freely, no resale, **the designer keeps ownership, and
+Markii neither owns themes nor trains AI on them** (`lib/marketplace/terms.ts`, served at
+`GET /api/marketplace/terms`, accepted by `version` on submit, buy and install, and recorded in the audit
+row's input). Markii is never in the funds flow and takes no fee (D4): the Checkout Session is created
 on the designer's connected account with no application fee, so the sale settles in the designer's
 balance, the receipt is theirs and so are refunds. **Not metered** toward the designer's threshold fee
 (it is not a storefront sale) — an open point for `docs/PRICING.md`. Typed client:
@@ -4617,15 +4622,27 @@ selling while a new one waits.
 `listed`. `withdrawListing` takes it back to `draft` and unlists it.
 
 **Who installs what** (`installableVersion`): your own listing, any version, any time; a free theme
-while listed; a paid theme for an org that **bought** it — the approved version, or the version it paid
-for if the designer withdrew the listing; **nothing once delisted**, buyers included (how a rights
-holder's take-down is honoured, D53). A purchase is the **org's** licence for all its stores.
+(`licenceOptions: [{ stores: null, priceMinor: 0 }]`) on any store while listed; a paid theme on a store
+one of the org's licences covers or has a **place** for — each install of a new store binds it to a
+licence (`theme_licence_sites`, migration 0056; limited licences fill before an all-stores one), a deleted
+store frees its place, a full licence answers `409 licence_full` — with the approved version, or the
+version bought if the designer withdrew the listing; **nothing once delisted**, buyers included (how a
+rights holder's take-down is honoured, D53). An org may hold several licences; each adds places.
+
+**Stripe events (Connect endpoint).** `checkout.session.completed` and
+`checkout.session.async_payment_succeeded` grant a paid licence when the buyer never returns to Markii —
+matched on the session id **and** the designer's account, through the same `markPurchasePaid` the
+buyer's return uses. `charge.refunded` for a theme's payment intent on that account **ends the licence on
+a full refund** (its stores leave it); a partial refund changes nothing. **The two `checkout.session.*`
+events must be added to the Connect endpoint in the Stripe dashboard**; `pnpm stripe:webhooks` reports
+them missing until they are.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/api/marketplace/themes` | `{ items: MarketplaceTheme[] }` — approved themes: `listingId, slug, name, summary, description, previewImages, priceMinor, currency, free, designer { name }, demoUrl, version, themeId, documents, owned, yours`. `listingId` is what `marketplace.buyTheme` takes. `cms.read` |
+| `GET` | `/api/marketplace/terms` | `{ version, buyerLicense, sellerTerms }` (Markdown). Public |
+| `GET` | `/api/marketplace/themes` | `{ items: MarketplaceTheme[] }` — approved themes: `listingId, slug, name, summary, description, previewImages, licenceOptions, priceMinor` (lowest tier), `currency, free, designer { name }, demoUrl, version, themeId, documents, owned, yours, licences[{ purchaseId, stores, siteIds, placesLeft }], licensedSiteIds`. `listingId` is what `marketplace.buyTheme` takes. `cms.read` |
 | `GET` | `/api/marketplace/themes/:slug` | One theme; also one your org bought after the designer withdrew it. `404` otherwise |
-| `POST` | `/api/marketplace/themes/:slug/install` | `{ siteId, discardUnpublished? }` → the theme-import path: images stored in your org's uploads, then **`builder.importTheme`** into the store's **draft** (`high`, a person; nothing goes live until published). `?dryRun=1`. `409 not_owned`, `409 delisted`, `409 unpublished_changes`. `cms.write` |
+| `POST` | `/api/marketplace/themes/:slug/install` | `{ siteId, acceptTerms, discardUnpublished? }` → images stored in your org's uploads, then **`marketplace.installTheme`** writes the store's **draft** (`high`, a person; nothing goes live until published) and binds the store to a licence. `?dryRun=1`. `409 not_owned`, `409 licence_full`, `409 delisted`, `409 unpublished_changes`. `cms.write` |
 | `GET` | `/api/marketplace/listings` | Your org's listings with `status`, `reviewNote`, `versions[]` and `sales` (a count — never who bought) |
 | `GET` | `/api/admin/marketplace?status=` | Operator: the queue, pending first, with the designer named |
 | `GET` | `/api/admin/marketplace/:id` | Operator: one listing, `demoUrl` (the designer's live store), and a five-minute `packageUrl` for the latest version's file |
@@ -4634,18 +4651,18 @@ holder's take-down is honoured, D53). A purchase is the **org's** licence for al
 
 | Action | Risk | Permission | What |
 |---|---|---|---|
-| `marketplace.createListing` | low | `cms.write`, org-wide | From one of the org's stores. `slug` is global (`409 slug_taken`); 50 per org. Price in the org's currency: 0 or ≥ 100 minor units, ≤ 1,000,000; a price needs Stripe connected (`409 seller_not_connected`). Preview images must be the org's own uploads |
-| `marketplace.updateListing` | low | `cms.write`, org-wide | Name, summary, description, previews, price, source store. Undoable. Refused on a delisted listing |
-| `marketplace.submitListing` | medium | `cms.write`, org-wide | Freeze + send for review. `409 nothing_published`, `409 external_images`, `409 no_source` |
+| `marketplace.createListing` | low | `cms.write`, org-wide | From one of the org's stores. `slug` is global (`409 slug_taken`); 50 per org. `licenceOptions`: 1–4 tiers `{ stores: 1…1000 \| null, priceMinor }` in the org's currency, each ≥ 100 minor units (≤ 1,000,000), no two for the same store count, stored smallest first; free is `[{ stores: null, priceMinor: 0 }]` (the default) and nothing else. Any price needs Stripe connected (`409 seller_not_connected`). Preview images must be the org's own uploads |
+| `marketplace.updateListing` | low | `cms.write`, org-wide | Name, summary, description, previews, licence options, source store; new tiers and prices apply to new purchases only. Undoable. Refused on a delisted listing |
+| `marketplace.submitListing` | medium | `cms.write`, org-wide | `{ listingId, acceptTerms }` — freeze + send for review. `409 nothing_published`, `409 external_images`, `409 no_source` |
 | `marketplace.withdrawListing` | medium | `cms.write`, org-wide | Out of the marketplace or the queue |
-| `marketplace.buyTheme` | medium | `billing.write`, org-wide | `{ purchaseId, checkoutUrl }` — a Stripe Checkout Session **on the designer's account**. `409 free_theme`, `own_theme`, `already_owned`, `seller_unavailable`. Grants nothing |
+| `marketplace.buyTheme` | medium | `billing.write`, org-wide | `{ listingId, stores, acceptTerms }` → `{ purchaseId, checkoutUrl }` — the chosen tier as a Stripe Checkout Session **on the designer's account**. `400 no_such_option`, `409 free_theme`, `own_theme`, `already_owned` (an all-stores licence is held), `seller_unavailable`. Grants nothing |
 | `marketplace.confirmPurchase` | low | `billing.write`, org-wide | Asks Stripe (on the designer's account) whether the session is paid; grants the licence when it is. Idempotent. **The success redirect is never proof of payment** |
+| `marketplace.installTheme` | **high** | `cms.write`, org-wide | `{ slug, siteId, acceptTerms, discardUnpublished? }` — through the install route, which stores images first. Re-reads the licence and the listing's own frozen file; `builder.importTheme`'s rules (`applyPackage`); binds a new store to a licence |
 | `platform.reviewListing` | medium | operator | Approve (lists the latest version) or reject (note required); in the designer's audit log |
 | `platform.delistListing` | **high**, step-up | operator | Take down; reason shown to the designer |
 
-**Not built:** refunds do not revoke a licence (a refund is the designer's, made in their own Stripe; no
-Connect webhook is subscribed for it yet — revoke by hand until then), and there is no payout or tax
-handling because there is nothing of Markii's to handle: the designer's Stripe settings decide both.
+There is no payout or tax handling because there is nothing of Markii's to handle: the designer's
+Stripe settings decide both.
 
 ## Build-order notes
 

@@ -69,10 +69,72 @@ export function slugFromName(name: string): string {
     name
       .toLowerCase()
       .normalize("NFKD")
-      .replace(/[̀-ͯ]/g, "")
+      .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, LISTING_SLUG_MAX)
       .replace(/-+$/g, "") || "theme"
   );
+}
+
+/**
+ * A refunded purchase ends its licence (`./terms`). Only a **full** refund
+ * does: a partial one is a designer's goodwill gesture, not a return, and the
+ * buyer keeps what they still paid for.
+ */
+export function isFullRefund(purchase: { priceMinor: number }, amountRefundedMinor: number): boolean {
+  return amountRefundedMinor >= purchase.priceMinor;
+}
+
+/** How many licence options a listing may offer. */
+export const LICENCE_OPTIONS_MAX = 4;
+/** The largest store count a tier may name; above it, offer "all stores" (`null`). */
+export const LICENCE_STORES_MAX = 1000;
+
+export type LicenceOption = { stores: number | null; priceMinor: number };
+
+/** A free theme: everyone, every store, nothing to pay. */
+export const FREE_LICENCE: LicenceOption[] = [{ stores: null, priceMinor: 0 }];
+
+/**
+ * **The designer decides how a theme is licensed** (owner, 2026-11-30): one to
+ * four tiers, each a number of the buyer's stores — or `null`, all of them —
+ * and a price that may scale however the designer likes. Two rules only:
+ * a free theme is exactly one unlimited tier at 0 (a free theme limited to a
+ * few stores would be a limit nobody pays to lift), and no two tiers cover the
+ * same number of stores. Stored sorted, smallest first, unlimited last.
+ */
+export const licenceOptionsSchema = z
+  .array(
+    z
+      .object({
+        stores: z.number().int().min(1).max(LICENCE_STORES_MAX).nullable(),
+        priceMinor: priceSchema,
+      })
+      .strict(),
+  )
+  .min(1)
+  .max(LICENCE_OPTIONS_MAX)
+  .superRefine((options, ctx) => {
+    const free = options.filter((o) => o.priceMinor === 0);
+    if (free.length && (options.length !== 1 || options[0].stores !== null)) {
+      ctx.addIssue({ code: "custom", message: "A free theme has one option: every store, at 0. Price every option, or make it free." });
+    }
+    const counts = options.map((o) => o.stores ?? "all");
+    if (new Set(counts).size !== counts.length) ctx.addIssue({ code: "custom", message: "Two options cover the same number of stores." });
+  })
+  .transform((options) => [...options].sort((a, b) => (a.stores ?? Infinity) - (b.stores ?? Infinity)));
+
+export function isFree(options: LicenceOption[]): boolean {
+  return options.length === 1 && options[0].priceMinor === 0;
+}
+
+/** The "from" price a card shows. */
+export function lowestPrice(options: LicenceOption[]): number {
+  return Math.min(...options.map((o) => o.priceMinor));
+}
+
+/** Room left in a licence: `Infinity` for all stores. */
+export function placesLeft(storeLimit: number | null, bound: number): number {
+  return storeLimit === null ? Infinity : Math.max(0, storeLimit - bound);
 }

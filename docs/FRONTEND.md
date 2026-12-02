@@ -559,29 +559,43 @@ the **blocklist** are customer data — gate them on `commerce.read` / `commerce
 ### 🟢 New 2026-11-30 — theme marketplace — screens built
 
 Contract: `docs/API.md` §29; typed client `lib/api/marketplace.ts` (its header walks the whole flow).
-**Migration 0055.** Owner decisions: any org lists after operator review; paid themes are paid to the
-designer's own Stripe account — say so wherever a price shows ("Paid to {designer}. Markii takes nothing.").
+**Migrations 0055–0056.** Owner decisions: any org lists after operator review; paid themes are paid to the
+designer's own Stripe account — say so wherever a price shows ("Paid to {designer}. Markii takes nothing.");
+**the designer sets licence tiers** (stores → price); terms like other platforms' theme stores, and Markii
+neither owns themes nor trains AI on them.
+
+- **Terms everywhere money or rights change hands:** `getMarketplaceTerms()` → render `buyerLicense` before
+  Buy and Install, `sellerTerms` before Submit for review, with an "I agree" checkbox; send `version` as
+  `acceptTerms`. A stale version is a `400` — refetch and show the new text. **Built 2026-12-02** in
+  `components/dashboard/marketplace-terms.tsx` (`MarketplaceTermsAgreement`), used by the theme actions and
+  the listing form; the licence picker, "Your licences" and the tier editor landed in the same change, on
+  top of the screens from c994d20.
 
 - **Marketplace (buyer)** — `/dashboard/marketplace`: cards from `listMarketplaceThemes` (first preview
   image, name, designer, price via the currency's own exponent, *Free* / *Owned* / *Yours* chips, a
   *See it live* link when `demoUrl`). A theme page `/dashboard/marketplace/{slug}`: previews, description,
-  then **Install** (owned or free) — pick a store, `installTheme(slug, { siteId }, { dryRun: true })` first
+  then **Install** (owned or free) — pick a store, `installTheme(slug, { siteId, acceptTerms }, { dryRun: true })` first
   to show what it replaces, then for real; on `409 unpublished_changes` confirm and resend with
   `discardUnpublished: true`; on success link to the store's Design editor ("Installed into your draft —
-  publish when ready"). **Buy** (paid, not owned) → `buyTheme` → `window.location = checkoutUrl`. Stripe
+  publish when ready"). **Buy** → show `licenceOptions` as choices ("1 store — $49", "All your stores —
+  $199"; `stores: null` is all) → `buyTheme(listingId, stores, acceptTerms)` → `window.location = checkoutUrl`.
+  Show the org's `licences` (stores used / places left); `409 licence_full` on install → "This licence covers
+  N stores — buy another to add this one". Stripe
   brings them back to the same page with `?purchase={id}`: call `confirmThemePurchase(id)`; `paid` → show
   *Owned* and Install; `pending` → "Payment not confirmed yet" with a *Check again* button. Never show it as
   bought from the URL alone. `buyTheme` needs `billing.write`; hide Buy for roles without it.
 - **My listings (designer)** — e.g. a *Sell* tab: `listMyThemeListings`; create (store picker, name,
-  summary, description, preview images via the usual upload, price with "Paid to your Stripe account" and
-  `409 seller_not_connected` → link to Settings → Payments); **Submit for review** (`409 external_images`
+  summary, description, preview images via the usual upload, **licence tiers** — up to four rows of
+  *stores* (a number, or "All stores") and *price*, or *Free* — with "Paid to your Stripe account" and
+  `409 seller_not_connected` → link to Settings → Payments; field errors come back as `400` with zod's
+  message, e.g. two tiers for the same store count); **Submit for review** (`409 external_images`
   lists the images to re-upload — render `details.external[].where`); status chips; `reviewNote` shown
   prominently when rejected or delisted; *Withdraw*. Sales is a count only.
 - **Operator** — under `/admin`: queue (`listReviewQueue`), a listing page (`getReviewListing`: demo store
   link and a package download to inspect), Approve / Reject (note required, it is shown to the designer),
   Take down (`delistThemeListing`, step-up — the existing `MfaStepUpProvider` handles it).
-- **Help:** `lib/ops-agents/assistant/help.ts` does not mention the marketplace yet, on purpose — it would
-  send merchants to a page that does not exist. Add it in the same commit as the screens.
+- **Help:** `lib/ops-agents/assistant/help.ts` (`theme_marketplace`) describes the screens, licence tiers and
+  terms — change it in the same commit as any of them.
 
 ### 🟢 New 2026-11-26 — members-only posts and pages — screens built
 

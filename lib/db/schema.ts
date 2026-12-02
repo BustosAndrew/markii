@@ -3458,6 +3458,17 @@ export const themeListings = pgTable(
     description: text("description").notNull().default(""),
     /** https screenshots from the designer's own uploads; the first is the card image. */
     previewImages: jsonb("preview_images").$type<string[]>().notNull().default([]),
+    /**
+     * **The designer's licence options** (owner, 2026-11-30: the designer decides
+     * how a theme is licensed and how price scales): one to four tiers, each a
+     * number of the buyer's stores (`null`: all of them) and its price. A free
+     * theme is one unlimited tier at 0. `priceMinor` below is the lowest tier's
+     * price, kept for listing and sorting.
+     */
+    licenceOptions: jsonb("licence_options")
+      .$type<{ stores: number | null; priceMinor: number }[]>()
+      .notNull()
+      .default([{ stores: null, priceMinor: 0 }]),
     priceMinor: integer("price_minor").notNull().default(0),
     currency: text("currency").notNull().default("USD"),
     status: text("status", { enum: ["draft", "pending", "listed", "rejected", "delisted"] })
@@ -3509,8 +3520,8 @@ export const themeListingVersions = pgTable(
 export type ThemeListingVersion = typeof themeListingVersions.$inferSelect;
 
 /**
- * An org's purchase of a paid theme — its licence to install it on its own
- * stores. **The money never passes through Markii**: the Checkout Session is
+ * A purchase of a paid theme — a licence to use it on as many of the buyer's
+ * stores as the tier bought allows. **The money never passes through Markii**: the Checkout Session is
  * created on the designer's connected account (`Stripe-Account`), with no
  * application fee, so the sale settles in the designer's balance and refunds
  * are theirs to make, exactly as a shopper's purchase from a merchant (D4).
@@ -3534,6 +3545,13 @@ export const themePurchases = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     /**
+     * How many of the buyer's stores this licence covers — the tier bought;
+     * null is all of them. Stores are bound at install (`theme_licence_sites`),
+     * so a licence fills as the buyer installs, and a deleted store frees its
+     * place.
+     */
+    storeLimit: integer("store_limit"),
+    /**
      * The version bought. A buyer may always reinstall it, even after the
      * designer withdraws the listing — what they paid for does not vanish with
      * the shop window. An operator's takedown (`delisted`) stops installs, because
@@ -3553,9 +3571,36 @@ export const themePurchases = pgTable(
   },
   (t) => [
     uniqueIndex("theme_purchases_session_uq").on(t.checkoutSessionId),
-    // One licence per org and theme: a second payment for the same theme is refused before checkout.
-    uniqueIndex("theme_purchases_paid_uq").on(t.listingId, t.buyerOrgId).where(sql`${t.status} = 'paid'`),
+    index("theme_purchases_listing_buyer_idx").on(t.listingId, t.buyerOrgId),
+    index("theme_purchases_payment_intent_idx").on(t.paymentIntentId),
     index("theme_purchases_buyer_idx").on(t.buyerOrgId),
   ],
 );
 export type ThemePurchase = typeof themePurchases.$inferSelect;
+
+/**
+ * Which stores a theme licence covers (D54): bound when the theme is installed
+ * there, one row per store. **A store holds at most one licence per theme**
+ * (`listing_id` is here for that index), and deleting the store deletes its row,
+ * which frees the place in the licence for another store.
+ */
+export const themeLicenceSites = pgTable(
+  "theme_licence_sites",
+  {
+    id: serial("id").primaryKey(),
+    purchaseId: integer("purchase_id")
+      .notNull()
+      .references(() => themePurchases.id, { onDelete: "cascade" }),
+    listingId: integer("listing_id")
+      .notNull()
+      .references(() => themeListings.id, { onDelete: "cascade" }),
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    boundAt: timestamp("bound_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("theme_licence_sites_listing_site_uq").on(t.listingId, t.siteId),
+    index("theme_licence_sites_purchase_idx").on(t.purchaseId),
+  ],
+);

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatMinor } from "@markii/renderer/money";
+import { marketplacePriceLabel } from "@/components/dashboard/marketplace-theme-card";
 import { canWriteCms, reachesAllStores } from "@/lib/api/org";
 import { loadOrError } from "@/lib/api/load";
 import { getMe, listMyThemeListings } from "@/lib/api/server";
@@ -64,7 +64,7 @@ export default async function MyListingsPage() {
                   <td className="px-4 py-3">
                     <Badge variant={STATUS[row.status].variant}>{STATUS[row.status].label}</Badge>
                   </td>
-                  <td className="px-4 py-3 text-muted">{row.priceMinor === 0 ? "Free" : formatMinor(row.priceMinor, row.currency)}</td>
+                  <td className="px-4 py-3 text-muted">{marketplacePriceLabel(row.priceMinor, row.currency, row.licenceOptions.length)}</td>
                   <td className="px-4 py-3 tabular-nums text-muted">{row.sales}</td>
                 </tr>
               ))}

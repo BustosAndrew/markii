@@ -1,4 +1,3 @@
-import { formatMinor } from "@markii/renderer/money";
 import { canWriteBilling, canWriteCms, reachesAllStores } from "@/lib/api/org";
 import { firstParam, loadOrError } from "@/lib/api/load";
 import { getMarketplaceTheme, getMe, listSites } from "@/lib/api/server";
@@ -48,7 +47,7 @@ export default async function MarketplaceThemePage({
         title={theme.name}
         description={theme.designer.name}
         actions={
-          <p className="text-base font-medium text-foreground">{marketplacePriceLabel(theme.priceMinor, theme.currency)}</p>
+          <p className="text-base font-medium text-foreground">{marketplacePriceLabel(theme.priceMinor, theme.currency, theme.licenceOptions.length)}</p>
         }
       />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -80,7 +79,7 @@ export default async function MarketplaceThemePage({
         <aside className="space-y-4 rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
           {!theme.free ? (
             <p className="text-sm text-muted">
-              {formatMinor(theme.priceMinor, theme.currency)}. Paid to {theme.designer.name}. Markii takes nothing.
+              {marketplacePriceLabel(theme.priceMinor, theme.currency, theme.licenceOptions.length)}. Paid to {theme.designer.name}. Markii takes nothing.
             </p>
           ) : (
             <p className="text-sm text-muted">Free. Installs into a store&apos;s draft.</p>

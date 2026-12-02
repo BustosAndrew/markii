@@ -63,7 +63,8 @@ export const REQUIRED_CONNECT_EVENTS: RequiredEvent[] = [
     type: "charge.refunded",
     reason:
       "A merchant refunding from their own Stripe dashboard is invisible: the order keeps " +
-      "showing paid, the threshold meter keeps counting a reversed sale, stock never returns.",
+      "showing paid, the threshold meter keeps counting a reversed sale, stock never returns. " +
+      "And a refunded marketplace theme keeps its licence (D54).",
   },
   {
     type: "charge.refund.updated",
@@ -75,6 +76,19 @@ export const REQUIRED_CONNECT_EVENTS: RequiredEvent[] = [
       "**The pre-charge stop for a halted store never fires** (D45). A lapsed merchant's members " +
       "keep being charged, and only the weaker invoice.paid refusal catches it — after the money " +
       "has moved.",
+  },
+  {
+    type: "checkout.session.completed",
+    reason:
+      "A theme bought in the marketplace is granted only if the buyer comes back to Markii after " +
+      "paying (D54). Close the tab on Stripe's page and the designer has the money while the buyer " +
+      "has no licence, until they find the theme page again.",
+  },
+  {
+    type: "checkout.session.async_payment_succeeded",
+    reason:
+      "A theme paid with a method that settles later (a bank debit, if the designer's Stripe offers " +
+      "one) is never granted: the session completes unpaid and nothing reports the money arriving.",
   },
   {
     type: "invoice.paid",

@@ -3,8 +3,10 @@ import { formatMinor } from "@markii/renderer/money";
 import type { MarketplaceTheme } from "@/lib/api/marketplace";
 import { Badge } from "@/components/ui/badge";
 
-export function marketplacePriceLabel(priceMinor: number, currency: string): string {
-  return priceMinor === 0 ? "Free" : formatMinor(priceMinor, currency);
+/** `priceMinor` is the lowest tier's; with more than one tier it reads "From …". */
+export function marketplacePriceLabel(priceMinor: number, currency: string, tiers = 1): string {
+  if (priceMinor === 0) return "Free";
+  return tiers > 1 ? `From ${formatMinor(priceMinor, currency)}` : formatMinor(priceMinor, currency);
 }
 
 export function MarketplaceThemeCard({ theme }: { theme: MarketplaceTheme }) {
@@ -22,7 +24,7 @@ export function MarketplaceThemeCard({ theme }: { theme: MarketplaceTheme }) {
         <div className="flex flex-1 flex-col p-5">
           <div className="flex items-start justify-between gap-3">
             <h2 className="truncate text-base font-semibold text-foreground">{theme.name}</h2>
-            <p className="shrink-0 text-sm font-medium text-foreground">{marketplacePriceLabel(theme.priceMinor, theme.currency)}</p>
+            <p className="shrink-0 text-sm font-medium text-foreground">{marketplacePriceLabel(theme.priceMinor, theme.currency, theme.licenceOptions.length)}</p>
           </div>
           <p className="mt-1 text-sm text-muted">{theme.designer.name}</p>
           {theme.summary ? <p className="mt-2 line-clamp-2 text-sm text-muted">{theme.summary}</p> : null}

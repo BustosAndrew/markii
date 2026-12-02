@@ -9,18 +9,57 @@ import {
   submitThemeListing,
   updateThemeListing,
   withdrawThemeListing,
+  type LicenceOption,
   type ThemeListing,
 } from "@/lib/api/marketplace";
 import { conflictDetails, conflictReason } from "@/lib/api/conflict";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { uploadProductImage } from "@/lib/api/uploads";
 import { ApiClientError } from "@/lib/api/types";
-import { canSubmit, canWithdraw, LISTING_DESCRIPTION_MAX, LISTING_NAME_MAX, LISTING_PREVIEW_IMAGES_MAX, LISTING_SUMMARY_MAX } from "@/lib/marketplace/rules";
+import {
+  canSubmit,
+  canWithdraw,
+  isFree,
+  LICENCE_OPTIONS_MAX,
+  LICENCE_STORES_MAX,
+  LISTING_DESCRIPTION_MAX,
+  LISTING_NAME_MAX,
+  LISTING_PREVIEW_IMAGES_MAX,
+  LISTING_SUMMARY_MAX,
+} from "@/lib/marketplace/rules";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
+import { MarketplaceTermsAgreement } from "./marketplace-terms";
 
 type SiteOption = { id: number; name: string };
+
+/** One editable tier: `stores` blank means all of the buyer's stores. */
+type TierDraft = { stores: string; price: string };
+
+function tiersFrom(options: LicenceOption[] | undefined, currency: string): TierDraft[] {
+  if (!options || isFree(options)) return [{ stores: "1", price: "" }];
+  return options.map((o) => ({ stores: o.stores === null ? "" : String(o.stores), price: decimalMinor(o.priceMinor, currency) }));
+}
+
+/** The tiers as the API takes them, or a message saying what to fix. */
+export function parseTiers(tiers: TierDraft[], currency: string): LicenceOption[] | string {
+  const out: LicenceOption[] = [];
+  for (const t of tiers) {
+    const storesText = t.stores.trim();
+    let stores: number | null = null;
+    if (storesText) {
+      if (!/^\d+$/.test(storesText) || Number(storesText) < 1 || Number(storesText) > LICENCE_STORES_MAX) {
+        return `Stores is a whole number from 1 to ${LICENCE_STORES_MAX}, or blank for all stores.`;
+      }
+      stores = Number(storesText);
+    }
+    const priceMinor = parseDecimalToMinor(t.price.trim(), currency);
+    if (priceMinor === null || priceMinor <= 0) return "Give every licence a price, or make the theme free.";
+    out.push({ stores, priceMinor });
+  }
+  return out;
+}
 
 function externalWhere(err: unknown): string[] {
   const details = conflictDetails(err);
@@ -48,7 +87,9 @@ export function ThemeListingForm({
   const [description, setDescription] = useState(listing?.description ?? "");
   const [siteId, setSiteId] = useState<number | "">(listing?.sourceSiteId ?? sites[0]?.id ?? "");
   const [images, setImages] = useState<string[]>(listing?.previewImages ?? []);
-  const [price, setPrice] = useState(listing ? decimalMinor(listing.priceMinor, listing.currency) : "0");
+  const [free, setFree] = useState(listing ? isFree(listing.licenceOptions) : true);
+  const [tiers, setTiers] = useState<TierDraft[]>(() => tiersFrom(listing?.licenceOptions, listing?.currency ?? currency));
+  const [acceptTerms, setAcceptTerms] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
@@ -58,9 +99,9 @@ export function ThemeListingForm({
       setError("Name and store are required.");
       return false;
     }
-    const priceMinor = parseDecimalToMinor(price.trim() || "0", currency);
-    if (priceMinor === null) {
-      setError("Enter a price, or 0 for free.");
+    const licenceOptions: LicenceOption[] | string = free ? [{ stores: null, priceMinor: 0 }] : parseTiers(tiers, currency);
+    if (typeof licenceOptions === "string") {
+      setError(licenceOptions);
       return false;
     }
     setBusy(true);
@@ -73,7 +114,7 @@ export function ThemeListingForm({
           summary: summary.trim(),
           description: description.trim(),
           previewImages: images,
-          priceMinor,
+          licenceOptions,
           sourceSiteId: siteId,
         });
         router.refresh();
@@ -85,7 +126,7 @@ export function ThemeListingForm({
         summary: summary.trim(),
         description: description.trim(),
         previewImages: images,
-        priceMinor,
+        licenceOptions,
       });
       if (!out.result) {
         setError("The listing could not be created.");
@@ -107,13 +148,13 @@ export function ThemeListingForm({
   }
 
   async function submit() {
-    if (!listing) return;
+    if (!listing || !acceptTerms) return;
     const ok = locked ? true : await save();
     if (!ok && !locked) return;
     setBusy(true);
     setError(null);
     try {
-      await submitThemeListing(listing.id);
+      await submitThemeListing(listing.id, acceptTerms);
       router.refresh();
     } catch (err) {
       const reason = conflictReason(err);
@@ -192,13 +233,64 @@ export function ThemeListingForm({
         <Label htmlFor="listing-body">Description</Label>
         <Textarea id="listing-body" rows={8} value={description} maxLength={LISTING_DESCRIPTION_MAX} disabled={!canWrite || locked} onChange={(e) => setDescription(e.target.value)} />
       </div>
-      <div>
-        <Label htmlFor="listing-price">Price</Label>
-        <Input id="listing-price" value={price} disabled={!canWrite || locked} onChange={(e) => setPrice(e.target.value)} />
-        <p className="mt-1 text-xs text-muted">
-          0 is free. A price is paid to your Stripe account — Markii takes nothing.
-        </p>
-      </div>
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-medium text-foreground">Licences</legend>
+        <div className="flex flex-wrap gap-4 text-sm text-foreground">
+          <label className="flex items-center gap-2">
+            <input type="radio" name="listing-pricing" checked={free} disabled={!canWrite || locked} onChange={() => setFree(true)} />
+            Free, on any number of stores
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="listing-pricing" checked={!free} disabled={!canWrite || locked} onChange={() => setFree(false)} />
+            Paid
+          </label>
+        </div>
+        {!free ? (
+          <div className="space-y-2">
+            {tiers.map((tier, i) => (
+              <div key={i} className="flex flex-wrap items-end gap-2">
+                <div>
+                  <Label htmlFor={`tier-stores-${i}`}>Stores</Label>
+                  <Input
+                    id={`tier-stores-${i}`}
+                    className="w-28"
+                    inputMode="numeric"
+                    placeholder="All"
+                    value={tier.stores}
+                    disabled={!canWrite || locked}
+                    onChange={(e) => setTiers((prev) => prev.map((t, j) => (j === i ? { ...t, stores: e.target.value } : t)))}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor={`tier-price-${i}`}>Price ({currency})</Label>
+                  <Input
+                    id={`tier-price-${i}`}
+                    className="w-32"
+                    inputMode="decimal"
+                    value={tier.price}
+                    disabled={!canWrite || locked}
+                    onChange={(e) => setTiers((prev) => prev.map((t, j) => (j === i ? { ...t, price: e.target.value } : t)))}
+                  />
+                </div>
+                {canWrite && !locked && tiers.length > 1 ? (
+                  <Button type="button" variant="ghost" onClick={() => setTiers((prev) => prev.filter((_, j) => j !== i))}>
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+            {canWrite && !locked && tiers.length < LICENCE_OPTIONS_MAX ? (
+              <Button type="button" variant="secondary" onClick={() => setTiers((prev) => [...prev, { stores: "", price: "" }])}>
+                Add a licence option
+              </Button>
+            ) : null}
+            <p className="text-xs text-muted">
+              Up to {LICENCE_OPTIONS_MAX} options, each covering a number of the buyer&apos;s stores (blank for all of them) at
+              a price you choose. Paid to your Stripe account — Markii takes nothing. New prices apply to new purchases only.
+            </p>
+          </div>
+        ) : null}
+      </fieldset>
       <div>
         <Label>Preview images</Label>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -246,6 +338,10 @@ export function ThemeListingForm({
         <p className="mt-1 text-xs text-muted">Your own uploads only, up to {LISTING_PREVIEW_IMAGES_MAX}.</p>
       </div>
 
+      {canWrite && listing && canSubmit(listing.status) ? (
+        <MarketplaceTermsAgreement which="seller" disabled={busy} onChange={setAcceptTerms} />
+      ) : null}
+
       {canWrite ? (
         <div className="flex flex-wrap items-center gap-2">
           {!locked ? (
@@ -254,7 +350,7 @@ export function ThemeListingForm({
             </Button>
           ) : null}
           {listing && canSubmit(listing.status) ? (
-            <Button variant="secondary" disabled={busy} onClick={() => void submit()}>
+            <Button variant="secondary" disabled={busy || !acceptTerms} onClick={() => void submit()}>
               Submit for review
             </Button>
           ) : null}

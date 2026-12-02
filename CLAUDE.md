@@ -699,7 +699,10 @@ unit test fails on a new table that is neither, so **classify any table you add*
 migration 0055)** — owner decisions: any org lists a store's *published* design after a **platform
 operator approves it**; a theme may be **paid, to the designer's own Stripe account** (a Checkout Session
 on their connected account, no fee — D4), the licence granted only once Stripe says paid
-(`marketplace.confirmPurchase`), never on the redirect. Submissions freeze a version (own-upload images
+(`marketplace.confirmPurchase`, or `checkout.session.completed` on the Connect endpoint), never on the
+redirect, and ended by a full refund (`charge.refunded`). **The designer sets licence tiers** (stores →
+price); stores bind to a licence at install (migration 0056). Terms like other platforms' theme stores, and
+**Markii neither owns themes nor trains AI on them** (`lib/marketplace/terms.ts`, accepted by version). Submissions freeze a version (own-upload images
 only, no head code); buyers get the approved one; an operator takedown stops every install. Installing is
 `builder.importTheme` into a draft. **Version diff is built (2026-11-21)** — `GET
 /api/builder/sites/:idOrSlug/diff`, any two of draft, live and a stored version, over a pure

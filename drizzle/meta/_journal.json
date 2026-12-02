@@ -393,6 +393,13 @@
       "when": 1796098918343,
       "tag": "0055_theme_marketplace",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796103750361,
+      "tag": "0056_theme_licence_options",
+      "breakpoints": true
     }
   ]
 }

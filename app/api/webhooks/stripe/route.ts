@@ -9,6 +9,8 @@ import {
   organizations,
   refunds,
   stripeWebhookEvents,
+  themeLicenceSites,
+  themePurchases,
 } from "@/lib/db";
 import { completeCheckout, failCheckout, recordUsage } from "@/lib/commerce/orders";
 import {
@@ -29,6 +31,7 @@ import {
 } from "@/lib/commerce/membership-billing";
 import { retrieveSubscription, toSnapshot } from "@/lib/billing/stripe-billing";
 import { upsertIntegration } from "@/lib/integrations";
+import { isFullRefund, markPurchasePaid } from "@/lib/marketplace/purchases";
 import {
   diagnoseSignatureFailure,
   parseStripeEvent,
@@ -88,7 +91,66 @@ type HandlerResult = {
   changed?: boolean;
 };
 
+/**
+ * A theme marketplace checkout on a designer's connected account was paid
+ * (D54). The buyer's own return (`marketplace.confirmPurchase`) grants the
+ * licence too; this is what grants it when they close the tab first. Matched
+ * on the Checkout Session id **and** the account it was created on, so a
+ * session id reported from any other account changes nothing.
+ * `async_payment_succeeded` is the same moment for a payment method that
+ * settles later (a bank debit, if the designer's Stripe offers one).
+ */
+async function themeCheckoutPaid(event: StripeEventEnvelope): Promise<HandlerResult> {
+  const session = event.data.object as { id?: string; payment_status?: string; payment_intent?: string | null };
+  if (!event.account) return { changed: false, detail: "Not a connected-account event; Markii's own account sells no themes." };
+  if (!session.id) return { changed: false, detail: "Event carried no Checkout Session id." };
+  const [purchase] = await db
+    .select()
+    .from(themePurchases)
+    .where(and(eq(themePurchases.checkoutSessionId, session.id), eq(themePurchases.sellerAccountId, event.account)))
+    .limit(1);
+  if (!purchase) return { changed: false, detail: `No theme purchase for Checkout Session ${session.id}.` };
+  if (session.payment_status !== "paid") {
+    return { changed: false, detail: `Checkout Session ${session.id} is ${session.payment_status ?? "unknown"}, not paid; nothing granted.` };
+  }
+  const outcome = await markPurchasePaid(db, purchase, session.payment_intent ?? null);
+  return outcome.changed
+    ? { detail: `Theme purchase ${purchase.id} paid; licence granted.` }
+    : { changed: false, detail: `Theme purchase ${purchase.id} was already paid.` };
+}
+
+/**
+ * A charge on a designer's account was refunded — if it paid for a theme, a
+ * **full** refund ends that licence (`lib/marketplace/terms.ts`). Returns null
+ * when the charge is not a theme purchase, so order reconciliation runs as
+ * before.
+ */
+async function themeRefund(event: StripeEventEnvelope): Promise<HandlerResult | null> {
+  const charge = event.data.object as { payment_intent?: string; amount_refunded?: number };
+  if (!event.account || !charge.payment_intent) return null;
+  const [purchase] = await db
+    .select()
+    .from(themePurchases)
+    .where(and(eq(themePurchases.paymentIntentId, charge.payment_intent), eq(themePurchases.sellerAccountId, event.account)))
+    .limit(1);
+  if (!purchase) return null;
+  if (purchase.status !== "paid") return { changed: false, detail: `Theme purchase ${purchase.id} is ${purchase.status}; nothing to end.` };
+  const refunded = charge.amount_refunded ?? 0;
+  if (!isFullRefund(purchase, refunded)) {
+    return { changed: false, detail: `Theme purchase ${purchase.id} partly refunded (${refunded} of ${purchase.priceMinor}); the licence stands.` };
+  }
+  await db.transaction(async (tx) => {
+    await tx.update(themePurchases).set({ status: "refunded" }).where(eq(themePurchases.id, purchase.id));
+    // Its stores leave it: a store it covered needs another licence to reinstall.
+    await tx.delete(themeLicenceSites).where(eq(themeLicenceSites.purchaseId, purchase.id));
+  });
+  return { detail: `Theme purchase ${purchase.id} fully refunded; licence ended.` };
+}
+
 const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerResult>> = {
+  "checkout.session.completed": themeCheckoutPaid,
+  "checkout.session.async_payment_succeeded": themeCheckoutPaid,
+
   /**
    * The merchant's Connect account changed — verification completed, a
    * capability granted or revoked, new requirements raised.
@@ -389,6 +451,8 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
    * against a permanently wrong ledger.
    */
   "charge.refunded": async (event) => {
+    const theme = await themeRefund(event);
+    if (theme) return theme;
     const charge = event.data.object as {
       id?: string;
       payment_intent?: string;
@@ -1025,13 +1089,14 @@ async function integrationForAccount(accountId: string) {
  * being parked rather than having to guess from Stripe's dashboard.
  */
 const EXPECTED_TYPES = new Set([
-  "checkout.session.completed",
   "charge.dispute.created",
   "invoice.finalized",
   "customer.subscription.trial_will_end",
   "payment_method.attached",
   "payment_method.detached",
   /** Handled today — listed so the expected/unexpected split stays complete. */
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
   "invoice.created",
   "customer.subscription.created",
   "customer.subscription.updated",

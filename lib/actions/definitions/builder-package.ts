@@ -51,7 +51,8 @@ export type ApplyResult = {
   headCode: "kept";
 };
 
-async function applyPackage(
+/** Shared with `marketplace.installTheme`, so an install and an import apply the same rules. */
+export async function applyPackage(
   ctx: ActionContext,
   target: number,
   pkg: ThemePackage,
