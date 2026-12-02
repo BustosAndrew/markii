@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, Building2, LayoutGrid, UserPlus } from "lucide-react";
+import { ArrowLeft, Building2, LayoutGrid, Store, UserPlus } from "lucide-react";
 import { SidebarBrand, SidebarOrgCard } from "@/components/dashboard/sidebar";
 import type { MeResponse } from "@/lib/api/org";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,7 @@ const nav = [
   { href: "/admin", label: "Overview", icon: LayoutGrid },
   { href: "/admin/orgs", label: "Organizations", icon: Building2 },
   { href: "/admin/signups", label: "Sign-ups", icon: UserPlus },
+  { href: "/admin/marketplace", label: "Themes", icon: Store },
 ];
 
 function isActive(pathname: string, href: string) {

@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  Store,
   Users,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
@@ -37,6 +38,7 @@ export const nav = [
   { href: "/dashboard/discounts", label: "Discounts", icon: Percent },
   { href: "/dashboard/memberships", label: "Memberships", icon: KeyRound },
   { href: "/dashboard/websites", label: "Websites", icon: Globe },
+  { href: "/dashboard/marketplace", label: "Marketplace", icon: Store },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/dashboard/payments", label: "Payments", icon: CreditCard },
   { href: "/dashboard/health", label: "Health", icon: ShieldCheck },

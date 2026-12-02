@@ -4623,7 +4623,7 @@ holder's take-down is honoured, D53). A purchase is the **org's** licence for al
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/api/marketplace/themes` | `{ items: MarketplaceTheme[] }` — approved themes: `slug, name, summary, description, previewImages, priceMinor, currency, free, designer { name }, demoUrl, version, themeId, documents, owned, yours`. `cms.read` |
+| `GET` | `/api/marketplace/themes` | `{ items: MarketplaceTheme[] }` — approved themes: `listingId, slug, name, summary, description, previewImages, priceMinor, currency, free, designer { name }, demoUrl, version, themeId, documents, owned, yours`. `listingId` is what `marketplace.buyTheme` takes. `cms.read` |
 | `GET` | `/api/marketplace/themes/:slug` | One theme; also one your org bought after the designer withdrew it. `404` otherwise |
 | `POST` | `/api/marketplace/themes/:slug/install` | `{ siteId, discardUnpublished? }` → the theme-import path: images stored in your org's uploads, then **`builder.importTheme`** into the store's **draft** (`high`, a person; nothing goes live until published). `?dryRun=1`. `409 not_owned`, `409 delisted`, `409 unpublished_changes`. `cms.write` |
 | `GET` | `/api/marketplace/listings` | Your org's listings with `status`, `reviewNote`, `versions[]` and `sales` (a count — never who bought) |

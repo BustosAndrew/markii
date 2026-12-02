@@ -4,6 +4,11 @@ import { GET as adminOrgGET } from "@/app/api/admin/orgs/[id]/route";
 import { GET as adminOrgsGET } from "@/app/api/admin/orgs/route";
 import { GET as adminOverviewGET } from "@/app/api/admin/overview/route";
 import { GET as adminSignupsGET } from "@/app/api/admin/signups/route";
+import { GET as adminMarketplaceGET } from "@/app/api/admin/marketplace/route";
+import { GET as adminMarketplaceListingGET } from "@/app/api/admin/marketplace/[id]/route";
+import { GET as marketplaceListingsGET } from "@/app/api/marketplace/listings/route";
+import { GET as marketplaceThemeGET } from "@/app/api/marketplace/themes/[slug]/route";
+import { GET as marketplaceThemesGET } from "@/app/api/marketplace/themes/route";
 import { GET as analyticsOverviewGET } from "@/app/api/analytics/overview/route";
 import { GET as analyticsSiteGET } from "@/app/api/analytics/sites/[idOrSlug]/route";
 import { GET as billingUsageGET } from "@/app/api/billing/usage/route";
@@ -99,6 +104,13 @@ import type { CategoriesQuery } from "./categories";
 import type { ProductsQuery } from "./products";
 import type { SiteSummary, SitesQuery } from "./sites";
 import type { OrgDomains, SiteDomain } from "./domains";
+import type {
+  ListingStatus,
+  MarketplaceTheme,
+  ReviewListing,
+  ReviewListingDetail,
+  ThemeListing,
+} from "./marketplace";
 import type { StorefrontKey } from "./storefront-keys";
 import type {
   PlatformOrgList,
@@ -415,6 +427,27 @@ export const getPlatformOrg = (idOrSlug: string) =>
   call<PlatformOrgView>(adminOrgGET, `/api/admin/orgs/${idOrSlug}`, undefined, { id: idOrSlug });
 export const getPlatformSignups = (days = 1) =>
   call<PlatformSignups>(adminSignupsGET, "/api/admin/signups", { days });
+
+export const listMarketplaceThemes = () =>
+  call<{ items: MarketplaceTheme[] }>(marketplaceThemesGET, "/api/marketplace/themes");
+
+export const getMarketplaceTheme = (slug: string) =>
+  call<MarketplaceTheme>(marketplaceThemeGET, `/api/marketplace/themes/${slug}`, undefined, { slug });
+
+export const listMyThemeListings = () =>
+  call<{ items: ThemeListing[] }>(marketplaceListingsGET, "/api/marketplace/listings");
+
+export const listReviewQueue = (status?: ListingStatus) =>
+  call<{ items: ReviewListing[] }>(
+    adminMarketplaceGET,
+    "/api/admin/marketplace",
+    status ? { status } : undefined,
+  );
+
+export const getReviewListing = (id: number) =>
+  call<ReviewListingDetail>(adminMarketplaceListingGET, `/api/admin/marketplace/${id}`, undefined, {
+    id: String(id),
+  });
 
 export const listSessions = () =>
   call<{ items: SessionRecord[] }>(orgSessionsGET, "/api/org/sessions");

@@ -35,6 +35,8 @@ const MARKETPLACE_API_LIVE = true;
 export type ListingStatus = "draft" | "pending" | "listed" | "rejected" | "delisted";
 
 export type MarketplaceTheme = {
+  /** `marketplace.buyTheme` takes this, not the slug. */
+  listingId: number;
   slug: string;
   name: string;
   summary: string;
@@ -153,18 +155,18 @@ export const installTheme = (slug: string, input: { siteId: number; discardUnpub
 
 export type ReviewListing = Omit<ThemeListing, "sales" | "versions"> & { designer: { orgId: string; name: string; slug: string } };
 
+export type ReviewListingDetail = Omit<ThemeListing, "sales" | "versions"> & {
+  orgId: string;
+  demoUrl: string | null;
+  latest: { version: number; themeId: string; documents: number; images: number; bytes: number; packageUrl: string | null } | null;
+};
+
 export const listReviewQueue = (status?: ListingStatus, init?: RequestInit) =>
   callWhenLive(MARKETPLACE_API_LIVE, SECTION, () => apiGet<{ items: ReviewListing[] }>("/api/admin/marketplace", status ? { status } : undefined, init));
 
 export const getReviewListing = (id: number, init?: RequestInit) =>
   callWhenLive(MARKETPLACE_API_LIVE, SECTION, () =>
-    apiGet<
-      Omit<ThemeListing, "sales" | "versions"> & {
-        orgId: string;
-        demoUrl: string | null;
-        latest: { version: number; themeId: string; documents: number; images: number; bytes: number; packageUrl: string | null } | null;
-      }
-    >(`/api/admin/marketplace/${id}`, undefined, init),
+    apiGet<ReviewListingDetail>(`/api/admin/marketplace/${id}`, undefined, init),
   );
 
 /** A rejection needs a `note` (shown to the designer). */

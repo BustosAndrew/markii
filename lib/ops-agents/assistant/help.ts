@@ -237,6 +237,20 @@ Editing a design needs the owner, administrator or developer role; other roles c
       links: [{ label: "Websites", href: "/dashboard/websites" }],
     },
     {
+      id: "theme_marketplace",
+      title: "Theme marketplace",
+      summary: "Browse, buy, install and sell storefront themes.",
+      body: `The marketplace is Marketplace in the dashboard.
+
+Browse themes other stores have listed. A free theme, a theme you already own, or one of your own listings installs into a store's unpublished draft — shoppers see nothing until you publish. A paid theme is paid to the designer through their own Stripe account; Markii takes nothing. After Stripe checkout, the theme page checks the payment with Stripe; landing back on the page is not itself proof of purchase.
+
+To sell: open the Sell tab, pick a store whose published design you want to list, and submit it for review. Preview images must be your own uploads. A price needs Stripe connected (Payments). Markii reviews a listing before buyers see it. Withdrawing takes it off the marketplace; organizations that already bought it can still reinstall what they paid for.`,
+      links: [
+        { label: "Marketplace", href: "/dashboard/marketplace" },
+        { label: "Payments", href: "/dashboard/payments" },
+      ],
+    },
+    {
       id: "merchant_agents",
       title: "Markii's agents, MCP and the API",
       summary: "Which agent does what, the beta allowance, and connecting your own AI tools.",

@@ -14,6 +14,8 @@ import { visibleToBuyers, type ListingStatus } from "./rules";
  */
 
 export type MarketplaceTheme = {
+  /** Needed to buy: `marketplace.buyTheme` takes a listing id, not a slug. */
+  listingId: number;
   slug: string;
   name: string;
   summary: string;
@@ -72,6 +74,7 @@ async function themesView(listings: ThemeListing[], buyerOrgId: string): Promise
     const demo = demos.find((s) => s.id === l.sourceSiteId);
     return [
       {
+        listingId: l.id,
         slug: l.slug,
         name: l.name,
         summary: l.summary,
