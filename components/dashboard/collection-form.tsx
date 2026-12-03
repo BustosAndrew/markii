@@ -9,7 +9,7 @@ import {
   type Collection,
 } from "@/lib/api/commerce";
 import { ApiClientError, type Site } from "@/lib/api/types";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
 
@@ -28,6 +28,7 @@ export function CollectionForm({ sites, collection }: { sites: Site[]; collectio
   const [redirectOldLink, setRedirectOldLink] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const siteSlug = collection ? sites.find((s) => s.id === collection.storeId)?.slug : undefined;
   const handleChanged = editing && collection && handle.trim() !== collection.handle;
 
   async function onSubmit(e: React.FormEvent) {
@@ -214,9 +215,16 @@ export function CollectionForm({ sites, collection }: { sites: Site[]; collectio
 
       <FieldError>{error}</FieldError>
 
-      <Button type="submit" disabled={busy}>
-        {busy ? "Saving…" : editing ? "Save" : "Create collection"}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy}>
+          {busy ? "Saving…" : editing ? "Save" : "Create collection"}
+        </Button>
+        {editing && collection && siteSlug ? (
+          <ButtonLink href={`/dashboard/websites/${siteSlug}/languages/collection/${collection.id}`} variant="secondary">
+            Translate
+          </ButtonLink>
+        ) : null}
+      </div>
     </form>
   );
 }

@@ -84,7 +84,7 @@ API-independent work so you don't outrun the backend") no longer applies to A, B
 | Site builder | §19 | ✅ **LIVE, screens built** (D51 M1–M7 · D53) | `/dashboard/websites/[slug]/design` — editor, live preview, brand agent, templates/regions/bindings (M4), page SEO + agent documents (M5), custom CSS/HTML/classes and Theme-tab custom scripts (M6); breakpoint switcher, multi-select, copy/paste, saved blocks (M7); **theme copy/export/import and Next.js export** on the Theme tab (D53). Storefront keys: website settings, Exported storefront |
 | **Brand agent** | §27 | ✅ **LIVE, screen built** (beta, 2026-11-02) | Lives in the site editor, not a drawer: directory `surface: "editor"`, and the Agents menu navigates to `href`. Edits the draft directly; Stop is `stopBrandAgent` |
 | Theme marketplace | §29 | ✅ **LIVE, screens built** (2026-11-30, D54) | `/dashboard/marketplace` browse/buy/install; Sell tab for listings; `/admin/marketplace` for operators |
-| **Multi-language content** | §30 | ✅ **LIVE, no screens yet** (2026-12-03, D55) · **needs migration 0057** | Language settings per store and a translation editor — see the 🔴 note below. `lib/api/translations.ts` |
+| **Multi-language content** | §30 | ✅ **LIVE, screens built** (2026-12-03, D55) · **needs migration 0057** | `/dashboard/websites/[slug]/languages` — store languages and translations; Translate on product, collection, post and page editors |
 | Channels, Test Lab | §10 · §12 · §20 | ⛔ Deferred | Out of launch scope — do not start |
 | Platform admin | §26 | ✅ LIVE, screens built | `/admin` when `me.operator`. Suspend/reinstate, **Reset MFA**, and **theme marketplace review**. Never on merchant nav for anyone else |
 
@@ -533,13 +533,15 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
-### 🔴 New 2026-12-03 — multi-language content (D55) — **screens needed**
+### 🟢 New 2026-12-03 — multi-language content (D55) — screens built
 
 Contract: `docs/API.md` §30; typed client `lib/api/translations.ts`. **Needs migration 0057** — until
 it is applied every route and action here answers 500. The storefront side is done (prefixed routes,
-switcher, hreflang, sitemap, `llms.txt`, translated labels, Stripe's form); what is missing is the
-merchant's way in. `Site` now carries `defaultLanguage` and `languages` — **`PATCH /api/sites/:id`
-refuses both by name**, so the settings form must call the action, not the site PATCH.
+switcher, hreflang, sitemap, `llms.txt`, translated labels, Stripe's form). `Site` now carries
+`defaultLanguage` and `languages` — **`PATCH /api/sites/:id` refuses both by name**, so the settings
+form calls the action, not the site PATCH.
+
+**Built 2026-12-03** at `/dashboard/websites/[slug]/languages` (`StoreLanguagesForm`, overview, `TranslationEditor`); Translate on the product, collection and post forms and in the site editor's Pages tab. The preview language select is `{previewUrl}/{code}`.
 
 - **Languages** (store settings, `cms.write`): *Store language* (what the products and pages are
   written in) and up to six more, chosen from `getTranslationOverview().available` (show

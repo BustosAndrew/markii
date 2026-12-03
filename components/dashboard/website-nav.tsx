@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 /**
- * Tabs for one store: overview, design, blog, forms, redirects. Design is the
+ * Tabs for one store: overview, design, blog, forms, redirects, languages. Design is the
  * editor; the rest are ordinary dashboard pages on this website.
  */
 export function WebsiteNav({ slug }: { slug: string }) {
@@ -17,6 +17,7 @@ export function WebsiteNav({ slug }: { slug: string }) {
     { href: `${base}/blog`, label: "Blog", match: "prefix" as const },
     { href: `${base}/forms`, label: "Forms", match: "prefix" as const },
     { href: `${base}/redirects`, label: "Redirects", match: "prefix" as const },
+    { href: `${base}/languages`, label: "Languages", match: "prefix" as const },
   ];
 
   return (

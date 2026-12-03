@@ -29,3 +29,11 @@ export function validationIssueMessage(error: unknown): string | undefined {
   }
   return undefined;
 }
+
+/** `400 VALIDATION_ERROR` `details.field` — translations send `fields.{key}`. */
+export function validationField(error: unknown): string | undefined {
+  if (!(error instanceof ApiClientError) || error.status !== 400) return undefined;
+  if (!error.details || typeof error.details !== "object" || Array.isArray(error.details)) return undefined;
+  const field = (error.details as { field?: unknown }).field;
+  return typeof field === "string" && field.trim() ? field.trim() : undefined;
+}

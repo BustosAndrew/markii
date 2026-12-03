@@ -59,6 +59,7 @@ import { listMembershipTiers } from "@/lib/api/memberships";
 import { listProducts } from "@/lib/api/products";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { ApiClientError } from "@/lib/api/types";
+import { languagePath, splitLanguagePrefix } from "@markii/renderer/languages";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/error-state";
 import { BrandChat } from "./brand-chat";
@@ -163,7 +164,14 @@ export function DesignEditor({
   canEdit,
   canWriteScripts = false,
 }: {
-  site: { id: number; slug: string; name: string; storefrontUrl: string | null };
+  site: {
+    id: number;
+    slug: string;
+    name: string;
+    storefrontUrl: string | null;
+    defaultLanguage?: string;
+    languages?: string[];
+  };
   canEdit: boolean;
   /** `cms.scripts` — may edit the storefront's custom scripts (M6). */
   canWriteScripts?: boolean;
@@ -186,6 +194,9 @@ export function DesignEditor({
   const announce = useCallback((text: string) => setAnnouncement((a) => ({ text, n: a.n + 1 })), []);
   const [tab, setTab] = useState<Tab>("agent");
   const [preview, setPreview] = useState<{ url: string; origin: string; basePath: string } | null>(null);
+  const defaultLanguage = site.defaultLanguage ?? "en";
+  const extraLanguages = site.languages ?? [];
+  const [previewLang, setPreviewLang] = useState(defaultLanguage);
   const [frameSrc, setFrameSrc] = useState<string | null>(null);
   const [lock, setLock] = useState<AgentLock>({ active: false, sessionId: null, expiresAt: null });
   const [busy, setBusy] = useState(false);
@@ -224,12 +235,15 @@ export function DesignEditor({
   const reloadFrame = useCallback(
     (path = pathRef.current) => {
       if (!preview) return;
-      pathRef.current = path;
+      const { lang, rest } = splitLanguagePrefix(path);
+      const unprefixed = lang ? rest || "/" : path;
+      pathRef.current = unprefixed;
       nonceRef.current += 1;
-      const target = `${preview.url}${path === "/" ? "" : path}`;
+      const shown = languagePath(unprefixed, previewLang, defaultLanguage);
+      const target = `${preview.url}${shown === "/" ? "" : shown}`;
       setFrameSrc(`${target}${target.includes("?") ? "&" : "?"}__r=${nonceRef.current}`);
     },
-    [preview],
+    [preview, previewLang, defaultLanguage],
   );
 
   const refresh = useCallback(async () => {
@@ -338,6 +352,13 @@ export function DesignEditor({
     };
   }, [site.id, canEdit]);
 
+  useEffect(() => {
+    if (!preview) return;
+    reloadFrame(pathRef.current);
+    // Language only: the first-frame effect below still loads "/".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewLang]);
+
   // First frame once the preview exists, and a fresh session before the old one lapses.
   useEffect(() => {
     if (!preview) return;
@@ -398,7 +419,10 @@ export function DesignEditor({
         setTab((t) => (t === "agent" ? t : "layers"));
       }
       if (d?.type === "markii:location" && typeof d.path === "string" && d.path.startsWith(preview.basePath)) {
-        pathRef.current = d.path.slice(preview.basePath.length).replace(/[?&]__r=\d+/, "").replace(/\?$/, "") || "/";
+        const raw = d.path.slice(preview.basePath.length).replace(/[?&]__r=\d+/, "").replace(/\?$/, "") || "/";
+        const { lang, rest } = splitLanguagePrefix(raw);
+        if (lang) setPreviewLang(lang);
+        pathRef.current = lang ? rest || "/" : raw;
       }
     };
     window.addEventListener("message", onMessage);
@@ -785,6 +809,21 @@ export function DesignEditor({
             );
           })}
         </div>
+        {extraLanguages.length > 0 ? (
+          <select
+            aria-label="Preview language"
+            className="rounded-[var(--radius-control)] border border-border bg-surface px-2 py-1 text-xs text-foreground"
+            value={previewLang}
+            onChange={(e) => setPreviewLang(e.target.value)}
+          >
+            <option value={defaultLanguage}>{defaultLanguage}</option>
+            {extraLanguages.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <Button variant="ghost" aria-label="Undo" disabled={readOnly || busy || undoStack.length === 0} onClick={() => void undo()}>
           <Undo2 className="h-4 w-4" />
         </Button>
@@ -926,6 +965,7 @@ export function DesignEditor({
                 currentSeo={page?.seo ?? {}}
                 disabled={readOnly || busy}
                 tiers={tiers}
+                translateBase={`/dashboard/websites/${site.slug}/languages`}
                 onOpen={(id) => void openDocument(id, started.pages.find((x) => x.id === id)?.path ?? "/")}
                 onCreate={async (handle, title) => {
                   const out = await run(() => createDesignPage(sid, handle, title), "builder.createPage");
@@ -945,6 +985,7 @@ export function DesignEditor({
                 regions={started.regions}
                 currentId={pageId}
                 disabled={readOnly || busy}
+                translateBase={`/dashboard/websites/${site.slug}/languages`}
                 onOpen={(d) => void openDocument(d.id, started.templates.some((t) => t.handle === d.handle) ? d.previewPath : null)}
                 onCustomize={async (kind, handle) => {
                   const out =

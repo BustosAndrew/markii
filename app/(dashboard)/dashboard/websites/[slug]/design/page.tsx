@@ -29,7 +29,14 @@ export default async function DesignEditorPage({ params }: { params: Promise<{ s
     <div>
       <WebsiteNav slug={site.slug} />
       <DesignEditor
-        site={{ id: site.id, slug: site.slug, name: site.name, storefrontUrl: site.storefrontUrl || null }}
+        site={{
+          id: site.id,
+          slug: site.slug,
+          name: site.name,
+          storefrontUrl: site.storefrontUrl || null,
+          defaultLanguage: site.defaultLanguage,
+          languages: site.languages,
+        }}
         canEdit={canWriteCms(meResult.data?.role)}
         canWriteScripts={canWriteScripts(meResult.data?.role)}
       />

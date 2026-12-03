@@ -14,7 +14,7 @@ import type { TaxProvider } from "@/lib/api/tax-shipping";
 import { currencyExponent, decimalMinor, parseDecimalToMinor } from "@markii/renderer/money";
 import { uploadProductImage } from "@/lib/api/uploads";
 import { ApiClientError, type Category, type Product, type Site } from "@/lib/api/types";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
@@ -73,6 +73,7 @@ export function ProductForm({
     Product["grantsRenewalInterval"]
   >(product?.grantsRenewalInterval ?? "none");
   const [redirectOldLink, setRedirectOldLink] = useState(true);
+  const siteSlug = product ? sites.find((s) => s.id === product.siteId)?.slug : undefined;
   const slugChanged = mode === "edit" && Boolean(product) && slug.trim() !== (product?.slug ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -489,6 +490,11 @@ export function ProductForm({
         </Button>
         {mode === "edit" && product ? (
           <>
+            {siteSlug ? (
+              <ButtonLink href={`/dashboard/websites/${siteSlug}/languages/product/${product.id}`} variant="secondary">
+                Translate
+              </ButtonLink>
+            ) : null}
             <Button
               type="button"
               variant="secondary"

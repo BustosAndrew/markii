@@ -230,7 +230,7 @@ The readiness score on the Health page checks your store and catalog against fix
 - The size buttons at the top of the editor (All, 640+, 768+, 1024+) choose both what the preview shows and which screen size your style changes apply to. Styles start from All screens and each larger size can override them; the inspector shows what an unset style inherits.
 - In the Layers tab you can select several blocks (Shift or Ctrl/Cmd), move them together (drag, or Alt + arrow keys), and copy, cut, paste or duplicate with the usual shortcuts — including pasting onto another page. To reuse a block, select it and use "Save as a reusable block" in the inspector; it then appears under Add → Saved blocks for every page of that store.
 - The Theme tab can copy another of your stores' design into this draft, export or import a theme file, and download the storefront as a Next.js app you host yourself. Copies and imports replace the draft only — shoppers see nothing until you publish — and custom scripts never travel with them. An exported app reads your live catalogue and design from Markii and checks out here; members-only products need a storefront key from that website's settings (Exported storefront).
-- Each website has Blog, Forms and Redirects tabs beside Design. Blog posts are Markdown and publish on their own (a live post updates as soon as you save). Forms are live at /forms/{handle} as soon as they exist; submissions and the sender blocklist are under Forms. Redirects send an old link to its new place and take effect as soon as you save — they never hide a live page. Changing a product slug or collection handle can leave a redirect from the old address.
+- Each website has Blog, Forms, Redirects and Languages tabs beside Design. Blog posts are Markdown and publish on their own (a live post updates as soon as you save). Forms are live at /forms/{handle} as soon as they exist; submissions and the sender blocklist are under Forms. Redirects send an old link to its new place and take effect as soon as you save — they never hide a live page. Changing a product slug or collection handle can leave a redirect from the old address. Languages is where you offer the store in other languages and translate products, collections, posts and published pages.
 - Owners and administrators can export the whole store (customers, orders, catalogue and design) from website settings under Move this store, to import into a self-hosted Markii. That file holds customers' personal data.
 
 Editing a design needs the owner, administrator or developer role; other roles can view it.`,
@@ -262,8 +262,8 @@ Markii translates the store's fixed wording itself — Add to cart, the cart and
 
 Not translated yet: cart line names and order emails, product option names, form labels and search, which works in the store's own language. Prices look the same in every language.
 
-The dashboard screens for choosing languages and translating are not available yet. Until they are, it can be done through the API or an MCP client, with the translations.setLanguages, translations.setCatalog and translations.setContent actions.`,
-      links: [{ label: "Team and API tokens", href: "/dashboard/settings/team" }],
+Open Languages on a website to choose the store's own language and up to six more. Adding a language makes that address live at once. Translate a product, collection, post or published page from its editor (Translate) or from the Languages list. An unpublished page cannot be translated until you publish it. If you later change the original, its translation is marked Outdated until you update it.`,
+      links: [{ label: "Websites", href: "/dashboard/websites" }],
     },
     {
       id: "merchant_agents",

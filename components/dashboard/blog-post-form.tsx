@@ -19,7 +19,7 @@ import type { PageSeo } from "@markii/renderer/types";
 import { UndoBar } from "@/components/dashboard/undo-bar";
 import { WhoCanReadSelect, type AccessTier } from "@/components/dashboard/who-can-read-select";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
@@ -300,6 +300,11 @@ export function BlogPostForm({
             <Button type="submit" disabled={busy}>
               {busy ? "Saving…" : "Save"}
             </Button>
+            {editing && post ? (
+              <ButtonLink href={`/dashboard/websites/${siteSlug}/languages/post/${post.id}`} variant="secondary">
+                Translate
+              </ButtonLink>
+            ) : null}
             {editing && post && status === "draft" ? (
               <>
                 <Button
@@ -385,7 +390,14 @@ export function BlogPostForm({
             ) : null}
           </div>
         ) : (
-          <p className="text-sm text-muted">You can view this post but not change it.</p>
+          <div className="space-y-2">
+            <p className="text-sm text-muted">You can view this post but not change it.</p>
+            {editing && post ? (
+              <ButtonLink href={`/dashboard/websites/${siteSlug}/languages/post/${post.id}`} variant="secondary">
+                Translate
+              </ButtonLink>
+            ) : null}
+          </div>
         )}
       </form>
 

@@ -63,6 +63,10 @@ import { GET as formBlocklistGET } from "@/app/api/sites/[idOrSlug]/form-blockli
 import { GET as blogPostsGET } from "@/app/api/sites/[idOrSlug]/blog/posts/route";
 import { GET as blogPostGET } from "@/app/api/sites/[idOrSlug]/blog/posts/[postId]/route";
 import { GET as redirectsGET } from "@/app/api/sites/[idOrSlug]/redirects/route";
+import { GET as translationsGET } from "@/app/api/sites/[idOrSlug]/translations/route";
+import { GET as translationEntityGET } from "@/app/api/sites/[idOrSlug]/translations/[kind]/[entityId]/route";
+import { GET as builderSiteGET } from "@/app/api/builder/sites/[idOrSlug]/route";
+import { GET as builderPageGET } from "@/app/api/builder/sites/[idOrSlug]/pages/[pageId]/route";
 import { GET as collectionGET } from "@/app/api/collections/[idOrHandle]/route";
 import { GET as orgDomainsGET } from "@/app/api/settings/domains/route";
 import { buildQuery, type QueryValue } from "./client";
@@ -112,6 +116,8 @@ import type {
   ThemeListing,
 } from "./marketplace";
 import type { StorefrontKey } from "./storefront-keys";
+import type { EntityTranslations, TranslationKind, TranslationOverview } from "./translations";
+import type { DesignSummary, PageDocument } from "./builder";
 import type {
   PlatformOrgList,
   PlatformOrgListQuery,
@@ -514,6 +520,26 @@ export const getSiteBlogPost = (idOrSlug: string, postId: number) =>
   call<BlogPost>(blogPostGET, `/api/sites/${idOrSlug}/blog/posts/${postId}`, undefined, {
     idOrSlug,
     postId: String(postId),
+  });
+
+export const getTranslationOverview = (idOrSlug: string) =>
+  call<TranslationOverview>(translationsGET, `/api/sites/${idOrSlug}/translations`, undefined, { idOrSlug });
+
+export const getEntityTranslations = (idOrSlug: string, kind: TranslationKind, entityId: number) =>
+  call<EntityTranslations>(
+    translationEntityGET,
+    `/api/sites/${idOrSlug}/translations/${kind}/${entityId}`,
+    undefined,
+    { idOrSlug, kind, entityId: String(entityId) },
+  );
+
+export const getDesignSummary = (idOrSlug: string) =>
+  call<DesignSummary>(builderSiteGET, `/api/builder/sites/${idOrSlug}`, undefined, { idOrSlug });
+
+export const getDesignPageDocument = (idOrSlug: string, pageId: number) =>
+  call<PageDocument>(builderPageGET, `/api/builder/sites/${idOrSlug}/pages/${pageId}`, undefined, {
+    idOrSlug,
+    pageId: String(pageId),
   });
 
 export const listSiteRedirects = (

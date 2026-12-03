@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { BlockRegistry, DesignPage, DesignTokens, PageSeo, SavedBlock, SharedDocument, ThemeId } from "@/lib/api/builder";
 import { WhoCanReadSelect, type AccessTier } from "@/components/dashboard/who-can-read-select";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
 
@@ -146,6 +146,7 @@ export function PagesPanel({
   onSetAccess,
   onDelete,
   onRestore,
+  translateBase,
 }: {
   pages: DesignPage[];
   currentId: number | null;
@@ -160,6 +161,8 @@ export function PagesPanel({
   onSetAccess?: (id: number, requiresTierId: number | null) => void;
   onDelete: (id: number) => void;
   onRestore: (id: number) => void;
+  /** `/dashboard/websites/{slug}/languages` — Translate opens the published copy. */
+  translateBase?: string;
 }) {
   const [title, setTitle] = useState("");
   const [handle, setHandle] = useState("");
@@ -179,6 +182,11 @@ export function PagesPanel({
               {p.requiresTierId != null ? <span className="ml-1 text-xs text-muted">· members only</span> : null}
               {!p.published && !p.deleted ? <span className="ml-1 text-xs text-muted">· not published</span> : null}
             </button>
+            {translateBase && !p.deleted ? (
+              <ButtonLink href={`${translateBase}/document/${p.id}`} variant="ghost" className="px-2 py-1 text-xs">
+                Translate
+              </ButtonLink>
+            ) : null}
             {p.handle !== "home" ? (
               p.deleted ? (
                 <Button variant="ghost" disabled={disabled} onClick={() => onRestore(p.id)}>
@@ -268,6 +276,7 @@ export function SharedLayoutsPanel({
   onCustomize,
   onReset,
   onRestore,
+  translateBase,
 }: {
   templates: SharedDocument[];
   regions: SharedDocument[];
@@ -277,6 +286,7 @@ export function SharedLayoutsPanel({
   onCustomize: (kind: "template" | "region", handle: string) => void;
   onReset: (id: number) => void;
   onRestore: (id: number) => void;
+  translateBase?: string;
 }) {
   const row = (kind: "template" | "region", d: SharedDocument) => (
     <li key={d.handle} className="space-y-1">
@@ -295,6 +305,11 @@ export function SharedLayoutsPanel({
             {d.title} <span className="text-xs">· {d.deleted ? "reset at next publish" : "built-in"}</span>
           </span>
         )}
+        {translateBase && d.customized && d.id !== null && !d.deleted ? (
+          <ButtonLink href={`${translateBase}/document/${d.id}`} variant="ghost" className="px-2 py-1 text-xs">
+            Translate
+          </ButtonLink>
+        ) : null}
         {d.customized && d.id !== null ? (
           <Button variant="ghost" disabled={disabled} onClick={() => onReset(d.id!)} aria-label={`Reset ${d.title} to the built-in layout`}>
             Reset
