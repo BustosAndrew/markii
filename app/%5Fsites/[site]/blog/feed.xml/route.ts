@@ -1,7 +1,7 @@
 import { logTraffic } from "@/lib/agents";
 import { storefrontPosts } from "@/lib/blog/queries";
 import { BLOG_FEED_SIZE, excerptOf } from "@/lib/blog/rules";
-import { loadSite, storefrontHalted } from "@/lib/storefront";
+import { loadSite, storefrontHalted, contentLanguage } from "@/lib/storefront";
 
 /**
  * `/blog/feed.xml` — RSS 2.0 of the latest live posts: what feed readers and
@@ -19,7 +19,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ site: st
   await logTraffic({ siteId: data.site.id, path: "/blog/feed.xml", userAgent: req.headers.get("user-agent") });
 
   const base = data.baseUrl.replace(/\/$/, "");
-  const { posts } = await storefrontPosts(data.site.id, { limit: BLOG_FEED_SIZE });
+  const { posts } = await storefrontPosts(data.site.id, { limit: BLOG_FEED_SIZE, language: contentLanguage(data) });
   const items = posts
     .map((p) => {
       const url = `${base}/blog/${p.handle}`;

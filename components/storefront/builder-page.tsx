@@ -34,7 +34,7 @@ export function StorefrontBuilderPage({
   const ctx = builderContext(data, { documentId, ...extra });
   ctx.values = { ...ctx.values, ...scope };
   return (
-    <ThemeRoot themeId={data.site.themeId} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={data.site.themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
       {before}
       <StoreTop data={data} />
       <BuilderPage tree={tree} ctx={ctx} />

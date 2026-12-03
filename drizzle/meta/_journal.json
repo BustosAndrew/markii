@@ -400,6 +400,13 @@
       "when": 1796103750361,
       "tag": "0056_theme_licence_options",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796297727892,
+      "tag": "0057_multi_language",
+      "breakpoints": true
     }
   ]
 }

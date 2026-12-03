@@ -90,7 +90,7 @@ describe("drawing a members-only post", () => {
     );
     expect(out).toContain("This post is for Tea Club members.");
     expect(out).toContain('href="https://leaf.test/account"');
-    expect(out).toMatch(/href="https:\/\/leaf.test\/p\/monthly">Monthly<\/a><\/span><span> or <a href="https:\/\/leaf.test\/p\/yearly">Yearly/);
+    expect(out).toMatch(/href="https:\/\/leaf.test\/p\/monthly">Monthly<\/a> or <a href="https:\/\/leaf.test\/p\/yearly">Yearly<\/a>\./);
   });
 
   it("does not point at nothing when no product grants the tier", async () => {

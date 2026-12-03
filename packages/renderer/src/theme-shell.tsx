@@ -33,7 +33,11 @@ function themeStyle(t: ThemeTokens): CSSProperties {
   };
 }
 
-export function ThemeShell({ theme, children }: { theme: ThemeTokens; children: ReactNode }) {
+/**
+ * `lang` (multi-language content) marks the whole storefront in the language
+ * it renders in, for screen readers, browser translation and search engines.
+ */
+export function ThemeShell({ theme, lang, children }: { theme: ThemeTokens; lang?: string; children: ReactNode }) {
   return (
     <>
       <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -42,7 +46,7 @@ export function ThemeShell({ theme, children }: { theme: ThemeTokens; children: 
       <style dangerouslySetInnerHTML={{ __html: themeStylesheet(theme) }} />
       {/* Once per page, after the theme and before any builder document's node styles (`./block-css`). */}
       <style dangerouslySetInnerHTML={{ __html: BLOCK_CSS }} />
-      <div className="sf-shell" data-theme={theme.id as ThemeId} style={themeStyle(theme)}>
+      <div className="sf-shell" data-theme={theme.id as ThemeId} lang={lang} style={themeStyle(theme)}>
         {children}
       </div>
     </>

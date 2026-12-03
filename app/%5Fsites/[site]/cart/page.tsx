@@ -23,7 +23,7 @@ export default async function CartPage({ params }: Props) {
   const themeId = site.themeId ?? "studio";
 
   return (
-    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
       <StoreTop data={data} minimal />
       <main className="sf-main">
         <CartCheckout
@@ -33,6 +33,8 @@ export default async function CartPage({ params }: Props) {
             stripe: Boolean(site.paymentProviders?.stripe),
             x402: Boolean(site.paymentProviders?.x402),
           }}
+          labels={data.labels.cart}
+          lang={data.lang}
         />
       </main>
       <StoreFooter data={data} minimal />

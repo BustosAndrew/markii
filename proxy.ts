@@ -6,6 +6,8 @@ import {
   type PreviewRequest,
 } from "./lib/builder/preview-url";
 import { normalizeHost, resolveCustomDomain } from "./lib/domains";
+import { LANGUAGE_HEADER, PATH_HEADER } from "./lib/i18n/header";
+import { splitLanguagePrefix } from "./packages/renderer/src/languages";
 import { CROSS_ORIGIN_REFUSAL, crossOriginWriteRefused } from "./lib/http/cross-origin";
 import {
   cspHeaderName,
@@ -46,6 +48,9 @@ function storefrontCspFor(req: NextRequest, rest: string, opts: { preview: boole
   headers.delete("x-nonce");
   headers.delete("content-security-policy");
   headers.delete("content-security-policy-report-only");
+  // Only the proxy says which language a path asked for (`withLanguage`).
+  headers.delete(LANGUAGE_HEADER);
+  headers.set(PATH_HEADER, rest);
   const mode = cspMode();
   const isApi = rest === "/api" || rest.startsWith("/api/");
   if (mode === "off" || isApi) return { headers, apply: (res) => res };
@@ -67,6 +72,17 @@ function storefrontCspFor(req: NextRequest, rest: string, opts: { preview: boole
       return res;
     },
   };
+}
+
+/**
+ * Multi-language content: a storefront path may start with a language code
+ * (`/fr/p/shirt`). The prefix is stripped — every storefront route serves every
+ * language — and the language travels on `LANGUAGE_HEADER`, set after the
+ * client's own copy was deleted. Stripped *before* the CSP is chosen, so
+ * `/fr/cart` is as sensitive as `/cart` and `/fr/api/…` is an API call.
+ */
+function withLanguage(path: string): { lang: string | null; rest: string } {
+  return splitLanguagePrefix(path);
 }
 
 /**
@@ -92,10 +108,12 @@ function previewResponse(req: NextRequest, preview: PreviewRequest): NextRespons
       { status: 403, headers: guard },
     );
   }
+  const { lang, rest } = withLanguage(preview.rest);
   const url = req.nextUrl.clone();
-  url.pathname = `/_sites/${preview.slug}${preview.rest}`;
-  const csp = storefrontCspFor(req, preview.rest, { preview: true });
+  url.pathname = `/_sites/${preview.slug}${rest === "/" ? "" : rest}`;
+  const csp = storefrontCspFor(req, rest, { preview: true });
   csp.headers.set(PREVIEW_TOKEN_HEADER, preview.token);
+  if (lang) csp.headers.set(LANGUAGE_HEADER, lang);
   const res = NextResponse.rewrite(url, { request: { headers: csp.headers } });
   for (const [k, v] of Object.entries(guard)) res.headers.set(k, v);
   return csp.apply(res);
@@ -144,9 +162,13 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
   if (directSlug) {
     const throttled = throttleStorefront(req, directSlug, waitUntil);
     if (throttled) return throttled;
-    const rest = req.nextUrl.pathname.replace(/^\/_sites\/[^/]+/, "") || "/";
+    const { lang, rest } = withLanguage(req.nextUrl.pathname.replace(/^\/_sites\/[^/]+/, "") || "/");
     const csp = storefrontCspFor(req, rest, { preview: false });
-    return csp.apply(NextResponse.next({ request: { headers: csp.headers } }));
+    if (!lang) return csp.apply(NextResponse.next({ request: { headers: csp.headers } }));
+    csp.headers.set(LANGUAGE_HEADER, lang);
+    const url = req.nextUrl.clone();
+    url.pathname = `/_sites/${directSlug}${rest === "/" ? "" : rest}`;
+    return csp.apply(NextResponse.rewrite(url, { request: { headers: csp.headers } }));
   }
 
   const host = normalizeHost(req.headers.get("host") ?? "");
@@ -197,7 +219,9 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
   if (throttled) return throttled;
 
   const url = req.nextUrl.clone();
-  const csp = storefrontCspFor(req, url.pathname, { preview: false });
-  url.pathname = `/_sites/${slug}${url.pathname === "/" ? "" : url.pathname}`;
+  const { lang, rest } = withLanguage(url.pathname);
+  const csp = storefrontCspFor(req, rest, { preview: false });
+  if (lang) csp.headers.set(LANGUAGE_HEADER, lang);
+  url.pathname = `/_sites/${slug}${rest === "/" ? "" : rest}`;
   return csp.apply(NextResponse.rewrite(url, { request: { headers: csp.headers } }));
 }

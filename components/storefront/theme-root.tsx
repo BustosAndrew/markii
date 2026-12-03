@@ -8,6 +8,7 @@ export function ThemeRoot({
   themeId,
   theme: resolved,
   preview = false,
+  lang,
   children,
 }: {
   themeId?: string | null;
@@ -18,12 +19,14 @@ export function ThemeRoot({
   theme?: ThemeTokens;
   /** The builder's live preview (D51): adds the preview bridge. Never true for a shopper. */
   preview?: boolean;
+  /** The language the page renders in (`data.lang`). */
+  lang?: string;
   children: ReactNode;
 }) {
   const theme = resolved ?? getTheme(themeId);
   return (
     <>
-      <ThemeShell theme={theme}>{children}</ThemeShell>
+      <ThemeShell theme={theme} lang={lang}>{children}</ThemeShell>
       {preview ? <PreviewBridge /> : null}
     </>
   );

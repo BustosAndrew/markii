@@ -125,6 +125,15 @@ export const sites = pgTable(
      * would be sending on their behalf without being asked.
      */
     abandonedCartEmails: boolean("abandoned_cart_emails").notNull().default(false),
+    /**
+     * Multi-language content (migration 0057): the language the store is
+     * written in, served unprefixed, and the further languages it offers at
+     * `/{code}/…`. Codes come from `STORE_LANGUAGES` (`@markii/renderer/i18n`)
+     * — only languages whose storefront labels Markii has translated.
+     * `languages` never contains `defaultLanguage`.
+     */
+    defaultLanguage: text("default_language").notNull().default("en"),
+    languages: jsonb("languages").$type<string[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -3604,3 +3613,44 @@ export const themeLicenceSites = pgTable(
     index("theme_licence_sites_purchase_idx").on(t.purchaseId),
   ],
 );
+
+/**
+ * Multi-language content (migration 0057): what a merchant wrote, in another
+ * of their store's languages. One row per store, language and thing
+ * translated — a product, a collection, a blog post, or a builder document
+ * (page, template or region) — holding only the fields translated so far.
+ * Anything missing shows in the store's own language.
+ *
+ * `fields` maps a field key (`name`, `seo.title`, `node.n_abc1234567.text`)
+ * to the translated value and `source`, a hash of the original text it was
+ * translated from — so a translation whose original has since changed is
+ * reported as outdated rather than shown as current.
+ *
+ * Translations are **live when saved**, like a product edit; a builder
+ * document's draft-and-publish does not apply to them. A translation for a
+ * node the published page no longer has simply has nothing to land on.
+ * `entityId` names a row in the table `kind` says, so it has no foreign key;
+ * deleting the thing leaves its translations unreachable, and the store's
+ * deletion removes them.
+ */
+export const contentTranslations = pgTable(
+  "content_translations",
+  {
+    id: serial("id").primaryKey(),
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    language: text("language").notNull(),
+    kind: text("kind", { enum: ["product", "collection", "post", "document"] }).notNull(),
+    entityId: integer("entity_id").notNull(),
+    fields: jsonb("fields").$type<Record<string, { value: unknown; source: string }>>().notNull().default({}),
+    /** `user:…` or `token:…`. */
+    updatedBy: text("updated_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("content_translations_entity_uq").on(t.siteId, t.language, t.kind, t.entityId),
+  ],
+);
+export type ContentTranslation = typeof contentTranslations.$inferSelect;

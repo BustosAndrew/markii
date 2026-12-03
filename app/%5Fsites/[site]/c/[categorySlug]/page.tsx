@@ -44,7 +44,7 @@ export default async function CategoryPage({ params }: Props) {
   const themeId = site.themeId ?? "studio";
 
   return (
-    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
       <StoreTop data={data} />
       <main className="sf-main">
         <p className="sf-crumb">

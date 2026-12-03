@@ -6,7 +6,7 @@ import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
 import { storefrontPost } from "@/lib/blog/queries";
 import { descriptionOf, postStatus } from "@/lib/blog/rules";
-import { loadSite, storefrontHalted } from "@/lib/storefront";
+import { loadSite, storefrontHalted, contentLanguage } from "@/lib/storefront";
 import { pageSocialMetadata } from "@/lib/storefront-meta";
 import { redirectOrNotFound } from "@/lib/storefront/redirects";
 import { ArticleBody, articleStructuredData } from "@markii/renderer/article-view";
@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { site: siteSlug, handle } = await params;
   const data = await loadSite(siteSlug);
   if (!data) return {};
-  const post = await storefrontPost(data.site.id, handle, data.preview);
+  const post = await storefrontPost(data.site.id, handle, data.preview, contentLanguage(data));
   if (!post) return {};
   const title = post.seo.title || `${post.title} — ${data.site.name}`;
   const description = descriptionOf(post) || undefined;
@@ -60,7 +60,7 @@ export default async function BlogPostPage({ params }: Props) {
   const data = await loadSite(siteSlug);
   if (!data || storefrontHalted(data)) notFound();
   const { site } = data;
-  const post = await storefrontPost(site.id, handle, data.preview);
+  const post = await storefrontPost(site.id, handle, data.preview, contentLanguage(data));
   if (!post) return redirectOrNotFound(data, `/blog/${handle}`);
 
   await logTraffic({ siteId: site.id, path: `/blog/${post.handle}`, userAgent: (await headers()).get("user-agent") });
@@ -87,12 +87,12 @@ export default async function BlogPostPage({ params }: Props) {
       : null;
 
   return (
-    <ThemeRoot themeId={site.themeId ?? "studio"} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={site.themeId ?? "studio"} theme={data.theme} preview={data.preview} lang={data.lang}>
       <StoreTop data={data} />
       <main className="sf-main">
         <article className="sf-article">
           <p className="sf-crumb">
-            <a href={`${baseUrl}/`}>{site.name}</a> / <a href={`${baseUrl}/blog`}>Blog</a>
+            <a href={`${baseUrl}/`}>{site.name}</a> / <a href={`${baseUrl}/blog`}>{data.labels.blog.blog}</a>
           </p>
           <header className="sf-hero">
             <h1 className="sf-title">{post.title}</h1>
@@ -115,6 +115,8 @@ export default async function BlogPostPage({ params }: Props) {
             <>
               {post.excerpt.trim() ? <p className="sf-lede">{post.excerpt.trim()}</p> : null}
               <MembersGate
+                labels={data.labels.members}
+                locale={data.locale}
                 what="post"
                 tierName={gate.tierName}
                 signInHref={`${baseUrl}/account`}
@@ -125,7 +127,7 @@ export default async function BlogPostPage({ params }: Props) {
             <ArticleBody src={post.body} baseUrl={baseUrl} hasCover={Boolean(post.coverImage)} />
           )}
           <p className="sf-pager">
-            <a href={`${baseUrl}/blog`}>← All posts</a>
+            <a href={`${baseUrl}/blog`}>{data.labels.blog.allPosts}</a>
           </p>
         </article>
       </main>

@@ -11,7 +11,7 @@ import {
   type DiscoveryPage,
 } from "./generators";
 import { defaultWallet } from "./integrations";
-import { publishedPages, type SiteData } from "./storefront";
+import { contentLanguage, publishedPages, translateDocument, type SiteData } from "./storefront";
 import { membersByHandle } from "./storefront/collections";
 import { livePostsForDocs, postsOfSite } from "./blog/queries";
 import { descriptionOf } from "./blog/rules";
@@ -41,8 +41,25 @@ import { descriptionOf } from "./blog/rules";
  * to judge whether agents find them at all.
  */
 
+/** In the request's language (migration 0057) — `/fr/llms.txt` lists the French pages. */
 async function listedPages(data: SiteData) {
-  return (await publishedPages(data.site.id)).filter((p) => !p.seo.noindex);
+  const pages = (await publishedPages(data.site.id)).filter((p) => !p.seo.noindex);
+  return Promise.all(pages.map((p) => translateDocument(data, p)));
+}
+
+/**
+ * Multi-language content: each language's `llms.txt` and `llms-full.txt`
+ * names the others, so an agent that found one finds every version. Empty for
+ * a one-language store.
+ */
+function otherLanguages(data: SiteData, file: string): string {
+  const others = data.languageLinks.filter((l) => !l.current);
+  if (others.length === 0) return "";
+  const lines = others.map((l) => {
+    const prefix = l.code === data.defaultLanguage ? "" : `/${l.code}`;
+    return `- [${l.nativeName}](${data.rootUrl}${prefix}/${file}) (${l.code})`;
+  });
+  return ["", "## Other languages", "", "This store is also available in:", "", ...lines, ""].join("\n");
 }
 
 /**
@@ -65,7 +82,7 @@ function discovery(p: { title: string; path: string; seo: { description?: string
  * reason as pages. Newest first.
  */
 async function listedPosts(data: SiteData) {
-  return (await livePostsForDocs(data.site.id)).filter((p) => !p.seo.noindex);
+  return (await livePostsForDocs(data.site.id, contentLanguage(data))).filter((p) => !p.seo.noindex);
 }
 
 /** How many posts `llms.txt` lists and `llms-full.txt` carries in full; the rest are one link away. */
@@ -82,12 +99,13 @@ async function advertisedPages(data: SiteData): Promise<DiscoveryPage[]> {
 }
 
 export async function renderLlmsTxt(data: SiteData): Promise<string> {
-  return generateLlmsTxt(data.bundle, data.baseUrl, {
+  const text = generateLlmsTxt(data.bundle, data.baseUrl, {
     rails: data.site.paymentProviders,
     purchasesEnabled: data.site.purchasesEnabled,
     pages: await advertisedPages(data),
     posts: (await listedPosts(data)).slice(0, POSTS_IN_DOCS).map(postDiscovery),
   });
+  return text + otherLanguages(data, "llms.txt");
 }
 
 export async function renderAgentMd(data: SiteData): Promise<string> {
@@ -123,7 +141,7 @@ export async function renderLlmsFullTxt(data: SiteData): Promise<string | null> 
     collections: colls,
     values: { store: storeView(site, { baseUrl, products: prods, collections: colls }) },
     membersOf: membersByHandle(colls),
-    postsOf: postsOfSite(site.id),
+    postsOf: postsOfSite(site.id, contentLanguage(data)),
     // The document's title is the h1; each page's own h1 sits under its ## section.
     headingOffset: 2,
   };
@@ -135,11 +153,15 @@ export async function renderLlmsFullTxt(data: SiteData): Promise<string | null> 
     publishedAt: p.publishedAt!.toISOString(),
     markdown: articleToMarkdown(p.body, baseUrl),
   }));
-  return generateLlmsFullTxt(data.bundle, baseUrl, rendered, postSections);
+  return generateLlmsFullTxt(data.bundle, baseUrl, rendered, postSections) + otherLanguages(data, "llms-full.txt");
 }
 
 export async function renderSitemapXml(data: SiteData): Promise<string> {
   const [pages, posts] = await Promise.all([listedPages(data), listedPosts(data)]);
   const blog = posts.length > 0 ? ["/blog", ...posts.map((p) => `/blog/${p.handle}`)] : [];
-  return generateSitemapXml(data.bundle, data.baseUrl, [...pages.map((p) => p.path), ...blog]);
+  return generateSitemapXml(data.bundle, data.baseUrl, [...pages.map((p) => p.path), ...blog], {
+    codes: data.languages,
+    defaultLanguage: data.defaultLanguage,
+    rootUrl: data.rootUrl,
+  });
 }

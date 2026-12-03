@@ -476,4 +476,8 @@ Phase F with the chat UI.
   refuses every other writer (`AGENT_EDITING`) until stopped or expired.
 - ~~Whether agents may auto-execute low-risk builder actions~~ — **decided 2026-10-31 (D51): yes, on
   the draft only**, for the brand agent; publishing stays human. Not per-store configurable.
-- Multi-language content model — deferred, but the node model must not foreclose it.
+- ~~Multi-language content model~~ — **built 2026-12-03 (D55)** without touching the node model:
+  a translation is a separate row (`content_translations`) keyed `node.{id}.{prop}` for each text
+  prop, laid over the published tree at render. Text only — a node's links, images, styles and
+  place in the tree are the original's in every language. **A new block with text props must add
+  them to `NODE_TEXT_PROPS`** (`lib/i18n/content.ts`) or its text stays untranslatable.

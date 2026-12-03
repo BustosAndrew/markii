@@ -4,6 +4,7 @@ import { storefrontPost } from "@/lib/blog/queries";
 import { contentGateFor } from "@/lib/commerce/memberships";
 import { postJson, READ_API_HEADERS } from "@/lib/storefront/read-api";
 import { loadReadableSite } from "@/lib/storefront/read-api-server";
+import { contentLanguage } from "@/lib/storefront";
 
 /**
  * `GET /api/blog/posts/{handle}` on a storefront host (D53) — one live post as
@@ -23,7 +24,7 @@ import { loadReadableSite } from "@/lib/storefront/read-api-server";
 export const GET = handler(async (_req, { params }) => {
   const { site, handle } = await params;
   const data = await loadReadableSite(site);
-  const post = await storefrontPost(data.site.id, handle);
+  const post = await storefrontPost(data.site.id, handle, false, contentLanguage(data));
   if (!post) throw notFound("Post");
   if (post.requiresTierId == null) return NextResponse.json(postJson(data, post), { headers: READ_API_HEADERS });
 

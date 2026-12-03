@@ -6,7 +6,7 @@ import { maxLengthOf, type FormField, type RenderForm } from "./forms";
  * because a form post is the easiest request on the internet to forge.
  */
 
-function Field({ field, id }: { field: FormField; id: string }) {
+function Field({ field, id, chooseLabel = "Choose…" }: { field: FormField; id: string; chooseLabel?: string }) {
   const common = {
     id,
     name: field.name,
@@ -20,7 +20,7 @@ function Field({ field, id }: { field: FormField; id: string }) {
       return (
         <select {...common} defaultValue="">
           <option value="" disabled={field.required}>
-            {field.required ? "Choose…" : "—"}
+            {field.required ? chooseLabel : "—"}
           </option>
           {(field.options ?? []).map((o) => (
             <option key={o} value={o}>
@@ -49,6 +49,7 @@ export function FormView({
   className,
   attrs,
   returnPath,
+  chooseLabel,
 }: {
   form: RenderForm;
   /** The store's own `/api/forms/{handle}`, absolute. */
@@ -58,6 +59,8 @@ export function FormView({
   attrs?: Record<string, string>;
   /** The page the form sits on, so the result page can link back to it. Site-relative. */
   returnPath?: string;
+  /** A required select's empty option, in the storefront's language (`./i18n`). */
+  chooseLabel?: string;
 }) {
   const prefix = `mk-form-${form.handle}`;
   return (
@@ -66,7 +69,7 @@ export function FormView({
         const id = `${prefix}-${field.name}`;
         return field.type === "checkbox" ? (
           <label key={field.name} className="mk-form-check" htmlFor={id}>
-            <Field field={field} id={id} /> {field.label}
+            <Field field={field} id={id} chooseLabel={chooseLabel} /> {field.label}
             {field.required ? <span aria-hidden="true"> *</span> : null}
           </label>
         ) : (
@@ -75,7 +78,7 @@ export function FormView({
               {field.label}
               {field.required ? <span aria-hidden="true"> *</span> : null}
             </label>
-            <Field field={field} id={id} />
+            <Field field={field} id={id} chooseLabel={chooseLabel} />
           </div>
         );
       })}

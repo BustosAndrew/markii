@@ -4,6 +4,7 @@ import { storefrontPosts } from "@/lib/blog/queries";
 import { BLOG_PAGE_SIZE } from "@/lib/blog/rules";
 import { postSummaryJson, READ_API_HEADERS } from "@/lib/storefront/read-api";
 import { loadReadableSite } from "@/lib/storefront/read-api-server";
+import { contentLanguage } from "@/lib/storefront";
 
 /**
  * `GET /api/blog/posts?page=&limit=` on a storefront host (D53) — the store's
@@ -29,7 +30,7 @@ export const GET = handler(async (req, { params }) => {
   const data = await loadReadableSite(site);
   const sp = new URL(req.url).searchParams;
   const limit = Math.min(positive(sp.get("limit")) ?? BLOG_PAGE_SIZE, LIMIT_MAX);
-  const { posts, total, page, pages } = await storefrontPosts(data.site.id, { page: positive(sp.get("page")) ?? 1, limit });
+  const { posts, total, page, pages } = await storefrontPosts(data.site.id, { page: positive(sp.get("page")) ?? 1, limit, language: contentLanguage(data) });
   return NextResponse.json(
     { posts: posts.map((p) => postSummaryJson(data, p)), page, pages, total },
     { headers: READ_API_HEADERS },

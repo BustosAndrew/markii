@@ -21,6 +21,12 @@ import { publishedCollectionsFor } from "@/lib/storefront/collections";
 import type { ThemeTokens } from "@markii/renderer/themes";
 import { bundleFromDb, type Bundle } from "@/lib/generators";
 import { storefrontUrl } from "@/lib/queries";
+import { isLanguageCode, languageInfo, languagePath } from "@markii/renderer/languages";
+import type { LanguageLink } from "@markii/renderer/language-switcher";
+import { labelsFor, type StoreLabels } from "@markii/renderer/i18n";
+import { applyCollection, applyDocument, applyProduct } from "@/lib/i18n/content";
+import { translationsFor } from "@/lib/i18n/queries";
+import { requestedLanguage, requestedPath } from "@/lib/i18n/request";
 
 export type SiteData = {
   site: Site;
@@ -30,6 +36,29 @@ export type SiteData = {
   colls: Collection[];
   bundle: Bundle;
   baseUrl: string;
+  /**
+   * Multi-language content (migration 0057). `lang` is the language this
+   * request renders in — the store's own (`defaultLanguage`, unprefixed) or
+   * one of its further `languages`, asked for by a `/{code}/` path prefix.
+   * `baseUrl` carries that prefix, so every link a page builds stays in the
+   * shopper's language; `rootUrl` never does (alternate links, the sitemap).
+   * `prods` and `colls` arrive translated; anything untranslated is the
+   * store's own text.
+   */
+  lang: string;
+  defaultLanguage: string;
+  /** Every language the store offers, its own first. */
+  languages: string[];
+  rootUrl: string;
+  /** The storefront's fixed text in `lang` (`@markii/renderer/i18n`). */
+  labels: StoreLabels;
+  /** `Intl` locale for `lang` — prices and lists. */
+  locale: string;
+  /**
+   * This page in every language the store offers — the switcher's links and
+   * the `hreflang` alternates. Empty for a one-language store.
+   */
+  languageLinks: LanguageLink[];
   /**
    * The published theme with the site's published design tokens applied
    * (D51). Every page hands it to `ThemeRoot`, so a published palette or font
@@ -83,6 +112,11 @@ export type SiteData = {
  * remedies, but every page asks one question, so no page can check one cause and
  * forget the other.
  */
+/** The language translated content is read in, or null for the store's own — what the content queries take. */
+export function contentLanguage(data: Pick<SiteData, "lang" | "defaultLanguage">): string | null {
+  return data.lang === data.defaultLanguage ? null : data.lang;
+}
+
 export function storefrontHalted(data: SiteData): boolean {
   // The merchant previewing their own draft sees it whatever the store's state.
   if (data.preview) return false;
@@ -115,9 +149,26 @@ export async function loadSite(siteSlug: string): Promise<SiteData | null> {
     ? accountStanding(org)
     : { state: "ungated", reason: "No organization row for this site." };
 
+  /**
+   * A language the store does not offer — or its own language, prefixed — is
+   * not a page of this store. Answered like any unknown path, so a prefix
+   * cannot be used to probe which languages a store is preparing.
+   */
+  const defaultLanguage = isLanguageCode(site.defaultLanguage) ? site.defaultLanguage : "en";
+  const languages = [defaultLanguage, ...(site.languages ?? []).filter((l) => l !== defaultLanguage && isLanguageCode(l))];
+  const requested = await requestedLanguage();
+  if (requested && (requested === defaultLanguage || !languages.includes(requested))) return null;
+  const lang = requested ?? defaultLanguage;
+  const translated = lang !== defaultLanguage;
+
   const cats = await db.select().from(categories).where(eq(categories.siteId, site.id));
-  const prods = await db.select().from(products).where(eq(products.siteId, site.id));
-  const colls = await publishedCollectionsFor(site.id);
+  let prods = await db.select().from(products).where(eq(products.siteId, site.id));
+  let colls = await publishedCollectionsFor(site.id);
+  if (translated) {
+    const [pt, ct] = await Promise.all([translationsFor(site.id, lang, "product"), translationsFor(site.id, lang, "collection")]);
+    prods = prods.map((p) => applyProduct(p, pt.get(p.id)));
+    colls = colls.map((c) => applyCollection(c, ct.get(c.id)));
+  }
   const [design] = await db
     .select({
       publishedTokens: siteDesigns.publishedTokens,
@@ -139,13 +190,31 @@ export async function loadSite(siteSlug: string): Promise<SiteData | null> {
   const preview = previewState.requested ? previewState.valid : null;
   if (previewState.requested && preview?.siteId !== site.id) return null;
   const inPreview = preview !== null;
+  const rootUrl = inPreview ? previewBaseFor(site.slug, preview.token) : storefrontUrl(site);
+  const path = await requestedPath();
+  const languageLinks: LanguageLink[] =
+    languages.length < 2
+      ? []
+      : languages.map((code) => ({
+          code,
+          nativeName: languageInfo(code).nativeName,
+          href: `${rootUrl}${languagePath(path, code, defaultLanguage)}`.replace(/\/$/, "") || rootUrl,
+          current: code === lang,
+        }));
   return {
     site,
     cats,
     prods,
     colls,
     bundle: bundleFromDb(site, cats, prods, colls),
-    baseUrl: inPreview ? previewBaseFor(site.slug, preview.token) : storefrontUrl(site),
+    baseUrl: translated ? `${rootUrl}/${lang}` : rootUrl,
+    rootUrl,
+    lang,
+    defaultLanguage,
+    languages,
+    labels: labelsFor(lang),
+    locale: languageInfo(lang).locale,
+    languageLinks,
     theme: inPreview && design
       ? resolveTheme(design.draftThemeId, design.draftTokens)
       : resolveTheme(site.themeId, design?.publishedTokens),
@@ -229,6 +298,17 @@ export async function publishedPages(siteId: number): Promise<(PublishedPage & {
  * `publishedDocument` so preview and storefront cannot drift apart.
  */
 export async function documentFor(data: SiteData, kind: DocumentKind, handle: string): Promise<PublishedPage | null> {
+  return translateDocument(data, await untranslatedDocumentFor(data, kind, handle));
+}
+
+/** A document in the request's language: text from its translation where there is one (migration 0057). */
+export async function translateDocument<T extends PublishedPage | null>(data: Pick<SiteData, "site" | "lang" | "defaultLanguage">, doc: T): Promise<T> {
+  if (!doc || data.lang === data.defaultLanguage) return doc;
+  const t = await translationsFor(data.site.id, data.lang, "document");
+  return applyDocument(doc, t.get(doc.id)) as T;
+}
+
+async function untranslatedDocumentFor(data: SiteData, kind: DocumentKind, handle: string): Promise<PublishedPage | null> {
   if (!data.preview) return publishedDocument(data.site.id, kind, handle);
   const [doc] = await db
     .select({
@@ -282,6 +362,10 @@ const loadRegions = cache(async (siteId: number, preview: boolean): Promise<Regi
   return out;
 });
 
-export function regionsFor(data: SiteData): Promise<Regions> {
-  return loadRegions(data.site.id, data.preview);
+export async function regionsFor(data: SiteData): Promise<Regions> {
+  const regions = await loadRegions(data.site.id, data.preview);
+  if (data.lang === data.defaultLanguage) return regions;
+  const out: Regions = {};
+  for (const [handle, doc] of Object.entries(regions) as [RegionHandle, PublishedPage][]) out[handle] = await translateDocument(data, doc);
+  return out;
 }

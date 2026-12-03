@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const data = await loadSite((await params).site);
   if (!data) return {};
   return {
-    title: `Collections — ${data.site.name}`,
+    title: `${data.labels.collections.collections} — ${data.site.name}`,
     robots: data.site.indexed ? undefined : { index: false },
   };
 }
@@ -41,20 +41,20 @@ export default async function CollectionsPage({ params }: Props) {
   const themeId = site.themeId ?? "studio";
 
   return (
-    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
       <StoreTop data={data} />
       <main className="sf-main">
         <p className="sf-crumb">
-          <a href={`${baseUrl}/`}>{site.name}</a> / Collections
+          <a href={`${baseUrl}/`}>{site.name}</a> / {data.labels.collections.collections}
         </p>
         <header className="sf-hero">
-          <h1 className="sf-title">Collections</h1>
+          <h1 className="sf-title">{data.labels.collections.collections}</h1>
           {colls.length === 0 ? (
-            <p className="sf-lede">No collections yet.</p>
+            <p className="sf-lede">{data.labels.collections.none}</p>
           ) : null}
         </header>
         {colls.length > 0 ? (
-          <ul className="sf-list" aria-label="Collections">
+          <ul className="sf-list" aria-label={data.labels.collections.collections}>
             {colls.map((c) => (
               <li key={c.id}>
                 <a href={`${baseUrl}/collections/${c.handle}`}>{c.title}</a>

@@ -282,6 +282,10 @@ export function themeStylesheet(theme: ThemeTokens): string {
 .sf-header-actions{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1rem}
 .sf-cart-link{font-size:.9rem;font-weight:600;text-decoration:none;color:var(--sf-fg)}
 .sf-cart-link:hover{color:var(--sf-accent)}
+.sf-languages{display:flex;flex-wrap:wrap;gap:.6rem;font-size:.8rem}
+.sf-languages a{color:var(--sf-muted);text-decoration:none}
+.sf-languages a:hover,.sf-languages a[aria-current="page"]{color:var(--sf-fg)}
+.sf-languages a[aria-current="page"]{font-weight:600}
 .sf-search{display:flex;gap:.4rem;align-items:center}
 .sf-search input{padding:.4rem .6rem;border:1px solid var(--sf-border);border-radius:var(--sf-radius);font:inherit;font-size:.9rem;background:var(--sf-surface);color:var(--sf-fg);min-width:0;width:11rem;max-width:100%}
 .sf-search button{padding:.4rem .7rem;border:0;border-radius:var(--sf-radius);font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;background:var(--sf-accent);color:var(--sf-accent-text)}

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { RenderForm } from "./forms";
 import { FormView } from "./forms-view";
+import { fill, fillNodes, labelsFor, type StoreLabels } from "./i18n";
+import { LanguageSwitcher, type LanguageLink } from "./language-switcher";
 import { PostList } from "./post-list";
 import type { MembersOf, PostsOf, RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
 import { REPEATER_SOURCES, boundProps, evaluateCondition, type DataValues, type RepeaterSource } from "./bindings";
@@ -108,7 +110,20 @@ export type RenderContext = {
    * the block draws nothing outside the preview.
    */
   postsOf?: PostsOf;
+  /**
+   * The storefront's fixed text in the page's language (multi-language
+   * content, `./i18n`), and the `Intl` locale for dates and lists. Absent —
+   * an export built before them — the text is English.
+   */
+  labels?: StoreLabels;
+  locale?: string;
+  /** This page in each language the store offers — the header's `storeLinks` block draws a switcher. */
+  languageLinks?: LanguageLink[];
 };
+
+function labelsOf(ctx: RenderContext): StoreLabels {
+  return ctx.labels ?? labelsFor(undefined);
+}
 
 const LEAD_IMAGE_TYPES = new Set(["image", "productGallery"]);
 
@@ -207,6 +222,8 @@ async function BlogPostsBlock({ node, ctx, p }: { node: PageNode; ctx: RenderCon
       showImages={p.showImages !== false}
       className={className}
       attrs={marker}
+      labels={labelsOf(ctx)}
+      locale={ctx.locale}
     />
   );
 }
@@ -219,7 +236,7 @@ async function FormBlock({ node, ctx, p }: { node: PageNode; ctx: RenderContext;
   const here = ctx.page?.url?.startsWith(root) ? ctx.page.url.slice(root.length) || "/" : undefined;
   const a = attrs(node, ctx);
   const marker = "data-mk-node" in a && a["data-mk-node"] ? { "data-mk-node": a["data-mk-node"] } : undefined;
-  return <FormView form={form} action={ctx.formAction?.(form.handle) ?? `${root}/api/forms/${form.handle}`} className={a.className} attrs={marker} returnPath={here} />;
+  return <FormView form={form} action={ctx.formAction?.(form.handle) ?? `${root}/api/forms/${form.handle}`} className={a.className} attrs={marker} returnPath={here} chooseLabel={labelsOf(ctx).forms.choose} />;
 }
 
 function videoEmbed(url: string): string | null {
@@ -245,6 +262,7 @@ function ProductItems({ items, ctx, showPrice }: { items: Product[]; ctx: Render
       stock={p.stock}
       imageUrl={p.images[0]}
       showPrice={showPrice}
+      labels={labelsOf(ctx).product}
     />
   ));
 }
@@ -315,28 +333,30 @@ function ProductBuy({ node, ctx, p }: { node: PageNode; ctx: RenderContext; p: R
   if (!ctx.product) return <Empty node={node} ctx={ctx} what="buy buttons — shown on product pages" />;
   const { purchase } = ctx.product;
   const locked = purchase.gate !== null && !purchase.gate.unlocked;
+  const l = labelsOf(ctx);
   return (
     <div {...attrs(node, ctx)}>
       {purchase.gate ? (
         <p className={locked ? "sf-gate sf-gate-locked" : "sf-gate"}>
           {locked ? (
             <>
-              <strong>Members only.</strong> This product is available to {purchase.gate.tierName} members.{" "}
-              <a href={`${base(ctx)}/account`}>Sign in or create an account</a> to check whether your membership covers it.
+              <strong>{l.members.membersOnlyLead}</strong>{" "}
+              {fillNodes(l.product.lockedForTier, {
+                tier: purchase.gate.tierName,
+                link: <a href={`${base(ctx)}/account`}>{l.members.signInOrCreate}</a>,
+              })}
             </>
           ) : (
-            <strong>Included with your {purchase.gate.tierName} membership.</strong>
+            <strong>{fill(l.product.includedWithTier, { tier: purchase.gate.tierName })}</strong>
           )}
         </p>
       ) : null}
       {purchase.buy}
       {p.showAgentCheckout !== false && purchase.agentCheckout && !locked ? (
         <>
-          <h2>Buy via agent</h2>
+          <h2>{l.product.buyViaAgent}</h2>
           <pre className="sf-buy">{purchase.agentCheckout.request}</pre>
-          <p className="sf-muted">
-            Payment protocol: <a href={purchase.agentCheckout.agentMdHref}>agent.md</a> (x402 / USDC)
-          </p>
+          <p className="sf-muted">{fillNodes(l.product.paymentProtocol, { link: <a href={purchase.agentCheckout.agentMdHref}>agent.md</a> })}</p>
         </>
       ) : null}
     </div>
@@ -558,12 +578,20 @@ function Node({ node, ctx }: { node: PageNode; ctx: RenderContext }): ReactNode 
         <div {...attrs(node, ctx, "sf-header-actions")}>
           {p.search !== false ? (
             <form className="sf-search" role="search" action={`${base(ctx)}/search`} method="get">
-              <input type="search" name="q" defaultValue={ctx.searchQuery ?? ""} placeholder="Search products" aria-label="Search products" maxLength={200} />
-              <button type="submit">Search</button>
+              <input
+                type="search"
+                name="q"
+                defaultValue={ctx.searchQuery ?? ""}
+                placeholder={labelsOf(ctx).nav.searchProducts}
+                aria-label={labelsOf(ctx).nav.searchProducts}
+                maxLength={200}
+              />
+              <button type="submit">{labelsOf(ctx).nav.search}</button>
             </form>
           ) : null}
-          {p.account !== false ? <a className="sf-cart-link" href={`${base(ctx)}/account`}>Account</a> : null}
-          {p.cart !== false ? <a className="sf-cart-link" href={`${base(ctx)}/cart`}>Cart</a> : null}
+          {p.account !== false ? <a className="sf-cart-link" href={`${base(ctx)}/account`}>{labelsOf(ctx).nav.account}</a> : null}
+          {p.cart !== false ? <a className="sf-cart-link" href={`${base(ctx)}/cart`}>{labelsOf(ctx).nav.cart}</a> : null}
+          {p.languages !== false ? <LanguageSwitcher links={ctx.languageLinks ?? []} label={labelsOf(ctx).nav.languages} /> : null}
         </div>
       );
     default:

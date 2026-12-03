@@ -135,6 +135,8 @@ export const SITE_FIELDS_ELSEWHERE: Record<string, string> = {
   customDomain:
     "A custom domain is connected with the domains.connect action and starts serving only " +
     "once domains.verify finds its DNS ownership record. Use domains.disconnect to remove one.",
+  defaultLanguage: "A store's languages are set with the translations.setLanguages action.",
+  languages: "A store's languages are set with the translations.setLanguages action.",
 };
 
 /** Throws when a request body carries a field this route refuses to write. */

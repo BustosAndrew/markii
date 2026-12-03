@@ -9,6 +9,10 @@ import {
 } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { formatMinor } from "@markii/renderer/money";
+import { fill, fillNodes, labelsFor, type StoreLabels } from "@markii/renderer/i18n";
+
+type CartLabels = StoreLabels["cart"];
+const ENGLISH = labelsFor(undefined).cart;
 import { ApiClientError } from "@/lib/api/types";
 import {
   applyDiscount,
@@ -43,12 +47,19 @@ function stripeFor(publishableKey: string, accountId?: string) {
   return cached;
 }
 
+/** Stripe's payment form in the shopper's language; Stripe takes these codes as they are, Portuguese as `pt-BR`. */
+function stripeLocale(lang: string): "auto" | "en" | "es" | "fr" | "de" | "it" | "pt-BR" | "ja" {
+  return lang === "pt" ? "pt-BR" : lang === "en" || lang === "es" || lang === "fr" || lang === "de" || lang === "it" || lang === "ja" ? lang : "auto";
+}
+
 function StripePay({
   mode,
   sessionId,
   onOrderDone,
   onSubscriptionDone,
+  l,
 }: {
+  l: CartLabels;
   mode: "order" | "subscription";
   sessionId: string | null;
   onOrderDone: (orderId: number) => void;
@@ -70,7 +81,7 @@ function StripePay({
         redirect: "if_required",
       });
       if (result.error) {
-        setError(result.error.message ?? "Payment failed.");
+        setError(result.error.message ?? l.paymentFailed);
         return;
       }
       if (mode === "subscription") {
@@ -84,7 +95,7 @@ function StripePay({
           ? result.paymentIntent.id
           : null;
       if (!pi || !sessionId) {
-        setError("Stripe did not return a payment id.");
+        setError(l.noPaymentId);
         return;
       }
       const done = await completeCheckoutSession(sessionId, {
@@ -93,7 +104,7 @@ function StripePay({
       clearCartToken();
       onOrderDone(done.orderId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Payment failed.");
+      setError(err instanceof Error ? err.message : l.paymentFailed);
     } finally {
       setBusy(false);
     }
@@ -104,7 +115,7 @@ function StripePay({
       <PaymentElement />
       {error ? <p className="sf-error">{error}</p> : null}
       <button type="submit" className="sf-btn" disabled={!stripe || busy}>
-        {busy ? "Paying…" : mode === "subscription" ? "Subscribe" : "Pay now"}
+        {busy ? l.paying : mode === "subscription" ? l.subscribe : l.payNow}
       </button>
     </form>
   );
@@ -114,10 +125,16 @@ export function CartCheckout({
   homeHref,
   accountHref,
   rails,
+  labels: l = ENGLISH,
+  lang = "en",
 }: {
   homeHref: string;
   accountHref: string;
   rails: { stripe: boolean; x402: boolean };
+  /** The storefront's language (`@markii/renderer/i18n`) — the page passes its own. */
+  labels?: CartLabels;
+  /** Also Stripe's payment form's language. */
+  lang?: string;
 }) {
   const [cart, setCart] = useState<StorefrontCart | null>(null);
   const [loading, setLoading] = useState(true);
@@ -209,30 +226,24 @@ export function CartCheckout({
       const next = await fn();
       setCart(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(err instanceof Error ? err.message : l.somethingWrong);
     } finally {
       setBusy(false);
     }
   }
 
   if (loading) {
-    return <p className="sf-muted">Loading cart…</p>;
+    return <p className="sf-muted">{l.loading}</p>;
   }
 
   if (subscriptionStarted) {
     return (
       <div className="sf-cart-island">
-        <h1 className="sf-title">Subscription started</h1>
-        <p>
-          Your payment is confirming. Membership access begins once the first invoice
-          is paid — it may take a moment.
-        </p>
-        <p className="sf-muted">
-          Manage renewals from your{" "}
-          <a href={accountHref}>account</a>.
-        </p>
+        <h1 className="sf-title">{l.subscriptionStarted}</h1>
+        <p>{l.subscriptionConfirming}</p>
+        <p className="sf-muted">{fillNodes(l.manageRenewals, { link: <a href={accountHref}>{l.accountLink}</a> })}</p>
         <a className="sf-btn" href={homeHref}>
-          Back to store
+          {l.backToStore}
         </a>
       </div>
     );
@@ -241,10 +252,10 @@ export function CartCheckout({
   if (orderId != null) {
     return (
       <div className="sf-cart-island">
-        <h1 className="sf-title">Thank you</h1>
-        <p>Order #{orderId} is confirmed.</p>
+        <h1 className="sf-title">{l.thankYou}</h1>
+        <p>{fill(l.orderConfirmed, { id: orderId })}</p>
         <a className="sf-btn" href={homeHref}>
-          Back to store
+          {l.backToStore}
         </a>
       </div>
     );
@@ -253,10 +264,10 @@ export function CartCheckout({
   if (!cart || cart.lines.length === 0) {
     return (
       <div className="sf-cart-island">
-        <h1 className="sf-title">Your cart</h1>
-        <p className="sf-muted">Your cart is empty.</p>
+        <h1 className="sf-title">{l.yourCart}</h1>
+        <p className="sf-muted">{l.empty}</p>
         <a className="sf-btn" href={homeHref}>
-          Continue shopping
+          {l.continueShopping}
         </a>
       </div>
     );
@@ -279,8 +290,8 @@ export function CartCheckout({
    */
   const blockedLabel =
     cart.tax.state === "not_configured"
-      ? "Tax unavailable — checkout is on hold"
-      : "Complete shipping to continue";
+      ? l.taxOnHold
+      : l.completeShipping;
 
   /**
    * Tax that is already inside the listed prices, or null when it is added on top.
@@ -312,7 +323,7 @@ export function CartCheckout({
   return (
     <div className="sf-cart-island sf-cart-layout">
       <div>
-        <h1 className="sf-title">Your cart</h1>
+        <h1 className="sf-title">{l.yourCart}</h1>
         <ul className="sf-list">
           {cart.lines.map((line) => (
             <li key={line.id}>
@@ -334,7 +345,7 @@ export function CartCheckout({
                   )
                 }
               >
-                Remove
+                {l.remove}
               </button>
             </li>
           ))}
@@ -342,15 +353,15 @@ export function CartCheckout({
 
         <dl className="sf-totals">
           <div>
-            <dt>Subtotal</dt>
+            <dt>{l.subtotal}</dt>
             <dd>{formatMinor(cart.subtotalMinor, cart.currency)}</dd>
           </div>
           <div>
-            <dt>Discount</dt>
+            <dt>{l.discount}</dt>
             <dd>{formatMinor(cart.discount.amountMinor, cart.currency)}</dd>
           </div>
           <div>
-            <dt>Shipping</dt>
+            <dt>{l.shipping}</dt>
             <dd>
               {cart.shipping.state === "not_configured"
                 ? "—"
@@ -370,7 +381,7 @@ export function CartCheckout({
               the zero on its own would tell a shopper no tax was charged when it
               was — already inside the price they can see.
             */}
-            <dt>{includedTaxMinor != null ? "Tax (included)" : "Tax"}</dt>
+            <dt>{includedTaxMinor != null ? l.taxIncluded : l.tax}</dt>
             <dd>
               {cart.tax.state === "not_configured"
                 ? "—"
@@ -402,11 +413,11 @@ export function CartCheckout({
             </div>
           ) : null}
           <div className="sf-total">
-            <dt>Total</dt>
+            <dt>{l.total}</dt>
             <dd>
               {formatMinor(cart.totalMinor, cart.currency)}
               {cart.totalState !== "final" ? (
-                <span className="sf-muted"> · provisional</span>
+                <span className="sf-muted"> · {l.provisional}</span>
               ) : null}
             </dd>
           </div>
@@ -422,10 +433,10 @@ export function CartCheckout({
       </div>
 
       <div className="sf-checkout">
-        <h2>Checkout</h2>
+        <h2>{l.checkout}</h2>
 
         <label className="sf-field">
-          Email
+          {l.email}
           <input
             type="email"
             value={email}
@@ -435,9 +446,9 @@ export function CartCheckout({
         </label>
 
         <fieldset className="sf-fieldset">
-          <legend>Shipping address</legend>
+          <legend>{l.shippingAddress}</legend>
           <label className="sf-field">
-            Country
+            {l.country}
             <input
               value={country}
               maxLength={2}
@@ -445,15 +456,15 @@ export function CartCheckout({
             />
           </label>
           <label className="sf-field">
-            Address
+            {l.address}
             <input value={line1} onChange={(e) => setLine1(e.target.value)} />
           </label>
           <label className="sf-field">
-            City
+            {l.city}
             <input value={city} onChange={(e) => setCity(e.target.value)} />
           </label>
           <label className="sf-field">
-            Postal code
+            {l.postalCode}
             <input value={postal} onChange={(e) => setPostal(e.target.value)} />
           </label>
           <button
@@ -485,13 +496,13 @@ export function CartCheckout({
               })
             }
           >
-            Update shipping
+            {l.updateShipping}
           </button>
         </fieldset>
 
         {cart.shippingRates.length > 0 ? (
           <label className="sf-field">
-            Shipping rate
+            {l.shippingRate}
             <select
               value={cart.shippingRateId ?? ""}
               onChange={(e) =>
@@ -513,7 +524,7 @@ export function CartCheckout({
 
         <div className="sf-field-row">
           <input
-            placeholder="Discount code"
+            placeholder={l.discountCode}
             value={code}
             onChange={(e) => setCode(e.target.value)}
           />
@@ -525,7 +536,7 @@ export function CartCheckout({
               void run(() => applyDiscount(cart.token, code.trim()))
             }
           >
-            Apply
+            {l.apply}
           </button>
         </div>
         {cart.discountCodes.map((c) => (
@@ -536,13 +547,13 @@ export function CartCheckout({
             disabled={busy}
             onClick={() => void run(() => removeDiscount(cart.token, c))}
           >
-            Remove {c}
+            {fill(l.removeCode, { code: c })}
           </button>
         ))}
 
         {availableRails.length > 1 ? (
           <fieldset className="sf-fieldset">
-            <legend>Payment</legend>
+            <legend>{l.payment}</legend>
             {availableRails.map((r) => (
               <label key={r} className="sf-radio">
                 <input
@@ -551,16 +562,14 @@ export function CartCheckout({
                   checked={rail === r}
                   onChange={() => setRail(r)}
                 />
-                {r === "stripe" ? "Card (Stripe)" : "USDC (x402)"}
+                {r === "stripe" ? l.card : l.usdc}
               </label>
             ))}
           </fieldset>
         ) : availableRails.length === 1 ? (
-          <p className="sf-muted">
-            Paying with {availableRails[0] === "stripe" ? "card" : "USDC (x402)"}
-          </p>
+          <p className="sf-muted">{availableRails[0] === "stripe" ? l.payingWithCard : l.payingWithUsdc}</p>
         ) : (
-          <p className="sf-muted">This store cannot take payment in {cart.currency} right now.</p>
+          <p className="sf-muted">{fill(l.cannotTakePayment, { currency: cart.currency })}</p>
         )}
 
         {!stripePay && !x402Pay ? (
@@ -592,9 +601,7 @@ export function CartCheckout({
                   } catch (err) {
                     if (isSubscriptionCheckoutRequired(err)) {
                       if (!rails.stripe) {
-                        throw new Error(
-                          "Memberships renew by card. Enable Stripe on this store to continue.",
-                        );
+                        throw new Error(l.membershipsNeedCard);
                       }
                       const sub = await createSubscriptionCheckout({
                         cartToken: cart.token,
@@ -616,7 +623,7 @@ export function CartCheckout({
                       err.message.toLowerCase().includes("sign in")
                     ) {
                       setError(
-                        `${err.message} Open your account to sign in, then return here.`,
+                        `${err.message} ${l.signInThenReturn}`,
                       );
                       return;
                     }
@@ -628,7 +635,7 @@ export function CartCheckout({
                       !session.payment.clientSecret ||
                       !session.payment.publishableKey
                     ) {
-                      throw new Error("Card checkout is not ready for this store.");
+                      throw new Error(l.cardNotReady);
                     }
                     setStripePay({
                       mode: "order",
@@ -647,7 +654,7 @@ export function CartCheckout({
                   }
                 } catch (err) {
                   setError(
-                    err instanceof Error ? err.message : "Checkout failed.",
+                    err instanceof Error ? err.message : l.checkoutFailed,
                   );
                 } finally {
                   setBusy(false);
@@ -655,7 +662,7 @@ export function CartCheckout({
               })()
             }
           >
-            {cart.totalState !== "final" ? blockedLabel : "Continue to payment"}
+            {cart.totalState !== "final" ? blockedLabel : l.continueToPayment}
           </button>
         ) : null}
 
@@ -666,9 +673,10 @@ export function CartCheckout({
             ) : null}
             <Elements
               stripe={stripeFor(stripePay.publishableKey, stripePay.accountId)}
-              options={{ clientSecret: stripePay.clientSecret }}
+              options={{ clientSecret: stripePay.clientSecret, locale: stripeLocale(lang) }}
             >
               <StripePay
+                l={l}
                 mode={stripePay.mode}
                 sessionId={stripePay.sessionId}
                 onOrderDone={(id) => setOrderId(id)}
@@ -676,11 +684,7 @@ export function CartCheckout({
               />
             </Elements>
             {stripePay.mode === "subscription" ? (
-              <p className="sf-muted">
-                Need an account?{" "}
-                <a href={accountHref}>Sign in or create one</a> before
-                subscribing.
-              </p>
+              <p className="sf-muted">{fillNodes(l.needAccount, { link: <a href={accountHref}>{l.signInOrCreateOne}</a> })}</p>
             ) : null}
           </div>
         ) : null}
@@ -688,12 +692,12 @@ export function CartCheckout({
         {x402Pay ? (
           <div className="sf-checkout-pay">
             <p className="sf-muted">
-              Send {formatMinor(x402Pay.totalMinor, x402Pay.currency)} USDC
-              {x402Pay.payTo ? ` to ${x402Pay.payTo}` : ""}, then paste the
-              transaction hash.
+              {x402Pay.payTo
+                ? fill(l.sendUsdcTo, { amount: formatMinor(x402Pay.totalMinor, x402Pay.currency), address: x402Pay.payTo })
+                : fill(l.sendUsdc, { amount: formatMinor(x402Pay.totalMinor, x402Pay.currency) })}
             </p>
             <label className="sf-field">
-              Transaction hash
+              {l.txHash}
               <input
                 value={txHash}
                 onChange={(e) => setTxHash(e.target.value)}
@@ -715,7 +719,7 @@ export function CartCheckout({
                     setOrderId(done.orderId);
                   } catch (err) {
                     setError(
-                      err instanceof Error ? err.message : "Could not complete.",
+                      err instanceof Error ? err.message : l.couldNotComplete,
                     );
                   } finally {
                     setBusy(false);
@@ -723,7 +727,7 @@ export function CartCheckout({
                 })()
               }
             >
-              Confirm payment
+              {l.confirmPayment}
             </button>
           </div>
         ) : null}

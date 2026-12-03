@@ -15,6 +15,7 @@ import { x402SettlesCurrency } from "@/lib/x402";
 import { productView } from "@markii/renderer/views";
 import { documentFor, loadSite, storefrontHalted } from "@/lib/storefront";
 import { StorefrontBuilderPage } from "@/components/storefront/builder-page";
+import { fill, fillNodes } from "@markii/renderer/i18n";
 
 type Props = { params: Promise<{ site: string; productSlug: string }> };
 
@@ -89,6 +90,7 @@ export default async function ProductPage({ params }: Props) {
     basePriceMinor: product.priceCents,
     cartHref: `${baseUrl}/cart`,
     locked,
+    labels: data.labels.product,
     options: options.map((o) => ({ name: o.name, position: o.position, values: o.values })),
     variants: variantRows.map((v) => ({
       id: v.id,
@@ -144,7 +146,7 @@ export default async function ProductPage({ params }: Props) {
   }
 
   return (
-    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
       {productLd}
       <StoreTop data={data} />
       <main className="sf-main">
@@ -183,14 +185,15 @@ export default async function ProductPage({ params }: Props) {
               <p className={locked ? "sf-gate sf-gate-locked" : "sf-gate"}>
                 {locked ? (
                   <>
-                    <strong>Members only.</strong> This product is available to{" "}
-                    {gate.tierName} members.{" "}
-                    <a href={`${baseUrl}/account`}>Sign in or create an account</a>{" "}
-                    to check whether your membership covers it.
+                    <strong>{data.labels.members.membersOnlyLead}</strong>{" "}
+                    {fillNodes(data.labels.product.lockedForTier, {
+                      tier: gate.tierName,
+                      link: <a href={`${baseUrl}/account`}>{data.labels.members.signInOrCreate}</a>,
+                    })}
                   </>
                 ) : (
                   <>
-                    <strong>Included with your {gate.tierName} membership.</strong>
+                    <strong>{fill(data.labels.product.includedWithTier, { tier: gate.tierName })}</strong>
                   </>
                 )}
               </p>
@@ -200,11 +203,10 @@ export default async function ProductPage({ params }: Props) {
 
             {agentCheckout ? (
               <>
-                <h2>Buy via agent</h2>
+                <h2>{data.labels.product.buyViaAgent}</h2>
                 <pre className="sf-buy">{agentCheckout}</pre>
                 <p className="sf-muted">
-                  Payment protocol: <a href={`${baseUrl}/agent.md`}>agent.md</a>{" "}
-                  (x402 / USDC)
+                  {fillNodes(data.labels.product.paymentProtocol, { link: <a href={`${baseUrl}/agent.md`}>agent.md</a> })}
                 </p>
               </>
             ) : null}
@@ -212,7 +214,7 @@ export default async function ProductPage({ params }: Props) {
         </div>
         {suggested.length > 0 ? (
           <>
-            <h2>You might also like</h2>
+            <h2>{data.labels.product.related}</h2>
             <ul className="sf-list">
               {suggested.map((p) => (
                 <li key={p.id}>

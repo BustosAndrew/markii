@@ -236,6 +236,24 @@ export const STORE_TABLES: StoreTable[] = [
   { key: "siteForms", table: schema.siteForms, scope: { kind: "site", column: "siteId" } },
   { key: "formSubmissions", table: schema.formSubmissions, scope: { kind: "site", column: "siteId" } },
   { key: "formBlocklist", table: schema.formBlocklist, scope: { kind: "site", column: "siteId" } },
+  {
+    key: "contentTranslations",
+    table: schema.contentTranslations,
+    scope: { kind: "site", column: "siteId" },
+    /**
+     * `entityId` names a product, collection, post or document by id with no
+     * foreign key (it points at four tables), so the importer cannot see it.
+     * One whose thing is gone gets the negated old id — unique per kind, as
+     * the index needs, and never a real row, so it simply shows nowhere.
+     * Node keys inside `fields` need nothing: a document's node ids travel
+     * with its tree.
+     */
+    remap: (row, ids) => {
+      const table = { product: "products", collection: "collections", post: "blogPosts", document: "siteDocuments" }[row.kind as string];
+      const old = row.entityId as number;
+      return { ...row, entityId: (table ? ids.get(table)?.get(old) : undefined) ?? -old };
+    },
+  },
 ];
 
 /**

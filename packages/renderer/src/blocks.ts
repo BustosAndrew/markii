@@ -818,6 +818,8 @@ const DEFINITIONS: BlockDefinition[] = [
         search: z.boolean().default(true),
         account: z.boolean().default(true),
         cart: z.boolean().default(true),
+        /** The language switcher — drawn only when the store offers two or more languages. */
+        languages: z.boolean().default(true),
       })
       .strict(),
     defaults: { props: { search: true, account: true, cart: true } },

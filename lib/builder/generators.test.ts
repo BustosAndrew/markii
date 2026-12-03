@@ -153,6 +153,26 @@ describe("the discovery documents list the store's pages", () => {
     expect(xml.match(/<loc>https:\/\/leaf\.test\/<\/loc>/g)).toHaveLength(1);
   });
 
+  it("a store in several languages lists every page once per language, each with all its alternates", () => {
+    const xml = generateSitemapXml(bundle, "https://leaf.test/fr", ["/", "/pages/shipping"], {
+      codes: ["en", "fr"],
+      defaultLanguage: "en",
+      rootUrl: "https://leaf.test",
+    });
+    expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+    // Built from the root, whichever language's sitemap was asked for.
+    expect(xml).toContain("<loc>https://leaf.test/</loc>");
+    expect(xml).toContain("<loc>https://leaf.test/fr</loc>");
+    expect(xml).toContain("<loc>https://leaf.test/fr/pages/shipping</loc>");
+    expect(xml).not.toContain("/fr/fr");
+    const NL = String.fromCharCode(10);
+    const shipping = xml.split(NL).filter((l) => l.includes("<loc>https://leaf.test/pages/shipping</loc>"))[0];
+    expect(shipping).toContain('<xhtml:link rel="alternate" hreflang="en" href="https://leaf.test/pages/shipping"/>');
+    expect(shipping).toContain('<xhtml:link rel="alternate" hreflang="fr" href="https://leaf.test/fr/pages/shipping"/>');
+    expect(shipping).toContain('<xhtml:link rel="alternate" hreflang="x-default" href="https://leaf.test/pages/shipping"/>');
+    expect(xml.match(/<url>/g)).toHaveLength(2 * xml.match(/<loc>https:\/\/leaf\.test\/fr[/<]/g)!.length);
+  });
+
   it("llms-full.txt is each page's text under its title and address", () => {
     const txt = generateLlmsFullTxt(bundle, "https://leaf.test", [{ ...pages[0], markdown: "### Shipping\n\nWe ship worldwide." }]);
     expect(txt.startsWith("# Leaf & Co — pages\n")).toBe(true);

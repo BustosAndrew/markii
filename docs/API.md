@@ -36,7 +36,7 @@ carry an explicit status — **never call a `PLANNED` endpoint and never fake it
 | 16 | Accounts, organizations, staff | ✅ LIVE, complete (this cell said "partial" until 2026-11-26 while its own text said complete) — `/api/auth/*`, `/api/me`, `/api/org`, `/api/org/staff*`, `/api/org/tokens*`, `/api/org/switch`, **org scoping of §1–8**, and **MFA** (`/api/auth/mfa*`, enrol · challenge · recover, D40) are ✅ LIVE; the **audit log** (`/api/org/audit`, 2026-09-06) and **sessions** (`/api/org/sessions*`, 2026-09-07) are ✅ LIVE. **§16 is complete** — every `*_API_LIVE` constant in `lib/api/org.ts` is now `true`. (Tokens and org switching were listed as planned until 2026-08-03, and **MFA until 2026-08-18** — all three were already routed.) Frontend: `/dashboard/settings/account`, `/dashboard/settings/team`, `/dashboard/settings/audit`, the sidebar org switcher, `/mfa/*` | **A** |
 | 17 | Billing, plans, metering, threshold fees | ✅ **LIVE, and merchants are charged** (corrected 2026-08-18 — this row claimed "nothing is charged" long after it did). Usage ledger, threshold fee engine, meter, plan catalog, entitlements, period-close assessments, the **Stripe webhook** (verified + idempotent, platform **and** Connect handlers), subscriptions, plan changes with a Stripe-computed proration preview, cancellation at period end, payment methods, invoice history, and **threshold-fee invoicing onto the same invoice**. Scheduled monthly (§25). Add-on *purchase* alone refuses `409` — Agent Ops and Chargeback Assist are Phase F and do not exist | B |
 | 18 | Commerce core (variants, inventory, collections, customers, cart, checkout, discounts, tax, shipping, **memberships**) | ✅ LIVE except §18.5 **gift cards, ⛔ deferred** (D33) — the one reason this row is not marked complete. **Members-only posts and pages** ✅ LIVE 2026-11-26 (§18.9, migration 0054). Still open in §18.1: `PATCH`/`DELETE /api/variants/:id` REST aliases (writes are actions) and per-location stock allocation (holds sit on the default location; levels sum all). §18.1–18.6 ✅ LIVE, including the §18.4 card rail (Stripe Connect direct charges) and **§18.6 Stripe Tax** (2026-08-17); §18.5 gift cards are ⛔ **deferred** (D33). §18.7 order operations (incl. **processor-executed card refunds**), §18.8 digital delivery, and §18.9 membership gating + shopper login ✅ LIVE — **including recurring/auto-renewing membership billing** (Stripe Subscriptions on the merchant's own Connect account; this row claimed otherwise until 2026-08-18). `STRIPE_CONNECT_WEBHOOK_SECRET` is **set and verified in production** (2026-09-07) — this row called it outstanding for weeks after it was configured. `pnpm stripe:webhooks` confirms the Connect endpoint subscribes to all nine required events including `invoice.created`. Genuine Stripe-generated Connect delivery was proven 2026-09-08 through the CLI (`stripe trigger … --stripe-account`), which this row called unproven for five days after | C |
-| 19 | Site builder & content | ✅ LIVE (M1 foundation · M2 editor + preview · M3 brand agent · M4 templates, regions, bindings · M5 agent documents · M6 custom code, scripts, storefront CSP · M7 editor polish, saved blocks · theme packages and exports · content surfaces: redirects, blog, forms, members-only pages). **Not built:** the theme marketplace and `/api/themes` (D53 says yes, nothing scheduled); multi-language content (deferred) | D |
+| 19 | Site builder & content | ✅ LIVE (M1 foundation · M2 editor + preview · M3 brand agent · M4 templates, regions, bindings · M5 agent documents · M6 custom code, scripts, storefront CSP · M7 editor polish, saved blocks · theme packages and exports · content surfaces: redirects, blog, forms, members-only pages). The theme marketplace is §29 (this cell called it unbuilt after it shipped); **multi-language content is §30** | D |
 | 20 | Disputes & chargebacks | 🟡 PLANNED | F |
 | 21 | Agent Ops add-on | ⤴ **Superseded by §27** (D47, 2026-10-15) — built as free beta merchant agents rather than a last-phase paid add-on; the add-on billing and the settings/audit endpoints remain unbuilt | F |
 | 22 | **Action registry & MCP** — agent-native architecture | ✅ LIVE (registry, invoke, dry-run, audit, **undo** — 2026-08-18, and the **MCP server** — 2026-09-07: tools, prompts **and resources**). `undoable` is now derived from an `inverse()` and refused if declared without one, which corrected four actions that claimed it falsely | **Registry: C · MCP: D** |
@@ -45,6 +45,7 @@ carry an explicit status — **never call a `PLANNED` endpoint and never fake it
 | 27 | **Merchant agents** — Catalog agent, assistant | ✅ **LIVE, beta** (2026-10-15, D47). Chat that proposes catalog edits; a person approves each, and approval runs as them. Free with a monthly token cap. Supersedes §21's "build last". **The assistant** (2026-10-17, D48) — dashboard-wide, read-only: answers questions from curated help topics, reads the setup checklist, routes to pages and agents | **D47 · D48** |
 | 28 | **Setup checklist** — `GET /api/setup` | ✅ **LIVE** (2026-10-17, D48). First-run checklist derived per request from readiness's own store facts; backs the assistant's `setup_status` tool | **D48** |
 | 29 | **Theme marketplace** | ✅ **LIVE** (2026-11-30, D54) · **migration 0055**. Any org lists a store's published design after operator review; paid themes are paid to the designer's own Stripe account, Markii takes nothing | **D54** |
+| 30 | **Multi-language content** | ✅ **LIVE** (2026-12-03, D55) · **migration 0057 must be applied first**. A store's own language plus up to six more under `/{code}/`; products, collections, posts and builder documents translated as text; storefront labels translated by Markii | **D55** |
 
 **v3 note.** Markii is now a full commerce platform (`docs/PLAN.md` v3). §16 was a **breaking change
 to everything above it**, and as of 2026-07-31 that change has landed: **every `/api/*` route
@@ -4663,6 +4664,76 @@ them missing until they are.
 
 There is no payout or tax handling because there is nothing of Markii's to handle: the designer's
 Stripe settings decide both.
+
+## 30. Multi-language content ✅ LIVE (2026-12-03, D55) · migration 0057
+
+Owner decision: **content, under `/{lang}/` paths** — a store's pages, posts, products and
+collections get per-language versions served at `/fr/…`, with hreflang links and `llms.txt` per
+language, and the fixed storefront labels translated by Markii for a starter set of languages.
+Typed client: `lib/api/translations.ts`.
+
+**Languages.** Every store has **its own language** (`sites.defaultLanguage`, `en` unless set) —
+what its originals are written in, served at its plain address — and up to **six more**
+(`sites.languages`), each served under `/{code}/`: `/fr/`, `/fr/p/shirt`, `/fr/blog/hello`,
+`/fr/llms.txt`. The starter set is `en`, `es`, `fr`, `de`, `it`, `pt` (labels in Brazilian
+Portuguese), `ja` (`@markii/renderer/languages`). A prefix the store does not offer, **or the store's
+own language prefixed** (`/en/…` on an English store), answers 404 — one address per page per
+language. Both fields ride on every site payload and are refused by name on `PATCH /api/sites/:id`;
+they move only through `translations.setLanguages`.
+
+**What shows in a language.** Translated text where there is some, **the store's own language
+everywhere else** — a field, a node, a product, a whole page. A half-translated store is complete,
+never broken. **Text only**: prices, images, options, links, slugs, layout, styles and a
+members-only gate are the original's in every language — a translated navigation menu changes its
+labels, never where they point, and a translated members-only post is gated exactly as the original.
+**Slugs are not translated**: `/fr/p/shirt`, never `/fr/p/chemise`.
+
+**Translations are live when saved** — like redirects, unlike the design. A translation can only
+replace text the original already shows, so there is nothing for a publish step to protect.
+**Builder documents are translated from their published copy** (pages, templates, the
+header/footer/announcement regions); a page never published answers 404 here. The builder preview
+lays translations over the draft by node id, so a node added since publishing shows in the store's
+own language until it is published and translated.
+
+**Outdated, derived.** Each saved field stores a hash of the original it translated. When the
+original changes, the field reads `outdated` — still shown to shoppers, flagged to the merchant.
+Nothing marks it; status is computed per request, so nothing can forget to.
+
+**What else follows the language.** `<link rel="alternate" hreflang>` for every offered language plus
+`x-default` on every storefront page; a language switcher in the header (and in the builder's store
+links block, `languages: true` by default); `/sitemap.xml` lists every page once per language, each
+with all its alternates (the same list from `/fr/sitemap.xml`); each language's `llms.txt` and
+`llms-full.txt` are in that language and link the others; Stripe's card form follows the language.
+`lang` is set on the storefront's shell element.
+
+**Not translated yet** (stated, not hidden): cart line titles and order email (they read the
+original), product option names and values, form field labels, error messages from the API, search
+(the index is the store's own language; a French query finds French words only where the original
+uses them), and prices are formatted the same in every language. `<html lang>` stays the platform's
+until the storefront has its own root layout.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/sites/:idOrSlug/translations` | `{ siteId, defaultLanguage, languages, available[{ code, name, nativeName }], items[] }` — `items` are the things holding a translation: `{ language, kind, entityId, label, fieldCount, translated, outdated, updatedBy, updatedAt }`. A thing absent is untranslated everywhere. `cms.read` |
+| `GET` | `/api/sites/:idOrSlug/translations/:kind/:entityId` | `kind` is `product`, `collection`, `post` or `document` (a builder document's id). `{ siteId, kind, entityId, label, defaultLanguage, languages[{ code, offered, fields[{ key, original, translation, state }], updatedBy, updatedAt }] }` — offered languages first, then any holding translations the store does not offer yet. `state` is `missing`, `current` or `outdated`. `404` for a document never published. `cms.read` |
+
+**Field keys.** Products: `name`, `description`. Collections: `title`, `description`. Posts: `title`,
+`excerpt`, `body` (Markdown), `coverAlt`, `seo.title`, `seo.description`. Documents: `title`,
+`seo.title`, `seo.description`, and `node.{nodeId}.{prop}` for each text prop of each node —
+section label, heading text, text Markdown, image alt and caption, button label, video title, list
+items (`string[]`), accordion items (`{ title, body }[]`), FAQ items (`{ question, answer }[]`),
+testimonial quote/author/role, repeater empty text, nav menu label and link labels, brand logo alt.
+List values need **one entry per original item, in order**. Each value is checked against the block's
+own schema with the translation applied, and against the original field's length limit.
+
+| Action | Risk | Permission | What |
+|---|---|---|---|
+| `translations.setLanguages` | medium | `cms.write` | `{ siteId, defaultLanguage?, languages }` — `languages` excludes the store's own and holds at most six. Live at once: adding one makes every `/{code}/` page answer. Undoable |
+| `translations.setCatalog` | low | `catalog.write` | `{ siteId, language, kind: "product" \| "collection", entityId, fields: { key: value \| null } }` — saves the fields given and leaves the rest; `null` or empty text removes one. `language` is any storefront language but the store's own, so a store may prepare one before offering it. `400 VALIDATION_ERROR` with `details.field` = `fields.{key}`. Undoable (each changed field put back) |
+| `translations.setContent` | low | `cms.write` | The same for `kind: "post" \| "document"` |
+
+Store export carries translations (`contentTranslations`, ids remapped on import). No agent may write
+a translation yet.
 
 ## Build-order notes
 

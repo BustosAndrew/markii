@@ -89,23 +89,24 @@ export default async function CollectionPage({ params }: Props) {
   }
 
   return (
-    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
       {collectionLd}
       <StoreTop data={data} />
       <main className="sf-main">
         <p className="sf-crumb">
           <a href={`${baseUrl}/`}>{site.name}</a> /{" "}
-          <a href={`${baseUrl}/collections`}>Collections</a> / {collection.title}
+          <a href={`${baseUrl}/collections`}>{data.labels.collections.collections}</a> / {collection.title}
         </p>
         <header className="sf-hero">
           <h1 className="sf-title">{collection.title}</h1>
           {description ? <p className="sf-lede">{description}</p> : null}
-          {items.length === 0 ? <p className="sf-lede">Nothing in this collection right now.</p> : null}
+          {items.length === 0 ? <p className="sf-lede">{data.labels.collections.empty}</p> : null}
         </header>
         {items.length > 0 ? (
           <ul className="sf-grid" aria-label={collection.title}>
             {items.map((p) => (
               <ProductCard
+                labels={data.labels.product}
                 key={p.id}
                 name={p.name}
                 href={`${baseUrl}/p/${p.slug}`}

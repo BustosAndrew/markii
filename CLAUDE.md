@@ -757,6 +757,18 @@ until 2026-11-26 — so a merchant who has not filled it in is invoiced untaxed 
 for six weeks while nothing rendered a collection, so the switch gated nothing. Published only,
 enabled products only, rules evaluated per request.
 
+**Multi-language content is built as of 2026-12-03 (D55, `docs/API.md` §30) — migration 0057 must be
+applied first; screens are not built.** A store's own language plus up to six more under `/{code}/`.
+`proxy.ts` strips the prefix onto `x-markii-lang` (a client's copy is deleted) and **`loadSite` is
+the only reader** — every `SiteData` carries `lang`, `labels`, `rootUrl` and a prefixed `baseUrl`, so
+**a storefront link built from `baseUrl` stays in the shopper's language and one built from `rootUrl`
+leaves it**. Translations are rows in `content_translations` (text only, live when saved, documents
+from their published copy, `outdated` derived from a source hash); fixed labels are
+`@markii/renderer/i18n`, **and a new storefront string goes into every catalogue** — a unit test holds
+them complete. **A new block with text props joins `NODE_TEXT_PROPS`** (`lib/i18n/content.ts`) or its
+text cannot be translated. `<html lang>` stays the root layout's; cart lines, order mail, option names,
+form labels and search stay in the store's own language.
+
 **Still planned:** everything in §10–15 and §19–21.
 
 **Authorization on the v1 REST surface was closed 2026-08-11.** `orgHandler` authorizes **every

@@ -45,7 +45,7 @@ export default async function StorePage({ params }: Props) {
    * merchant, not something to publish to their customers.
    */
   if (storefrontHalted(data)) {
-    return <StorePaused siteName={site.name} themeId={themeId} />;
+    return <StorePaused siteName={site.name} themeId={themeId} lang={data.lang} />;
   }
 
   await logTraffic({
@@ -82,7 +82,7 @@ export default async function StorePage({ params }: Props) {
 
 
   return (
-    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
       {websiteLd}
       <StoreTop data={data} />
       <main className="sf-main">
@@ -101,6 +101,7 @@ export default async function StorePage({ params }: Props) {
         <ul className="sf-grid">
           {bundle.products.map((p) => (
             <ProductCard
+              labels={data.labels.product}
               key={p.slug}
               name={p.name}
               href={`${baseUrl}/p/${p.slug}`}

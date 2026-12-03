@@ -4,6 +4,7 @@ import { productStructuredData } from "@markii/renderer/structured-data";
 import { formatPrice } from "@markii/renderer/format";
 import type { Category, Collection, Product, Site } from "@/lib/db";
 import { getTheme, themeDocumentStylesheet } from "@markii/renderer/themes";
+import { languagePath } from "@markii/renderer/languages";
 
 /**
  * A site + catalog snapshot every generator works from. Built either from the DB
@@ -376,15 +377,40 @@ export function websiteJsonLd(siteName: string, baseUrl: string) {
   };
 }
 
-export function generateSitemapXml(bundle: Bundle, baseUrl: string, pagePaths: string[] = []): string {
-  const urls = [
-    `${baseUrl}/`,
+/**
+ * `languages` (multi-language content): when the store offers two or more,
+ * every page is listed once per language, each `<url>` carrying
+ * `xhtml:link` alternates for all of them and `x-default` for the store's own
+ * — the form search engines read language versions from. URLs are built from
+ * `rootUrl`, so `/fr/sitemap.xml` lists the same thing `/sitemap.xml` does.
+ */
+export type SitemapLanguages = { codes: string[]; defaultLanguage: string; rootUrl: string };
+
+export function generateSitemapXml(bundle: Bundle, baseUrl: string, pagePaths: string[] = [], languages?: SitemapLanguages): string {
+  const paths = [
+    "/",
     // Published builder pages (M5); the home page is the line above.
-    ...pagePaths.filter((p) => p !== "/").map((p) => `${baseUrl}${p}`),
-    ...bundle.categories.map((c) => `${baseUrl}/c/${c.slug}`),
-    ...(bundle.collections ?? []).map((c) => `${baseUrl}/collections/${c.handle}`),
-    ...bundle.products.map((p) => `${baseUrl}/p/${p.slug}`),
+    ...pagePaths.filter((p) => p !== "/"),
+    ...bundle.categories.map((c) => `/c/${c.slug}`),
+    ...(bundle.collections ?? []).map((c) => `/collections/${c.handle}`),
+    ...bundle.products.map((p) => `/p/${p.slug}`),
   ];
+  if (languages && languages.codes.length > 1) {
+    const at = (path: string, code: string) => `${languages.rootUrl}${languagePath(path, code, languages.defaultLanguage)}`;
+    const entries = paths.flatMap((path) => {
+      const links = [
+        ...languages.codes.map((c) => `<xhtml:link rel="alternate" hreflang="${c}" href="${escapeHtml(at(path, c))}"/>`),
+        `<xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(at(path, languages.defaultLanguage))}"/>`,
+      ].join("");
+      return languages.codes.map((code) => `  <url><loc>${escapeHtml(at(path, code))}</loc>${links}</url>`);
+    });
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${entries.join("\n")}
+</urlset>
+`;
+  }
+  const urls = paths.map((p) => (p === "/" ? `${baseUrl}/` : `${baseUrl}${p}`));
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${escapeHtml(u)}</loc></url>`).join("\n")}

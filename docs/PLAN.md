@@ -103,8 +103,9 @@ foreclosing it.
   deliberate no, not a deferral: POS means hardware, card-present certification, offline sync, and a
   retail support model — a different company. Revisit only if the market forces it, and not for a
   long while. Do not design "for POS later"; do not let it shape the data model.
-- **B2B/wholesale price lists**, **subscriptions-as-a-product**, **multi-language storefronts**,
-  **a third-party app marketplace** — deferred, plausible post-launch.
+- **B2B/wholesale price lists**, **subscriptions-as-a-product**,
+  **a third-party app marketplace** — deferred, plausible post-launch. (**Multi-language storefronts**
+  came off this line on 2026-12-03 — built as content translations under `/{lang}/` paths, D55.)
 - **The EU at launch** — deferred by weeks, not quarters. US, Canada, UK, and Australia first, with
   UK acting as a single-jurisdiction rehearsal for the same VAT mechanics. The EU is easier than it
   looks: the **merchant is the seller of record** under Connect Standard, so Markii is not the

@@ -5,6 +5,20 @@ import { blogPosts, db, type BlogPost } from "@/lib/db";
 import type { PostsOf, RenderPost } from "@markii/renderer/catalog";
 import { notFound } from "@/lib/api";
 import { BLOG_PAGE_SIZE, descriptionOf, excerptOf, postStatus } from "./rules";
+import { applyPost } from "@/lib/i18n/content";
+import { translationsFor } from "@/lib/i18n/queries";
+
+/**
+ * Posts in another of the store's languages (migration 0057): `language` is
+ * null for the store's own. A translation replaces text only — the post's
+ * members-only gate is the original row's, so a translated body is gated
+ * exactly as the original is.
+ */
+async function inLanguage(siteId: number, language: string | null | undefined, rows: BlogPost[]): Promise<BlogPost[]> {
+  if (!language || rows.length === 0) return rows;
+  const t = await translationsFor(siteId, language, "post");
+  return rows.map((r) => applyPost(r, t.get(r.id)));
+}
 
 /**
  * Blog reads. The storefront's are "live only, as of now" — the one place
@@ -17,7 +31,10 @@ function live(siteId: number, now: Date): SQL {
 }
 
 /** `/blog`: newest first. `withDrafts` is the preview's, never a shopper's. */
-export async function storefrontPosts(siteId: number, opts: { page?: number; withDrafts?: boolean; limit?: number } = {}) {
+export async function storefrontPosts(
+  siteId: number,
+  opts: { page?: number; withDrafts?: boolean; limit?: number; language?: string | null } = {},
+) {
   const now = new Date();
   const limit = opts.limit ?? BLOG_PAGE_SIZE;
   const page = Math.max(1, Math.floor(opts.page ?? 1));
@@ -33,17 +50,18 @@ export async function storefrontPosts(siteId: number, opts: { page?: number; wit
       .offset((page - 1) * limit),
     db.select({ total: count() }).from(blogPosts).where(where),
   ]);
-  return { posts: rows, total, page, pages: Math.max(1, Math.ceil(total / limit)) };
+  return { posts: await inLanguage(siteId, opts.language, rows), total, page, pages: Math.max(1, Math.ceil(total / limit)) };
 }
 
 /** One post at `/blog/{handle}`, or null when shoppers cannot see it (the preview can). */
-export async function storefrontPost(siteId: number, handle: string, withDrafts = false): Promise<BlogPost | null> {
+export async function storefrontPost(siteId: number, handle: string, withDrafts = false, language: string | null = null): Promise<BlogPost | null> {
   const [row] = await db
     .select()
     .from(blogPosts)
     .where(and(withDrafts ? eq(blogPosts.siteId, siteId) : live(siteId, new Date()), eq(blogPosts.handle, handle)))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  return (await inLanguage(siteId, language, [row]))[0];
 }
 
 /** A row as the renderer lists it — `/blog` and the `blogPosts` block. */
@@ -68,19 +86,20 @@ const POSTS_BLOCK_MAX = 12;
  * `postsOf` for a render context: the store's newest live posts. Live only in
  * the preview too — a block on a page shows what shoppers will see there.
  */
-export function postsOfSite(siteId: number): PostsOf {
+export function postsOfSite(siteId: number, language: string | null = null): PostsOf {
   return async (limit) =>
-    (await storefrontPosts(siteId, { limit: Math.max(1, Math.min(limit, POSTS_BLOCK_MAX)) })).posts.map(renderPost);
+    (await storefrontPosts(siteId, { limit: Math.max(1, Math.min(limit, POSTS_BLOCK_MAX)), language })).posts.map(renderPost);
 }
 
 /** Every live post, for the sitemap and the agent documents. */
-export async function livePostsForDocs(siteId: number) {
-  return db
+export async function livePostsForDocs(siteId: number, language: string | null = null) {
+  const rows = await db
     .select()
     .from(blogPosts)
     .where(live(siteId, new Date()))
     .orderBy(desc(blogPosts.publishedAt))
     .limit(5_000);
+  return inLanguage(siteId, language, rows);
 }
 
 export function postSummary(row: BlogPost) {

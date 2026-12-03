@@ -253,6 +253,19 @@ To sell: open the Sell tab, pick a store whose published design you want to list
       ],
     },
     {
+      id: "languages",
+      title: "Selling in more than one language",
+      summary: "Offering a store in other languages and translating products, posts and pages.",
+      body: `Each store has its own language — the one its products and pages are written in, shown at the store's usual address — and can be offered in up to six more: English, Spanish, French, German, Italian, Portuguese and Japanese. Each extra language has its own address with the language code in front, such as /fr/ for French, and shoppers get a language switcher in the store header. Search engines and AI agents are told about every language version.
+
+Markii translates the store's fixed wording itself — Add to cart, the cart and checkout, account pages. Your own text — product names and descriptions, collections, blog posts, and the text of your published pages, header and footer — you translate yourself. Anything you have not translated shows in the store's own language, so a partly translated store still works. Translations change words only: prices, images, links and page layout stay the same in every language, and web addresses are not translated. A translation is live as soon as it is saved. If you later change the original, its translation is marked as out of date until you update it.
+
+Not translated yet: cart line names and order emails, product option names, form labels and search, which works in the store's own language. Prices look the same in every language.
+
+The dashboard screens for choosing languages and translating are not available yet. Until they are, it can be done through the API or an MCP client, with the translations.setLanguages, translations.setCatalog and translations.setContent actions.`,
+      links: [{ label: "Team and API tokens", href: "/dashboard/settings/team" }],
+    },
+    {
       id: "merchant_agents",
       title: "Markii's agents, MCP and the API",
       summary: "Which agent does what, the beta allowance, and connecting your own AI tools.",

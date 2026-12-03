@@ -6,6 +6,7 @@ import { formByHandle } from "@/lib/forms/submit";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { redirectOrNotFound } from "@/lib/storefront/redirects";
 import { FormView } from "@markii/renderer/forms-view";
+import { fill } from "@markii/renderer/i18n";
 
 type Props = {
   params: Promise<{ site: string; handle: string }>;
@@ -44,17 +45,17 @@ export default async function FormPage({ params, searchParams }: Props) {
   const label = form.fields.find((f) => f.name === field)?.label;
   const notice =
     status === "limited"
-      ? "Too many messages have been sent from here. Please try again in a little while."
+      ? data.labels.forms.tooMany
       : status === "invalid"
         ? label
-          ? `Please check “${label}” and send again.`
-          : "Please check the form and send again."
+          ? fill(data.labels.forms.checkField, { label })
+          : data.labels.forms.checkForm
         : status === "refused"
-          ? "This message could not be sent."
+          ? data.labels.forms.notSent
           : null;
 
   return (
-    <ThemeRoot themeId={data.site.themeId ?? "studio"} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={data.site.themeId ?? "studio"} theme={data.theme} preview={data.preview} lang={data.lang}>
       <StoreTop data={data} />
       <main className="sf-main">
         <p className="sf-crumb">
@@ -65,7 +66,7 @@ export default async function FormPage({ params, searchParams }: Props) {
         </header>
         {status === "sent" ? (
           <section className="sf-form-result" role="status">
-            <p className="sf-lede">{form.successMessage.trim() || "Thank you — your message has been sent."}</p>
+            <p className="sf-lede">{form.successMessage.trim() || data.labels.forms.sent}</p>
             <p>
               <a href={`${base}${back ?? "/"}`}>{back ? "← Back" : "← Back to the store"}</a>
             </p>

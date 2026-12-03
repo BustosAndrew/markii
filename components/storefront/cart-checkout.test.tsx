@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StorefrontCart } from "@/lib/api/storefront-cart";
+import { labelsFor } from "@markii/renderer/i18n";
 
 /**
  * What the storefront cart shows a shopper about money (§18.6).
@@ -191,6 +192,30 @@ describe("storefront cart totals", () => {
     expect(screen.getByText("Tax (included)")).toBeTruthy();
     expect(screen.getAllByText("$8.69").length).toBeGreaterThan(0);
     // And it is **not** added on top: the total is the subtotal plus shipping.
+    expect(screen.getByText("$108.00")).toBeTruthy();
+  });
+
+  it("says the same about tax in the shopper's language (D55)", async () => {
+    // The included-tax line is the one that misstated money once; a translated
+    // cart must not lose the "included" any more than the English one may.
+    getCart.mockResolvedValue(
+      cartWith(
+        {
+          amountMinor: 0,
+          state: "calculated",
+          note: "Includes Colorado sales tax of 869 (prices are tax-inclusive).",
+          breakdown: [{ name: "Colorado sales tax", rateBps: 875, amountMinor: 869 }],
+        },
+        10800,
+      ),
+    );
+    const fr = labelsFor("fr").cart;
+    render(<CartCheckout homeHref="/fr" accountHref="/fr/account" rails={{ stripe: false, x402: true }} labels={fr} lang="fr" />);
+    await waitFor(() => expect(screen.getByText(fr.subtotal)).toBeTruthy());
+    expect(screen.getByText(fr.taxIncluded)).toBeTruthy();
+    expect(screen.getByText(fr.total)).toBeTruthy();
+    expect(screen.queryByText("Subtotal")).toBeNull();
+    expect(screen.queryByText("Tax (included)")).toBeNull();
     expect(screen.getByText("$108.00")).toBeTruthy();
   });
 

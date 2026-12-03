@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ensureCart } from "@/lib/api/storefront-cart";
+import { fill, labelsFor, type StoreLabels } from "@markii/renderer/i18n";
 import { formatMinor } from "@markii/renderer/money";
 import "./cart-island.css";
 
@@ -31,6 +32,7 @@ export function AddToCart({
   variants,
   cartHref,
   locked = false,
+  labels: l = labelsFor(undefined).product,
 }: {
   productId: number;
   currency: string;
@@ -39,6 +41,8 @@ export function AddToCart({
   variants: StorefrontVariant[];
   cartHref: string;
   locked?: boolean;
+  /** The storefront's language (`@markii/renderer/i18n`) — the page passes its own. */
+  labels?: StoreLabels["product"];
 }) {
   const [selected, setSelected] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
@@ -79,9 +83,9 @@ export function AddToCart({
         variantId: variant?.id ?? null,
         quantity: qty,
       });
-      setMessage("Added to cart.");
+      setMessage(l.added);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add to cart.");
+      setError(err instanceof Error ? err.message : l.addFailed);
     } finally {
       setBusy(false);
     }
@@ -113,12 +117,12 @@ export function AddToCart({
       <p className="sf-price">{formatMinor(priceMinor, currency)}</p>
       {available != null ? (
         <p className="sf-muted">
-          {available > 0 ? `${available} in stock` : "Out of stock"}
+          {available > 0 ? fill(l.inStock, { count: available }) : l.outOfStock}
         </p>
       ) : null}
 
       <div className="sf-field">
-        <label htmlFor="qty">Quantity</label>
+        <label htmlFor="qty">{l.quantity}</label>
         <input
           id="qty"
           type="number"
@@ -136,7 +140,7 @@ export function AddToCart({
           disabled={!canBuy || busy}
           onClick={() => void onAdd()}
         >
-          {busy ? "Adding…" : "Add to cart"}
+          {busy ? l.adding : l.addToCart}
         </button>
         <a className="sf-link" href={cartHref}>
           View cart
@@ -147,11 +151,11 @@ export function AddToCart({
       {message ? (
         <p className="sf-ok">
           {message}{" "}
-          <a href={cartHref}>Checkout</a>
+          <a href={cartHref}>{l.checkout}</a>
         </p>
       ) : null}
       {needsVariant && !variant ? (
-        <p className="sf-muted">That combination is not available.</p>
+        <p className="sf-muted">{l.unavailable}</p>
       ) : null}
     </div>
   );

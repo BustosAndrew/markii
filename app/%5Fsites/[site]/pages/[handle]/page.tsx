@@ -72,7 +72,7 @@ export default async function BuilderPageRoute({ params }: Props) {
       isAccessibleForFree: false,
     };
     return (
-      <ThemeRoot themeId={data.site.themeId} theme={data.theme} preview={data.preview}>
+      <ThemeRoot themeId={data.site.themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
         <StoreTop data={data} />
         <main className="sf-main">
           <header className="sf-hero">
@@ -80,6 +80,8 @@ export default async function BuilderPageRoute({ params }: Props) {
             {page.seo.description ? <p className="sf-lede">{page.seo.description}</p> : null}
           </header>
           <MembersGate
+            labels={data.labels.members}
+            locale={data.locale}
             what="page"
             tierName={gate.tierName}
             signInHref={`${baseUrl}/account`}

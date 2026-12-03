@@ -1,9 +1,10 @@
 import { StoreHeadCode } from "@/components/storefront/head-code";
 import { SiteHeader } from "@/components/storefront/site-header";
 import { BuilderRegion, type RenderContext } from "@markii/renderer/render";
+import { LanguageAlternates } from "@markii/renderer/language-switcher";
 import { cssProblems } from "@markii/renderer/sanitize";
 import { storeView } from "@markii/renderer/views";
-import { regionsFor, type SiteData } from "@/lib/storefront";
+import { contentLanguage, regionsFor, type SiteData } from "@/lib/storefront";
 import { membersByHandle } from "@/lib/storefront/collections";
 import { renderFormByHandle } from "@/lib/forms/submit";
 import { postsOfSite } from "@/lib/blog/queries";
@@ -31,9 +32,12 @@ export function builderContext(data: SiteData, extra: Partial<RenderContext> = {
     // Looked up only when a page holds a form block.
     formOf: (handle) => renderFormByHandle(site.id, handle),
     // Likewise only when a page holds a latest-posts block.
-    postsOf: postsOfSite(site.id),
+    postsOf: postsOfSite(site.id, contentLanguage(data)),
     preview,
     values: { store: storeView(site, { baseUrl, products: prods, collections: colls }) },
+    labels: data.labels,
+    locale: data.locale,
+    languageLinks: data.languageLinks,
     ...extra,
   };
 }
@@ -60,6 +64,10 @@ export async function StoreTop({
     <>
       {/* M6 custom scripts: never where shoppers type secrets, never in the preview (`headHtml` is "" there). */}
       {!minimal && data.headHtml ? <StoreHeadCode html={data.headHtml} /> : null}
+      {/* Every language of this page, for search engines and agents. Never in the preview, which is noindex. */}
+      {data.preview ? null : (
+        <LanguageAlternates links={data.languageLinks} defaultHref={data.languageLinks.find((l) => l.code === data.defaultLanguage)?.href ?? data.rootUrl} />
+      )}
       {regions.announcement ? (
         <BuilderRegion
           region="announcement"
@@ -83,6 +91,8 @@ export async function StoreTop({
           searchQuery={searchQuery}
           collectionsHref={!minimal && colls.length > 0 ? `${baseUrl}/collections` : undefined}
           nav={topCategories.map((c) => ({ name: c.name, href: `${baseUrl}/c/${c.slug}` }))}
+          labels={data.labels.nav}
+          languageLinks={data.languageLinks}
         />
       )}
     </>

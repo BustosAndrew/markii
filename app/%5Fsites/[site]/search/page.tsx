@@ -7,6 +7,7 @@ import { logTraffic } from "@/lib/agents";
 import { formatPrice } from "@/lib/generators";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { normalizeQuery, searchProducts } from "@/lib/storefront/search";
+import { fill } from "@markii/renderer/i18n";
 
 type Props = {
   params: Promise<{ site: string }>;
@@ -32,7 +33,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (!data) return {};
   const q = normalizeQuery(firstParam((await searchParams).q));
   return {
-    title: q ? `“${q}” — ${data.site.name}` : `Search — ${data.site.name}`,
+    title: q ? `“${q}” — ${data.site.name}` : `${data.labels.search.title} — ${data.site.name}`,
     /**
      * Never indexed, whatever the site's own setting: a search page is a
      * query, not content, and letting crawlers index every `?q=` is how a store
@@ -58,24 +59,24 @@ export default async function SearchPage({ params, searchParams }: Props) {
   const themeId = site.themeId ?? "studio";
 
   return (
-    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview}>
+    <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
       <StoreTop data={data} searchQuery={q} />
       <main className="sf-main">
         <p className="sf-crumb">
-          <a href={`${baseUrl}/`}>{site.name}</a> / Search
+          <a href={`${baseUrl}/`}>{site.name}</a> / {data.labels.search.title}
         </p>
         <header className="sf-hero">
-          <h1 className="sf-title">{q ? `Results for “${q}”` : "Search"}</h1>
+          <h1 className="sf-title">{q ? fill(data.labels.search.resultsFor, { q }) : data.labels.search.title}</h1>
           <p className="sf-lede">
             {!q
-              ? "Search by product name, description, or SKU."
+              ? data.labels.search.hint
               : results.length === 0
-                ? "Nothing matched. Try a different word, or browse the categories above."
+                ? data.labels.search.noResults
                 : `${results.length} ${results.length === 1 ? "product" : "products"} found.`}
           </p>
         </header>
         {results.length > 0 ? (
-          <ul className="sf-list" aria-label="Search results">
+          <ul className="sf-list" aria-label={data.labels.search.results}>
             {results.map(({ product: p }) => (
               <li key={p.id}>
                 <a href={`${baseUrl}/p/${p.slug}`}>{p.name}</a>
