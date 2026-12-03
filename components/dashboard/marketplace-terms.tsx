@@ -1,8 +1,17 @@
 "use client";
 
 import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { validationIssueMessage } from "@/lib/api/conflict";
 import { getMarketplaceTerms, type MarketplaceTerms } from "@/lib/api/marketplace";
 import { publicErrorMessage } from "@/lib/api/public-copy";
+import { ApiClientError } from "@/lib/api/types";
+
+/** A stale `acceptTerms` is a 400 whose issue names the current terms version. */
+export function isStaleTerms(error: unknown): boolean {
+  const issue = validationIssueMessage(error);
+  if (issue && /theme marketplace terms/i.test(issue)) return true;
+  return error instanceof ApiClientError && error.status === 400 && /theme marketplace terms/i.test(error.message);
+}
 
 /**
  * The marketplace terms with an "I agree" checkbox (D54). `onChange` receives

@@ -12,7 +12,7 @@ import {
   type LicenceOption,
   type ThemeListing,
 } from "@/lib/api/marketplace";
-import { conflictDetails, conflictReason } from "@/lib/api/conflict";
+import { conflictDetails, conflictReason, validationIssueMessage } from "@/lib/api/conflict";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { uploadProductImage } from "@/lib/api/uploads";
 import { ApiClientError } from "@/lib/api/types";
@@ -30,7 +30,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
-import { MarketplaceTermsAgreement } from "./marketplace-terms";
+import { isStaleTerms, MarketplaceTermsAgreement } from "./marketplace-terms";
 
 type SiteOption = { id: number; name: string };
 
@@ -90,6 +90,7 @@ export function ThemeListingForm({
   const [free, setFree] = useState(listing ? isFree(listing.licenceOptions) : true);
   const [tiers, setTiers] = useState<TierDraft[]>(() => tiersFrom(listing?.licenceOptions, listing?.currency ?? currency));
   const [acceptTerms, setAcceptTerms] = useState<string | null>(null);
+  const [termsKey, setTermsKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
@@ -140,7 +141,7 @@ export function ThemeListingForm({
         setError("Connect Stripe in Settings → Payments before setting a price, or list the theme free.");
         return false;
       }
-      setError(err instanceof ApiClientError ? err.message : publicErrorMessage(err, "Save failed."));
+      setError(validationIssueMessage(err) ?? (err instanceof ApiClientError ? err.message : publicErrorMessage(err, "Save failed.")));
       return false;
     } finally {
       setBusy(false);
@@ -157,6 +158,12 @@ export function ThemeListingForm({
       await submitThemeListing(listing.id, acceptTerms);
       router.refresh();
     } catch (err) {
+      if (isStaleTerms(err)) {
+        setAcceptTerms(null);
+        setTermsKey((k) => k + 1);
+        setError("The terms have changed. Read them again and agree.");
+        return;
+      }
       const reason = conflictReason(err);
       if (reason === "external_images") {
         const where = externalWhere(err);
@@ -172,7 +179,7 @@ export function ThemeListingForm({
       } else if (reason === "nothing_published") {
         setError("Publish that store first — a listing sells the published design.");
       } else {
-        setError(err instanceof ApiClientError ? err.message : publicErrorMessage(err, "Could not submit for review."));
+        setError(validationIssueMessage(err) ?? (err instanceof ApiClientError ? err.message : publicErrorMessage(err, "Could not submit for review.")));
       }
     } finally {
       setBusy(false);
@@ -339,7 +346,7 @@ export function ThemeListingForm({
       </div>
 
       {canWrite && listing && canSubmit(listing.status) ? (
-        <MarketplaceTermsAgreement which="seller" disabled={busy} onChange={setAcceptTerms} />
+        <MarketplaceTermsAgreement key={termsKey} which="seller" disabled={busy} onChange={setAcceptTerms} />
       ) : null}
 
       {canWrite ? (

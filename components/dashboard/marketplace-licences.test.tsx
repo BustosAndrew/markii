@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { licenceLabel, licenceOptionLabel } from "./marketplace-theme-actions";
+import { validationIssueMessage } from "@/lib/api/conflict";
+import { ApiClientError } from "@/lib/api/types";
+import { licenceFullMessage, licenceLabel, licenceOptionLabel } from "./marketplace-theme-actions";
+import { isStaleTerms } from "./marketplace-terms";
 import { parseTiers } from "./theme-listing-form";
 
 describe("marketplace licence tiers", () => {
@@ -32,5 +35,37 @@ describe("marketplace licence tiers", () => {
     expect(typeof parseTiers([{ stores: "1", price: "0" }], "USD")).toBe("string");
     expect(typeof parseTiers([{ stores: "0", price: "10" }], "USD")).toBe("string");
     expect(typeof parseTiers([{ stores: "2.5", price: "10" }], "USD")).toBe("string");
+  });
+});
+
+describe("marketplace refusal copy", () => {
+  it("names how many stores a full licence covers", () => {
+    const err = new ApiClientError(409, "CONFLICT", "full", {
+      reason: "licence_full",
+      licences: [{ purchaseId: 1, stores: 1, siteIds: [9] }],
+    });
+    expect(licenceFullMessage(err)).toBe("This licence covers 1 store — buy another to add this one.");
+    const five = new ApiClientError(409, "CONFLICT", "full", {
+      reason: "licence_full",
+      licences: [{ purchaseId: 2, stores: 5, siteIds: [1, 2, 3, 4, 5] }],
+    });
+    expect(licenceFullMessage(five)).toBe("This licence covers 5 stores — buy another to add this one.");
+  });
+
+  it("lifts zod's issue text from a 400 instead of showing Invalid input", () => {
+    const err = new ApiClientError(400, "VALIDATION_ERROR", "Invalid input", [
+      { path: ["licenceOptions"], message: "Two options cover the same number of stores." },
+    ]);
+    expect(validationIssueMessage(err)).toBe("Two options cover the same number of stores.");
+  });
+
+  it("treats a stale acceptTerms 400 as terms that must be shown again", () => {
+    const err = new ApiClientError(400, "VALIDATION_ERROR", "Invalid input", [
+      { path: ["acceptTerms"], message: "Accept the current theme marketplace terms (version 2026-11-30)." },
+    ]);
+    expect(isStaleTerms(err)).toBe(true);
+    expect(isStaleTerms(new ApiClientError(400, "VALIDATION_ERROR", "Invalid input", [{ path: ["name"], message: "Required" }]))).toBe(
+      false,
+    );
   });
 });

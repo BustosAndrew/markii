@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMinor } from "@markii/renderer/money";
 import { buyTheme, confirmThemePurchase, installTheme, type LicenceOption, type MarketplaceTheme } from "@/lib/api/marketplace";
-import { conflictReason } from "@/lib/api/conflict";
+import { conflictDetails, conflictReason } from "@/lib/api/conflict";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { ApiClientError } from "@/lib/api/types";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Label, Select } from "@/components/ui/field";
-import { MarketplaceTermsAgreement } from "./marketplace-terms";
+import { isStaleTerms, MarketplaceTermsAgreement } from "./marketplace-terms";
 
 /** "1 store", "Up to 5 stores", "All your stores". */
 export function licenceLabel(stores: number | null): string {
@@ -20,6 +20,21 @@ export function licenceLabel(stores: number | null): string {
 
 export function licenceOptionLabel(option: LicenceOption, currency: string): string {
   return `${licenceLabel(option.stores)} — ${formatMinor(option.priceMinor, currency)}`;
+}
+
+/** `409 licence_full` — FRONTEND.md: "This licence covers N stores — buy another to add this one". */
+export function licenceFullMessage(err: unknown): string {
+  const licences = conflictDetails(err).licences;
+  if (Array.isArray(licences)) {
+    for (const row of licences) {
+      if (!row || typeof row !== "object" || !("stores" in row)) continue;
+      const stores = (row as { stores: unknown }).stores;
+      if (typeof stores === "number") {
+        return `This licence covers ${stores} store${stores === 1 ? "" : "s"} — buy another to add this one.`;
+      }
+    }
+  }
+  return "This licence covers as many stores as it allows — buy another to add this one.";
 }
 
 export function MarketplaceThemeActions({
@@ -46,6 +61,7 @@ export function MarketplaceThemeActions({
     purchaseId != null ? "checking" : null,
   );
   const [acceptTerms, setAcceptTerms] = useState<string | null>(null);
+  const [termsKey, setTermsKey] = useState(0);
   const [tier, setTier] = useState<number | null>(theme.licenceOptions[0]?.stores ?? null);
   const holdsAllStores = theme.licences.some((l) => l.stores === null);
   const showBuy = canBuy && !theme.free && !theme.yours && !holdsAllStores;
@@ -75,10 +91,21 @@ export function MarketplaceThemeActions({
 
   const selected = sites.find((s) => s.id === siteId);
 
+  function refreshTerms() {
+    setAcceptTerms(null);
+    setTermsKey((k) => k + 1);
+    setPreview(null);
+    setError("The terms have changed. Read them again and agree.");
+  }
+
   function installError(err: unknown, fallback: string) {
+    if (isStaleTerms(err)) {
+      refreshTerms();
+      return;
+    }
     const reason = conflictReason(err);
     if (reason === "licence_full") {
-      setError(`Your licence for this theme has no places left for ${selected?.name ?? "this store"}. Buy another licence to add it.`);
+      setError(licenceFullMessage(err));
     } else if (reason === "not_owned") {
       setError("This store is not covered by a licence for this theme. Buy one to install it.");
     } else if (reason === "delisted") {
@@ -138,6 +165,10 @@ export function MarketplaceThemeActions({
       }
       setError("Stripe did not return a checkout link.");
     } catch (err) {
+      if (isStaleTerms(err)) {
+        refreshTerms();
+        return;
+      }
       const reason = conflictReason(err);
       setError(
         reason === "already_owned"
@@ -203,7 +234,7 @@ export function MarketplaceThemeActions({
       ) : null}
 
       {(showInstall || showBuy) && !installed ? (
-        <MarketplaceTermsAgreement which="buyer" disabled={busy || preview !== null} onChange={setAcceptTerms} />
+        <MarketplaceTermsAgreement key={termsKey} which="buyer" disabled={busy || preview !== null} onChange={setAcceptTerms} />
       ) : null}
 
       {canInstall && theme.owned ? (
