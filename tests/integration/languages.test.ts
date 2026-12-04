@@ -9,6 +9,14 @@ import { BASE_URL } from "./setup";
  * translation reaching the product page, the published page, the sitemap and
  * `llms.txt`, and the original showing wherever nothing is translated.
  */
+
+/**
+ * The switcher element, not its class name: the theme stylesheet is inlined on
+ * every page and carries `.sf-languages` rules, so a bare class match passes
+ * with or without a switcher.
+ */
+const SWITCHER = '<nav class="sf-languages"';
+
 describe("multi-language storefronts", () => {
   const merchant = new Client();
   const shopper = new Client();
@@ -89,7 +97,7 @@ describe("multi-language storefronts", () => {
     expect(fr.text).toMatch(/lang="fr"/);
     expect(fr.text).toMatch(new RegExp(`hrefLang="fr" href="[^"]*/fr/p/${product.slug}"`, "i"));
     expect(fr.text).toMatch(/hrefLang="x-default"/i);
-    expect(fr.text).toContain("sf-languages");
+    expect(fr.text).toContain(SWITCHER);
 
     // The store's own language is never prefixed — one address per page per language.
     expect((await storefront(`/en/p/${product.slug}`)).status).toBe(404);
@@ -212,7 +220,7 @@ describe("multi-language storefronts", () => {
   it("taking a language away takes its pages with it, and undo brings them back", async () => {
     const off = await ok("translations.setLanguages", { siteId, languages: [] });
     expect((await storefront(`/fr/p/${product.slug}`)).status).toBe(404);
-    expect((await storefront(`/p/${product.slug}`)).text).not.toContain("sf-languages");
+    expect((await storefront(`/p/${product.slug}`)).text).not.toContain(SWITCHER);
     const undo = await merchant.post("/api/actions/translations.setLanguages/undo", { invocationId: off.invocationId });
     expect(undo.status, JSON.stringify(undo.json)).toBe(200);
     expect((await storefront(`/fr/p/${product.slug}`)).status).toBe(200);

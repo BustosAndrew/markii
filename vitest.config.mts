@@ -59,7 +59,12 @@ export default defineConfig({
         ...shared,
         test: {
           name: "unit",
-          include: ["lib/**/*.test.ts", "packages/**/*.test.ts"],
+          /**
+           * `components/**\/*.test.ts` is pure logic that lives beside a screen
+           * (no DOM). It matched neither project until 2026-12-03, so a test
+           * written there silently never ran.
+           */
+          include: ["lib/**/*.test.ts", "packages/**/*.test.ts", "components/**/*.test.ts"],
           environment: "node",
         },
       },

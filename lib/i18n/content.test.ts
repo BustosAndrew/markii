@@ -8,6 +8,7 @@ import {
   checkField,
   documentSource,
   fieldStatuses,
+  isBlankTranslation,
   productSource,
   sourceHash,
   TranslationInputError,
@@ -132,5 +133,27 @@ describe("translation status", () => {
     expect(fieldStatuses(productSource(p), fields).map((s) => s.state)).toEqual(["current", "missing"]);
     const renamed = productSource({ ...p, name: "Green tea" });
     expect(fieldStatuses(renamed, fields)[0]).toMatchObject({ key: "name", state: "outdated", translation: "Thé", original: "Green tea" });
+  });
+});
+
+describe("isBlankTranslation", () => {
+  // The dashboard editor sends one row per item, so emptying every item of a
+  // list or FAQ arrives as a list of blanks. The storefront shows the original
+  // for each blank item — storing it as a translation would badge the field
+  // "Translated" while shoppers see none of it.
+  it("treats a list whose every item is blank as nothing translated", () => {
+    expect(isBlankTranslation(null)).toBe(true);
+    expect(isBlankTranslation("  ")).toBe(true);
+    expect(isBlankTranslation(["", " "])).toBe(true);
+    expect(isBlankTranslation([{ question: "", answer: "" }, { question: " " }])).toBe(true);
+    expect(isBlankTranslation(["", "Deux"])).toBe(false);
+    expect(isBlankTranslation([{ question: "", answer: "Oui" }])).toBe(false);
+    expect(isBlankTranslation("Thé")).toBe(false);
+  });
+
+  it("reads a stored all-blank list as missing, not translated", () => {
+    const source = { "node.n_abcdefghij.items": ["One", "Two"] };
+    const fields: StoredFields = { "node.n_abcdefghij.items": { value: ["", ""], source: sourceHash(["One", "Two"]) } };
+    expect(fieldStatuses(source, fields)[0]).toMatchObject({ state: "missing", translation: null });
   });
 });

@@ -6,6 +6,7 @@ import { contentTranslations, sites } from "../../db";
 import {
   checkField,
   fieldStatuses,
+  isBlankTranslation,
   sourceHash,
   TranslationInputError,
   type StoredFields,
@@ -128,9 +129,8 @@ const setInput = <K extends readonly [TranslationKind, ...TranslationKind[]]>(ki
 
 type SetInput = { siteId: number; language: string; kind: TranslationKind; entityId: number; fields: Record<string, unknown> };
 
-function isEmpty(value: unknown): boolean {
-  return value === null || (typeof value === "string" && value.trim() === "");
-}
+/** Clears rather than stores — a list of blank items included, which the dashboard sends when every item is emptied. */
+const isEmpty = isBlankTranslation;
 
 async function setTranslation(input: SetInput, ctx: ActionContext) {
   const site = await ownedSite(ctx, input.siteId);

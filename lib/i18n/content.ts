@@ -208,6 +208,24 @@ function applyNodeProp(props: Record<string, unknown>, prop: string, spec: "text
   };
 }
 
+/**
+ * A value that translates nothing: `null`, blank text, or a list whose every
+ * item is blank — each blank item shows the original, so an all-blank list
+ * shows the original whole. Saving one clears the field rather than storing a
+ * translation the storefront would never show, and a stored one reads as
+ * `missing`, never "translated".
+ */
+export function isBlankTranslation(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) {
+    return value.every((item) =>
+      item && typeof item === "object" ? Object.values(item as Record<string, unknown>).every(isBlankTranslation) : isBlankTranslation(item),
+    );
+  }
+  return false;
+}
+
 /** A stored text field, or undefined when missing or empty — empty means "not translated", never "blank". */
 function text(fields: StoredFields | undefined, key: string): string | undefined {
   const v = fields?.[key]?.value;
@@ -291,7 +309,7 @@ export type FieldStatus = { key: string; original: unknown; translation: unknown
 export function fieldStatuses(source: Translatable, fields: StoredFields | undefined): FieldStatus[] {
   return Object.entries(source).map(([key, original]) => {
     const f = fields?.[key];
-    const has = f && !(typeof f.value === "string" && f.value.trim() === "");
+    const has = f && !isBlankTranslation(f.value);
     return {
       key,
       original,
