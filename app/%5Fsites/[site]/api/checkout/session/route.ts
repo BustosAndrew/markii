@@ -20,6 +20,7 @@ import {
   sweepExpiredReservations,
 } from "@/lib/commerce/reservations";
 import { checkoutSessions, db } from "@/lib/db";
+import { rememberCartLanguage, shopperLanguage } from "@/lib/i18n/cart";
 import { startPayment } from "@/lib/payments";
 
 /**
@@ -51,7 +52,8 @@ export const POST = handler(async (req, { params }) => {
     throw conflict(`This store does not accept ${input.rail} payments`);
   }
 
-  let cart = await loadCart(site, input.cartToken);
+  /** The language checkout opens in is the one the order's mail is written in (D55). */
+  let cart = await rememberCartLanguage(await loadCart(site, input.cartToken), await shopperLanguage(site));
   if (input.email) cart = await setCartContact(cart, { email: input.email });
 
   /**

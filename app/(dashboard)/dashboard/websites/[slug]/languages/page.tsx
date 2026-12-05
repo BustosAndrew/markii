@@ -1,4 +1,13 @@
-import { getDesignSummary, getMe, getSite, getTranslationOverview, listCollections, listProducts, listSiteBlogPosts } from "@/lib/api/server";
+import {
+  getDesignSummary,
+  getMe,
+  getSite,
+  getTranslationOverview,
+  listCollections,
+  listProducts,
+  listSiteBlogPosts,
+  listSiteForms,
+} from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
 import { canWriteCms } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
@@ -21,13 +30,14 @@ export default async function LanguagesPage({ params }: { params: Promise<{ slug
   }
 
   const site = siteResult.data;
-  const [overviewResult, me, products, collections, posts, design] = await Promise.all([
+  const [overviewResult, me, products, collections, posts, design, forms] = await Promise.all([
     loadOrError(() => getTranslationOverview(slug)),
     loadOrError(() => getMe()),
     loadOrError(() => listProducts({ siteId: site.id, limit: 100 })),
     loadOrError(() => listCollections({ siteId: site.id, limit: 100 })),
     loadOrError(() => listSiteBlogPosts(slug, { limit: 100 })),
     loadOrError(() => getDesignSummary(slug)),
+    loadOrError(() => listSiteForms(slug)),
   ]);
   const overview = overviewResult.data;
   const canWrite = canWriteCms(me.data?.role);
@@ -40,6 +50,9 @@ export default async function LanguagesPage({ params }: { params: Promise<{ slug
   }
   for (const p of posts.data?.items ?? []) {
     catalog.push({ kind: "post", entityId: p.id, label: p.title });
+  }
+  for (const f of forms.data?.items ?? []) {
+    catalog.push({ kind: "form", entityId: f.id, label: f.name });
   }
   if (design.data?.started) {
     for (const page of design.data.pages) {

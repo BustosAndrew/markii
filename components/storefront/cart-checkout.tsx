@@ -29,6 +29,7 @@ import {
   writeCartToken,
   removeDiscount,
   type StorefrontCart,
+  setCartLanguage,
 } from "@/lib/api/storefront-cart";
 import "./cart-island.css";
 
@@ -127,6 +128,7 @@ export function CartCheckout({
   rails,
   labels: l = ENGLISH,
   lang = "en",
+  contentLanguage = null,
 }: {
   homeHref: string;
   accountHref: string;
@@ -135,7 +137,16 @@ export function CartCheckout({
   labels?: CartLabels;
   /** Also Stripe's payment form's language. */
   lang?: string;
+  /**
+   * The page's translated-content language (`contentLanguage(data)`), or null
+   * for the store's own — the cart API is then called under `/{code}/` and
+   * names its lines in that language (D55).
+   */
+  contentLanguage?: string | null;
 }) {
+  // Before any effect fetches: every cart call on this page goes out in the
+  // page's language. Idempotent, so re-rendering is harmless.
+  setCartLanguage(contentLanguage);
   const [cart, setCart] = useState<StorefrontCart | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

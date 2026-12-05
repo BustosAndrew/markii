@@ -1,7 +1,10 @@
 import "server-only";
 
 import { inArray } from "drizzle-orm";
+import { languageInfo } from "@markii/renderer/languages";
 import { db, products } from "../db";
+import { applyProduct } from "../i18n/content";
+import { translationsFor } from "../i18n/queries";
 import { sendMerchantMail } from "./index";
 import { digitalDelivery, type DeliveryLicenceKey } from "./templates";
 import type { SendResult } from "./types";
@@ -44,13 +47,13 @@ function sizeLabel(bytes: number | null): string | null {
   return `${value < 10 && unit > 0 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
 
-/** Dates a shopper reads, in UTC, because a grant expires in UTC. */
-function expiryLabel(iso: string | null): string | null {
+/** Dates a shopper reads, in UTC because a grant expires in UTC, and in the language the email is in. */
+function expiryLabel(iso: string | null, lang: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? null
-    : date.toLocaleDateString("en-US", {
+    : date.toLocaleDateString(lang ? languageInfo(lang).locale : "en-US", {
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -58,14 +61,18 @@ function expiryLabel(iso: string | null): string | null {
       });
 }
 
-async function productNames(ids: number[]): Promise<Map<number, string>> {
+/** Product names for licence keys — translated when the store has the product in `lang` (D55). */
+async function productNames(ids: number[], siteId: number | null, lang: string | null): Promise<Map<number, string>> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
-  const rows = await db
-    .select({ id: products.id, name: products.name })
-    .from(products)
-    .where(inArray(products.id, unique));
-  return new Map(rows.map((r) => [r.id, r.name]));
+  const [rows, translations] = await Promise.all([
+    db
+      .select({ id: products.id, name: products.name, description: products.description })
+      .from(products)
+      .where(inArray(products.id, unique)),
+    siteId != null && lang ? translationsFor(siteId, lang, "product") : Promise.resolve(null),
+  ]);
+  return new Map(rows.map((r) => [r.id, applyProduct(r, translations?.get(r.id)).name]));
 }
 
 /**
@@ -85,6 +92,10 @@ export async function sendDeliveryMail(input: {
   totalMinor?: number | null;
   currency?: string | null;
   supportEmail?: string | null;
+  /** The order's store, for translated product names. */
+  siteId?: number | null;
+  /** The language the order was placed in, or the store's own (D55). */
+  lang?: string | null;
 }): Promise<SendResult | null> {
   if (input.delivery.downloads.length === 0 && input.delivery.licenceKeys.length === 0) {
     return null;
@@ -97,7 +108,12 @@ export async function sendDeliveryMail(input: {
   }
 
   try {
-    const names = await productNames(input.delivery.licenceKeys.map((k) => k.productId));
+    const lang = input.lang ?? null;
+    const names = await productNames(
+      input.delivery.licenceKeys.map((k) => k.productId),
+      input.siteId ?? null,
+      lang,
+    );
     const licenceKeys: DeliveryLicenceKey[] = input.delivery.licenceKeys.map((k) => ({
       key: k.key,
       productName: names.get(k.productId) ?? "Your purchase",
@@ -110,13 +126,14 @@ export async function sendDeliveryMail(input: {
         name: d.fileName,
         url: d.url,
         downloadLimit: d.downloadLimit,
-        expiresOn: expiryLabel(d.expiresAt),
+        expiresOn: expiryLabel(d.expiresAt, lang),
         sizeLabel: sizeLabel(d.sizeBytes),
       })),
       licenceKeys,
       totalMinor: input.totalMinor ?? null,
       currency: input.currency ?? null,
       supportEmail: input.supportEmail ?? null,
+      lang,
     });
 
     return await sendMerchantMail(input.orgId, {

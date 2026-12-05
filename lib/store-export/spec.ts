@@ -249,7 +249,7 @@ export const STORE_TABLES: StoreTable[] = [
      * with its tree.
      */
     remap: (row, ids) => {
-      const table = { product: "products", collection: "collections", post: "blogPosts", document: "siteDocuments" }[row.kind as string];
+      const table = { product: "products", collection: "collections", post: "blogPosts", document: "siteDocuments", form: "siteForms" }[row.kind as string];
       const old = row.entityId as number;
       return { ...row, entityId: (table ? ids.get(table)?.get(old) : undefined) ?? -old };
     },

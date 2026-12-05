@@ -30,7 +30,7 @@ export function builderContext(data: SiteData, extra: Partial<RenderContext> = {
     collections: colls,
     membersOf: membersByHandle(colls),
     // Looked up only when a page holds a form block.
-    formOf: (handle) => renderFormByHandle(site.id, handle),
+    formOf: (handle) => renderFormByHandle(site.id, handle, contentLanguage(data)),
     // Likewise only when a page holds a latest-posts block.
     postsOf: postsOfSite(site.id, contentLanguage(data)),
     preview,

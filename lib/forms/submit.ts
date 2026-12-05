@@ -6,6 +6,9 @@ import { sendPlatformMail } from "@/lib/email";
 import { consumeRateLimit } from "@/lib/rate-limit-store";
 import type { RateLimitDecision, RateLimitPolicy } from "@/lib/rate-limit";
 import { FORM_RATE_LIMITS, blockedBy, candidatePatterns, formLimitKeys, notificationText, parseSubmission } from "./rules";
+import type { RenderForm } from "@markii/renderer/forms";
+import { applyForm } from "@/lib/i18n/content";
+import { translationsFor } from "@/lib/i18n/queries";
 
 /**
  * A storefront form submission, start to finish. The order is the protection:
@@ -40,10 +43,23 @@ export async function formByHandle(siteId: number, handle: string): Promise<Site
   return row ?? null;
 }
 
-/** A form as the storefront draws it (`@markii/renderer/forms` `RenderForm`), or null. */
-export async function renderFormByHandle(siteId: number, handle: string) {
-  const form = await formByHandle(siteId, handle);
-  return form ? { handle: form.handle, name: form.name, fields: form.fields, submitLabel: form.submitLabel } : null;
+/**
+ * A form as the storefront draws it (`@markii/renderer/forms` `RenderForm`), or
+ * null — in `language` when one is given and translated (D55).
+ */
+export async function renderFormByHandle(siteId: number, handle: string, language: string | null = null): Promise<RenderForm | null> {
+  const original = await formByHandle(siteId, handle);
+  if (!original) return null;
+  const form: SiteForm & { optionLabels?: Record<string, string[]> } = language
+    ? applyForm(original, (await translationsFor(siteId, language, "form")).get(original.id))
+    : original;
+  return {
+    handle: form.handle,
+    name: form.name,
+    fields: form.fields,
+    submitLabel: form.submitLabel,
+    ...(form.optionLabels ? { optionLabels: form.optionLabels } : {}),
+  };
 }
 
 export async function submitForm(opts: {

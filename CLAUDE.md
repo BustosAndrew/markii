@@ -766,8 +766,17 @@ leaves it**. Translations are rows in `content_translations` (text only, live wh
 from their published copy, `outdated` derived from a source hash); fixed labels are
 `@markii/renderer/i18n`, **and a new storefront string goes into every catalogue** — a unit test holds
 them complete. **A new block with text props joins `NODE_TEXT_PROPS`** (`lib/i18n/content.ts`) or its
-text cannot be translated. `<html lang>` stays the root layout's; cart lines, order mail, option names,
-form labels and search stay in the store's own language.
+text cannot be translated. `<html lang>` stays the root layout's. **Since 2026-12-05** option names and values, forms (`kind: "form"`), cart lines and
+search follow the shopper's language too. **Option and choice translations are labels, never values**
+— a variant is still matched on, and a form still posts, the original — and a translated list of
+choices shows only while `current`, since it is matched by position. Cart lines are renamed in the
+response only (`cartResponse(cart, { language })`); `priceCart` and the order snapshot stay in the
+store's language. The cart island calls `/{code}/api/…` (`setCartLanguage`). **Order mail is in the
+shopper's language too** (migration 0058, applied): `carts.language` → `orders.language` → the
+templates' `lang`, Markii's wording from `lib/email/templates/i18n.ts` (**a new mail string goes into
+every catalogue** — a test holds placeholders identical) and line names via `localizedOrderLines`;
+null is the store's own language. **A completed checkout now sends its own receipt** —
+`sendCompletionMail` from `completeCheckout`, once, whichever caller won; card orders had sent none.
 
 **Still planned:** everything in §10–15 and §19–21.
 

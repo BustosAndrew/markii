@@ -8,6 +8,7 @@ import { cartLines, carts, db, sites, type Cart, type Site } from "../db";
 import { assertAccess } from "./memberships";
 import { priceCart, productOnSite, unitPriceOf, type PricedCart } from "./pricing";
 import { variants } from "../db";
+import { translateCartLines } from "@/lib/i18n/cart";
 
 /**
  * Cart service (§18.4).
@@ -288,8 +289,17 @@ export function serializeCart(cart: Cart, priced: PricedCart) {
   };
 }
 
-/** Loads, prices, and serializes in one step — what every cart route returns. */
-export async function cartResponse(cart: Cart) {
+/**
+ * Loads, prices, and serializes in one step — what every cart route returns.
+ *
+ * `language` names the lines in the shopper's language (D55, `shopperLanguage`
+ * in `lib/i18n/cart.ts`). It renames lines on the way out and changes nothing
+ * priced: the order this cart becomes is snapshotted from `priceCart`, in the
+ * store's own language.
+ */
+export async function cartResponse(cart: Cart, opts: { language?: string | null } = {}) {
   const priced = await priceCart(cart);
-  return serializeCart(cart, priced);
+  const body = serializeCart(cart, priced);
+  if (!opts.language) return body;
+  return { ...body, lines: await translateCartLines(cart.siteId, opts.language, body.lines) };
 }

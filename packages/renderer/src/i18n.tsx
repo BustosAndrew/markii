@@ -168,6 +168,8 @@ const EN = {
     hint: "Search by product name, description, or SKU.",
     noResults: "Nothing matched. Try a different word, or browse the categories above.",
     results: "Search results",
+    foundOne: "1 product found.",
+    foundMany: "{count} products found.",
   },
   blog: {
     blog: "Blog",
@@ -190,6 +192,8 @@ const EN = {
     checkForm: "Please check the form and send again.",
     notSent: "This message could not be sent.",
     sent: "Thank you — your message has been sent.",
+    back: "← Back",
+    backToStore: "← Back to the store",
   },
   store: {
     paused: "This store is temporarily paused. Please check back later.",
@@ -330,6 +334,8 @@ const ES: Catalogue = {
     hint: "Busca por nombre de producto, descripción o SKU.",
     noResults: "No hay coincidencias. Prueba con otra palabra o explora las categorías de arriba.",
     results: "Resultados de la búsqueda",
+    foundOne: "1 producto encontrado.",
+    foundMany: "{count} productos encontrados.",
   },
   blog: {
     blog: "Blog",
@@ -352,6 +358,8 @@ const ES: Catalogue = {
     checkForm: "Revisa el formulario y vuelve a enviarlo.",
     notSent: "No se pudo enviar este mensaje.",
     sent: "Gracias: tu mensaje se ha enviado.",
+    back: "← Volver",
+    backToStore: "← Volver a la tienda",
   },
   store: {
     paused: "Esta tienda está en pausa temporalmente. Vuelve más tarde.",
@@ -489,6 +497,8 @@ const FR: Catalogue = {
     hint: "Recherchez par nom de produit, description ou référence.",
     noResults: "Aucun résultat. Essayez un autre mot ou parcourez les catégories ci-dessus.",
     results: "Résultats de la recherche",
+    foundOne: "1 produit trouvé.",
+    foundMany: "{count} produits trouvés.",
   },
   blog: {
     blog: "Blog",
@@ -511,6 +521,8 @@ const FR: Catalogue = {
     checkForm: "Vérifiez le formulaire et renvoyez le message.",
     notSent: "Ce message n’a pas pu être envoyé.",
     sent: "Merci, votre message a bien été envoyé.",
+    back: "← Retour",
+    backToStore: "← Retour à la boutique",
   },
   store: {
     paused: "Cette boutique est temporairement en pause. Revenez plus tard.",
@@ -648,6 +660,8 @@ const DE: Catalogue = {
     hint: "Suche nach Produktname, Beschreibung oder Artikelnummer.",
     noResults: "Keine Treffer. Versuche ein anderes Wort oder stöbere in den Kategorien oben.",
     results: "Suchergebnisse",
+    foundOne: "1 Produkt gefunden.",
+    foundMany: "{count} Produkte gefunden.",
   },
   blog: {
     blog: "Blog",
@@ -670,6 +684,8 @@ const DE: Catalogue = {
     checkForm: "Bitte prüfe das Formular und sende erneut.",
     notSent: "Diese Nachricht konnte nicht gesendet werden.",
     sent: "Danke – deine Nachricht wurde gesendet.",
+    back: "← Zurück",
+    backToStore: "← Zurück zum Shop",
   },
   store: {
     paused: "Dieser Shop ist vorübergehend pausiert. Bitte schau später wieder vorbei.",
@@ -807,6 +823,8 @@ const IT: Catalogue = {
     hint: "Cerca per nome del prodotto, descrizione o SKU.",
     noResults: "Nessun risultato. Prova con un’altra parola o sfoglia le categorie qui sopra.",
     results: "Risultati della ricerca",
+    foundOne: "1 prodotto trovato.",
+    foundMany: "{count} prodotti trovati.",
   },
   blog: {
     blog: "Blog",
@@ -829,6 +847,8 @@ const IT: Catalogue = {
     checkForm: "Controlla il modulo e invia di nuovo.",
     notSent: "Impossibile inviare questo messaggio.",
     sent: "Grazie, il tuo messaggio è stato inviato.",
+    back: "← Indietro",
+    backToStore: "← Torna al negozio",
   },
   store: {
     paused: "Questo negozio è temporaneamente in pausa. Torna più tardi.",
@@ -966,6 +986,8 @@ const PT: Catalogue = {
     hint: "Pesquise por nome do produto, descrição ou SKU.",
     noResults: "Nenhum resultado. Tente outra palavra ou navegue pelas categorias acima.",
     results: "Resultados da pesquisa",
+    foundOne: "1 produto encontrado.",
+    foundMany: "{count} produtos encontrados.",
   },
   blog: {
     blog: "Blog",
@@ -988,6 +1010,8 @@ const PT: Catalogue = {
     checkForm: "Verifique o formulário e envie novamente.",
     notSent: "Não foi possível enviar esta mensagem.",
     sent: "Obrigado — sua mensagem foi enviada.",
+    back: "← Voltar",
+    backToStore: "← Voltar à loja",
   },
   store: {
     paused: "Esta loja está temporariamente pausada. Volte mais tarde.",
@@ -1125,6 +1149,8 @@ const JA: Catalogue = {
     hint: "商品名、説明、SKU で検索できます。",
     noResults: "一致するものがありません。別の言葉で検索するか、上のカテゴリーをご覧ください。",
     results: "検索結果",
+    foundOne: "1件の商品が見つかりました。",
+    foundMany: "{count}件の商品が見つかりました。",
   },
   blog: {
     blog: "ブログ",
@@ -1147,6 +1173,8 @@ const JA: Catalogue = {
     checkForm: "フォームを確認して、もう一度送信してください。",
     notSent: "このメッセージを送信できませんでした。",
     sent: "ありがとうございます。メッセージを送信しました。",
+    back: "← 戻る",
+    backToStore: "← ストアに戻る",
   },
   store: {
     paused: "このストアは一時的に休止しています。後ほどもう一度お越しください。",

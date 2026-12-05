@@ -50,6 +50,8 @@ export type LayoutInput = {
   blocks: string[];
   /** Small print under the rule — store contact, policy note. */
   footer?: string[];
+  /** The mail's language (D55), marked on the outer table so a screen reader reads it right. */
+  lang?: string | null;
 };
 
 export function renderHtml(input: LayoutInput): string {
@@ -62,7 +64,7 @@ export function renderHtml(input: LayoutInput): string {
       : "";
 
   return `<!-- ${esc(input.storeName)} -->
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFAFA;margin:0;padding:24px 0">
+<table role="presentation"${input.lang && /^[a-z]{2}$/.test(input.lang) ? ` lang="${input.lang}"` : ""} width="100%" cellpadding="0" cellspacing="0" style="background:#FAFAFA;margin:0;padding:24px 0">
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border:1px solid ${RULE};border-radius:12px;padding:32px">
       <tr><td style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:${TEXT};font-size:15px;line-height:24px">
@@ -108,9 +110,14 @@ export function button(label: string, url: string): string {
   </p>`;
 }
 
-/** Line items as a table. `note` renders under the title — variant, SKU. */
+/**
+ * Line items as a table. `note` renders under the title — variant, SKU.
+ * `qtyLabel` is the quantity's wording with a `{count}` placeholder, in the
+ * mail's language (`./i18n`).
+ */
 export function lineTable(
   lines: { title: string; note?: string | null; quantity: number; amount: string }[],
+  qtyLabel = "Qty {count}",
 ): string {
   const rows = lines
     .map(
@@ -118,7 +125,7 @@ export function lineTable(
         <td style="padding:10px 0;border-bottom:1px solid ${RULE};vertical-align:top">
           <div style="color:${TEXT}">${esc(l.title)}</div>
           ${l.note ? `<div style="color:${MUTED};font-size:13px">${esc(l.note)}</div>` : ""}
-          <div style="color:${MUTED};font-size:13px">Qty ${l.quantity}</div>
+          <div style="color:${MUTED};font-size:13px">${esc(qtyLabel.replace("{count}", String(l.quantity)))}</div>
         </td>
         <td align="right" style="padding:10px 0;border-bottom:1px solid ${RULE};vertical-align:top;white-space:nowrap;color:${TEXT}">${esc(l.amount)}</td>
       </tr>`,

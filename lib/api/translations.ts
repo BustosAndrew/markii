@@ -25,7 +25,7 @@ const SECTION = "API §30 (multi-language content)";
  */
 const TRANSLATIONS_API_LIVE = true;
 
-export type TranslationKind = "product" | "collection" | "post" | "document";
+export type TranslationKind = "product" | "collection" | "post" | "document" | "form";
 
 export type StoreLanguageOption = { code: string; name: string; nativeName: string };
 

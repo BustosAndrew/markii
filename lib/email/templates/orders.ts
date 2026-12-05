@@ -10,6 +10,7 @@ import {
   totalsTable,
   type RenderedEmail,
 } from "./layout";
+import { fillMail, mailStrings, type MailStrings } from "./i18n";
 
 /**
  * Transactional order mail (§6).
@@ -44,27 +45,36 @@ export type OrderMailContext = {
   /** Where the shopper can look the order up, when the store has such a page. */
   orderUrl?: string | null;
   supportEmail?: string | null;
+  /**
+   * The storefront language the shopper bought in (`orders.language`, D55), or
+   * null for the store's own. Picks Markii's wording (`./i18n`); line titles
+   * arrive already translated (`localizedOrderLines`).
+   */
+  lang?: string | null;
 };
 
-function lineNote(line: OrderMailLine): string | null {
-  const parts = [line.variantTitle, line.sku ? `SKU ${line.sku}` : null].filter(Boolean);
+function lineNote(line: OrderMailLine, t: MailStrings): string | null {
+  const parts = [line.variantTitle, line.sku ? fillMail(t.sku, { sku: line.sku }) : null].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 function htmlLines(ctx: OrderMailContext): string {
+  const t = mailStrings(ctx.lang);
   return lineTable(
     ctx.lines.map((l) => ({
       title: l.title,
-      note: lineNote(l),
+      note: lineNote(l, t),
       quantity: l.quantity,
       amount: money(l.totalMinor, ctx.currency),
     })),
+    t.qty,
   );
 }
 
 function textLines(ctx: OrderMailContext): string[] {
+  const t = mailStrings(ctx.lang);
   return ctx.lines.map((l) => {
-    const note = lineNote(l);
+    const note = lineNote(l, t);
     return `  ${l.quantity} x ${l.title}${note ? ` (${note})` : ""} — ${money(l.totalMinor, ctx.currency)}`;
   });
 }
@@ -78,57 +88,65 @@ function textLines(ctx: OrderMailContext): string[] {
  * would be one we cannot stand behind.
  */
 function htmlTotals(ctx: OrderMailContext): string {
-  const rows = [totalRow("Subtotal", money(ctx.subtotalMinor, ctx.currency))];
+  const t = mailStrings(ctx.lang);
+  const rows = [totalRow(t.subtotal, money(ctx.subtotalMinor, ctx.currency))];
   if (ctx.discountMinor > 0) {
-    rows.push(totalRow("Discount", `−${money(ctx.discountMinor, ctx.currency)}`));
+    rows.push(totalRow(t.discount, `−${money(ctx.discountMinor, ctx.currency)}`));
   }
-  if (ctx.shippingMinor > 0) rows.push(totalRow("Shipping", money(ctx.shippingMinor, ctx.currency)));
-  if (ctx.taxMinor > 0) rows.push(totalRow("Tax", money(ctx.taxMinor, ctx.currency)));
-  rows.push(totalRow("Total", money(ctx.totalMinor, ctx.currency), true));
+  if (ctx.shippingMinor > 0) rows.push(totalRow(t.shipping, money(ctx.shippingMinor, ctx.currency)));
+  if (ctx.taxMinor > 0) rows.push(totalRow(t.tax, money(ctx.taxMinor, ctx.currency)));
+  rows.push(totalRow(t.total, money(ctx.totalMinor, ctx.currency), true));
   return totalsTable(rows);
 }
 
 function textTotals(ctx: OrderMailContext): string[] {
-  const out = [`  Subtotal: ${money(ctx.subtotalMinor, ctx.currency)}`];
-  if (ctx.discountMinor > 0) out.push(`  Discount: -${money(ctx.discountMinor, ctx.currency)}`);
-  if (ctx.shippingMinor > 0) out.push(`  Shipping: ${money(ctx.shippingMinor, ctx.currency)}`);
-  if (ctx.taxMinor > 0) out.push(`  Tax: ${money(ctx.taxMinor, ctx.currency)}`);
-  out.push(`  Total: ${money(ctx.totalMinor, ctx.currency)}`);
+  const t = mailStrings(ctx.lang);
+  const out = [`  ${t.subtotal}: ${money(ctx.subtotalMinor, ctx.currency)}`];
+  if (ctx.discountMinor > 0) out.push(`  ${t.discount}: -${money(ctx.discountMinor, ctx.currency)}`);
+  if (ctx.shippingMinor > 0) out.push(`  ${t.shipping}: ${money(ctx.shippingMinor, ctx.currency)}`);
+  if (ctx.taxMinor > 0) out.push(`  ${t.tax}: ${money(ctx.taxMinor, ctx.currency)}`);
+  out.push(`  ${t.total}: ${money(ctx.totalMinor, ctx.currency)}`);
   return out;
 }
 
 function footer(ctx: OrderMailContext): string[] {
+  const t = mailStrings(ctx.lang);
   return ctx.supportEmail
-    ? [`Questions about this order? Reply to this email or contact ${esc(ctx.supportEmail)}.`]
-    : ["Questions about this order? Just reply to this email."];
+    ? [fillMail(t.orderQuestionsContact, { email: esc(ctx.supportEmail) })]
+    : [t.orderQuestionsReply];
 }
 
+const signoff = (ctx: OrderMailContext) => fillMail(mailStrings(ctx.lang).signoff, { store: ctx.storeName });
+
 export function orderConfirmation(ctx: OrderMailContext): RenderedEmail {
+  const t = mailStrings(ctx.lang);
+  const ids = { id: ctx.orderId, store: ctx.storeName };
   return {
-    subject: `Order #${ctx.orderId} confirmed — ${ctx.storeName}`,
+    subject: fillMail(t.confirmSubject, ids),
     html: renderHtml({
       storeName: ctx.storeName,
-      heading: `Thanks for your order`,
+      heading: t.confirmHeading,
       blocks: [
-        paragraph(`Order #${ctx.orderId} is confirmed. Here is what you bought.`),
+        paragraph(fillMail(t.confirmBody, ids)),
         htmlLines(ctx),
         htmlTotals(ctx),
-        ...(ctx.orderUrl ? [button("View your order", ctx.orderUrl)] : []),
+        ...(ctx.orderUrl ? [button(t.viewOrder, ctx.orderUrl)] : []),
       ],
       footer: footer(ctx),
+      lang: ctx.lang,
     }),
     text: renderText([
-      `Thanks for your order`,
+      t.confirmHeading,
       ``,
-      `Order #${ctx.orderId} is confirmed.`,
+      fillMail(t.confirmBodyText, ids),
       ``,
       ...textLines(ctx),
       ``,
       ...textTotals(ctx),
       ctx.orderUrl ? `` : null,
-      ctx.orderUrl ? `View your order: ${ctx.orderUrl}` : null,
+      ctx.orderUrl ? `${t.viewOrder}: ${ctx.orderUrl}` : null,
       ``,
-      `— ${ctx.storeName}`,
+      signoff(ctx),
     ]),
   };
 }
@@ -146,46 +164,45 @@ export type ShippingNoticeInput = {
 
 export function shippingNotice(input: ShippingNoticeInput): RenderedEmail {
   const { order } = input;
-  const what = input.partial ? "Part of your order is on its way" : "Your order is on its way";
+  const t = mailStrings(order.lang);
+  const ids = { id: order.orderId, store: order.storeName };
+  const what = input.partial ? t.shipHeadingPart : t.shipHeadingAll;
+  const body = fillMail(input.partial ? t.shipBodyPart : t.shipBodyAll, ids);
 
   const trackingBits = [
-    input.carrier ? `Carrier: ${input.carrier}` : null,
-    input.trackingNumber ? `Tracking: ${input.trackingNumber}` : null,
+    input.carrier ? fillMail(t.carrier, { carrier: input.carrier }) : null,
+    input.trackingNumber ? fillMail(t.tracking, { number: input.trackingNumber }) : null,
   ].filter(Boolean) as string[];
 
   return {
-    subject: `Order #${order.orderId} has shipped — ${order.storeName}`,
+    subject: fillMail(t.shipSubject, ids),
     html: renderHtml({
       storeName: order.storeName,
       heading: what,
       blocks: [
-        paragraph(
-          input.partial
-            ? `Some of order #${order.orderId} has shipped. The rest will follow separately.`
-            : `Order #${order.orderId} has shipped.`,
-        ),
+        paragraph(body),
         lineTable(
           input.shipped.map((l) => ({ title: l.title, quantity: l.quantity, amount: "" })),
+          t.qty,
         ),
         ...(trackingBits.length > 0 ? [paragraph(trackingBits.join(" · "))] : []),
-        ...(input.trackingUrl ? [button("Track your shipment", input.trackingUrl)] : []),
+        ...(input.trackingUrl ? [button(t.trackShipment, input.trackingUrl)] : []),
       ],
       footer: footer(order),
+      lang: order.lang,
     }),
     text: renderText([
       what,
       ``,
-      input.partial
-        ? `Some of order #${order.orderId} has shipped. The rest will follow separately.`
-        : `Order #${order.orderId} has shipped.`,
+      body,
       ``,
       ...input.shipped.map((l) => `  ${l.quantity} x ${l.title}`),
       trackingBits.length > 0 ? `` : null,
       ...trackingBits.map((b) => `  ${b}`),
       input.trackingUrl ? `` : null,
-      input.trackingUrl ? `Track your shipment: ${input.trackingUrl}` : null,
+      input.trackingUrl ? `${t.trackShipment}: ${input.trackingUrl}` : null,
       ``,
-      `— ${order.storeName}`,
+      signoff(order),
     ]),
   };
 }
@@ -213,42 +230,42 @@ export type RefundNoticeInput = {
 
 export function refundNotice(input: RefundNoticeInput): RenderedEmail {
   const { order } = input;
+  const t = mailStrings(order.lang);
   const amount = money(input.refundedMinor, order.currency);
+  const vars = { amount, id: order.orderId, store: order.storeName };
 
-  const statusLine = input.settled
-    ? `A refund of ${amount} has been sent back to your original payment method. Depending on your bank it can take a few days to appear.`
-    : `${order.storeName} has issued a refund of ${amount} for this order. It was sent by the ` +
-      `store directly rather than reversed through your original payment, so how it reaches you ` +
-      `depends on the method they used.`;
+  const statusLine = fillMail(input.settled ? t.refundSettled : t.refundManual, vars);
 
   return {
-    subject: `Refund of ${amount} for order #${order.orderId} — ${order.storeName}`,
+    subject: fillMail(t.refundSubject, vars),
     html: renderHtml({
       storeName: order.storeName,
-      heading: `Your refund`,
+      heading: t.refundHeading,
       blocks: [
         paragraph(statusLine),
         ...(input.lines.length > 0
           ? [
               lineTable(
                 input.lines.map((l) => ({ title: l.title, quantity: l.quantity, amount: "" })),
+                t.qty,
               ),
             ]
           : []),
-        totalsTable([totalRow("Refunded", amount, true)]),
+        totalsTable([totalRow(t.refunded, amount, true)]),
       ],
       footer: footer(order),
+      lang: order.lang,
     }),
     text: renderText([
-      `Your refund`,
+      t.refundHeading,
       ``,
       statusLine,
       input.lines.length > 0 ? `` : null,
       ...input.lines.map((l) => `  ${l.quantity} x ${l.title}`),
       ``,
-      `  Refunded: ${amount}`,
+      `  ${t.refunded}: ${amount}`,
       ``,
-      `— ${order.storeName}`,
+      signoff(order),
     ]),
   };
 }
@@ -262,32 +279,33 @@ export type CancellationNoticeInput = {
 
 export function cancellationNotice(input: CancellationNoticeInput): RenderedEmail {
   const { order } = input;
+  const t = mailStrings(order.lang);
+  const ids = { id: order.orderId, store: order.storeName };
   const refunded =
     input.refundedMinor > 0
-      ? `A refund of ${money(input.refundedMinor, order.currency)} has been recorded for this order.`
-      : `You have not been charged for this order.`;
+      ? fillMail(t.cancelRefunded, { amount: money(input.refundedMinor, order.currency) })
+      : t.cancelNotCharged;
+  // The reason is the merchant's own words, shown as they wrote them.
+  const reason = fillMail(t.cancelReason, { reason: input.reason });
 
   return {
-    subject: `Order #${order.orderId} was cancelled — ${order.storeName}`,
+    subject: fillMail(t.cancelSubject, ids),
     html: renderHtml({
       storeName: order.storeName,
-      heading: `Your order was cancelled`,
-      blocks: [
-        paragraph(`Order #${order.orderId} has been cancelled.`),
-        paragraph(`Reason: ${input.reason}`),
-        paragraph(refunded),
-      ],
+      heading: t.cancelHeading,
+      blocks: [paragraph(fillMail(t.cancelBody, ids)), paragraph(reason), paragraph(refunded)],
       footer: footer(order),
+      lang: order.lang,
     }),
     text: renderText([
-      `Your order was cancelled`,
+      t.cancelHeading,
       ``,
-      `Order #${order.orderId} has been cancelled.`,
-      `Reason: ${input.reason}`,
+      fillMail(t.cancelBody, ids),
+      reason,
       ``,
       refunded,
       ``,
-      `— ${order.storeName}`,
+      signoff(order),
     ]),
   };
 }

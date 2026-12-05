@@ -5,7 +5,7 @@ import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
 import { formatPrice } from "@/lib/generators";
-import { loadSite, storefrontHalted } from "@/lib/storefront";
+import { contentLanguage, loadSite, storefrontHalted } from "@/lib/storefront";
 import { normalizeQuery, searchProducts } from "@/lib/storefront/search";
 import { fill } from "@markii/renderer/i18n";
 
@@ -55,7 +55,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
     userAgent: (await headers()).get("user-agent"),
   });
 
-  const results = q ? await searchProducts(site.id, q) : [];
+  const results = q ? await searchProducts(site.id, q, undefined, contentLanguage(data)) : [];
   const themeId = site.themeId ?? "studio";
 
   return (
@@ -72,7 +72,9 @@ export default async function SearchPage({ params, searchParams }: Props) {
               ? data.labels.search.hint
               : results.length === 0
                 ? data.labels.search.noResults
-                : `${results.length} ${results.length === 1 ? "product" : "products"} found.`}
+                : results.length === 1
+                  ? data.labels.search.foundOne
+                  : fill(data.labels.search.foundMany, { count: results.length })}
           </p>
         </header>
         {results.length > 0 ? (
@@ -84,8 +86,8 @@ export default async function SearchPage({ params, searchParams }: Props) {
                   <strong className="sf-price">{formatPrice(p.priceCents, p.currency)}</strong>
                   <span className="sf-muted">
                     {" "}
-                    — {p.stock > 0 ? `${p.stock} in stock` : "out of stock"}
-                    {p.requiresTierId != null ? " — members only" : ""}
+                    — {p.stock > 0 ? fill(data.labels.product.inStock, { count: p.stock }) : data.labels.product.outOfStock}
+                    {p.requiresTierId != null ? ` — ${data.labels.members.membersOnly}` : ""}
                   </span>
                 </span>
               </li>

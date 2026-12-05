@@ -10,6 +10,10 @@ export type StorefrontVariantOption = {
   name: string;
   position: number;
   values: string[];
+  /** The name in the shopper's language, when translated (D55). Display only. */
+  label?: string;
+  /** `values[i]` in the shopper's language. Display only — a variant is matched on `values`. */
+  valueLabels?: string[];
 };
 
 export type StorefrontVariant = {
@@ -97,7 +101,7 @@ export function AddToCart({
     <div className="sf-cart-island">
       {options.map((opt) => (
         <div key={opt.name} className="sf-field">
-          <label htmlFor={`opt-${opt.name}`}>{opt.name}</label>
+          <label htmlFor={`opt-${opt.name}`}>{opt.label ?? opt.name}</label>
           <select
             id={`opt-${opt.name}`}
             value={selected[opt.name] ?? ""}
@@ -105,9 +109,9 @@ export function AddToCart({
               setSelected((prev) => ({ ...prev, [opt.name]: e.target.value }))
             }
           >
-            {opt.values.map((v) => (
+            {opt.values.map((v, i) => (
               <option key={v} value={v}>
-                {v}
+                {opt.valueLabels?.[i] ?? v}
               </option>
             ))}
           </select>

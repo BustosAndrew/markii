@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { LANGUAGE_CODES } from "@markii/renderer/languages";
+import { abandonedCart } from "./cart";
 import { digitalDelivery } from "./delivery";
+import { fillMail, MAIL_CATALOGUES, mailStrings } from "./i18n";
 import {
   cancellationNotice,
   orderConfirmation,
@@ -266,5 +269,84 @@ describe("digitalDelivery", () => {
     });
     expect(one.subject).toContain("Your download is ready");
     expect(two.subject).toContain("Your downloads are ready");
+  });
+});
+
+/**
+ * Order mail in the shopper's language (D55). The catalogue is typed, so a
+ * missing key fails the build; what the type cannot see is a translation that
+ * drops or renames a `{placeholder}` — "Commande n° confirmée" with no number,
+ * or a receipt that prints `{store}` to a customer.
+ */
+describe("mail catalogues", () => {
+  const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
+  it("has a catalogue for every storefront language", () => {
+    expect(Object.keys(MAIL_CATALOGUES).sort()).toEqual([...LANGUAGE_CODES].sort());
+  });
+
+  for (const [lang, strings] of Object.entries(MAIL_CATALOGUES)) {
+    it(`${lang}: every string is filled and keeps English's placeholders`, () => {
+      for (const [key, en] of Object.entries(MAIL_CATALOGUES.en)) {
+        const text = strings[key as keyof typeof strings];
+        expect(text.trim(), `${lang}.${key}`).not.toBe("");
+        expect(placeholders(text), `${lang}.${key}`).toEqual(placeholders(en));
+      }
+    });
+  }
+
+  it("falls back to English for no language or an unknown one", () => {
+    expect(mailStrings(null)).toBe(MAIL_CATALOGUES.en);
+    expect(mailStrings("xx")).toBe(MAIL_CATALOGUES.en);
+  });
+
+  it("leaves an unknown placeholder visible rather than blank", () => {
+    expect(fillMail("{a} and {b}", { a: 1 })).toBe("1 and {b}");
+  });
+});
+
+describe("translated order mail", () => {
+  it("writes a French receipt in French, with no English left over", () => {
+    const mail = orderConfirmation({ ...base, lang: "fr" });
+    expect(mail.subject).toBe("Commande n° 1042 confirmée — Acme Supply");
+    expect(mail.html).toContain('lang="fr"');
+    expect(mail.html).toContain("Merci pour votre commande");
+    expect(mail.html).toContain("Qté 2");
+    expect(mail.text).toContain("Merci pour votre commande");
+    for (const english of ["Thanks for your order", "Qty", "Subtotal"]) {
+      expect(mail.html).not.toContain(english);
+      expect(mail.text).not.toContain(english);
+    }
+  });
+
+  it("keeps the store's own names — they arrive translated, the template does not touch them", () => {
+    const mail = orderConfirmation({ ...base, lang: "de" });
+    expect(mail.html).toContain("Field Notebook");
+    expect(mail.html).toContain("Grid");
+  });
+
+  it("writes digital delivery and the cart reminder in the shopper's language", () => {
+    const delivery = digitalDelivery({
+      storeName: "Acme Supply",
+      orderId: 7,
+      items: [{ name: "guide.pdf", url: "https://x.test/d/1", downloadLimit: 3, expiresOn: "1 janvier 2027", sizeLabel: null }],
+      licenceKeys: [],
+      lang: "fr",
+    });
+    expect(delivery.html).toContain("Votre téléchargement est prêt");
+    expect(delivery.html).toContain("disponible jusqu’au 1 janvier 2027");
+    expect(delivery.html).toContain('lang="fr"');
+
+    const cart = abandonedCart({
+      storeName: "Acme Supply",
+      items: [{ name: "Carnet", quantity: 1, unitPriceMinor: 1500 }],
+      subtotalMinor: 1500,
+      currency: "EUR",
+      recoverUrl: "https://x.test/fr/cart?recover=t",
+      supportEmail: null,
+      lang: "fr",
+    });
+    expect(cart.html).toContain("Vous avez oublié quelque chose");
+    expect(cart.html).not.toContain("You left something behind");
   });
 });

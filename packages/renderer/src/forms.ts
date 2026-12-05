@@ -60,6 +60,12 @@ export type RenderForm = {
   name: string;
   fields: FormField[];
   submitLabel: string;
+  /**
+   * A choice field's options in the shopper's language, by field name, one per
+   * `options` entry. Display only: each `<option>` still submits the original,
+   * which is what the server validates the answer against.
+   */
+  optionLabels?: Record<string, string[]>;
 };
 
 export function maxLengthOf(field: FormField): number {

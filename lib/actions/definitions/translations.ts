@@ -110,9 +110,11 @@ const fieldsInput = z
   .record(z.string().min(1).max(80), fieldValue)
   .refine((f) => Object.keys(f).length >= 1 && Object.keys(f).length <= 500, { message: "Between 1 and 500 fields." })
   .describe(
-    'Field key → translated value. Keys are the original\'s: "name"/"description" (products), "title"/"description" ' +
-      '(collections), "title"/"excerpt"/"body"/"coverAlt"/"seo.title"/"seo.description" (posts), and for builder ' +
-      'documents "title", "seo.*" and "node.{nodeId}.{prop}" — read the keys from GET …/translations/{kind}/{id}. ' +
+    'Field key → translated value. Keys are the original\'s: "name"/"description" and "option.{name}" / ' +
+      '"option.{name}.values" (products — values a list, one per original value, in order), "title"/"description" ' +
+      '(collections), "title"/"excerpt"/"body"/"coverAlt"/"seo.title"/"seo.description" (posts), for builder ' +
+      'documents "title", "seo.*" and "node.{nodeId}.{prop}", and for forms "name"/"submitLabel"/"successMessage" and ' +
+      '"field.{fieldName}.label|placeholder|options" — read the keys from GET …/translations/{kind}/{id}. ' +
       "null or empty text removes a translation, so the original shows again.",
   );
 
@@ -224,7 +226,8 @@ export const setCatalogTranslation = defineAction({
   id: "translations.setCatalog",
   description:
     "Save a product's or collection's text in another of the store's languages — live on its /{code}/ " +
-    "pages as soon as it is saved. Text only: price, images, options and the address stay the original's.",
+    "pages as soon as it is saved, and in a shopper's cart in that language. A product's option names and " +
+    "values are translated for display only: the variant a shopper picks, its price and its address stay the original's.",
   input: setInput(["product", "collection"] as const),
   permission: "catalog.write",
   riskTier: "low",
@@ -236,10 +239,10 @@ export const setCatalogTranslation = defineAction({
 export const setContentTranslation = defineAction({
   id: "translations.setContent",
   description:
-    "Save a blog post's or a published builder page's (or template's, or header/footer's) text in another of " +
-    "the store's languages — live on its /{code}/ pages as soon as it is saved. Text only: links, images, " +
-    "layout and a members-only gate stay the original's.",
-  input: setInput(["post", "document"] as const),
+    "Save a blog post's, a published builder page's (or template's, or header/footer's) or a form's text in " +
+    "another of the store's languages — live on its /{code}/ pages as soon as it is saved. Text only: links, " +
+    "images, layout, a members-only gate and the values a form's choices submit stay the original's.",
+  input: setInput(["post", "document", "form"] as const),
   permission: "cms.write",
   riskTier: "low",
   undoable: true,

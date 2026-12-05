@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, asc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { carts, cartLines, db, products, sites, variants } from "../db";
+import { translateCartLines } from "../i18n/cart";
 import { storefrontUrl } from "../queries";
 import { sendMerchantMail } from "./index";
 import { abandonedCart, type AbandonedCartItem } from "./templates";
@@ -45,6 +46,7 @@ type Candidate = {
   email: string;
   currency: string;
   siteId: number;
+  language: string | null;
 };
 
 /**
@@ -67,6 +69,7 @@ async function candidates(now: Date): Promise<Candidate[]> {
       email: carts.email,
       currency: carts.currency,
       siteId: carts.siteId,
+      language: carts.language,
     })
     .from(carts)
     .innerJoin(sites, eq(sites.id, carts.siteId))
@@ -103,6 +106,8 @@ export async function sweepAbandonedCarts(now: Date = new Date()): Promise<Sweep
     try {
       const lines = await db
         .select({
+          productId: cartLines.productId,
+          variantId: cartLines.variantId,
           quantity: cartLines.quantity,
           unitPriceMinor: cartLines.unitPriceMinorAtAdd,
           productName: products.name,
@@ -140,8 +145,25 @@ export async function sweepAbandonedCarts(now: Date = new Date()): Promise<Sweep
         continue;
       }
 
-      const items: AbandonedCartItem[] = lines.map((l) => ({
-        name: l.variantName ? `${l.productName} — ${l.variantName}` : l.productName,
+      /**
+       * In the language the shopper last used the cart in (D55) — while the
+       * store still offers it; otherwise the store's own. The link goes back to
+       * the cart under that language's prefix, so the page matches the email.
+       */
+      const language =
+        c.language && c.language !== site.defaultLanguage && (site.languages ?? []).includes(c.language)
+          ? c.language
+          : null;
+      const named = await translateCartLines(
+        site.id,
+        language,
+        lines.map((l) => ({
+          ...l,
+          title: l.variantName ? `${l.productName} — ${l.variantName}` : l.productName,
+        })),
+      );
+      const items: AbandonedCartItem[] = named.map((l) => ({
+        name: l.title,
         quantity: l.quantity,
         unitPriceMinor: l.unitPriceMinor,
       }));
@@ -157,8 +179,9 @@ export async function sweepAbandonedCarts(now: Date = new Date()): Promise<Sweep
          * it — the same shape as a digital-delivery grant. It goes only to the
          * address the shopper typed into that cart.
          */
-        recoverUrl: `${storefrontUrl(site)}/cart?recover=${encodeURIComponent(c.token)}`,
+        recoverUrl: `${storefrontUrl(site)}${language ? `/${language}` : ""}/cart?recover=${encodeURIComponent(c.token)}`,
         supportEmail: null,
+        lang: language ?? site.defaultLanguage,
       });
 
       const sent = await sendMerchantMail(site.orgId, {

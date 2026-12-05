@@ -124,8 +124,21 @@ async function parseError(res: Response): Promise<ApiClientError> {
   return new ApiClientError(res.status, code, message, details);
 }
 
+/**
+ * The storefront language these calls are made in (D55) — `/fr/api/cart`
+ * rather than `/api/cart`, so the proxy tells the route which language the
+ * shopper is reading and cart lines come back named in it. Empty for the
+ * store's own language. One island per page, so one value per page.
+ */
+let languagePrefix = "";
+
+/** Called by the cart island with the page's content language (`contentLanguage`), or null for the store's own. */
+export function setCartLanguage(code: string | null | undefined) {
+  languagePrefix = code && /^[a-z]{2}$/.test(code) ? `/${code}` : "";
+}
+
 async function sfFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(path.startsWith("/api/") ? `${languagePrefix}${path}` : path, {
     ...init,
     headers: {
       Accept: "application/json",

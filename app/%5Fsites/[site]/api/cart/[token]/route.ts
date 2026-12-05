@@ -10,6 +10,7 @@ import {
   setCartContact,
   setLineQuantity,
 } from "@/lib/commerce/cart";
+import { rememberCartLanguage, shopperLanguage } from "@/lib/i18n/cart";
 
 /** `GET`/`PATCH` `/api/cart/:token` (§18.4). */
 
@@ -52,7 +53,7 @@ export const GET = handler(async (_req, { params }) => {
   const { site: slug, token } = await params;
   const site = await loadStore(slug);
   const cart = await loadCart(site, token);
-  return NextResponse.json(await cartResponse(cart));
+  return NextResponse.json(await cartResponse(cart, { language: await shopperLanguage(site) }));
 });
 
 export const PATCH = handler(async (req, { params }) => {
@@ -63,7 +64,8 @@ export const PATCH = handler(async (req, { params }) => {
   const input = patchSchema.parse(JSON.parse((await req.text()) || "{}"));
   if (Object.keys(input).length === 0) throw badRequest("No changes supplied");
 
-  let cart = await loadCart(site, token);
+  const language = await shopperLanguage(site);
+  let cart = await rememberCartLanguage(await loadCart(site, token), language);
   if (input.add) {
     cart = await addLine(site, cart, {
       productId: input.add.productId,
@@ -96,5 +98,5 @@ export const PATCH = handler(async (req, { params }) => {
     });
   }
 
-  return NextResponse.json(await cartResponse(cart));
+  return NextResponse.json(await cartResponse(cart, { language }));
 });

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { handler } from "@/lib/api";
 import { cartResponse, loadCart, loadStore } from "@/lib/commerce/cart";
 import { carts, db } from "@/lib/db";
+import { shopperLanguage } from "@/lib/i18n/cart";
 
 /**
  * `POST /api/cart/:token/discount` (§18.5) — apply or remove a code.
@@ -41,7 +42,7 @@ export const POST = handler(async (req, { params }) => {
       .where(eq(carts.id, cart.id))
       .returning();
     return NextResponse.json({
-      ...(await cartResponse(updated)),
+      ...(await cartResponse(updated, { language: await shopperLanguage(site) })),
       codeResult: { code: normalized, removed: true },
     });
   }
@@ -58,7 +59,7 @@ export const POST = handler(async (req, { params }) => {
     .where(eq(carts.id, cart.id))
     .returning();
 
-  const response = await cartResponse(withCode);
+  const response = await cartResponse(withCode, { language: await shopperLanguage(site) });
   const rejection = response.rejectedCodes.find((r) => r.code === normalized);
   const applied = response.discounts.find((d) => d.code === normalized);
 
@@ -70,7 +71,7 @@ export const POST = handler(async (req, { params }) => {
       .returning();
     return NextResponse.json(
       {
-        ...(await cartResponse(reverted)),
+        ...(await cartResponse(reverted, { language: await shopperLanguage(site) })),
         // `reason` stays nested: it has its own `code` field naming the *kind*
         // of rejection, which flattening would silently overwrite with the
         // discount code the shopper typed.

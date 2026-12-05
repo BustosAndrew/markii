@@ -8,6 +8,7 @@ import {
   renderText,
   type RenderedEmail,
 } from "./layout";
+import { fillMail, mailStrings } from "./i18n";
 
 /**
  * Abandoned-cart recovery mail (§24, D27).
@@ -36,9 +37,14 @@ export type AbandonedCartContext = {
   /** Restores the cart on the storefront. The token in it *is* the cart. */
   recoverUrl: string;
   supportEmail: string | null;
+  /** The storefront language the cart was last used in (`carts.language`, D55). */
+  lang?: string | null;
 };
 
 export function abandonedCart(ctx: AbandonedCartContext): RenderedEmail {
+  const t = mailStrings(ctx.lang);
+  const store = { store: ctx.storeName };
+  const subtotal = fillMail(t.cartSubtotal, { amount: money(ctx.subtotalMinor, ctx.currency) });
   const lines = ctx.items.map((i) => ({
     title: i.name,
     quantity: i.quantity,
@@ -47,45 +53,46 @@ export function abandonedCart(ctx: AbandonedCartContext): RenderedEmail {
 
   const html = renderHtml({
     storeName: ctx.storeName,
-    heading: "You left something behind",
+    heading: t.cartHeading,
+    lang: ctx.lang,
     blocks: [
-      paragraph(`Your cart at ${esc(ctx.storeName)} is still here, exactly as you left it.`),
-      lineTable(lines),
-      paragraph(`Subtotal: ${esc(money(ctx.subtotalMinor, ctx.currency))}`),
-      button("Return to your cart", ctx.recoverUrl),
+      paragraph(fillMail(t.cartBody, store)),
+      lineTable(lines, t.qty),
+      paragraph(subtotal),
+      button(t.cartReturn, ctx.recoverUrl),
       /**
        * Shipping and tax are deliberately absent, not forgotten: neither is
        * known until an address is entered, and printing a total here that
        * checkout then contradicts is worse than printing no total.
        */
-      paragraph("Shipping and tax are worked out at checkout."),
+      paragraph(t.cartShippingTax),
     ],
     footer: [
       // Says why it arrived. A shopper who cannot tell why they got a message
       // reasonably treats it as spam — and reports it as such.
-      `You are receiving this because you left items in your cart at ${esc(ctx.storeName)}. This is the only reminder we will send.`,
-      ...(ctx.supportEmail ? [`Questions? ${esc(ctx.supportEmail)}`] : []),
+      `${fillMail(t.cartWhy, { store: esc(ctx.storeName) })} ${t.cartOnce}`,
+      ...(ctx.supportEmail ? [fillMail(t.cartQuestions, { email: esc(ctx.supportEmail) })] : []),
     ],
   });
 
   const text = renderText([
-    "You left something behind",
+    t.cartHeading,
     "",
-    `Your cart at ${ctx.storeName} is still here, exactly as you left it.`,
+    fillMail(t.cartBody, store),
     "",
     ...ctx.items.map(
       (i) => `- ${i.name}${i.quantity > 1 ? ` x ${i.quantity}` : ""}  ${money(i.unitPriceMinor * i.quantity, ctx.currency)}`,
     ),
     "",
-    `Subtotal: ${money(ctx.subtotalMinor, ctx.currency)}`,
-    "Shipping and tax are worked out at checkout.",
+    subtotal,
+    t.cartShippingTax,
     "",
     ctx.recoverUrl,
     "",
-    `You are receiving this because you left items in your cart at ${ctx.storeName}.`,
-    "This is the only reminder we will send.",
-    ...(ctx.supportEmail ? [`Questions? ${ctx.supportEmail}`] : []),
+    fillMail(t.cartWhy, store),
+    t.cartOnce,
+    ...(ctx.supportEmail ? [fillMail(t.cartQuestions, { email: ctx.supportEmail })] : []),
   ]);
 
-  return { subject: `Your cart at ${ctx.storeName}`, html, text };
+  return { subject: fillMail(t.cartSubject, store), html, text };
 }

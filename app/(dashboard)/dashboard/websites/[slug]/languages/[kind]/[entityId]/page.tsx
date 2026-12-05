@@ -9,7 +9,7 @@ import { KIND_LABEL } from "@/components/dashboard/translation-fields";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 
-const KINDS: TranslationKind[] = ["product", "collection", "post", "document"];
+const KINDS: TranslationKind[] = ["product", "collection", "post", "document", "form"];
 
 export default async function TranslationEditorPage({
   params,

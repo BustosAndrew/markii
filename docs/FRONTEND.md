@@ -535,6 +535,22 @@ permissions problem, so neither should show the step-up modal or "your role cann
 
 ### 🟢 New 2026-12-03 — multi-language content (D55) — screens built
 
+> **Update 2026-12-05 (backend, small screen touches done):** `TranslationKind` gains **`form`**
+> (`translations.setContent`, `cms.write`). Products carry option keys — `option.{name}` (text) and
+> `option.{name}.values` (`string[]`, one per original value) — and forms carry `name`, `submitLabel`,
+> `successMessage`, `field.{name}.label|placeholder|options`. Already done so they render: the
+> Languages list includes forms, `KIND_LABEL.form`, and readable labels for those keys in
+> `translation-fields.ts` (`namedFieldLabel`). **Still yours:** a *Translate* link on the form
+> editor (`/dashboard/websites/{slug}/languages/form/{formId}`), like the product one. A values or
+> choices list reads `outdated` whenever the original list is reordered or renamed, and the
+> storefront then shows the original — say so beside those fields ("Update to show again").
+>
+> **Also 2026-12-05 — order mail (backend only, no screen work required):** every completed checkout
+> now sends its receipt automatically, so the order timeline gains an `email_sent` / `email_failed`
+> entry labelled **Checkout** on new orders (it renders like the resend ones). Order mail and the cart
+> reminder go out in the language the shopper checked out in (`orders.language`, not yet in the order
+> API). Worth a line wherever the dashboard says receipts must be resent by hand, if it does.
+
 Contract: `docs/API.md` §30; typed client `lib/api/translations.ts`. **Needs migration 0057** — until
 it is applied every route and action here answers 500. The storefront side is done (prefixed routes,
 switcher, hreflang, sitemap, `llms.txt`, translated labels, Stripe's form). `Site` now carries

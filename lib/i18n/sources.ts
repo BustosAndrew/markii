@@ -1,11 +1,13 @@
 import "server-only";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { PageNode } from "@markii/renderer/types";
-import { blogPosts, collections, products, siteDocuments, type DbHandle } from "@/lib/db";
+import { blogPosts, collections, productOptions, products, siteDocuments, siteForms, type DbHandle } from "@/lib/db";
 import {
   collectionSource,
   documentSource,
+  formSource,
+  type OptionSource,
   postSource,
   productSource,
   type Translatable,
@@ -44,7 +46,18 @@ export async function translationSources(
       .select({ id: products.id, name: products.name, description: products.description })
       .from(products)
       .where(and(eq(products.siteId, siteId), inArray(products.id, ids)));
-    for (const r of rows) out.set(r.id, { entityId: r.id, label: r.name, source: productSource(r), tree: null });
+    const optionRows = rows.length
+      ? await reader
+          .select({ productId: productOptions.productId, name: productOptions.name, values: productOptions.values })
+          .from(productOptions)
+          .where(inArray(productOptions.productId, rows.map((r) => r.id)))
+          .orderBy(asc(productOptions.position))
+      : [];
+    const optionsOf = new Map<number, OptionSource[]>();
+    for (const o of optionRows) optionsOf.set(o.productId, [...(optionsOf.get(o.productId) ?? []), { name: o.name, values: o.values }]);
+    for (const r of rows) {
+      out.set(r.id, { entityId: r.id, label: r.name, source: productSource(r, optionsOf.get(r.id) ?? []), tree: null });
+    }
   } else if (kind === "collection") {
     const rows = await reader
       .select({ id: collections.id, title: collections.title, description: collections.description })
@@ -64,6 +77,18 @@ export async function translationSources(
       .from(blogPosts)
       .where(and(eq(blogPosts.siteId, siteId), inArray(blogPosts.id, ids)));
     for (const r of rows) out.set(r.id, { entityId: r.id, label: r.title, source: postSource(r), tree: null });
+  } else if (kind === "form") {
+    const rows = await reader
+      .select({
+        id: siteForms.id,
+        name: siteForms.name,
+        submitLabel: siteForms.submitLabel,
+        successMessage: siteForms.successMessage,
+        fields: siteForms.fields,
+      })
+      .from(siteForms)
+      .where(and(eq(siteForms.siteId, siteId), inArray(siteForms.id, ids)));
+    for (const r of rows) out.set(r.id, { entityId: r.id, label: r.name, source: formSource(r), tree: null });
   } else {
     const rows = await reader
       .select({

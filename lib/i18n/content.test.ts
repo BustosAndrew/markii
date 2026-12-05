@@ -3,15 +3,20 @@ import { emptyRoot, insertNodes, type IdGenerator, type NodeInput } from "@marki
 import type { PageNode } from "@markii/renderer/types";
 import {
   applyDocument,
+  applyForm,
   applyProduct,
   applyTree,
   checkField,
   documentSource,
   fieldStatuses,
+  formSource,
   isBlankTranslation,
   productSource,
+  renamedTitle,
   sourceHash,
   TranslationInputError,
+  translatedVariantTitle,
+  translateOptions,
   type StoredFields,
 } from "./content";
 
@@ -155,5 +160,98 @@ describe("isBlankTranslation", () => {
     const source = { "node.n_abcdefghij.items": ["One", "Two"] };
     const fields: StoredFields = { "node.n_abcdefghij.items": { value: ["", ""], source: sourceHash(["One", "Two"]) } };
     expect(fieldStatuses(source, fields)[0]).toMatchObject({ state: "missing", translation: null });
+  });
+});
+
+describe("product options (D55)", () => {
+  const options = [
+    { name: "Color", position: 0, values: ["Navy", "Red"] },
+    { name: "Size", position: 1, values: ["S", "L"] },
+  ];
+  const source = productSource({ name: "Shirt", description: null }, options);
+  const stored = (key: string, value: unknown, original: unknown): StoredFields => ({ [key]: { value, source: sourceHash(original) } });
+
+  it("offers each option's name and values, keyed by the option's name — option rows are re-created on every edit", () => {
+    expect(source).toMatchObject({ "option.Color": "Color", "option.Color.values": ["Navy", "Red"], "option.Size.values": ["S", "L"] });
+  });
+
+  it("checks a name as text and values as one translation per original value, within the option limits", () => {
+    expect(checkField("product", "option.Color", "Couleur", source, null)).toBe("Couleur");
+    expect(checkField("product", "option.Color.values", ["Marine", "Rouge"], source, null)).toEqual(["Marine", "Rouge"]);
+    expect(() => checkField("product", "option.Color.values", ["Marine"], source, null)).toThrow(TranslationInputError);
+    expect(() => checkField("product", "option.Color.values", "Marine", source, null)).toThrow(TranslationInputError);
+    expect(() => checkField("product", "option.Color", "x".repeat(61), source, null)).toThrow(TranslationInputError);
+    expect(() => checkField("product", "option.Fit", "Coupe", source, null)).toThrow(TranslationInputError);
+  });
+
+  it("labels values only — the values a picker matches on never change", () => {
+    const fields = { ...stored("option.Color", "Couleur", "Color"), ...stored("option.Color.values", ["Marine", ""], ["Navy", "Red"]) };
+    const [color, size] = translateOptions(options, fields);
+    expect(color).toMatchObject({ name: "Color", label: "Couleur", values: ["Navy", "Red"], valueLabels: ["Marine", "Red"] });
+    expect(size).toEqual(options[1]);
+  });
+
+  it("drops a values translation the merchant has since reordered under, rather than label Red as Navy", () => {
+    const fields = stored("option.Color.values", ["Marine", "Rouge"], ["Navy", "Red"]);
+    const reordered = [{ name: "Color", position: 0, values: ["Red", "Navy"] }];
+    expect(translateOptions(reordered, fields)[0].valueLabels).toBeUndefined();
+    expect(fieldStatuses(productSource({ name: "Shirt", description: null }, reordered), fields).find((f) => f.key === "option.Color.values")?.state).toBe("outdated");
+  });
+
+  it("rebuilds a variant title from translated values, in option order", () => {
+    const fields = stored("option.Color.values", ["Marine", "Rouge"], ["Navy", "Red"]);
+    const shown = translateOptions(options, fields);
+    expect(translatedVariantTitle({ Size: "L", Color: "Navy" }, shown, "Navy / L")).toBe("Marine / L");
+    expect(translatedVariantTitle({}, shown, "Default")).toBe("Default");
+  });
+});
+
+describe("forms (D55)", () => {
+  const form = {
+    name: "Contact",
+    submitLabel: "Send",
+    successMessage: "Thanks!",
+    fields: [
+      { name: "email", label: "Email", type: "email" as const, required: true },
+      { name: "topic", label: "Topic", type: "select" as const, required: false, placeholder: "Pick one", options: ["Order", "Other"] },
+    ],
+  };
+  const source = formSource(form);
+
+  it("offers the form's own text and each field's label, placeholder and choices, keyed by field name", () => {
+    expect(Object.keys(source).sort()).toEqual(
+      ["field.email.label", "field.topic.label", "field.topic.options", "field.topic.placeholder", "name", "submitLabel", "successMessage"].sort(),
+    );
+    expect(() => checkField("form", "field.topic.options", ["Commande"], source, null)).toThrow(TranslationInputError);
+    expect(() => checkField("form", "submitLabel", "x".repeat(41), source, null)).toThrow(TranslationInputError);
+    expect(checkField("form", "field.email.label", "E-mail", source, null)).toBe("E-mail");
+  });
+
+  it("translates what a shopper reads and leaves what a post submits alone", () => {
+    const fields: StoredFields = {
+      name: { value: "Contactez-nous", source: sourceHash("Contact") },
+      "field.topic.label": { value: "Sujet", source: sourceHash("Topic") },
+      "field.topic.options": { value: ["Commande", "Autre"], source: sourceHash(["Order", "Other"]) },
+    };
+    const shown = applyForm(form, fields);
+    expect(shown.name).toBe("Contactez-nous");
+    expect(shown.submitLabel).toBe("Send");
+    expect(shown.fields[1]).toMatchObject({ name: "topic", label: "Sujet", options: ["Order", "Other"], placeholder: "Pick one" });
+    expect(shown.optionLabels).toEqual({ topic: ["Commande", "Autre"] });
+  });
+});
+
+describe("renamedTitle", () => {
+  const product = { original: "Shirt", translated: "Chemise" };
+  const variant = { original: "Navy / L", translated: "Marine / L" };
+
+  it("renames the shapes pricing writes — which an order line snapshots", () => {
+    expect(renamedTitle("Shirt — Navy / L", product, variant)).toBe("Chemise — Marine / L");
+    expect(renamedTitle("Shirt", product, null)).toBe("Chemise");
+  });
+
+  it("leaves anything else as it was sold", () => {
+    expect(renamedTitle("Old shirt — Navy / L", product, variant)).toBe("Old shirt — Navy / L");
+    expect(renamedTitle("Unavailable item", product, variant)).toBe("Unavailable item");
   });
 });

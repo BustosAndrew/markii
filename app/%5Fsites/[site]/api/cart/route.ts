@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handler } from "@/lib/api";
 import { addLine, assertPurchasable, cartResponse, createCart, loadStore } from "@/lib/commerce/cart";
+import { rememberCartLanguage, shopperLanguage } from "@/lib/i18n/cart";
 
 /**
  * `POST /api/cart` on a storefront host (§18.4) — create a cart.
@@ -30,7 +31,8 @@ export const POST = handler(async (req, { params }) => {
   const raw = await req.text();
   const input = createSchema.parse(raw ? JSON.parse(raw) : {});
 
-  let cart = await createCart(site);
+  const language = await shopperLanguage(site);
+  let cart = await rememberCartLanguage(await createCart(site), language);
   // An empty cart is valid — the storefront may create one before the first
   // "add to cart" so the token exists for the rest of the session.
   if (input.productId != null) {
@@ -42,5 +44,5 @@ export const POST = handler(async (req, { params }) => {
     });
   }
 
-  return NextResponse.json(await cartResponse(cart), { status: 201 });
+  return NextResponse.json(await cartResponse(cart, { language }), { status: 201 });
 });

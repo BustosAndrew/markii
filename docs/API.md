@@ -3973,6 +3973,15 @@ otherwise. So this only became testable once D44 let receipts send without a ver
 | Merchant | **AWS SES** | order confirmations, shipping and refund notices, cancellations, digital delivery | the merchant's **own verified domain** |
 | Platform | **Resend** | staff auth, invoices, dunning, contact form, platform notices | `markii.shop` |
 
+**A completed checkout sends its own receipt** (2026-12-05). The order confirmation and, for digital
+goods, the delivery email go out from `completeCheckout` after its commit — **once, from whichever
+caller won the completion** (card redirect, `payment_intent.succeeded`, x402, the agent one-shot), so
+the race between a webhook and a browser cannot mail twice. Each outcome lands on the order timeline
+as `email_sent`/`email_failed` labelled *Checkout*. An order with no address (an agent's x402
+purchase, usually) sends and records nothing. Before this, a card order sent no mail at all and an
+x402 order only its delivery email; `orders.resendConfirmation` was the only way to send a receipt.
+In the order's language (§30).
+
 **Merchant mail never falls back to Resend.** A merchant's order confirmation leaving from
 `markii.shop` would put their bounces on Markii's sending reputation, which is the entire reason
 the two streams exist. Without a verified domain, merchant mail sends from the storefront's own
@@ -4683,8 +4692,10 @@ they move only through `translations.setLanguages`.
 
 **What shows in a language.** Translated text where there is some, **the store's own language
 everywhere else** — a field, a node, a product, a whole page. A half-translated store is complete,
-never broken. **Text only**: prices, images, options, links, slugs, layout, styles and a
-members-only gate are the original's in every language — a translated navigation menu changes its
+never broken. **Text only**: prices, images, links, slugs, layout, styles and a
+members-only gate are the original's in every language — and so is **which** option or choice a
+shopper picks: option values and form choices are translated as labels, never as the values a
+variant is matched on or a form posts — a translated navigation menu changes its
 labels, never where they point, and a translated members-only post is gated exactly as the original.
 **Slugs are not translated**: `/fr/p/shirt`, never `/fr/p/chemise`.
 
@@ -4706,18 +4717,45 @@ with all its alternates (the same list from `/fr/sitemap.xml`); each language's 
 `llms-full.txt` are in that language and link the others; Stripe's card form follows the language.
 `lang` is set on the storefront's shell element.
 
-**Not translated yet** (stated, not hidden): cart line titles and order email (they read the
-original), product option names and values, form field labels, error messages from the API, search
-(the index is the store's own language; a French query finds French words only where the original
-uses them), and prices are formatted the same in every language. `<html lang>` stays the platform's
-until the storefront has its own root layout.
+**Cart lines** (2026-12-05) are named in the shopper's language: the cart island calls
+`/{code}/api/cart…`, the proxy passes the language as it does for pages, and every cart route answers
+with the product's translated name and the variant rebuilt from translated option values ("Chemise —
+Marine / L"). A language the store does not offer is its own language here, never a 404 — a cart must
+keep working under whatever prefix. **Display only**: the order a cart becomes snapshots the store's
+own names, because that record is the merchant's.
+
+**Search** (2026-12-05) on `/{code}/search` and `/{code}/api/search` also matches the product's
+translated name and description in that language (substring; they rank after full-text hits) and
+returns every product in that language. The original still matches, so an English name typed on
+`/fr/` is found.
+
+**Order mail** (2026-12-05, **migration 0058**): the cart records the language it was last written
+in or checked out under (`carts.language`, set by the cart's `POST`/`PATCH` and by
+`POST /{code}/api/checkout/session` — never by a read), and completion copies it to
+`orders.language`. Every order email — confirmation, shipping, refund, cancellation, digital delivery
+— and the abandoned-cart reminder go out in that language: Markii's wording from
+`lib/email/templates/i18n.ts`, the merchant's product and option names from their translations. Null
+means the store's own language, which is now what an order placed at the plain address is written in
+(it used to be English whatever the store's language). The stored order lines keep the original
+names. The reminder links back to `/{code}/cart`.
+
+**Not translated yet** (stated, not hidden): error messages from the API, shopper auth mail, and
+prices are formatted the same in every language. `<html lang>`
+stays the platform's until the storefront has its own root layout.
 
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/api/sites/:idOrSlug/translations` | `{ siteId, defaultLanguage, languages, available[{ code, name, nativeName }], items[] }` — `items` are the things holding a translation: `{ language, kind, entityId, label, fieldCount, translated, outdated, updatedBy, updatedAt }`. A thing absent is untranslated everywhere. `cms.read` |
-| `GET` | `/api/sites/:idOrSlug/translations/:kind/:entityId` | `kind` is `product`, `collection`, `post` or `document` (a builder document's id). `{ siteId, kind, entityId, label, defaultLanguage, languages[{ code, offered, fields[{ key, original, translation, state }], updatedBy, updatedAt }] }` — offered languages first, then any holding translations the store does not offer yet. `state` is `missing`, `current` or `outdated`. `404` for a document never published. `cms.read` |
+| `GET` | `/api/sites/:idOrSlug/translations/:kind/:entityId` | `kind` is `product`, `collection`, `post`, `document` (a builder document's id) or `form` (2026-12-05). `{ siteId, kind, entityId, label, defaultLanguage, languages[{ code, offered, fields[{ key, original, translation, state }], updatedBy, updatedAt }] }` — offered languages first, then any holding translations the store does not offer yet. `state` is `missing`, `current` or `outdated`. `404` for a document never published. `cms.read` |
 
-**Field keys.** Products: `name`, `description`. Collections: `title`, `description`. Posts: `title`,
+**Field keys.** Products: `name`, `description`, and for each option `option.{name}` (its name) and
+`option.{name}.values` (`string[]`, one per original value, in order) — **keyed by the option's
+name**, because `catalog.setProductOptions` re-creates option rows and an id would orphan every
+translation; a renamed option starts untranslated. Forms: `name`, `submitLabel`, `successMessage`,
+and per field `field.{fieldName}.label`, `.placeholder`, `.options` (`string[]`). **A translated
+list of choices is shown only while it is `current`** — matched by position, a list translated
+before the merchant reordered the original would put one choice's label on another, so an outdated
+one shows the original until it is re-translated. Collections: `title`, `description`. Posts: `title`,
 `excerpt`, `body` (Markdown), `coverAlt`, `seo.title`, `seo.description`. Documents: `title`,
 `seo.title`, `seo.description`, and `node.{nodeId}.{prop}` for each text prop of each node —
 section label, heading text, text Markdown, image alt and caption, button label, video title, list
@@ -4730,7 +4768,7 @@ own schema with the translation applied, and against the original field's length
 |---|---|---|---|
 | `translations.setLanguages` | medium | `cms.write` | `{ siteId, defaultLanguage?, languages }` — `languages` excludes the store's own and holds at most six. Live at once: adding one makes every `/{code}/` page answer. Undoable |
 | `translations.setCatalog` | low | `catalog.write` | `{ siteId, language, kind: "product" \| "collection", entityId, fields: { key: value \| null } }` — saves the fields given and leaves the rest; `null` or empty text removes one. `language` is any storefront language but the store's own, so a store may prepare one before offering it. `400 VALIDATION_ERROR` with `details.field` = `fields.{key}`. Undoable (each changed field put back) |
-| `translations.setContent` | low | `cms.write` | The same for `kind: "post" \| "document"` |
+| `translations.setContent` | low | `cms.write` | The same for `kind: "post" \| "document" \| "form"` |
 
 Store export carries translations (`contentTranslations`, ids remapped on import). No agent may write
 a translation yet.

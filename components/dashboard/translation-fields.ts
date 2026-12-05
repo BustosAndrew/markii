@@ -12,7 +12,24 @@ const FIELD_LABELS: Record<string, string> = {
   coverAlt: "Cover alt text",
   "seo.title": "Search title",
   "seo.description": "Search description",
+  submitLabel: "Button",
+  successMessage: "Thank-you message",
 };
+
+/**
+ * Keys that carry a name inside them: a product option (`option.Color`,
+ * `option.Color.values`) or a form field (`field.email.label`). Read from the
+ * end, because an option's own name may contain a dot.
+ */
+function namedFieldLabel(key: string): string | null {
+  if (key.startsWith("option.")) {
+    const rest = key.slice("option.".length);
+    return rest.endsWith(".values") ? `${rest.slice(0, -".values".length)} — values` : `Option: ${rest}`;
+  }
+  const field = /^field\.([a-z][a-z0-9_]*)\.(label|placeholder|options)$/.exec(key);
+  if (field) return `Field "${field[1]}" — ${field[2] === "label" ? "label" : field[2] === "placeholder" ? "placeholder" : "choices"}`;
+  return null;
+}
 
 const BLOCK_LABELS: Record<string, string> = {
   section: "Section",
@@ -87,7 +104,12 @@ export function groupTranslationFields(fields: TranslationField[], tree: PageNod
       label: "Page",
       fields: pageFields.map((field) => {
         used.add(field.key);
-        return { field, label: FIELD_LABELS[field.key] ?? field.key, shape: fieldShape(field.key, field.original), objectKeys: objectKeys(field.original) };
+        return {
+          field,
+          label: FIELD_LABELS[field.key] ?? namedFieldLabel(field.key) ?? field.key,
+          shape: fieldShape(field.key, field.original),
+          objectKeys: objectKeys(field.original),
+        };
       }),
     });
   }
@@ -120,7 +142,7 @@ export function groupTranslationFields(fields: TranslationField[], tree: PageNod
       label: "Other",
       fields: leftover.map((field) => ({
         field,
-        label: FIELD_LABELS[field.key] ?? field.key,
+        label: FIELD_LABELS[field.key] ?? namedFieldLabel(field.key) ?? field.key,
         shape: fieldShape(field.key, field.original),
         objectKeys: objectKeys(field.original),
       })),
@@ -169,6 +191,7 @@ export const KIND_LABEL: Record<string, string> = {
   collection: "Collection",
   post: "Post",
   document: "Page",
+  form: "Form",
 };
 
 export const MAX_EXTRA_LANGUAGES = 6;

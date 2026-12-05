@@ -1,5 +1,7 @@
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
-import { db, products, type Product } from "@/lib/db";
+import { contentTranslations, db, products, type Product } from "@/lib/db";
+import { applyProduct } from "@/lib/i18n/content";
+import { translationsFor } from "@/lib/i18n/queries";
 
 /**
  * Storefront product search (G6).
@@ -70,11 +72,19 @@ export type SearchResult = {
  * The site filter comes first in the predicate on purpose: the GIN index is
  * global, and a store's search must never be answered from another store's
  * catalogue. `enabled` matches what every storefront page lists.
+ *
+ * **In a translated language (D55)** a third matcher joins them: the product's
+ * translated name or description in that language, by substring — the full-text
+ * vector holds only the original, and its `english` stemmer would not know the
+ * words anyway. Those hits rank at 0 like the substring fallback. The original
+ * still matches too, so a shopper on `/fr/` who types the English name finds
+ * it, and every product returned is in the shopper's language.
  */
 export async function searchProducts(
   siteId: number,
   query: string,
   limit = DEFAULT_LIMIT,
+  language: string | null = null,
 ): Promise<SearchResult[]> {
   const q = normalizeQuery(query);
   if (!q) return [];
@@ -94,11 +104,27 @@ export async function searchProducts(
           sql`${products.searchVector} @@ ${tsquery}`,
           ilike(products.name, pattern),
           ilike(products.sku, pattern),
+          ...(language
+            ? [
+                sql`${products.id} in (
+                  select ${contentTranslations.entityId} from ${contentTranslations}
+                  where ${contentTranslations.siteId} = ${siteId}
+                    and ${contentTranslations.language} = ${language}
+                    and ${contentTranslations.kind} = 'product'
+                    and (${contentTranslations.fields} -> 'name' ->> 'value' ilike ${pattern}
+                      or ${contentTranslations.fields} -> 'description' ->> 'value' ilike ${pattern})
+                )`,
+              ]
+            : []),
         ),
       ),
     )
     .orderBy(desc(rank), asc(products.name), asc(products.id))
     .limit(clampLimit(limit));
 
-  return rows.map((r) => ({ product: r.product, rank: Number(r.rank) }));
+  const translations = language ? await translationsFor(siteId, language, "product") : null;
+  return rows.map((r) => ({
+    product: translations ? applyProduct(r.product, translations.get(r.product.id)) : r.product,
+    rank: Number(r.rank),
+  }));
 }

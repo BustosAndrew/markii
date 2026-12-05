@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Cleanup, Client, createTestStore, signUpMerchant } from "./helpers";
+import { Cleanup, Client, createTestStore, signUpMerchant, sql, trackCart, trackOrderCascade } from "./helpers";
 import { BASE_URL } from "./setup";
 
 /**
@@ -224,5 +224,132 @@ describe("multi-language storefronts", () => {
     const undo = await merchant.post("/api/actions/translations.setLanguages/undo", { invocationId: off.invocationId });
     expect(undo.status, JSON.stringify(undo.json)).toBe(200);
     expect((await storefront(`/fr/p/${product.slug}`)).status).toBe(200);
+  });
+
+  it("labels a product's options in French, and the picker still submits the original values", async () => {
+    await ok("catalog.setProductOptions", { productId: product.id, options: [{ name: "Color", position: 0, values: ["Navy", "Red"] }], defaultPriceMinor: 1500 });
+    await sql`update variants set inventory_policy = 'continue' where product_id = ${product.id}`;
+    await ok("translations.setCatalog", {
+      siteId,
+      language: "fr",
+      kind: "product",
+      entityId: product.id,
+      fields: { "option.Color": "Couleur", "option.Color.values": ["Marine", "Rouge"] },
+    });
+    const fr = (await storefront(`/fr/p/${product.slug}`)).text;
+    expect(fr).toContain(">Couleur</label>");
+    // React marks the chosen option `selected=""` on the server render.
+    expect(fr).toMatch(/<option value="Navy"[^>]*>Marine<\/option>/);
+    expect(fr).toMatch(/<option value="Red"[^>]*>Rouge<\/option>/);
+    const en = (await storefront(`/p/${product.slug}`)).text;
+    expect(en).toMatch(/<option value="Navy"[^>]*>Navy<\/option>/);
+  });
+
+  it("names cart lines in the shopper's language — and only in the response", async () => {
+    const [navy] = await sql`select id from variants where product_id = ${product.id} and option_values ->> 'Color' = 'Navy'`;
+    const add = (prefix: string) =>
+      fetch(`${BASE_URL}/_sites/${slug}${prefix}/api/cart`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ productId: product.id, variantId: navy.id, quantity: 1 }),
+      }).then(async (r) => ({ status: r.status, json: await r.json() }));
+
+    const fr = await add("/fr");
+    expect(fr.status, JSON.stringify(fr.json)).toBe(201);
+    expect(fr.json.lines[0].title).toBe("Produit d'essai un — Marine");
+    const en = await add("");
+    expect(en.json.lines[0].title).toBe("Test Product One (new) — Navy");
+    // A language the store does not offer is the store's own language, never an error.
+    const de = await add("/de");
+    expect(de.status).toBe(201);
+    expect(de.json.lines[0].title).toBe("Test Product One (new) — Navy");
+    // The same cart read back under /fr/ is French; the stored cart is not touched.
+    const again = await fetch(`${BASE_URL}/_sites/${slug}/fr/api/cart/${encodeURIComponent(en.json.token)}`).then((r) => r.json());
+    expect(again.lines[0].title).toBe("Produit d'essai un — Marine");
+  });
+
+  it("translates a form's text while its choices still post the original", async () => {
+    const created = await ok("forms.createForm", {
+      siteId,
+      name: "Contact",
+      fields: [
+        { name: "email", label: "Email", type: "email", required: true },
+        { name: "topic", label: "Topic", type: "select", required: true, options: ["Order", "Other"] },
+      ],
+    });
+    const formId = created.result.formId;
+    const keys = (await merchant.get(`/api/sites/${siteId}/translations/form/${formId}`)).json.languages[0].fields.map((f: { key: string }) => f.key);
+    expect(keys).toEqual(expect.arrayContaining(["name", "submitLabel", "field.email.label", "field.topic.options"]));
+    // Forms are content: the catalog action refuses them.
+    expect((await act("translations.setCatalog", { siteId, language: "fr", kind: "form", entityId: formId, fields: { name: "x" } })).status).toBe(400);
+    await ok("translations.setContent", {
+      siteId,
+      language: "fr",
+      kind: "form",
+      entityId: formId,
+      fields: { name: "Nous contacter", submitLabel: "Envoyer", "field.topic.label": "Sujet", "field.topic.options": ["Commande", "Autre"] },
+    });
+    const fr = (await storefront("/fr/forms/contact")).text;
+    expect(fr).toContain("Nous contacter");
+    expect(fr).toContain(">Envoyer</button>");
+    expect(fr).toMatch(/<option value="Order"[^>]*>Commande<\/option>/);
+    expect(fr).toContain("Choisir…");
+    expect(fr).toMatch(/action="[^"]*\/fr\/api\/forms\/contact"/);
+    expect((await storefront("/forms/contact")).text).toContain(">Send</button>");
+  });
+
+  it("finds a product by its French name on /fr/, and shows it in French", async () => {
+    const fr = await storefront("/fr/search?q=essai");
+    expect(fr.text).toContain("Produit d&#x27;essai un");
+    expect(fr.text).toContain("1 produit trouvé.");
+    expect((await storefront("/search?q=essai")).text).not.toContain("Produit d&#x27;essai un");
+    const json = await fetch(`${BASE_URL}/_sites/${slug}/fr/api/search?q=essai`).then((r) => r.json());
+    expect(json.results[0]).toMatchObject({ name: "Produit d'essai un", slug: product.slug });
+    expect(json.results[0].url).toMatch(/\/fr\/p\//);
+  });
+
+  it("records the order's language and sends its receipt in it — once, whoever completes", async () => {
+    const [navy] = await sql`select id from variants where product_id = ${product.id} and option_values ->> 'Color' = 'Navy'`;
+    // Nothing to ship, so the test store needs no shipping rates to quote a total.
+    await sql`update variants set requires_shipping = false where id = ${navy.id}`;
+    const [loc] = await sql`insert into locations (site_id, name, is_default) values (${siteId}, 'Languages', true) returning id`;
+    cleanup.locationIds.push(loc.id);
+    await sql`insert into inventory_ledger (variant_id, location_id, available_delta, reason, actor_type)
+      values (${navy.id}, ${loc.id}, 5, 'test seed', 'system')`;
+    const api = (path: string, body: unknown) =>
+      fetch(`${BASE_URL}/_sites/${slug}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }).then(async (r) => ({ status: r.status, json: await r.json() }));
+
+    // Filled in English, checked out in French: the language checkout opens in is the one that counts.
+    const cart = await api("/api/cart", { productId: product.id, variantId: navy.id, quantity: 1 });
+    expect(cart.status, JSON.stringify(cart.json)).toBe(201);
+    await trackCart(cleanup, cart.json.token);
+    // The simulator address: harmless even on a dev server that can really send.
+    const session = await api("/fr/api/checkout/session", { cartToken: cart.json.token, rail: "x402", email: "success@simulator.amazonses.com" });
+    expect(session.status, JSON.stringify(session.json)).toBe(201);
+    cleanup.checkoutSessionIds.push(session.json.id);
+    const [stored] = await sql`select language from carts where token = ${cart.json.token}`;
+    expect(stored.language).toBe("fr");
+
+    const paymentReference = `0xlang${Date.now().toString(16)}`;
+    const done = await api(`/api/checkout/session/${session.json.id}/complete`, { paymentReference });
+    expect(done.status, JSON.stringify(done.json)).toBe(200);
+    await trackOrderCascade(cleanup, done.json.orderId);
+    const again = await api(`/api/checkout/session/${session.json.id}/complete`, { paymentReference });
+    expect(again.json.alreadyCompleted).toBe(true);
+
+    const [order] = await sql`select language from orders where id = ${done.json.orderId}`;
+    expect(order.language).toBe("fr");
+    // Sent or not (a localhost server has no sender), the attempt is recorded — in French, and once.
+    const mail = await sql`select subject from email_deliveries where order_id = ${done.json.orderId} and template = 'order_confirmation'`;
+    expect(mail.map((m) => m.subject)).toEqual([`Commande n° ${done.json.orderId} confirmée — ${(await sql`select name from sites where id = ${siteId}`)[0].name}`]);
+    const events = await sql`select type from order_events where order_id = ${done.json.orderId} and data ->> 'template' = 'order_confirmation'`;
+    expect(events).toHaveLength(1);
+    // The order itself keeps the store's own names — it is the merchant's record.
+    const [line] = await sql`select title, variant_title from order_lines where order_id = ${done.json.orderId}`;
+    expect(line).toMatchObject({ title: "Test Product One (new) — Navy", variant_title: "Navy" });
   });
 });

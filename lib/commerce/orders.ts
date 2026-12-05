@@ -24,6 +24,7 @@ import { recordRedemptions } from "./discounts";
 import { grantMembershipsForOrder } from "./memberships";
 import { classifyProducts, splitNetSales, type ProductClass } from "./product-class";
 import { consumeForSession, releaseForSession } from "./reservations";
+import { sendCompletionMail } from "../email/receipts";
 
 /**
  * The single order pipeline (§18.4).
@@ -302,6 +303,12 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
     if (!site) throw new Error(`Store ${current.siteId} disappeared mid-checkout`);
 
     const lines = await tx.select().from(cartLines).where(eq(cartLines.cartId, current.cartId));
+    /** The language the shopper used the cart in, so the order's mail goes out in it (D55). */
+    const [cartRow] = await tx
+      .select({ language: carts.language })
+      .from(carts)
+      .where(eq(carts.id, current.cartId))
+      .limit(1);
 
     /**
      * `orders` keeps its v1 shape — `productId`, `quantity`, `amountCents` — so
@@ -337,6 +344,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
         taxMinor: current.taxMinor,
         shippingMinor: current.shippingMinor,
         email: current.email,
+        language: cartRow?.language ?? null,
         financialStatus: "paid" as const,
         /**
          * Digital goods and delivery are §18.7's last item and do not exist
@@ -603,6 +611,16 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       orderId: result.orderId,
       calculationId: result.taxCalculationId,
     });
+  }
+
+  /**
+   * The receipt, and the download links for digital goods (§24) — sent here so
+   * it is sent **once, by whichever caller won the completion**, whatever rail
+   * or route that was. Awaited, because a serverless function that returns
+   * kills its pending work; it cannot throw (`sendCompletionMail`).
+   */
+  if (!result.alreadyCompleted) {
+    await sendCompletionMail(result.orderId);
   }
 
   return { orderId: result.orderId, alreadyCompleted: result.alreadyCompleted };

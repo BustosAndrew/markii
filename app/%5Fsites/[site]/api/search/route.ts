@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { logTraffic } from "@/lib/agents";
 import { badRequest, handler, notFound } from "@/lib/api";
-import { loadSite, storefrontHalted } from "@/lib/storefront";
+import { contentLanguage, loadSite, storefrontHalted } from "@/lib/storefront";
 import { clampLimit, normalizeQuery, searchProducts } from "@/lib/storefront/search";
 import { searchResultsJson } from "@/lib/storefront/search-response";
 
@@ -40,7 +40,7 @@ export const GET = handler(async (req, { params }) => {
     userAgent: req.headers.get("user-agent"),
   });
 
-  const results = await searchProducts(data.site.id, q, limit);
+  const results = await searchProducts(data.site.id, q, limit, contentLanguage(data));
   return NextResponse.json(searchResultsJson(data, q, limit, results), {
     headers: { "cache-control": "public, max-age=60" },
   });

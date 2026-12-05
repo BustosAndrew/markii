@@ -446,6 +446,13 @@ export const orders = pgTable(
      * merchant's ability to contact a buyer about their own order.
      */
     email: text("email"),
+    /**
+     * The storefront language the order was placed in (D55, migration 0058) —
+     * which language its mail goes out in. Copied from the cart at completion.
+     * Null means the store's own language: every order before 0058, every
+     * agent (x402) order, and every order placed at the store's plain address.
+     */
+    language: text("language"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1470,6 +1477,12 @@ export const carts = pgTable(
      * that window would be mailed on every pass.
      */
     abandonedMailSentAt: timestamp("abandoned_mail_sent_at", { withTimezone: true }),
+    /**
+     * The storefront language the shopper last used this cart in (D55,
+     * migration 0058); null for the store's own. Written by the cart and
+     * checkout routes, read by the recovery email and copied onto the order.
+     */
+    language: text("language"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -3641,7 +3654,7 @@ export const contentTranslations = pgTable(
       .notNull()
       .references(() => sites.id, { onDelete: "cascade" }),
     language: text("language").notNull(),
-    kind: text("kind", { enum: ["product", "collection", "post", "document"] }).notNull(),
+    kind: text("kind", { enum: ["product", "collection", "post", "document", "form"] }).notNull(),
     entityId: integer("entity_id").notNull(),
     fields: jsonb("fields").$type<Record<string, { value: unknown; source: string }>>().notNull().default({}),
     /** `user:…` or `token:…`. */

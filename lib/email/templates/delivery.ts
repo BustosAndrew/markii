@@ -7,6 +7,7 @@ import {
   renderText,
   type RenderedEmail,
 } from "./layout";
+import { fillMail, mailStrings, type MailStrings } from "./i18n";
 
 /**
  * Digital delivery mail (§18.8).
@@ -54,35 +55,38 @@ export type DeliveryMailContext = {
   totalMinor?: number | null;
   currency?: string | null;
   supportEmail?: string | null;
+  /** The storefront language the order was placed in (D55); `expiresOn` arrives formatted for it. */
+  lang?: string | null;
 };
 
-function termsFor(item: DeliveryItem): string {
+function termsFor(item: DeliveryItem, t: MailStrings): string {
   const parts: string[] = [];
   parts.push(
     item.downloadLimit === null
-      ? "Unlimited downloads"
-      : `${item.downloadLimit} download${item.downloadLimit === 1 ? "" : "s"}`,
+      ? t.downloadsUnlimited
+      : item.downloadLimit === 1
+        ? t.downloadsOne
+        : fillMail(t.downloadsMany, { count: item.downloadLimit }),
   );
-  if (item.expiresOn) parts.push(`available until ${item.expiresOn}`);
+  if (item.expiresOn) parts.push(fillMail(t.availableUntil, { date: item.expiresOn }));
   if (item.sizeLabel) parts.push(item.sizeLabel);
   return parts.join(" · ");
 }
 
 export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
+  const t = mailStrings(ctx.lang);
+  const one = ctx.items.length === 1;
+  const heading = one ? t.deliveryHeadingOne : t.deliveryHeadingMany;
   const blocks: string[] = [
-    paragraph(
-      ctx.items.length === 1
-        ? `Your download from order #${ctx.orderId} is ready.`
-        : `Your ${ctx.items.length} downloads from order #${ctx.orderId} are ready.`,
-    ),
+    paragraph(fillMail(one ? t.deliveryBodyOne : t.deliveryBodyMany, { id: ctx.orderId, count: ctx.items.length })),
   ];
 
   for (const item of ctx.items) {
     blocks.push(
       `<div style="margin:0 0 24px;padding:16px;border:1px solid #E5E5EA;border-radius:10px">
         <div style="font-weight:600;margin-bottom:4px">${esc(item.name)}</div>
-        <div style="color:#5C5C66;font-size:13px;margin-bottom:12px">${esc(termsFor(item))}</div>
-        ${button("Download", item.url)}
+        <div style="color:#5C5C66;font-size:13px;margin-bottom:12px">${esc(termsFor(item, t))}</div>
+        ${button(t.download, item.url)}
       </div>`,
     );
   }
@@ -90,7 +94,7 @@ export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
   if (ctx.licenceKeys.length > 0) {
     blocks.push(
       `<div style="margin:0 0 24px;padding:16px;border:1px solid #E5E5EA;border-radius:10px">
-        <div style="font-weight:600;margin-bottom:8px">${ctx.licenceKeys.length === 1 ? "Your licence key" : "Your licence keys"}</div>
+        <div style="font-weight:600;margin-bottom:8px">${esc(ctx.licenceKeys.length === 1 ? t.licenceKeyOne : t.licenceKeyMany)}</div>
         ${ctx.licenceKeys
           .map(
             (k) =>
@@ -101,54 +105,45 @@ export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
     );
   }
 
-  blocks.push(
-    paragraph(
-      "Keep this email — these links are how you get to your files, so treat them like a receipt " +
-        "you would not forward.",
-    ),
-  );
+  blocks.push(paragraph(t.keepEmail));
 
   const footer = [
-    ctx.supportEmail
-      ? `Trouble downloading? Contact ${esc(ctx.supportEmail)}.`
-      : "Trouble downloading? Just reply to this email.",
+    ctx.supportEmail ? fillMail(t.troubleContact, { email: esc(ctx.supportEmail) }) : t.troubleReply,
   ];
   if (ctx.totalMinor != null && ctx.currency) {
-    footer.unshift(`Order #${ctx.orderId} · ${esc(money(ctx.totalMinor, ctx.currency))}`);
+    footer.unshift(`${fillMail(t.orderLine, { id: ctx.orderId })} · ${esc(money(ctx.totalMinor, ctx.currency))}`);
   }
 
   return {
-    subject:
-      ctx.items.length === 1
-        ? `Your download is ready — ${ctx.storeName}`
-        : `Your downloads are ready — ${ctx.storeName}`,
+    subject: fillMail(one ? t.deliverySubjectOne : t.deliverySubjectMany, { store: ctx.storeName }),
     html: renderHtml({
       storeName: ctx.storeName,
-      heading: ctx.items.length === 1 ? "Your download is ready" : "Your downloads are ready",
+      heading,
       blocks,
       footer,
+      lang: ctx.lang,
     }),
     text: renderText([
-      ctx.items.length === 1 ? "Your download is ready" : "Your downloads are ready",
+      heading,
       ``,
-      `Order #${ctx.orderId}`,
+      fillMail(t.orderLine, { id: ctx.orderId }),
       ``,
       ...ctx.items.flatMap((item) => [
         `${item.name}`,
-        `  ${termsFor(item)}`,
+        `  ${termsFor(item, t)}`,
         `  ${item.url}`,
         ``,
       ]),
       ...(ctx.licenceKeys.length > 0
         ? [
-            ctx.licenceKeys.length === 1 ? `Your licence key` : `Your licence keys`,
+            ctx.licenceKeys.length === 1 ? t.licenceKeyOne : t.licenceKeyMany,
             ...ctx.licenceKeys.map((k) => `  ${k.productName}: ${k.key}`),
             ``,
           ]
         : []),
-      `Keep this email — these links are how you get to your files.`,
+      t.keepEmailText,
       ``,
-      `— ${ctx.storeName}`,
+      fillMail(t.signoff, { store: ctx.storeName }),
     ]),
   };
 }

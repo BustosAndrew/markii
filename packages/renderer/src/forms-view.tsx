@@ -6,7 +6,18 @@ import { maxLengthOf, type FormField, type RenderForm } from "./forms";
  * because a form post is the easiest request on the internet to forge.
  */
 
-function Field({ field, id, chooseLabel = "Choose…" }: { field: FormField; id: string; chooseLabel?: string }) {
+function Field({
+  field,
+  id,
+  chooseLabel = "Choose…",
+  optionLabels,
+}: {
+  field: FormField;
+  id: string;
+  chooseLabel?: string;
+  /** This field's choices in the shopper's language — shown, never submitted. */
+  optionLabels?: string[];
+}) {
   const common = {
     id,
     name: field.name,
@@ -22,9 +33,9 @@ function Field({ field, id, chooseLabel = "Choose…" }: { field: FormField; id:
           <option value="" disabled={field.required}>
             {field.required ? chooseLabel : "—"}
           </option>
-          {(field.options ?? []).map((o) => (
+          {(field.options ?? []).map((o, i) => (
             <option key={o} value={o}>
-              {o}
+              {optionLabels?.[i] ?? o}
             </option>
           ))}
         </select>
@@ -78,7 +89,7 @@ export function FormView({
               {field.label}
               {field.required ? <span aria-hidden="true"> *</span> : null}
             </label>
-            <Field field={field} id={id} chooseLabel={chooseLabel} />
+            <Field field={field} id={id} chooseLabel={chooseLabel} optionLabels={form.optionLabels?.[field.name]} />
           </div>
         );
       })}

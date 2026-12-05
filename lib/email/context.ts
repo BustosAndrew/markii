@@ -2,6 +2,7 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 import { db, orderLines, sites, type DbHandle, type Order, type OrderLine } from "../db";
+import { translateOrderLines } from "../i18n/cart";
 import type { OrderMailContext } from "./templates";
 
 /**
@@ -21,14 +22,14 @@ import type { OrderMailContext } from "./templates";
 export async function storeIdentity(
   siteId: number | null,
   handle: DbHandle = db,
-): Promise<{ storeName: string; supportEmail: string | null }> {
-  if (siteId == null) return { storeName: "Your order", supportEmail: null };
+): Promise<{ storeName: string; supportEmail: string | null; storeLanguage: string | null }> {
+  if (siteId == null) return { storeName: "Your order", supportEmail: null, storeLanguage: null };
   const [site] = await handle
-    .select({ name: sites.name })
+    .select({ name: sites.name, defaultLanguage: sites.defaultLanguage })
     .from(sites)
     .where(eq(sites.id, siteId))
     .limit(1);
-  return { storeName: site?.name ?? "Your order", supportEmail: null };
+  return { storeName: site?.name ?? "Your order", supportEmail: null, storeLanguage: site?.defaultLanguage ?? null };
 }
 
 /**
@@ -46,6 +47,8 @@ export function orderMailContext(input: {
   storeName: string;
   supportEmail?: string | null;
   orderUrl?: string | null;
+  /** The store's own language — what an order placed at its plain address is written in. */
+  storeLanguage?: string | null;
 }): OrderMailContext {
   const { order } = input;
   return {
@@ -66,7 +69,17 @@ export function orderMailContext(input: {
     totalMinor: order.amountCents,
     orderUrl: input.orderUrl ?? null,
     supportEmail: input.supportEmail ?? null,
+    lang: order.language ?? input.storeLanguage ?? null,
   };
+}
+
+/**
+ * An order's lines as its mail names them — in the language it was bought in
+ * (D55). Pass these, not the stored lines, to `orderMailContext` and to any
+ * per-line list a notice carries, so one email does not mix two languages.
+ */
+export function localizedOrderLines<L extends OrderLine>(order: Pick<Order, "siteId" | "language">, lines: L[]): Promise<L[]> {
+  return translateOrderLines(order.siteId, order.language ?? null, lines);
 }
 
 /** Lines for an order, ordered stably so a receipt reads the same way twice. */

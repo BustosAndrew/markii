@@ -13,7 +13,9 @@ import { db, productOptions, variants } from "@/lib/db";
 import { formatPrice, productJsonLd } from "@/lib/generators";
 import { x402SettlesCurrency } from "@/lib/x402";
 import { productView } from "@markii/renderer/views";
-import { documentFor, loadSite, storefrontHalted } from "@/lib/storefront";
+import { contentLanguage, documentFor, loadSite, storefrontHalted } from "@/lib/storefront";
+import { translateOptions } from "@/lib/i18n/content";
+import { translationsFor } from "@/lib/i18n/queries";
 import { StorefrontBuilderPage } from "@/components/storefront/builder-page";
 import { fill, fillNodes } from "@markii/renderer/i18n";
 
@@ -84,6 +86,15 @@ export default async function ProductPage({ params }: Props) {
     : null;
   const locked = gate !== null && !gate.unlocked;
 
+  // Option names and values in the shopper's language — for display only: the
+  // picker still matches variants on the original values (`add-to-cart.tsx`).
+  const language = contentLanguage(data);
+  const optionTranslations = language ? (await translationsFor(site.id, language, "product")).get(dbProduct.id) : undefined;
+  const shownOptions = translateOptions(
+    options.map((o) => ({ name: o.name, position: o.position, values: o.values })),
+    optionTranslations,
+  );
+
   const addToCart = {
     productId: dbProduct.id,
     currency: product.currency,
@@ -91,7 +102,7 @@ export default async function ProductPage({ params }: Props) {
     cartHref: `${baseUrl}/cart`,
     locked,
     labels: data.labels.product,
-    options: options.map((o) => ({ name: o.name, position: o.position, values: o.values })),
+    options: shownOptions,
     variants: variantRows.map((v) => ({
       id: v.id,
       title: v.title,

@@ -14,7 +14,7 @@ import type { PageNode, PageSeo } from "@markii/renderer/types";
  * language, so a half-translated store is complete, never broken.
  */
 
-export const TRANSLATION_KINDS = ["product", "collection", "post", "document"] as const;
+export const TRANSLATION_KINDS = ["product", "collection", "post", "document", "form"] as const;
 export type TranslationKind = (typeof TRANSLATION_KINDS)[number];
 
 export type StoredField = { value: unknown; source: string };
@@ -26,7 +26,11 @@ export const FIELD_LIMITS: Record<TranslationKind, Record<string, number>> = {
   collection: { title: 200, description: 5000 },
   post: { title: 200, excerpt: 300, body: 50_000, coverAlt: 300, "seo.title": 120, "seo.description": 320 },
   document: { title: 120, "seo.title": 120, "seo.description": 320 },
+  form: { name: 120, submitLabel: 40, successMessage: 500 },
 };
+
+/** A form field's text limits — `@markii/renderer/forms` `formFieldSchema`'s own. */
+const FORM_FIELD_LIMITS = { label: 80, placeholder: 120, option: 80 } as const;
 
 /**
  * The text props of each block type a translation may replace. `"text"` is
@@ -74,8 +78,29 @@ function seoValue(seo: PageSeo | null | undefined, key: string): unknown {
 /** What each translatable field of a thing says in the store's own language. */
 export type Translatable = Record<string, unknown>;
 
-export function productSource(p: { name: string; description: string | null }): Translatable {
-  return { name: p.name, description: p.description ?? "" };
+/** A product option as the original has it — `{ name: "Color", values: ["Navy", "Red"] }`. */
+export type OptionSource = { name: string; values: string[] };
+
+/** The option limits of `catalog.setProductOptions`, which a translation may not exceed. */
+export const OPTION_NAME_LIMIT = 60;
+export const OPTION_VALUE_LIMIT = 120;
+
+/**
+ * The keys of an option's translation. **Keyed by the option's name, never its
+ * id**: `catalog.setProductOptions` deletes and re-inserts every option row, so
+ * an id would orphan every translation the first time a merchant added a size.
+ * A renamed option is a different option and starts untranslated.
+ */
+export const optionNameKey = (name: string) => `option.${name}`;
+export const optionValuesKey = (name: string) => `option.${name}.values`;
+
+export function productSource(p: { name: string; description: string | null }, options: OptionSource[] = []): Translatable {
+  const out: Translatable = { name: p.name, description: p.description ?? "" };
+  for (const o of options) {
+    out[optionNameKey(o.name)] = o.name;
+    if (o.values.length > 0) out[optionValuesKey(o.name)] = o.values;
+  }
+  return out;
 }
 
 export function collectionSource(c: { title: string; description: string | null }): Translatable {
@@ -91,6 +116,26 @@ export function postSource(p: { title: string; excerpt: string; body: string; co
     "seo.title": seoValue(p.seo, "seo.title") ?? "",
     "seo.description": seoValue(p.seo, "seo.description") ?? "",
   };
+}
+
+/**
+ * A storefront form's name, button and thank-you text, and each field's label,
+ * placeholder and choices — keyed by the field's `name`, which is the key its
+ * answers are stored under and so does not change while the field exists.
+ */
+export function formSource(f: {
+  name: string;
+  submitLabel: string;
+  successMessage: string;
+  fields: { name: string; label: string; placeholder?: string; options?: string[] }[];
+}): Translatable {
+  const out: Translatable = { name: f.name, submitLabel: f.submitLabel, successMessage: f.successMessage };
+  for (const field of f.fields) {
+    out[`field.${field.name}.label`] = field.label;
+    if (field.placeholder) out[`field.${field.name}.placeholder`] = field.placeholder;
+    if (field.options?.length) out[`field.${field.name}.options`] = field.options;
+  }
+  return out;
 }
 
 /** A builder document's title, SEO and every text prop of every node, keyed `node.{id}.{prop}`. */
@@ -143,6 +188,8 @@ export function checkField(kind: TranslationKind, key: string, value: unknown, s
     if (value.length > limit) throw new TranslationInputError(`"${key}" is at most ${limit} characters.`, key);
     return value;
   }
+  if (kind === "product" && key.startsWith("option.")) return checkOptionField(key, value, source[key]);
+  if (kind === "form") return checkFormField(key, value, source[key]);
   const m = NODE_KEY.exec(key);
   if (kind !== "document" || !m || !tree) throw new TranslationInputError(`Nothing to translate at "${key}".`, key);
   const [, nodeId, prop] = m;
@@ -191,6 +238,101 @@ export function checkField(kind: TranslationKind, key: string, value: unknown, s
   return stored;
 }
 
+/** A text, or a list of texts one per original item, each within `limit`. */
+function checkTextOrList(key: string, value: unknown, original: unknown, limit: number): unknown {
+  if (Array.isArray(original)) {
+    if (!isStringArray(value)) throw new TranslationInputError(`"${key}" takes a list of text.`, key);
+    if (value.length !== original.length) {
+      throw new TranslationInputError(`"${key}" needs one translation per item (${original.length}).`, key);
+    }
+    const long = value.findIndex((v) => v.length > limit);
+    if (long >= 0) throw new TranslationInputError(`"${key}" item ${long + 1} is at most ${limit} characters.`, key);
+    return value;
+  }
+  if (typeof value !== "string") throw new TranslationInputError(`"${key}" takes text.`, key);
+  if (value.length > limit) throw new TranslationInputError(`"${key}" is at most ${limit} characters.`, key);
+  return value;
+}
+
+function checkOptionField(key: string, value: unknown, original: unknown): unknown {
+  return checkTextOrList(key, value, original, Array.isArray(original) ? OPTION_VALUE_LIMIT : OPTION_NAME_LIMIT);
+}
+
+function checkFormField(key: string, value: unknown, original: unknown): unknown {
+  const prop = key.slice(key.lastIndexOf(".") + 1);
+  const limit = prop === "options" ? FORM_FIELD_LIMITS.option : prop === "placeholder" ? FORM_FIELD_LIMITS.placeholder : FORM_FIELD_LIMITS.label;
+  return checkTextOrList(key, value, original, limit);
+}
+
+/**
+ * A list translation laid over its original, item by item — **only while it is
+ * current**. Lists of choices are matched to the original by position, so a
+ * list translated before the merchant reordered or renamed a choice would put
+ * one choice's label on another: "Bleu" on the red shirt. An outdated list
+ * shows the original until it is re-translated. Blank items fall back one by one.
+ */
+export function currentList(original: string[], field: StoredField | undefined): string[] | undefined {
+  if (!field || !Array.isArray(field.value) || field.value.length !== original.length) return undefined;
+  if (field.source !== sourceHash(original)) return undefined;
+  const value = field.value as unknown[];
+  return original.map((o, i) => (typeof value[i] === "string" && (value[i] as string).trim() !== "" ? (value[i] as string) : o));
+}
+
+/** An option with what a shopper reads: `label` for its name, `valueLabels[i]` for `values[i]`. The values themselves never change. */
+export type LabelledOption<T extends OptionSource = OptionSource> = T & { label?: string; valueLabels?: string[] };
+
+export function translateOptions<T extends OptionSource>(options: T[], fields: StoredFields | undefined): LabelledOption<T>[] {
+  if (!fields) return options;
+  return options.map((o) => {
+    const label = text(fields, optionNameKey(o.name));
+    const valueLabels = currentList(o.values, fields[optionValuesKey(o.name)]);
+    return { ...o, ...(label ? { label } : {}), ...(valueLabels ? { valueLabels } : {}) };
+  });
+}
+
+/** A variant's title in the shopper's language — `variantTitle`'s shape ("Marine / L") from translated values. */
+export function translatedVariantTitle(
+  optionValues: Record<string, string>,
+  options: (LabelledOption & { position: number })[],
+  fallback: string,
+): string {
+  const ordered = [...options].sort((a, b) => a.position - b.position);
+  const parts = ordered
+    .map((o) => {
+      const v = optionValues[o.name];
+      if (!v) return null;
+      const i = o.values.indexOf(v);
+      return (i >= 0 ? o.valueLabels?.[i] : undefined) ?? v;
+    })
+    .filter((p): p is string => Boolean(p));
+  return parts.length > 0 ? parts.join(" / ") : fallback;
+}
+
+/** A form with its text translated; field names, types and the values a choice submits are the original's. */
+export function applyForm<
+  T extends { name: string; submitLabel: string; successMessage?: string; fields: { name: string; label: string; placeholder?: string; options?: string[] }[] },
+>(form: T, fields: StoredFields | undefined): T & { optionLabels?: Record<string, string[]> } {
+  if (!fields) return form;
+  const optionLabels: Record<string, string[]> = {};
+  const translatedFields = form.fields.map((f) => {
+    const opts = f.options ? currentList(f.options, fields[`field.${f.name}.options`]) : undefined;
+    if (opts) optionLabels[f.name] = opts;
+    return {
+      ...f,
+      label: text(fields, `field.${f.name}.label`) ?? f.label,
+      ...(f.placeholder ? { placeholder: text(fields, `field.${f.name}.placeholder`) ?? f.placeholder } : {}),
+    };
+  });
+  return {
+    ...form,
+    name: text(fields, "name") ?? form.name,
+    submitLabel: text(fields, "submitLabel") ?? form.submitLabel,
+    ...(form.successMessage !== undefined ? { successMessage: text(fields, "successMessage") ?? form.successMessage } : {}),
+    fields: translatedFields,
+    ...(Object.keys(optionLabels).length ? { optionLabels } : {}),
+  };
+}
+
 function applyNodeProp(props: Record<string, unknown>, prop: string, spec: "text" | "texts" | readonly string[], value: unknown): Record<string, unknown> {
   const original = props[prop];
   if (spec === "text") return typeof value === "string" && value !== "" ? { ...props, [prop]: value } : props;
@@ -230,6 +372,22 @@ export function isBlankTranslation(value: unknown): boolean {
 function text(fields: StoredFields | undefined, key: string): string | undefined {
   const v = fields?.[key]?.value;
   return typeof v === "string" && v.trim() !== "" ? v : undefined;
+}
+
+/** A product's or variant's name in the store's language and in another. */
+export type NamedInLanguage = { original: string; translated: string };
+
+/**
+ * A cart or order line's title in translation — **only while it is still the
+ * shape pricing gave it** (`name` or `name — variant`, which an order line
+ * snapshots too). Anything else — "Unavailable item", a product renamed since
+ * the sale — is left exactly as it was rather than translated into something else.
+ */
+export function renamedTitle(title: string, product: NamedInLanguage, variant: NamedInLanguage | null): string {
+  if (variant && title === `${product.original} — ${variant.original}`) {
+    return `${product.translated} — ${variant.translated}`;
+  }
+  return title === product.original ? product.translated : title;
 }
 
 export function applyProduct<T extends { name: string; description: string | null }>(p: T, fields: StoredFields | undefined): T {

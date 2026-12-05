@@ -28,7 +28,7 @@ import { allocate } from "../../commerce/allocation";
 import { recordUsage } from "../../commerce/orders";
 import { classifyProducts, type ProductClass } from "../../commerce/product-class";
 import { sendMerchantMail } from "../../email";
-import { orderMailContext, storeIdentity } from "../../email/context";
+import { localizedOrderLines, orderMailContext, storeIdentity } from "../../email/context";
 import {
   cancellationNotice,
   orderConfirmation,
@@ -651,17 +651,18 @@ export const refundOrder = defineAction({
     }
 
     if (input.notifyCustomer) {
-      const { storeName, supportEmail } = await storeIdentity(order.siteId, ctx.db);
+      const { storeName, supportEmail, storeLanguage } = await storeIdentity(order.siteId, ctx.db);
+      const mailLines = await localizedOrderLines(order, lines);
       queueOrderMail(ctx, {
         orgId: order.orgId,
         orderId: order.id,
         to: order.email,
         template: "refund_notice",
         email: refundNotice({
-          order: orderMailContext({ order, lines, storeName, supportEmail }),
+          order: orderMailContext({ order, lines: mailLines, storeName, supportEmail, storeLanguage }),
           refundedMinor: computed.amountMinor,
           lines: computed.lines.map((l) => ({
-            title: lines.find((ol) => ol.id === l.orderLineId)?.title ?? "Item",
+            title: mailLines.find((ol) => ol.id === l.orderLineId)?.title ?? "Item",
             quantity: l.quantity,
           })),
           /**
@@ -793,14 +794,14 @@ export const cancelOrder = defineAction({
     });
 
     if (input.notifyCustomer) {
-      const { storeName, supportEmail } = await storeIdentity(order.siteId, ctx.db);
+      const { storeName, supportEmail, storeLanguage } = await storeIdentity(order.siteId, ctx.db);
       queueOrderMail(ctx, {
         orgId: order.orgId,
         orderId: order.id,
         to: order.email,
         template: "cancellation_notice",
         email: cancellationNotice({
-          order: orderMailContext({ order, lines, storeName, supportEmail }),
+          order: orderMailContext({ order, lines: await localizedOrderLines(order, lines), storeName, supportEmail, storeLanguage }),
           reason: input.reason,
           /**
            * Cancellation refuses paid orders outright, so this is normally zero
@@ -973,15 +974,16 @@ export const fulfillOrder = defineAction({
     });
 
     if (input.notifyCustomer) {
-      const { storeName, supportEmail } = await storeIdentity(order.siteId, ctx.db);
-      const byId = new Map(after.map((l) => [l.id, l]));
+      const { storeName, supportEmail, storeLanguage } = await storeIdentity(order.siteId, ctx.db);
+      const mailLines = await localizedOrderLines(order, after);
+      const byId = new Map(mailLines.map((l) => [l.id, l]));
       queueOrderMail(ctx, {
         orgId: order.orgId,
         orderId: order.id,
         to: order.email,
         template: "shipping_notice",
         email: shippingNotice({
-          order: orderMailContext({ order, lines: after, storeName, supportEmail }),
+          order: orderMailContext({ order, lines: mailLines, storeName, supportEmail, storeLanguage }),
           carrier: input.carrier ?? null,
           trackingNumber: input.trackingNumber ?? null,
           trackingUrl: input.trackingUrl ?? null,
@@ -1084,14 +1086,16 @@ export const resendOrderConfirmation = defineAction({
     }
 
     const lines = await linesOf(ctx, order.id);
-    const { storeName, supportEmail } = await storeIdentity(order.siteId, ctx.db);
+    const { storeName, supportEmail, storeLanguage } = await storeIdentity(order.siteId, ctx.db);
 
     queueOrderMail(ctx, {
       orgId: order.orgId,
       orderId: order.id,
       to,
       template: "order_confirmation",
-      email: orderConfirmation(orderMailContext({ order, lines, storeName, supportEmail })),
+      email: orderConfirmation(
+        orderMailContext({ order, lines: await localizedOrderLines(order, lines), storeName, supportEmail, storeLanguage }),
+      ),
     });
 
     return {
