@@ -1,7 +1,7 @@
 import "server-only";
 
 import { and, asc, count, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
-import { conflict } from "../api";
+import { conflict, shopperConflict } from "../api";
 import {
   blogPosts,
   customerMemberships,
@@ -148,11 +148,7 @@ export async function assertAccess(
       )[0]
     : undefined;
 
-  throw conflict(
-    tier
-      ? `This product is available to ${tier.name} members. Sign in with a membership, or buy one first.`
-      : "This product is available to members only.",
-  );
+  throw tier ? shopperConflict("membersOnlyTier", { tier: tier.name }) : shopperConflict("membersOnly");
 }
 
 /**
@@ -204,11 +200,9 @@ export async function assertCartAccess(
   const blocked = gated.filter((p) => !tiers.has(p.requiresTierId as number));
   if (blocked.length === 0) return;
 
-  throw conflict(
-    `${blocked.map((p) => `"${p.name}"`).join(", ")} ${blocked.length === 1 ? "is" : "are"} ` +
-      "available to members only, and your membership is not active. Remove " +
-      `${blocked.length === 1 ? "it" : "them"} or renew before checking out.`,
-  );
+  throw shopperConflict(blocked.length === 1 ? "membershipInactiveOne" : "membershipInactiveMany", {
+    products: blocked.map((p) => `"${p.name}"`).join(", "),
+  });
 }
 
 /**
@@ -259,24 +253,18 @@ export async function recurringMembershipInCart(
   if (recurring.length === 0) return null;
 
   if (recurring.length > 1) {
-    throw conflict(
-      "Only one subscription can be bought at a time. Each renews on its own schedule, so " +
-        "they have to be checked out separately.",
-    );
+    throw shopperConflict("oneSubscriptionOnly");
   }
 
   const sub = recurring[0];
   const otherLines = lines.filter((l) => l.productId !== sub.id);
   if (otherLines.length > 0) {
-    throw conflict(
-      `"${sub.name}" renews automatically and has to be bought on its own. Check out the other ` +
-        "items separately.",
-    );
+    throw shopperConflict("subscriptionAlone", { product: sub.name });
   }
 
   const line = lines.find((l) => l.productId === sub.id);
   if (line && line.quantity > 1) {
-    throw conflict(`"${sub.name}" is a subscription — one per customer, not ${line.quantity}.`);
+    throw shopperConflict("subscriptionQuantity", { product: sub.name, quantity: line.quantity });
   }
 
   return {

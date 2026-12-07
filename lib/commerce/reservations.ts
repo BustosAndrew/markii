@@ -1,5 +1,5 @@
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
-import { conflict } from "../api";
+import { shopperConflict } from "../api";
 import {
   cartLines,
   checkoutSessions,
@@ -104,19 +104,21 @@ export async function reserveForSession(
       .where(eq(variants.id, req.variantId))
       .limit(1)
       .for("update");
-    if (!locked) throw conflict(`Variant ${req.variantId} no longer exists`);
+    if (!locked) throw shopperConflict("variantGone", { variant: req.variantId });
 
     const level = await lockedLevel(tx, req.variantId);
     // `continue` is a merchant's explicit choice to oversell, so it is honoured.
     if (locked.policy === "deny" && level.ats < req.quantity) {
-      throw conflict(
-        `Only ${Math.max(level.ats, 0)} left of "${locked.title}" — ${req.quantity} requested`,
-      );
+      throw shopperConflict("onlyLeft", {
+        available: Math.max(level.ats, 0),
+        product: locked.title,
+        requested: req.quantity,
+      });
     }
 
     const locationId = await locationForVariant(req.variantId, tx);
     if (locationId == null) {
-      throw conflict(`"${locked.title}" has no stock location configured`);
+      throw shopperConflict("noStockLocation", { product: locked.title });
     }
 
     await tx.insert(inventoryReservations).values({

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { sanitizePublicCopy, sanitizePublicValue } from "@/lib/api/public-copy";
+import { shopperErrorText, type ErrorVars, type ShopperErrorId, type ShopperWording } from "@/lib/i18n/errors";
 
 export class ApiError extends Error {
   constructor(
@@ -114,6 +115,13 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+
+  /**
+   * Which shopper-facing sentence this is (D55), so a storefront route can say
+   * it in the shopper's language. Set only by the `shopper*` helpers below;
+   * `message` stays the English, which is what every other caller receives.
+   */
+  wording?: ShopperWording;
 }
 
 export const notFound = (what: string) => new ApiError("NOT_FOUND", 404, `${what} not found`);
@@ -123,6 +131,36 @@ export const badRequest = (message: string, details?: unknown) =>
 export const unauthorized = (message = "Authentication required") =>
   new ApiError("UNAUTHORIZED", 401, message);
 export const forbidden = (message: string) => new ApiError("FORBIDDEN", 403, message);
+
+/**
+ * A refusal a shopper reads (D55): the English of `lib/i18n/errors.ts` as the
+ * message, plus the id that lets `handler` re-word it on a storefront route.
+ * Code, status and details are the same in every language.
+ */
+export function shopperError(
+  code: ApiError["code"],
+  status: number,
+  id: ShopperErrorId,
+  vars: ErrorVars = {},
+  details?: unknown,
+): ApiError {
+  const error = new ApiError(code, status, shopperErrorText(id, vars), details);
+  error.wording = { id, vars };
+  return error;
+}
+
+/** Tag an existing refusal with its shopper wording — for one built elsewhere, like `rateLimited`. */
+export function worded(error: ApiError, id: ShopperErrorId, vars: ErrorVars = {}): ApiError {
+  error.wording = { id, vars };
+  return error;
+}
+
+export const shopperConflict = (id: ShopperErrorId, vars?: ErrorVars, details?: unknown) =>
+  shopperError("CONFLICT", 409, id, vars, details);
+export const shopperBadRequest = (id: ShopperErrorId, vars?: ErrorVars, details?: unknown) =>
+  shopperError("VALIDATION_ERROR", 400, id, vars, details);
+export const shopperNotFound = (id: ShopperErrorId) => shopperError("NOT_FOUND", 404, id);
+export const shopperUnauthorized = (id: ShopperErrorId) => shopperError("UNAUTHORIZED", 401, id);
 
 /**
  * Next signals control flow by throwing: `DYNAMIC_SERVER_USAGE` when a render
@@ -184,9 +222,27 @@ export function handler(fn: (req: Request, ctx: RouteCtx) => Promise<Response>) 
     try {
       return await fn(req, ctx);
     } catch (e) {
+      if (e instanceof ApiError && e.wording) await reword(e, req, ctx);
       return errorResponse(e);
     }
   };
+}
+
+/**
+ * Say a shopper refusal in the storefront's language (D55) — only on a
+ * storefront route, which is the only kind with a `site` param. Loaded lazily
+ * because it reads the database, and only an error carrying `wording` pays for
+ * it. A failure here leaves the English standing: the wording is a courtesy,
+ * the refusal is the answer.
+ */
+async function reword(e: ApiError, req: Request, ctx: RouteCtx): Promise<void> {
+  try {
+    const { storefrontErrorLanguage } = await import("@/lib/i18n/error-language");
+    const lang = await storefrontErrorLanguage(req, ctx);
+    if (lang && e.wording) e.message = shopperErrorText(e.wording.id, e.wording.vars, lang);
+  } catch (err) {
+    console.error("[i18n] could not word a storefront refusal", err);
+  }
 }
 
 export function pagination(sp: URLSearchParams) {

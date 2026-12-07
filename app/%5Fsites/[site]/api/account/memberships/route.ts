@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { handler, unauthorized } from "@/lib/api";
+import { handler, shopperUnauthorized } from "@/lib/api";
 import { currentCustomerId } from "@/lib/auth/shopper";
 import { membershipStatus } from "@/lib/commerce/memberships";
 import { loadStore } from "@/lib/commerce/cart";
@@ -22,7 +22,7 @@ export const GET = handler(async (_req, { params }) => {
   const site = await loadStore(slug);
 
   const customerId = await currentCustomerId(site.id);
-  if (customerId === null) throw unauthorized("Sign in to see your memberships");
+  if (customerId === null) throw shopperUnauthorized("signInMemberships");
 
   const rows = await db
     .select({

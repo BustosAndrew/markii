@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { badRequest, conflict, handler, notFound } from "@/lib/api";
+import { handler, shopperBadRequest, shopperConflict, shopperNotFound } from "@/lib/api";
+import { shopperWords } from "@/lib/i18n/error-language";
 import { currentCustomerId } from "@/lib/auth/shopper";
 import { assertPurchasable, attachShopper, loadCart, loadStore } from "@/lib/commerce/cart";
 import {
@@ -71,7 +72,7 @@ export const POST = handler(async (req, { params }) => {
   const input = bodySchema.parse(raw ? JSON.parse(raw) : {});
 
   let cart = await loadCart(site, input.cartToken);
-  if (!cart) throw notFound("Cart");
+  if (!cart) throw shopperNotFound("cartNotFound");
 
   /**
    * Claim the cart for the signed-in shopper before anything else, exactly as
@@ -82,7 +83,7 @@ export const POST = handler(async (req, { params }) => {
   cart = await attachShopper(site, cart);
 
   const priced = await priceCart(cart);
-  if (priced.lines.length === 0) throw badRequest("Cart is empty");
+  if (priced.lines.length === 0) throw shopperBadRequest("cartEmpty");
 
   /**
    * The same guard the one-off route uses, so the two cannot disagree about what
@@ -94,9 +95,7 @@ export const POST = handler(async (req, { params }) => {
     priced.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
   );
   if (!recurring) {
-    throw badRequest(
-      "This cart has no recurring membership in it. Use /api/checkout/session for a one-off order.",
-    );
+    throw shopperBadRequest("noRecurringMembership");
   }
 
   /**
@@ -119,7 +118,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message: "This store cannot sell auto-renewing memberships yet.",
+          message: await shopperWords(site, "renewalsNeedStripeTax"),
           details: {
             resolution:
               "Renewals are invoiced by Stripe months later, so they can only be taxed by Stripe " +
@@ -149,8 +148,10 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message: "Sign in to buy a membership — it renews, so it needs an account to belong to.",
+          message: await shopperWords(site, "signInForMembership"),
           details: {
+            /** What a client acts on — the island offers the account page on it, never on the wording. */
+            reason: "sign_in_required",
             resolution: `Sign in or create an account at /_sites/${slug}, then check out again.`,
           },
         },
@@ -164,7 +165,7 @@ export const POST = handler(async (req, { params }) => {
     .from(customers)
     .where(eq(customers.id, customerId))
     .limit(1);
-  if (!customer) throw notFound("Customer");
+  if (!customer) throw shopperNotFound("customerNotFound");
 
   /**
    * The merchant's own Stripe account. Connected is not the same as able to take
@@ -177,7 +178,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message: "Memberships are not available on this store yet.",
+          message: await shopperWords(site, "membershipsUnavailable"),
           details: { resolution: "The store owner needs to connect Stripe in Settings → Payments." },
         },
       },
@@ -189,7 +190,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message: "This store cannot take payments yet.",
+          message: await shopperWords(site, "paymentsNotReady"),
           details: { resolution: "Stripe has not finished verifying the store owner's account." },
         },
       },
@@ -210,7 +211,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFIGURATION_REQUIRED",
-          message: "Card payments are not fully configured on this platform.",
+          message: await shopperWords(site, "cardNotConfigured"),
           details: {
             resolution:
               "Card payments need additional platform configuration. Contact the store owner.",
@@ -227,10 +228,10 @@ export const POST = handler(async (req, { params }) => {
    * trusted, and a subscription would repeat the mistake monthly.
    */
   const line = priced.lines.find((l) => l.productId === recurring.productId);
-  if (!line) throw conflict("The membership line vanished while pricing the cart.");
+  if (!line) throw shopperConflict("membershipLineVanished");
   const amountMinor = Math.round(line.unitPriceMinor);
   if (!Number.isFinite(amountMinor) || amountMinor <= 0) {
-    throw conflict("A membership must have a price before it can be sold as a subscription.");
+    throw shopperConflict("membershipUnpriced");
   }
 
   /**
@@ -269,7 +270,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message: "An address is needed before this membership can be bought.",
+          message: await shopperWords(site, "addressNeeded"),
           details: {
             resolution:
               "This store calculates tax with Stripe Tax, which needs to know where you are — " +
@@ -325,7 +326,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message: "Stripe did not return a way to confirm this payment.",
+          message: await shopperWords(site, "noPaymentConfirmation"),
           details: { subscriptionId: subscription.subscription.subscriptionId },
         },
       },

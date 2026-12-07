@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
-import { ApiError, badRequest, handler } from "@/lib/api";
+import { badRequest, handler, shopperBadRequest, shopperError } from "@/lib/api";
 import { setUserKind } from "@/lib/auth/admin";
-import { consumeAuthLimit, rateLimited } from "@/lib/auth/rate-limits";
+import { consumeAuthLimit, shopperRateLimited } from "@/lib/auth/rate-limits";
 import { signSiteRef } from "@/lib/auth/site-ref";
 import { ensureCustomerForShopper, readCredentialBody } from "@/lib/auth/shopper";
 import { loadStore } from "@/lib/commerce/cart";
 import { shopperLanguage } from "@/lib/i18n/cart";
+import type { ShopperErrorId } from "@/lib/i18n/errors";
+import { shopperMessage, shopperWords } from "@/lib/i18n/error-language";
 import { storefrontUrl } from "@/lib/queries";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { credentialsSchema } from "@/lib/validation";
@@ -43,23 +45,33 @@ export const POST = handler(async (req, { params }) => {
    */
   const limit = await consumeAuthLimit("signUp", req, values.email);
   if (!limit.allowed) {
-    const refusal = rateLimited(limit);
-    if (isFormPost) return fail(refusal.message);
+    const refusal = shopperRateLimited(limit);
+    if (isFormPost) return fail(await shopperMessage(site, refusal));
     throw refusal;
   }
 
   const parsed = credentialsSchema.safeParse(values);
   if (!parsed.success) {
-    const message =
-      parsed.error.issues[0]?.message ?? "Enter a valid email address and password.";
-    if (isFormPost) return fail(message);
-    throw badRequest(message);
+    /**
+     * The password's own two rules by name, so they can be said in the
+     * shopper's language (D55); anything else — an address zod rejects — is the
+     * general sentence rather than zod's English.
+     */
+    const issue = parsed.error.issues[0];
+    const id: ShopperErrorId =
+      issue?.path[0] !== "password"
+        ? "enterValidCredentials"
+        : issue.code === "too_small"
+          ? "passwordTooShort"
+          : "passwordTooLong";
+    if (isFormPost) return fail(await shopperWords(site, id));
+    throw shopperBadRequest(id);
   }
   const { email, password } = parsed.data;
 
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
-    throw new ApiError("INTERNAL", 503, "Accounts are not configured for this store");
+    throw shopperError("INTERNAL", 503, "accountsNotConfigured");
   }
 
   const { data, error } = await supabase.auth.signUp({
@@ -98,7 +110,7 @@ export const POST = handler(async (req, { params }) => {
     throw badRequest(error.message);
   }
   if (!data.user) {
-    if (isFormPost) return fail("Sign-up did not complete. Try again.");
+    if (isFormPost) return fail(await shopperWords(site, "signUpIncomplete"));
     throw badRequest("Sign-up did not return a user");
   }
 

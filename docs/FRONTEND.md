@@ -556,6 +556,11 @@ permissions problem, so neither should show the step-up modal or "your role cann
 > Storefront prices now follow the page language: `formatPrice` takes a third `locale` argument, and
 > `ProductCard` and `AddToCart` a `locale` prop (`CartCheckout` derives it from `lang`). **Pass
 > `data.locale` in any new storefront price.** The dashboard is unaffected.
+>
+> **2026-12-07 (later):** storefront refusals now arrive in the shopper's language (`/{code}/`, else the
+> store's own), so **never match on `error.message`** — use `code` and `details`. The subscription
+> checkout's sign-in refusal has `details.reason: "sign_in_required"`; `isSignInRequired()` in
+> `lib/api/storefront-cart.ts` reads it. Dashboard and MCP errors are unchanged (English).
 
 Contract: `docs/API.md` §30; typed client `lib/api/translations.ts`. **Needs migration 0057** — until
 it is applied every route and action here answers 500. The storefront side is done (prefixed routes,

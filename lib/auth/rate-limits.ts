@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ApiError } from "@/lib/api";
+import { ApiError, worded } from "@/lib/api";
 import { requestContextFrom } from "@/lib/auth/request-context";
 import { rateLimitHeaders, type RateLimitDecision, type RateLimitPolicy } from "@/lib/rate-limit";
 import { consumeRateLimit } from "@/lib/rate-limit-store";
@@ -185,6 +185,15 @@ export function rateLimited(refusal: AuthLimitRefusal): ApiError {
     { retryAfterSeconds: refusal.decision.retryAfterSeconds },
     rateLimitHeaders(refusal.decision, refusal.policy),
   );
+}
+
+/**
+ * The same refusal, tagged so a storefront words it in the shopper's language
+ * (D55). The English is unchanged — `retryCopy` and the catalogue agree.
+ */
+export function shopperRateLimited(refusal: AuthLimitRefusal): ApiError {
+  const minutes = Math.max(1, Math.ceil(refusal.decision.retryAfterSeconds / 60));
+  return worded(rateLimited(refusal), minutes === 1 ? "tooManyAttemptsOne" : "tooManyAttemptsMany", { minutes });
 }
 
 /**

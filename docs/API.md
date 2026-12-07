@@ -4755,8 +4755,20 @@ decides wording and nothing else). Staff mail stays English. The sign-in, sign-u
 posts redirect back to `/{code}/account`. Supabase's own confirmation link still lands on the plain
 `/account`: the redirect allowlist was not changed.
 
-**Not translated yet** (stated, not hidden): error messages from the API. `<html lang>` stays the
-platform's until the storefront has its own root layout.
+**Storefront refusals are worded in the shopper's language** (2026-12-07). Every refusal a shopper
+can meet on the storefront's own routes — cart, checkout, subscription checkout, the account's
+memberships, shopper sign-in and sign-up (JSON and the form posts' `?error=`) — carries a message id
+(`lib/i18n/errors.ts`) and is said in the request's language: the `/{code}/` prefix when the store
+offers it, **otherwise the store's own language**, so a French store's unprefixed cart API answers in
+French. **`code`, `status` and `details` never change with the language** — act on those, never on
+`message`. The English is byte for byte what these routes always returned, and the same refusal
+raised off the storefront (dashboard, MCP, agents) stays English. New: the subscription route's
+sign-in refusal carries `details.reason: "sign_in_required"`, which is what the cart island now reads.
+
+**Not translated yet** (stated, not hidden): zod's own `Invalid input` (its `details` are
+machine-readable), text another system wrote and Markii passes through (Supabase's sign-up errors,
+Stripe's failure reasons), the cart's line `issues[].reason`, and refusals from routes outside
+the storefront tree. `<html lang>` stays the platform's until the storefront has its own root layout.
 
 | Method | Path | Notes |
 |---|---|---|

@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { ensureCart } from "@/lib/api/storefront-cart";
-import { fill, labelsFor, type StoreLabels } from "@markii/renderer/i18n";
+import { fill, labelsFor } from "@markii/renderer/i18n";
+import type { AddToCartLabels } from "./island-labels";
 import { formatMinor } from "@markii/renderer/money";
 import "./cart-island.css";
 
@@ -47,7 +48,7 @@ export function AddToCart({
   cartHref: string;
   locked?: boolean;
   /** The storefront's language (`@markii/renderer/i18n`) — the page passes its own. */
-  labels?: StoreLabels["product"];
+  labels?: AddToCartLabels;
   /** The page language's `Intl` locale, so the price reads as the product page's does. */
   locale?: string;
 }) {

@@ -779,7 +779,7 @@ null is the store's own language. **A completed checkout now sends its own recei
 `sendCompletionMail` from `completeCheckout`, once, whichever caller won; card orders had sent none.
 **Prices follow the page language** (2026-12-07): pass `data.locale` to `formatPrice` / `ProductCard`
 / the islands — **a new storefront price must take it**, or that page and its cart disagree; agent
-documents deliberately call it without one. Shopper account mail follows `user_metadata.lang`.
+documents deliberately call it without one. Shopper account mail follows `user_metadata.lang`. **Storefront refusals are worded too** (`lib/i18n/errors.ts`): throw `shopperConflict`/`shopperNotFound`/… from `lib/api.ts`, or `shopperWords()` for a built response — **a new shopper-facing message goes into every catalogue** (a test holds keys and placeholders), and a client acts on `code`/`details`, never on `message`.
 
 **Still planned:** everything in §10–15 and §19–21.
 

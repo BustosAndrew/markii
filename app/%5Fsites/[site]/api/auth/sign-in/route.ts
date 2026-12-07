@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { ApiError, handler, unauthorized } from "@/lib/api";
-import { consumeAuthLimit, rateLimited } from "@/lib/auth/rate-limits";
+import { handler, shopperError, shopperUnauthorized } from "@/lib/api";
+import { consumeAuthLimit, shopperRateLimited } from "@/lib/auth/rate-limits";
 import {
   ensureCustomerForShopper,
   isShopperUser,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth/shopper";
 import { loadStore } from "@/lib/commerce/cart";
 import { shopperLanguage } from "@/lib/i18n/cart";
+import { shopperMessage, shopperWords } from "@/lib/i18n/error-language";
 import { storefrontUrl } from "@/lib/queries";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { credentialsSchema } from "@/lib/validation";
@@ -48,21 +49,21 @@ export const POST = handler(async (req, { params }) => {
    */
   const limit = await consumeAuthLimit("signIn", req, values.email);
   if (!limit.allowed) {
-    const refusal = rateLimited(limit);
-    if (isFormPost) return fail(refusal.message);
+    const refusal = shopperRateLimited(limit);
+    if (isFormPost) return fail(await shopperMessage(site, refusal));
     throw refusal;
   }
 
   const parsed = credentialsSchema.safeParse(values);
   if (!parsed.success) {
-    if (isFormPost) return fail("Enter a valid email address and password.");
-    throw unauthorized("Invalid email or password");
+    if (isFormPost) return fail(await shopperWords(site, "enterValidCredentials"));
+    throw shopperUnauthorized("invalidCredentials");
   }
   const { email, password } = parsed.data;
 
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
-    throw new ApiError("INTERNAL", 503, "Accounts are not configured for this store");
+    throw shopperError("INTERNAL", 503, "accountsNotConfigured");
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -71,8 +72,8 @@ export const POST = handler(async (req, { params }) => {
     // One message for a wrong password and an unknown address alike — telling
     // them apart turns this form into an account-enumeration oracle, which on a
     // storefront also leaks who shops here.
-    if (isFormPost) return fail("Invalid email or password.");
-    throw unauthorized("Invalid email or password");
+    if (isFormPost) return fail(await shopperWords(site, "invalidCredentialsForm"));
+    throw shopperUnauthorized("invalidCredentials");
   }
 
   if (!isShopperUser(data.user)) {
@@ -86,8 +87,8 @@ export const POST = handler(async (req, { params }) => {
     } catch (e) {
       console.error("[shopper-auth] failed to clear a staff session", e);
     }
-    if (isFormPost) return fail("Invalid email or password.");
-    throw unauthorized("Invalid email or password");
+    if (isFormPost) return fail(await shopperWords(site, "invalidCredentialsForm"));
+    throw shopperUnauthorized("invalidCredentials");
   }
 
   const customer = await ensureCustomerForShopper(site.id, data.user);

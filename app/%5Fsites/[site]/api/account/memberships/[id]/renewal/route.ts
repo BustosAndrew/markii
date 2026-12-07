@@ -1,11 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { badRequest, handler, notFound, unauthorized } from "@/lib/api";
+import { badRequest, handler, shopperBadRequest, shopperNotFound, shopperUnauthorized } from "@/lib/api";
 import { currentCustomerId } from "@/lib/auth/shopper";
 import { loadStore } from "@/lib/commerce/cart";
 import { cancelMembershipRenewal } from "@/lib/commerce/membership-billing";
 import { customerMemberships, customers, db, membershipTiers } from "@/lib/db";
+import { shopperLanguage } from "@/lib/i18n/cart";
+import { shopperWords } from "@/lib/i18n/error-language";
 import { getIntegration } from "@/lib/integrations";
+import { storefrontUrl } from "@/lib/queries";
 
 /**
  * `DELETE /_sites/{slug}/api/account/memberships/{id}/renewal` (§18.9) — the
@@ -24,7 +27,7 @@ async function cancelRenewal(slug: string, id: string) {
   }
 
   const customerId = await currentCustomerId(site.id);
-  if (customerId === null) throw unauthorized("Sign in to manage your membership");
+  if (customerId === null) throw shopperUnauthorized("signInManageMembership");
 
   const [membership] = await db
     .select({
@@ -46,13 +49,10 @@ async function cancelRenewal(slug: string, id: string) {
     )
     .limit(1);
 
-  if (!membership) throw notFound("Membership");
+  if (!membership) throw shopperNotFound("membershipNotFound");
 
   if (!membership.subscriptionId) {
-    throw badRequest(
-      `"${membership.tierName}" does not renew — it was a one-off purchase, and it simply ends ` +
-        "when its period does. There is nothing to cancel.",
-    );
+    throw shopperBadRequest("membershipOneOff", { tier: membership.tierName });
   }
 
   if (membership.renewalCanceledAt) {
@@ -60,7 +60,7 @@ async function cancelRenewal(slug: string, id: string) {
       canceled: true as const,
       alreadyCanceled: true as const,
       accessEndsAt: membership.endsAt?.toISOString() ?? null,
-      message: "This membership was already set to stop renewing.",
+      message: await shopperWords(site, "renewalAlreadyStopped"),
       tierName: membership.tierName,
     };
   }
@@ -71,7 +71,7 @@ async function cancelRenewal(slug: string, id: string) {
       {
         error: {
           code: "CONFLICT",
-          message: "This membership cannot be cancelled here right now.",
+          message: await shopperWords(site, "renewalUnavailable"),
           details: {
             resolution: "Contact the store owner — their payment connection is unavailable.",
           },
@@ -90,7 +90,7 @@ async function cancelRenewal(slug: string, id: string) {
       {
         error: {
           code: "CONFLICT",
-          message: "The membership could not be cancelled — the payment provider refused.",
+          message: await shopperWords(site, "renewalRefused"),
           details: { reason: stopped.message },
         },
       },
@@ -111,9 +111,11 @@ async function cancelRenewal(slug: string, id: string) {
     alreadyCanceled: false as const,
     accessEndsAt: accessEndsAt?.toISOString() ?? null,
     message: accessEndsAt
-      ? `"${membership.tierName}" will not renew. Access continues until ` +
-        `${accessEndsAt.toISOString().slice(0, 10)}.`
-      : `"${membership.tierName}" will not renew.`,
+      ? await shopperWords(site, "renewalStoppedUntil", {
+          tier: membership.tierName,
+          date: accessEndsAt.toISOString().slice(0, 10),
+        })
+      : await shopperWords(site, "renewalStopped", { tier: membership.tierName }),
     tierName: membership.tierName,
   };
 }
@@ -136,24 +138,32 @@ export const POST = handler(async (req, { params }) => {
 
   const result = await cancelRenewal(slug, id);
 
+  /**
+   * Back to the account page the form was on — the store's own address, in the
+   * language it was posted from (D55). This resolved `/account` against the
+   * request URL, which dropped the language and, on a path-addressed store,
+   * the store itself.
+   */
+  const account = async () => {
+    const site = await loadStore(slug);
+    const language = await shopperLanguage(site);
+    return { site, url: `${storefrontUrl(site)}${language ? `/${language}` : ""}/account` };
+  };
+
   if (result instanceof NextResponse) {
     if (!isForm) return result;
     const body = await result.json().catch(() => null);
+    const { site, url } = await account();
     const message =
       typeof body?.error?.message === "string"
         ? body.error.message
-        : "Could not cancel renewal.";
-    return NextResponse.redirect(
-      new URL(`/account?error=${encodeURIComponent(message)}`, req.url),
-      303,
-    );
+        : await shopperWords(site, "couldNotCancelRenewal");
+    return NextResponse.redirect(`${url}?error=${encodeURIComponent(message)}`, 303);
   }
 
   if (isForm) {
-    return NextResponse.redirect(
-      new URL(`/account?notice=${encodeURIComponent(result.message)}`, req.url),
-      303,
-    );
+    const { url } = await account();
+    return NextResponse.redirect(`${url}?notice=${encodeURIComponent(result.message)}`, 303);
   }
   return NextResponse.json(result);
 });

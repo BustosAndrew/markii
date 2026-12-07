@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { conflict, handler, notFound, tenantBaseUrl } from "@/lib/api";
+import { handler, shopperConflict, shopperNotFound, tenantBaseUrl } from "@/lib/api";
+import { shopperWords } from "@/lib/i18n/error-language";
 import { parseAgentName } from "@/lib/agents";
 import { loadStore } from "@/lib/commerce/cart";
 import { deliveryForOrder } from "@/lib/commerce/delivery";
@@ -38,7 +39,7 @@ export const POST = handler(async (req, { params }) => {
     .from(checkoutSessions)
     .where(and(eq(checkoutSessions.id, id), eq(checkoutSessions.siteId, site.id)))
     .limit(1);
-  if (!session) throw notFound("Checkout session");
+  if (!session) throw shopperNotFound("checkoutNotFound");
 
   // Idempotent: a webhook and a browser redirect both land here.
   if (session.status === "completed" && session.orderId != null) {
@@ -51,11 +52,11 @@ export const POST = handler(async (req, { params }) => {
       delivery: await deliveryForOrder(db, session.orderId, tenantBaseUrl(slug)),
     });
   }
-  if (session.status === "expired") throw conflict("This checkout expired and its stock was released");
-  if (session.status === "failed") throw conflict("This checkout already failed");
+  if (session.status === "expired") throw shopperConflict("checkoutExpired");
+  if (session.status === "failed") throw shopperConflict("checkoutFailed");
   if (session.expiresAt < new Date()) {
     await failCheckout(session.id, "expired before completion");
-    throw conflict("This checkout expired and its stock was released");
+    throw shopperConflict("checkoutExpired");
   }
 
   const input = schema.parse(JSON.parse((await req.text()) || "{}"));
@@ -72,18 +73,18 @@ export const POST = handler(async (req, { params }) => {
    */
   if (session.provider === "stripe") {
     if (!session.paymentReference) {
-      throw conflict("This checkout has no payment attached.");
+      throw shopperConflict("noPaymentAttached");
     }
     const connection = await getIntegration(site.orgId, "stripe");
     const accountId = connection?.config.accountId;
     if (!accountId) {
-      throw conflict("This store is no longer connected to Stripe.");
+      throw shopperConflict("stripeDisconnected");
     }
 
     const intent = await retrievePaymentIntent(accountId, session.paymentReference);
-    if (!intent.ok) throw conflict(`Could not verify the payment: ${intent.reason}`);
+    if (!intent.ok) throw shopperConflict("paymentUnverified", { reason: intent.reason });
     if (!intent.paid) {
-      throw conflict(`This payment has not completed (Stripe reports "${intent.status}").`);
+      throw shopperConflict("paymentIncomplete", { status: intent.status });
     }
     /**
      * The amount is re-checked against the frozen quote. A PaymentIntent can be
@@ -91,7 +92,7 @@ export const POST = handler(async (req, { params }) => {
      * release the goods.
      */
     if (intent.amountMinor !== session.totalMinor) {
-      throw conflict("The amount paid does not match this checkout.");
+      throw shopperConflict("amountMismatch");
     }
 
     const done = await completeCheckout({
@@ -118,10 +119,10 @@ export const POST = handler(async (req, { params }) => {
     .from(orders)
     .where(and(eq(orders.txHash, input.paymentReference), eq(orders.status, "success")))
     .limit(1);
-  if (reused) throw conflict("This transaction has already been used for an order");
+  if (reused) throw shopperConflict("transactionReused");
 
   const payTo = site.walletAddress ?? (await defaultWallet(site.orgId));
-  if (!payTo) throw conflict("This store has no receiving wallet configured");
+  if (!payTo) throw shopperConflict("noWallet");
 
   const skipVerification = process.env.DEMO_SKIP_PAYMENT_VERIFICATION === "1";
   const verification = skipVerification
@@ -139,7 +140,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message: `Payment verification failed: ${verification.reason}`,
+          message: await shopperWords(site, "paymentVerificationFailed", { reason: verification.reason ?? "" }),
         },
       },
       { status: 402 },

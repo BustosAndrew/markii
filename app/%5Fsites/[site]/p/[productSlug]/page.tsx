@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { redirectOrNotFound } from "@/lib/storefront/redirects";
 import { AddToCart } from "@/components/storefront/add-to-cart";
+import { addToCartLabels } from "@/components/storefront/island-labels";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
@@ -101,7 +102,8 @@ export default async function ProductPage({ params }: Props) {
     basePriceMinor: product.priceCents,
     cartHref: `${baseUrl}/cart`,
     locked,
-    labels: data.labels.product,
+    // Only what the island reads — its props are serialised into the page.
+    labels: addToCartLabels(data.labels.product),
     locale: data.locale,
     options: shownOptions,
     variants: variantRows.map((v) => ({

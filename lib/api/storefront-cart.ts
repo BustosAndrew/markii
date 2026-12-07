@@ -280,6 +280,16 @@ export function isSubscriptionCheckoutRequired(error: unknown): error is ApiClie
   return typeof details?.useEndpoint === "string" && details.useEndpoint.includes("subscription");
 }
 
+/**
+ * The subscription checkout refused because nobody is signed in — read from
+ * `details.reason`, never from the message, which is worded in the shopper's
+ * language (D55) and so cannot be matched on.
+ */
+export function isSignInRequired(error: unknown): error is ApiClientError {
+  if (!(error instanceof ApiClientError)) return false;
+  return (error.details as { reason?: unknown } | undefined)?.reason === "sign_in_required";
+}
+
 export function completeCheckoutSession(
   sessionId: string,
   body: { paymentReference: string; payerReference?: string },

@@ -14,7 +14,6 @@ import { fill, fillNodes, labelsFor, type StoreLabels } from "@markii/renderer/i
 
 type CartLabels = StoreLabels["cart"];
 const ENGLISH = labelsFor(undefined).cart;
-import { ApiClientError } from "@/lib/api/types";
 import {
   applyDiscount,
   clearCartToken,
@@ -23,6 +22,7 @@ import {
   createSubscriptionCheckout,
   ensureCart,
   getCart,
+  isSignInRequired,
   isSubscriptionCheckoutRequired,
   patchCart,
   quoteShippingRates,
@@ -618,10 +618,25 @@ export function CartCheckout({
                       if (!rails.stripe) {
                         throw new Error(l.membershipsNeedCard);
                       }
-                      const sub = await createSubscriptionCheckout({
-                        cartToken: cart.token,
-                        email,
-                      });
+                      let sub;
+                      try {
+                        sub = await createSubscriptionCheckout({
+                          cartToken: cart.token,
+                          email,
+                        });
+                      } catch (subErr) {
+                        /**
+                         * A membership needs an account, so point at it. On
+                         * the code, not the wording: the message is in the
+                         * shopper's language. (This check used to sit on the
+                         * one-off session's errors, which never say it.)
+                         */
+                        if (isSignInRequired(subErr)) {
+                          setError(`${subErr.message} ${l.signInThenReturn}`);
+                          return;
+                        }
+                        throw subErr;
+                      }
                       setStripePay({
                         mode: "subscription",
                         sessionId: null,
@@ -631,15 +646,6 @@ export function CartCheckout({
                         note: sub.note,
                       });
                       setRail("stripe");
-                      return;
-                    }
-                    if (
-                      err instanceof ApiClientError &&
-                      err.message.toLowerCase().includes("sign in")
-                    ) {
-                      setError(
-                        `${err.message} ${l.signInThenReturn}`,
-                      );
                       return;
                     }
                     throw err;

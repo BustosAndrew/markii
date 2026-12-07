@@ -1,6 +1,7 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StorefrontCart } from "@/lib/api/storefront-cart";
+import { ApiClientError } from "@/lib/api/types";
 import { labelsFor } from "@markii/renderer/i18n";
 
 /**
@@ -27,7 +28,11 @@ import { labelsFor } from "@markii/renderer/i18n";
  * put `"not_applicable"` into `MoneyComponent["state"]` for months.
  */
 
-const { getCart } = vi.hoisted(() => ({ getCart: vi.fn() }));
+const { getCart, createCheckoutSession, createSubscriptionCheckout } = vi.hoisted(() => ({
+  getCart: vi.fn(),
+  createCheckoutSession: vi.fn(),
+  createSubscriptionCheckout: vi.fn(),
+}));
 
 /**
  * The network is the only thing stubbed. The component's own logic — which
@@ -37,6 +42,10 @@ const { getCart } = vi.hoisted(() => ({ getCart: vi.fn() }));
 vi.mock("@/lib/api/storefront-cart", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/storefront-cart")>()),
   getCart,
+  createCheckoutSession,
+  createSubscriptionCheckout,
+  ensureCart: vi.fn(async () => undefined),
+  patchCart: vi.fn(async () => undefined),
   readCartToken: () => "test-cart-token",
   writeCartToken: vi.fn(),
   clearCartToken: vi.fn(),
@@ -275,5 +284,57 @@ describe("storefront cart rails", () => {
     await renderWithRails(eurCart(), { stripe: false, x402: true });
     expect(document.body.textContent).toMatch(/cannot take payment in EUR/);
     expect(document.body.textContent).not.toMatch(/Paying with USDC/);
+  });
+});
+
+/**
+ * A membership needs an account, and the island points the shopper at it.
+ * It used to decide that by searching the message for "sign in" — which stops
+ * working the moment the server words the refusal in the shopper's language
+ * (D55), and sat on the one-off session's errors besides, which never say it.
+ * It reads `details.reason` now.
+ */
+describe("storefront cart sign-in for memberships", () => {
+  it("points a French shopper at their account from a French refusal", async () => {
+    const fr = labelsFor("fr").cart;
+    getCart.mockResolvedValue(cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800));
+    createCheckoutSession.mockRejectedValue(
+      new ApiClientError(409, "CONFLICT", "« Club » se renouvelle automatiquement.", {
+        useEndpoint: "/_sites/demo/api/checkout/subscription",
+      }),
+    );
+    const refusal = "Connectez-vous pour acheter une adhésion — elle se renouvelle, elle doit donc être rattachée à un compte.";
+    createSubscriptionCheckout.mockRejectedValue(
+      new ApiClientError(409, "CONFLICT", refusal, { reason: "sign_in_required" }),
+    );
+
+    render(
+      <CartCheckout homeHref="/fr" accountHref="/fr/account" rails={{ stripe: true, x402: false }} labels={fr} lang="fr" />,
+    );
+    await waitFor(() => expect(screen.getByText(fr.subtotal)).toBeTruthy());
+    fireEvent.change(document.querySelector('input[type="email"]')!, { target: { value: "a@example.com" } });
+    fireEvent.click(screen.getByText(fr.continueToPayment));
+
+    await waitFor(() => expect(document.body.textContent).toContain(`${refusal} ${fr.signInThenReturn}`));
+  });
+
+  it("does not take any refusal that merely mentions signing in for the sign-in case", async () => {
+    getCart.mockResolvedValue(cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800));
+    createCheckoutSession.mockRejectedValue(
+      new ApiClientError(409, "CONFLICT", "Club renews automatically.", {
+        useEndpoint: "/_sites/demo/api/checkout/subscription",
+      }),
+    );
+    createSubscriptionCheckout.mockRejectedValue(
+      new ApiClientError(409, "CONFLICT", "Sign in elsewhere — this store cannot take payments yet."),
+    );
+
+    render(<CartCheckout homeHref="/" accountHref="/account" rails={{ stripe: true, x402: false }} />);
+    await waitFor(() => expect(screen.getByText("Subtotal")).toBeTruthy());
+    fireEvent.change(document.querySelector('input[type="email"]')!, { target: { value: "a@example.com" } });
+    fireEvent.click(screen.getByText("Continue to payment"));
+
+    await waitFor(() => expect(document.body.textContent).toContain("this store cannot take payments yet."));
+    expect(document.body.textContent).not.toContain("Open your account to sign in");
   });
 });

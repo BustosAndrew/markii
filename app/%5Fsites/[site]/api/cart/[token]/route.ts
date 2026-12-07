@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { badRequest, handler } from "@/lib/api";
+import { handler, shopperBadRequest } from "@/lib/api";
 import {
   addLine,
   assertPurchasable,
@@ -62,7 +62,7 @@ export const PATCH = handler(async (req, { params }) => {
   await assertPurchasable(site);
 
   const input = patchSchema.parse(JSON.parse((await req.text()) || "{}"));
-  if (Object.keys(input).length === 0) throw badRequest("No changes supplied");
+  if (Object.keys(input).length === 0) throw shopperBadRequest("noChanges");
 
   const language = await shopperLanguage(site);
   let cart = await rememberCartLanguage(await loadCart(site, token), language);

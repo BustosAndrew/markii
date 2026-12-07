@@ -379,5 +379,48 @@ describe("multi-language storefronts", () => {
     const plainPath = new URL(plain.headers.get("location")!).pathname;
     expect(plainPath).toMatch(/\/account$/);
     expect(plainPath).not.toContain("/fr/");
+    // …and with the refusal in that language too.
+    expect(new URL(fr.headers.get("location")!).searchParams.get("error")).toBe(
+      "Saisissez une adresse e-mail et un mot de passe valides.",
+    );
+    expect(new URL(plain.headers.get("location")!).searchParams.get("error")).toBe(
+      "Enter a valid email address and password.",
+    );
+  });
+
+  it("refuses in the shopper's language — the code, status and details do not move", async () => {
+    const call = (prefix: string, path: string, method: string, body: unknown) =>
+      fetch(`${BASE_URL}/_sites/${slug}${prefix}${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }).then(async (r) => ({ status: r.status, json: await r.json() }));
+    const missing = { productId: 2_147_000_000 };
+
+    const fr = await call("/fr", "/api/cart", "POST", missing);
+    expect(fr).toEqual({ status: 404, json: { error: { code: "NOT_FOUND", message: "Produit introuvable" } } });
+    // The plain path of an English store, and a language it does not offer, stay English.
+    for (const prefix of ["", "/de"]) {
+      const en = await call(prefix, "/api/cart", "POST", missing);
+      expect(en).toEqual({ status: 404, json: { error: { code: "NOT_FOUND", message: "Product not found" } } });
+    }
+
+    const cart = await call("", "/api/cart", "POST", {});
+    expect(cart.status).toBe(201);
+    const noChange = await call("/fr", `/api/cart/${encodeURIComponent(cart.json.token)}`, "PATCH", {});
+    expect(noChange.status).toBe(400);
+    expect(noChange.json.error).toEqual({ code: "VALIDATION_ERROR", message: "Aucune modification fournie" });
+
+    /**
+     * A store whose own language is French says it in French on the plain
+     * path — the one its cart island calls — and English only under /en/.
+     */
+    await ok("translations.setLanguages", { siteId, defaultLanguage: "fr", languages: ["en"] });
+    try {
+      expect((await call("", "/api/cart", "POST", missing)).json.error.message).toBe("Produit introuvable");
+      expect((await call("/en", "/api/cart", "POST", missing)).json.error.message).toBe("Product not found");
+    } finally {
+      await ok("translations.setLanguages", { siteId, defaultLanguage: "en", languages: ["fr"] });
+    }
   });
 });

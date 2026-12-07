@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { badRequest, conflict, handler } from "@/lib/api";
+import { handler, shopperBadRequest, shopperConflict } from "@/lib/api";
+import { shopperWords } from "@/lib/i18n/error-language";
 import { currentCustomerId } from "@/lib/auth/shopper";
 import {
   assertPurchasable,
@@ -49,7 +50,7 @@ export const POST = handler(async (req, { params }) => {
 
   const input = schema.parse(JSON.parse((await req.text()) || "{}"));
   if (!site.paymentProviders[input.rail]) {
-    throw conflict(`This store does not accept ${input.rail} payments`);
+    throw shopperConflict("railNotAccepted", { rail: input.rail });
   }
 
   /** The language checkout opens in is the one the order's mail is written in (D55). */
@@ -64,7 +65,7 @@ export const POST = handler(async (req, { params }) => {
   cart = await attachShopper(site, cart);
 
   const priced = await priceCart(cart);
-  if (priced.lines.length === 0) throw badRequest("Cart is empty");
+  if (priced.lines.length === 0) throw shopperBadRequest("cartEmpty");
 
   /**
    * Re-check the membership gate (§18.9) **before** payment starts, not after.
@@ -111,7 +112,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message: `"${recurring.name}" renews automatically, so it is bought as a subscription.`,
+          message: await shopperWords(site, "useSubscriptionCheckout", { product: recurring.name }),
           details: {
             productId: recurring.productId,
             interval: recurring.interval,
@@ -128,9 +129,7 @@ export const POST = handler(async (req, { params }) => {
   }
 
   if (priced.issues.length > 0) {
-    throw conflict(
-      "This cart cannot be checked out yet — some items are unavailable or out of stock.",
-    );
+    throw shopperConflict("cartHasIssues");
   }
 
   /**
@@ -143,9 +142,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message:
-            "This cart contains items that require shipping, and this store has not configured " +
-            "shipping rates yet.",
+          message: await shopperWords(site, "shippingNotConfigured"),
           details: {
             missing: ["shipping"],
             note: priced.shipping.note,

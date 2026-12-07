@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import { badRequest, conflict, notFound } from "../api";
+import { shopperBadRequest, shopperConflict, shopperNotFound } from "../api";
 import { currentCustomerId } from "../auth/shopper";
 import { storefrontHeld } from "../billing/standing";
 import { standingFor } from "../billing/standing-guard";
@@ -34,7 +34,7 @@ function newCartToken(): string {
 
 export async function loadStore(slug: string): Promise<Site> {
   const [site] = await db.select().from(sites).where(eq(sites.slug, slug)).limit(1);
-  if (!site) throw notFound("Store");
+  if (!site) throw shopperNotFound("storeNotFound");
   return site;
 }
 
@@ -50,12 +50,12 @@ export async function loadStore(slug: string): Promise<Site> {
  * merchant, not something to publish to their customers.
  */
 export async function assertPurchasable(site: Site): Promise<void> {
-  if (site.status === "paused") throw conflict("This store is currently paused");
-  if (!site.purchasesEnabled) throw conflict("Purchases are disabled on this store");
+  if (site.status === "paused") throw shopperConflict("storePaused");
+  if (!site.purchasesEnabled) throw shopperConflict("purchasesDisabled");
 
   const standing = await standingFor(site.orgId);
   if (standing && storefrontHeld(standing)) {
-    throw conflict("This store is not currently accepting orders");
+    throw shopperConflict("notAcceptingOrders");
   }
 }
 
@@ -78,9 +78,9 @@ export async function loadCart(site: Site, token: string): Promise<Cart> {
     .from(carts)
     .where(and(eq(carts.token, token), eq(carts.siteId, site.id)))
     .limit(1);
-  if (!cart) throw notFound("Cart");
-  if (cart.status === "converted") throw conflict("This cart has already been checked out");
-  if (cart.expiresAt < new Date()) throw conflict("This cart has expired");
+  if (!cart) throw shopperNotFound("cartNotFound");
+  if (cart.status === "converted") throw shopperConflict("cartCheckedOut");
+  if (cart.expiresAt < new Date()) throw shopperConflict("cartExpired");
   return cart;
 }
 
@@ -107,8 +107,8 @@ export async function addLine(
   input: { productId: number; variantId?: number | null; quantity: number; addOnIds?: number[] },
 ): Promise<Cart> {
   const product = await productOnSite(site.id, input.productId);
-  if (!product) throw notFound("Product");
-  if (!product.enabled) throw conflict(`"${product.name}" is not for sale`);
+  if (!product) throw shopperNotFound("productNotFound");
+  if (!product.enabled) throw shopperConflict("productNotForSale", { product: product.name });
 
   /**
    * Membership gate (§18.9), enforced here rather than only on the product page.
@@ -142,7 +142,7 @@ export async function addLine(
       .from(variants)
       .where(and(eq(variants.id, input.variantId), eq(variants.productId, product.id)))
       .limit(1);
-    if (!v) throw notFound("Variant");
+    if (!v) throw shopperNotFound("variantNotFound");
     variant = v;
   }
 
@@ -153,10 +153,11 @@ export async function addLine(
       .set({ currency: product.currency })
       .where(eq(carts.id, cart.id));
   } else if (existingLines.length > 0 && product.currency !== cart.currency) {
-    throw badRequest(
-      `This cart is in ${cart.currency}; "${product.name}" is priced in ${product.currency}. ` +
-        `Start a separate cart — Markii will not convert between currencies at checkout.`,
-    );
+    throw shopperBadRequest("currencyMismatch", {
+      cartCurrency: cart.currency,
+      product: product.name,
+      productCurrency: product.currency,
+    });
   }
 
   const unitPriceMinorAtAdd = unitPriceOf(product, variant);
@@ -193,7 +194,7 @@ export async function setLineQuantity(
     .from(cartLines)
     .where(and(eq(cartLines.id, lineId), eq(cartLines.cartId, cart.id)))
     .limit(1);
-  if (!line) throw notFound("Cart line");
+  if (!line) throw shopperNotFound("cartLineNotFound");
 
   if (quantity <= 0) {
     await db.delete(cartLines).where(eq(cartLines.id, line.id));
