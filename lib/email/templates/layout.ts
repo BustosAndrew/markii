@@ -1,3 +1,4 @@
+import { languageInfo } from "@markii/renderer/languages";
 import { formatMinor } from "@markii/renderer/money";
 
 /**
@@ -34,8 +35,9 @@ export function esc(value: string): string {
 }
 
 /** `formatMinor` is the single source of truth for the exponent (D31). */
-export function money(amountMinor: number, currency: string): string {
-  return formatMinor(amountMinor, currency);
+export function money(amountMinor: number, currency: string, lang?: string | null): string {
+  // In the email's language, as the storefront it was bought on shows it (D55).
+  return formatMinor(amountMinor, currency, lang ? languageInfo(lang).locale : "en-US");
 }
 
 const TEXT = "#16161D";
@@ -95,6 +97,15 @@ export function totalsTable(rows: string[]): string {
 
 export function paragraph(text: string): string {
   return `<p style="margin:0 0 16px;color:${TEXT}">${esc(text)}</p>`;
+}
+
+/**
+ * One paragraph of several lines, each escaped. `paragraph` escapes its whole
+ * input, so a `<br>` — or an already-escaped value — handed to it reaches the
+ * reader as literal text.
+ */
+export function paragraphLines(lines: string[]): string {
+  return `<p style="margin:0 0 16px;color:${TEXT}">${lines.map(esc).join("<br>")}</p>`;
 }
 
 /**

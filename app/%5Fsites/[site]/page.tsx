@@ -102,6 +102,7 @@ export default async function StorePage({ params }: Props) {
           {bundle.products.map((p) => (
             <ProductCard
               labels={data.labels.product}
+              locale={data.locale}
               key={p.slug}
               name={p.name}
               href={`${baseUrl}/p/${p.slug}`}

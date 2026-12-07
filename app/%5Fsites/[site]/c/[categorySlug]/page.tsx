@@ -71,7 +71,7 @@ export default async function CategoryPage({ params }: Props) {
               <a href={`${baseUrl}/p/${p.slug}`}>{p.name}</a>
               <span>
                 <strong className="sf-price">
-                  {formatPrice(p.priceCents, p.currency)}
+                  {formatPrice(p.priceCents, p.currency, data.locale)}
                 </strong>
                 <span className="sf-muted">
                   {" "}

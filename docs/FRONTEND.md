@@ -548,8 +548,14 @@ permissions problem, so neither should show the step-up modal or "your role cann
 > **Also 2026-12-05 — order mail (backend only, no screen work required):** every completed checkout
 > now sends its receipt automatically, so the order timeline gains an `email_sent` / `email_failed`
 > entry labelled **Checkout** on new orders (it renders like the resend ones). Order mail and the cart
-> reminder go out in the language the shopper checked out in (`orders.language`, not yet in the order
-> API). Worth a line wherever the dashboard says receipts must be resent by hand, if it does.
+> reminder go out in the language the shopper checked out in. Worth a line wherever the dashboard says
+> receipts must be resent by hand, if it does.
+>
+> **2026-12-07:** `Order.language` (`string | null`, `lib/api/types.ts`) is in `GET /api/orders` and
+> `/api/orders/:id` — e.g. "Placed in French" on the order page; null is the store's own language.
+> Storefront prices now follow the page language: `formatPrice` takes a third `locale` argument, and
+> `ProductCard` and `AddToCart` a `locale` prop (`CartCheckout` derives it from `lang`). **Pass
+> `data.locale` in any new storefront price.** The dashboard is unaffected.
 
 Contract: `docs/API.md` §30; typed client `lib/api/translations.ts`. **Needs migration 0057** — until
 it is applied every route and action here answers 500. The storefront side is done (prefixed routes,

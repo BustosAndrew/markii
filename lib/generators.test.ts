@@ -23,6 +23,16 @@ describe("formatPrice", () => {
     expect(formatPrice(1250, "EUR")).toBe("12.50 EUR");
     expect(formatPrice(5125, "KWD")).toBe("5.125 KWD");
   });
+
+  // Every storefront page passes its language's locale (D55); the cart prints
+  // amounts the same way, so a product page and its cart agree.
+  it("formats in the page's language when given its locale", () => {
+    expect(formatPrice(1999, "USD", "en-US")).toBe("$19.99");
+    expect(formatPrice(1999, "EUR", "fr")).toMatch(/^19,99\s€$/u);
+    expect(formatPrice(1999, "EUR", "de")).toMatch(/^19,99\s€$/u);
+    expect(formatPrice(1500, "JPY", "ja")).toMatch(/1,500/);
+    expect(formatPrice(1999, "EUR", "en-US")).toBe("€19.99");
+  });
 });
 
 describe("productJsonLd", () => {

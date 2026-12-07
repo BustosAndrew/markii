@@ -216,7 +216,9 @@ describe("storefront cart totals", () => {
     expect(screen.getByText(fr.total)).toBeTruthy();
     expect(screen.queryByText("Subtotal")).toBeNull();
     expect(screen.queryByText("Tax (included)")).toBeNull();
-    expect(screen.getByText("$108.00")).toBeTruthy();
+    // Amounts in French form too, matching the /fr/ product page (`formatPrice`).
+    expect(screen.getByText(/^108,00\s\$US$/u)).toBeTruthy();
+    expect(screen.queryByText("$108.00")).toBeNull();
   });
 
   it("adds tax on top when the store prices exclusive of it", async () => {

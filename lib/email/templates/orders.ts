@@ -65,7 +65,7 @@ function htmlLines(ctx: OrderMailContext): string {
       title: l.title,
       note: lineNote(l, t),
       quantity: l.quantity,
-      amount: money(l.totalMinor, ctx.currency),
+      amount: money(l.totalMinor, ctx.currency, ctx.lang),
     })),
     t.qty,
   );
@@ -75,7 +75,7 @@ function textLines(ctx: OrderMailContext): string[] {
   const t = mailStrings(ctx.lang);
   return ctx.lines.map((l) => {
     const note = lineNote(l, t);
-    return `  ${l.quantity} x ${l.title}${note ? ` (${note})` : ""} — ${money(l.totalMinor, ctx.currency)}`;
+    return `  ${l.quantity} x ${l.title}${note ? ` (${note})` : ""} — ${money(l.totalMinor, ctx.currency, ctx.lang)}`;
   });
 }
 
@@ -89,23 +89,23 @@ function textLines(ctx: OrderMailContext): string[] {
  */
 function htmlTotals(ctx: OrderMailContext): string {
   const t = mailStrings(ctx.lang);
-  const rows = [totalRow(t.subtotal, money(ctx.subtotalMinor, ctx.currency))];
+  const rows = [totalRow(t.subtotal, money(ctx.subtotalMinor, ctx.currency, ctx.lang))];
   if (ctx.discountMinor > 0) {
-    rows.push(totalRow(t.discount, `−${money(ctx.discountMinor, ctx.currency)}`));
+    rows.push(totalRow(t.discount, `−${money(ctx.discountMinor, ctx.currency, ctx.lang)}`));
   }
-  if (ctx.shippingMinor > 0) rows.push(totalRow(t.shipping, money(ctx.shippingMinor, ctx.currency)));
-  if (ctx.taxMinor > 0) rows.push(totalRow(t.tax, money(ctx.taxMinor, ctx.currency)));
-  rows.push(totalRow(t.total, money(ctx.totalMinor, ctx.currency), true));
+  if (ctx.shippingMinor > 0) rows.push(totalRow(t.shipping, money(ctx.shippingMinor, ctx.currency, ctx.lang)));
+  if (ctx.taxMinor > 0) rows.push(totalRow(t.tax, money(ctx.taxMinor, ctx.currency, ctx.lang)));
+  rows.push(totalRow(t.total, money(ctx.totalMinor, ctx.currency, ctx.lang), true));
   return totalsTable(rows);
 }
 
 function textTotals(ctx: OrderMailContext): string[] {
   const t = mailStrings(ctx.lang);
-  const out = [`  ${t.subtotal}: ${money(ctx.subtotalMinor, ctx.currency)}`];
-  if (ctx.discountMinor > 0) out.push(`  ${t.discount}: -${money(ctx.discountMinor, ctx.currency)}`);
-  if (ctx.shippingMinor > 0) out.push(`  ${t.shipping}: ${money(ctx.shippingMinor, ctx.currency)}`);
-  if (ctx.taxMinor > 0) out.push(`  ${t.tax}: ${money(ctx.taxMinor, ctx.currency)}`);
-  out.push(`  ${t.total}: ${money(ctx.totalMinor, ctx.currency)}`);
+  const out = [`  ${t.subtotal}: ${money(ctx.subtotalMinor, ctx.currency, ctx.lang)}`];
+  if (ctx.discountMinor > 0) out.push(`  ${t.discount}: -${money(ctx.discountMinor, ctx.currency, ctx.lang)}`);
+  if (ctx.shippingMinor > 0) out.push(`  ${t.shipping}: ${money(ctx.shippingMinor, ctx.currency, ctx.lang)}`);
+  if (ctx.taxMinor > 0) out.push(`  ${t.tax}: ${money(ctx.taxMinor, ctx.currency, ctx.lang)}`);
+  out.push(`  ${t.total}: ${money(ctx.totalMinor, ctx.currency, ctx.lang)}`);
   return out;
 }
 
@@ -231,7 +231,7 @@ export type RefundNoticeInput = {
 export function refundNotice(input: RefundNoticeInput): RenderedEmail {
   const { order } = input;
   const t = mailStrings(order.lang);
-  const amount = money(input.refundedMinor, order.currency);
+  const amount = money(input.refundedMinor, order.currency, order.lang);
   const vars = { amount, id: order.orderId, store: order.storeName };
 
   const statusLine = fillMail(input.settled ? t.refundSettled : t.refundManual, vars);
@@ -283,7 +283,7 @@ export function cancellationNotice(input: CancellationNoticeInput): RenderedEmai
   const ids = { id: order.orderId, store: order.storeName };
   const refunded =
     input.refundedMinor > 0
-      ? fillMail(t.cancelRefunded, { amount: money(input.refundedMinor, order.currency) })
+      ? fillMail(t.cancelRefunded, { amount: money(input.refundedMinor, order.currency, order.lang) })
       : t.cancelNotCharged;
   // The reason is the merchant's own words, shown as they wrote them.
   const reason = fillMail(t.cancelReason, { reason: input.reason });

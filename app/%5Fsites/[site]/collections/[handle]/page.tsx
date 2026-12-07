@@ -107,6 +107,7 @@ export default async function CollectionPage({ params }: Props) {
             {items.map((p) => (
               <ProductCard
                 labels={data.labels.product}
+                locale={data.locale}
                 key={p.id}
                 name={p.name}
                 href={`${baseUrl}/p/${p.slug}`}

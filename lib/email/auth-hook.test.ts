@@ -4,9 +4,11 @@ import {
   actionOf,
   actionUrl,
   recipientOf,
+  shopperMailLanguage,
   verifyHookSignature,
   type HookPayload,
 } from "./auth-hook";
+import { confirmSignupEmail } from "./templates/auth";
 
 /**
  * Send Email Hook verification (§24).
@@ -224,3 +226,59 @@ describe("actionUrl", () => {
     expect(url.searchParams.get("redirect_to")).toBe("https://shop.example.com/account");
   });
 });
+
+/**
+ * Shopper account mail in the shopper's language (D55). `user_metadata.lang`
+ * is writable by the account holder, so it may only ever pick among the
+ * store's own languages — never decide anything but wording.
+ */
+describe("shopperMailLanguage", () => {
+  const withLang = (lang: unknown): HookPayload => ({
+    user: { id: "u1", email: "s@example.com", user_metadata: lang === undefined ? {} : { lang } },
+    email_data: { token: "1", token_hash: "h", redirect_to: "", email_action_type: "signup" },
+  });
+  const site = { defaultLanguage: "en", languages: ["fr", "de"] };
+
+  it("uses the language they signed up in while the store offers it", () => {
+    expect(shopperMailLanguage(withLang("fr"), site)).toBe("fr");
+  });
+
+  it("falls back to the store's own for anything else", () => {
+    expect(shopperMailLanguage(withLang(undefined), site)).toBe("en");
+    expect(shopperMailLanguage(withLang("ja"), site)).toBe("en");
+    expect(shopperMailLanguage(withLang(["fr"]), site)).toBe("en");
+    expect(shopperMailLanguage(withLang("fr"), { defaultLanguage: "de", languages: null })).toBe("de");
+  });
+
+  it("writes the confirmation in that language, the link untouched", () => {
+    const url = "https://x.supabase.co/auth/v1/verify?token=h&type=signup";
+    const mail = confirmSignupEmail({ storeName: "Acme & Co", actionUrl: url, toEmail: "s@example.com", lang: "fr" });
+    expect(mail.subject).toBe("Confirmez votre adresse e-mail · Acme & Co");
+    expect(mail.html).toContain('lang="fr"');
+    expect(mail.html).toContain("Acme &amp; Co");
+    expect(mail.text).toContain(url);
+    expect(mail.text).toContain("Envoyé à s@example.com par Acme & Co.");
+    expect(mail.html).not.toContain("Confirm your email");
+  });
+
+  // `paragraph` escapes; these templates once escaped first as well, so the
+  // reader saw "&amp;amp;", a literal "<br>", and a fallback link whose "&"
+  // had become "&amp;" — paste it and the token is gone.
+  it("escapes once: the store name, the line break and the pasteable link", () => {
+    const url = "https://x.supabase.co/auth/v1/verify?token=h&type=signup";
+    const mail = confirmSignupEmail({ storeName: "Acme & Co", actionUrl: url, toEmail: "s@example.com" });
+    expect(mail.html).not.toContain("&amp;amp;");
+    expect(mail.html).not.toContain("&lt;br&gt;");
+    expect(mail.html).toContain("paste this into your browser:<br>https://x.supabase.co/auth/v1/verify?token=h&amp;type=signup</p>");
+    expect(mail.text).toContain("Acme & Co account");
+    expect(mail.text).not.toContain("&amp;");
+  });
+
+  it("leaves English exactly as it was", () => {
+    const mail = confirmSignupEmail({ storeName: "Acme", actionUrl: "https://x/v", toEmail: "s@example.com" });
+    expect(mail.subject).toBe("Confirm your email · Acme");
+    expect(mail.text).toContain("Sent to s@example.com by Acme.");
+    expect(mail.html).toContain("If the button does not work, paste this into your browser:<br>");
+  });
+});
+

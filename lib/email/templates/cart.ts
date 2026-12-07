@@ -44,11 +44,11 @@ export type AbandonedCartContext = {
 export function abandonedCart(ctx: AbandonedCartContext): RenderedEmail {
   const t = mailStrings(ctx.lang);
   const store = { store: ctx.storeName };
-  const subtotal = fillMail(t.cartSubtotal, { amount: money(ctx.subtotalMinor, ctx.currency) });
+  const subtotal = fillMail(t.cartSubtotal, { amount: money(ctx.subtotalMinor, ctx.currency, ctx.lang) });
   const lines = ctx.items.map((i) => ({
     title: i.name,
     quantity: i.quantity,
-    amount: money(i.unitPriceMinor * i.quantity, ctx.currency),
+    amount: money(i.unitPriceMinor * i.quantity, ctx.currency, ctx.lang),
   }));
 
   const html = renderHtml({
@@ -81,7 +81,7 @@ export function abandonedCart(ctx: AbandonedCartContext): RenderedEmail {
     fillMail(t.cartBody, store),
     "",
     ...ctx.items.map(
-      (i) => `- ${i.name}${i.quantity > 1 ? ` x ${i.quantity}` : ""}  ${money(i.unitPriceMinor * i.quantity, ctx.currency)}`,
+      (i) => `- ${i.name}${i.quantity > 1 ? ` x ${i.quantity}` : ""}  ${money(i.unitPriceMinor * i.quantity, ctx.currency, ctx.lang)}`,
     ),
     "",
     subtotal,

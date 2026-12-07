@@ -16,6 +16,7 @@ export function ProductCard({
   imageUrl,
   showPrice = true,
   labels = labelsFor(undefined).product,
+  locale,
 }: {
   name: string;
   href: string;
@@ -27,6 +28,8 @@ export function ProductCard({
   showPrice?: boolean;
   /** The storefront's language (`./i18n`); English when absent. */
   labels?: StoreLabels["product"];
+  /** The page language's `Intl` locale, for the price (`formatPrice`). */
+  locale?: string;
 }) {
   return (
     <li>
@@ -36,7 +39,7 @@ export function ProductCard({
           <img src={imageUrl} alt={name} loading="lazy" />
         ) : null}
         <h2>{name}</h2>
-        {showPrice ? <p className="sf-price">{formatPrice(priceCents, currency)}</p> : null}
+        {showPrice ? <p className="sf-price">{formatPrice(priceCents, currency, locale)}</p> : null}
         <p className="sf-muted">
           {stock > 0 ? fill(labels.inStock, { count: stock }) : labels.outOfStock}
         </p>

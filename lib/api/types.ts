@@ -182,6 +182,12 @@ export type Order = {
   shippingMinor: number;
   refundedMinor: number;
   email: string | null;
+  /**
+   * The storefront language the order was placed in — `"fr"` for a checkout on
+   * `/fr/` (D55, `docs/API.md` §30). Its mail goes out in that language. Null
+   * means the store's own language (and every order before 2026-12-05).
+   */
+  language: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
   agent: {

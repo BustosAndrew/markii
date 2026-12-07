@@ -5,6 +5,7 @@ import { consumeAuthLimit, rateLimited } from "@/lib/auth/rate-limits";
 import { signSiteRef } from "@/lib/auth/site-ref";
 import { ensureCustomerForShopper, readCredentialBody } from "@/lib/auth/shopper";
 import { loadStore } from "@/lib/commerce/cart";
+import { shopperLanguage } from "@/lib/i18n/cart";
 import { storefrontUrl } from "@/lib/queries";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { credentialsSchema } from "@/lib/validation";
@@ -27,7 +28,9 @@ export const POST = handler(async (req, { params }) => {
   const site = await loadStore(slug);
 
   const { values, isFormPost } = await readCredentialBody(req);
-  const account = `${storefrontUrl(site)}/account`;
+  const language = await shopperLanguage(site);
+  // Back to the account page in the language the form was posted from (D55).
+  const account = `${storefrontUrl(site)}${language ? `/${language}` : ""}/account`;
   const fail = (message: string) =>
     NextResponse.redirect(`${account}?error=${encodeURIComponent(message)}`, { status: 303 });
 
@@ -76,7 +79,17 @@ export const POST = handler(async (req, { params }) => {
        * branded Markii rather than as their merchant. The ref is HMAC-signed,
        * so living in writable metadata does not make it forgeable (§24).
        */
-      data: { signup_kind: "customer", site_ref: signSiteRef(site.id) },
+      data: {
+        signup_kind: "customer",
+        site_ref: signSiteRef(site.id),
+        /**
+         * The storefront language they signed up in (D55), so their account
+         * mail is written in it — confirmation first, which the hook sends
+         * inside this very call. Wording only; the hook re-checks it against
+         * the store's languages (`shopperMailLanguage`).
+         */
+        ...(language ? { lang: language } : {}),
+      },
     },
   });
 

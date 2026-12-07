@@ -263,6 +263,7 @@ function ProductItems({ items, ctx, showPrice }: { items: Product[]; ctx: Render
       imageUrl={p.images[0]}
       showPrice={showPrice}
       labels={labelsOf(ctx).product}
+      locale={ctx.locale}
     />
   ));
 }

@@ -1,4 +1,5 @@
-import { button, esc, paragraph, renderHtml, renderText, type RenderedEmail } from "./layout";
+import { fillMail, mailStrings, type MailStrings } from "./i18n";
+import { button, esc, paragraph, paragraphLines, renderHtml, renderText, type RenderedEmail } from "./layout";
 
 /**
  * Shopper account mail (§24, Supabase Send Email Hook).
@@ -32,19 +33,26 @@ export type AuthMailContext = {
    * what lets that reader tell a mistake from an attack.
    */
   newEmail?: string | null;
+  /**
+   * The language the shopper signed up in (D55), or the store's own — shopper
+   * mail only. Markii's own staff mail is always English.
+   */
+  lang?: string | null;
 };
 
-function shell(input: {
-  storeName: string;
-  heading: string;
-  lead: string;
-  cta: string;
-  actionUrl: string;
-  closing: string;
-  toEmail: string;
-}): RenderedEmail {
+type Copy = { heading: string; lead: string; cta: string; closing: string };
+
+function shell(ctx: AuthMailContext, copy: (t: MailStrings, store: string) => Copy): RenderedEmail {
+  const t = mailStrings(ctx.lang);
+  /**
+   * Copy is **plain text**: `paragraph` escapes it for the HTML part and the
+   * text part takes it as is. Escaping the store name here as well (as these
+   * templates once did) showed "Acme &amp;amp; Co" to the reader.
+   */
+  const input = { ...copy(t, ctx.storeName), storeName: ctx.storeName, actionUrl: ctx.actionUrl, toEmail: ctx.toEmail };
   const html = renderHtml({
     storeName: input.storeName,
+    lang: ctx.lang,
     heading: input.heading,
     blocks: [
       paragraph(input.lead),
@@ -54,12 +62,12 @@ function shell(input: {
        * anchor, and anchors are exactly what a cautious shopper is told not to
        * trust. Seeing the destination is what makes the link checkable.
        */
-      paragraph(
-        `If the button does not work, paste this into your browser:<br>${esc(input.actionUrl)}`,
-      ),
+      // Two escaped lines, not one escaped string: the URL must reach the
+      // reader with its `&` intact, or a pasted link is not the link sent.
+      paragraphLines([t.authButtonFallback, input.actionUrl]),
       paragraph(input.closing),
     ],
-    footer: [`Sent to ${esc(input.toEmail)} by ${esc(input.storeName)}.`],
+    footer: [fillMail(t.authSentTo, { email: esc(input.toEmail), store: esc(input.storeName) })],
   });
 
   const text = renderText([
@@ -71,7 +79,7 @@ function shell(input: {
     "",
     input.closing,
     "",
-    `Sent to ${input.toEmail} by ${input.storeName}.`,
+    fillMail(t.authSentTo, { email: input.toEmail, store: input.storeName }),
   ]);
 
   return { subject: `${input.heading} · ${input.storeName}`, html, text };
@@ -79,47 +87,30 @@ function shell(input: {
 
 /** Double opt-in on account creation. */
 export function confirmSignupEmail(ctx: AuthMailContext): RenderedEmail {
-  return shell({
-    storeName: ctx.storeName,
-    heading: "Confirm your email",
-    lead: `Confirm this address to finish creating your ${esc(ctx.storeName)} account.`,
-    cta: "Confirm email",
-    actionUrl: ctx.actionUrl,
-    // Never "your account will be deleted" — an unconfirmed account is inert,
-    // and a false threat is a false statement.
-    closing: "If you did not create an account, you can ignore this email — nothing will happen.",
-    toEmail: ctx.toEmail,
-  });
+  return shell(ctx, (t, store) => ({
+    heading: t.signupHeading,
+    lead: fillMail(t.signupLead, { store }),
+    cta: t.signupCta,
+    closing: t.signupClosing,
+  }));
 }
 
 export function resetPasswordEmail(ctx: AuthMailContext): RenderedEmail {
-  return shell({
-    storeName: ctx.storeName,
-    heading: "Reset your password",
-    lead: `Someone asked to reset the password for your ${esc(ctx.storeName)} account.`,
-    cta: "Choose a new password",
-    actionUrl: ctx.actionUrl,
-    /**
-     * Says the password is unchanged rather than only "ignore this". A reset
-     * mail a shopper did not request is alarming, and the useful reassurance is
-     * that nothing has happened yet.
-     */
-    closing:
-      "If you did not ask for this, ignore this email — your password has not been changed.",
-    toEmail: ctx.toEmail,
-  });
+  return shell(ctx, (t, store) => ({
+    heading: t.resetHeading,
+    lead: fillMail(t.resetLead, { store }),
+    cta: t.resetCta,
+    closing: t.resetClosing,
+  }));
 }
 
 export function magicLinkEmail(ctx: AuthMailContext): RenderedEmail {
-  return shell({
-    storeName: ctx.storeName,
-    heading: "Your sign-in link",
-    lead: `Use this link to sign in to ${esc(ctx.storeName)}. It works once and then expires.`,
-    cta: "Sign in",
-    actionUrl: ctx.actionUrl,
-    closing: "If you did not ask to sign in, ignore this email.",
-    toEmail: ctx.toEmail,
-  });
+  return shell(ctx, (t, store) => ({
+    heading: t.magicHeading,
+    lead: fillMail(t.magicLead, { store }),
+    cta: t.magicCta,
+    closing: t.magicClosing,
+  }));
 }
 
 /**
@@ -134,16 +125,12 @@ export function magicLinkEmail(ctx: AuthMailContext): RenderedEmail {
  * One mail, to the account holder.
  */
 export function emailChangeEmail(ctx: AuthMailContext): RenderedEmail {
-  return shell({
-    storeName: ctx.storeName,
-    heading: "Confirm your email change",
-    lead: `Confirm this change to the email address on your ${esc(ctx.storeName)} account.`,
-    cta: "Confirm change",
-    actionUrl: ctx.actionUrl,
-    closing:
-      "If you did not ask to change your email address, ignore this — the change will not take effect.",
-    toEmail: ctx.toEmail,
-  });
+  return shell(ctx, (t, store) => ({
+    heading: t.changeHeading,
+    lead: fillMail(t.changeLead, { store }),
+    cta: t.changeCta,
+    closing: t.changeClosing,
+  }));
 }
 
 /**
@@ -159,28 +146,22 @@ export function emailChangeEmail(ctx: AuthMailContext): RenderedEmail {
  * a hijack.
  */
 export function emailChangeCurrentEmail(ctx: AuthMailContext): RenderedEmail {
-  const destination = ctx.newEmail ? esc(ctx.newEmail) : null;
-  return shell({
-    storeName: ctx.storeName,
-    heading: "Did you ask to change your email address?",
+  // Attacker-chosen text, escaped once by `paragraph` like everything else here.
+  const destination = ctx.newEmail || null;
+  return shell(ctx, (t, store) => ({
+    heading: t.changeCurrentHeading,
     lead: destination
-      ? `Someone asked to move your ${esc(ctx.storeName)} account from this address to ` +
-        `${destination}. Confirm below if that was you.`
-      : `Someone asked to change the email address on your ${esc(ctx.storeName)} account. ` +
-        "Confirm below if that was you.",
-    cta: "Yes, confirm the change",
-    actionUrl: ctx.actionUrl,
+      ? fillMail(t.changeCurrentLeadTo, { store, email: destination })
+      : fillMail(t.changeCurrentLead, { store }),
+    cta: t.changeCurrentCta,
     /**
      * **Never "ignore this".** For the other auth mails an unexpected message is
      * inert, so ignoring it is correct advice. Here it means someone with access
      * to the account is moving it away from this address, and the right response
      * is to sign in and secure it.
      */
-    closing:
-      "If this was not you, do not confirm. Sign in and change your password — someone may " +
-      "have access to your account. The change cannot complete without this confirmation.",
-    toEmail: ctx.toEmail,
-  });
+    closing: t.changeCurrentClosing,
+  }));
 }
 
 /**
@@ -190,15 +171,10 @@ export function emailChangeCurrentEmail(ctx: AuthMailContext): RenderedEmail {
  * asks one thing.
  */
 export function emailChangeNewEmail(ctx: AuthMailContext): RenderedEmail {
-  return shell({
-    storeName: ctx.storeName,
-    heading: "Confirm your new email address",
-    lead: `Confirm this address to finish moving your ${esc(ctx.storeName)} account to it.`,
-    cta: "Confirm this address",
-    actionUrl: ctx.actionUrl,
-    closing:
-      "If you did not ask for this, ignore it — the change will not take effect without a " +
-      "confirmation from the account's current address as well.",
-    toEmail: ctx.toEmail,
-  });
+  return shell(ctx, (t, store) => ({
+    heading: t.changeNewHeading,
+    lead: fillMail(t.changeNewLead, { store }),
+    cta: t.changeNewCta,
+    closing: t.changeNewClosing,
+  }));
 }

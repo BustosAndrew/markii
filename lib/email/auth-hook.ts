@@ -209,7 +209,7 @@ export const TEMPLATE_FOR: Record<
 export type Recipient =
   | { stream: "platform"; reason: "staff" }
   /** A shopper, and the merchant whose domain the mail must come from. */
-  | { stream: "merchant"; orgId: string; siteId: number; slug: string; storeName: string }
+  | { stream: "merchant"; orgId: string; siteId: number; slug: string; storeName: string; lang: string }
   | { stream: "refuse"; reason: string };
 
 /**
@@ -265,5 +265,24 @@ export async function routeFor(payload: HookPayload): Promise<Recipient> {
     // merchant has not verified a domain of their own.
     slug: site.slug,
     storeName: site.name,
+    lang: shopperMailLanguage(payload, site),
   };
+}
+
+/**
+ * The language a shopper's account mail is written in (D55): the one they
+ * signed up in, while the store still offers it — otherwise the store's own.
+ *
+ * Read from `user_metadata.lang`, which the sign-up route writes and the
+ * account holder can also write. That is acceptable **because it chooses
+ * wording and nothing else**: it is honoured only when it names a language the
+ * store offers, so the worst a forged value does is pick another of them.
+ * Unlike `site_ref`, it decides no sender, no tenant and no recipient.
+ */
+export function shopperMailLanguage(
+  payload: HookPayload,
+  site: { defaultLanguage: string; languages: string[] | null },
+): string {
+  const asked = (payload.user.user_metadata as Record<string, unknown> | null)?.lang;
+  return typeof asked === "string" && (site.languages ?? []).includes(asked) ? asked : site.defaultLanguage;
 }

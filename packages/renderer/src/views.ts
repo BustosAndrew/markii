@@ -20,7 +20,7 @@ function trimBase(baseUrl: string) {
 
 export function productView(
   p: Product,
-  ctx: { baseUrl: string; categories: Category[]; products: Product[] },
+  ctx: { baseUrl: string; categories: Category[]; products: Product[]; locale?: string },
 ): ProductView {
   const category = p.categoryId != null ? ctx.categories.find((c) => c.id === p.categoryId) : undefined;
   const enabled = new Set(ctx.products.filter((x) => x.enabled).map((x) => x.id));
@@ -28,7 +28,7 @@ export function productView(
     slug: p.slug,
     title: p.name,
     description: plainText(p.description),
-    price: formatPrice(p.priceCents, p.currency),
+    price: formatPrice(p.priceCents, p.currency, ctx.locale),
     priceMinor: p.priceCents,
     image: p.images[0] ?? "",
     url: `${trimBase(ctx.baseUrl)}/p/${p.slug}`,

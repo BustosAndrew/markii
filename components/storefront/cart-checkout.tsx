@@ -8,7 +8,8 @@ import {
   useStripe,
 } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
-import { formatMinor } from "@markii/renderer/money";
+import { formatMinor as formatMinorIn } from "@markii/renderer/money";
+import { languageInfo } from "@markii/renderer/languages";
 import { fill, fillNodes, labelsFor, type StoreLabels } from "@markii/renderer/i18n";
 
 type CartLabels = StoreLabels["cart"];
@@ -147,6 +148,9 @@ export function CartCheckout({
   // Before any effect fetches: every cart call on this page goes out in the
   // page's language. Idempotent, so re-rendering is harmless.
   setCartLanguage(contentLanguage);
+  /** Amounts in the page language's format — what the product page shows (`formatPrice`). */
+  const locale = languageInfo(lang).locale;
+  const formatMinor = (amountMinor: number, currency: string) => formatMinorIn(amountMinor, currency, locale);
   const [cart, setCart] = useState<StorefrontCart | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

@@ -4737,11 +4737,26 @@ in or checked out under (`carts.language`, set by the cart's `POST`/`PATCH` and 
 `lib/email/templates/i18n.ts`, the merchant's product and option names from their translations. Null
 means the store's own language, which is now what an order placed at the plain address is written in
 (it used to be English whatever the store's language). The stored order lines keep the original
-names. The reminder links back to `/{code}/cart`.
+names. The reminder links back to `/{code}/cart`. Orders carry it as `language` (`string | null`) in
+`GET /api/orders` and `GET /api/orders/:id` (2026-12-07).
 
-**Not translated yet** (stated, not hidden): error messages from the API, shopper auth mail, and
-prices are formatted the same in every language. `<html lang>`
-stays the platform's until the storefront has its own root layout.
+**Prices** (2026-12-07) are formatted for the page's language everywhere a shopper reads one —
+product, category, search and collection pages, product grids, a template's `{product.price}`, the
+variant picker, the cart and order mail: `Intl` with the language's locale (`SiteData.locale`), so
+`/fr/` reads `19,99 €` and the cart prints exactly what the product page does (the two disagreed
+before — `19.99 EUR` on the page, `€19.99` in the cart). The amount is never converted.
+`formatPrice(cents, currency, locale?)` keeps its language-free form without a locale, and the agent
+documents (`llms.txt`, `llms-full.txt`) use it, so a machine reads one format in every language.
+
+**Shopper account mail** (2026-12-07): the sign-up route records the storefront language as
+`user_metadata.lang`, and the Send Email Hook writes the shopper's account mail in it — the store's
+own language otherwise, and only a language the store offers (the field is user-writable, and it
+decides wording and nothing else). Staff mail stays English. The sign-in, sign-up and sign-out form
+posts redirect back to `/{code}/account`. Supabase's own confirmation link still lands on the plain
+`/account`: the redirect allowlist was not changed.
+
+**Not translated yet** (stated, not hidden): error messages from the API. `<html lang>` stays the
+platform's until the storefront has its own root layout.
 
 | Method | Path | Notes |
 |---|---|---|

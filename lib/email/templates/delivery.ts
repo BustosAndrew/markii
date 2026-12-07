@@ -111,7 +111,7 @@ export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
     ctx.supportEmail ? fillMail(t.troubleContact, { email: esc(ctx.supportEmail) }) : t.troubleReply,
   ];
   if (ctx.totalMinor != null && ctx.currency) {
-    footer.unshift(`${fillMail(t.orderLine, { id: ctx.orderId })} · ${esc(money(ctx.totalMinor, ctx.currency))}`);
+    footer.unshift(`${fillMail(t.orderLine, { id: ctx.orderId })} · ${esc(money(ctx.totalMinor, ctx.currency, ctx.lang))}`);
   }
 
   return {

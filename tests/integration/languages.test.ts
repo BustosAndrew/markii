@@ -352,4 +352,32 @@ describe("multi-language storefronts", () => {
     const [line] = await sql`select title, variant_title from order_lines where order_id = ${done.json.orderId}`;
     expect(line).toMatchObject({ title: "Test Product One (new) — Navy", variant_title: "Navy" });
   });
+
+  it("prints prices in the page's language — the product page and the cart agree", async () => {
+    // Intl's own form: decimal comma and the code after the amount on /fr/.
+    const fr = (await storefront(`/fr/p/${product.slug}`)).text;
+    expect(fr).toMatch(/class="sf-price">\d+,\d{2}\s\$US</u);
+    const en = (await storefront(`/p/${product.slug}`)).text;
+    expect(en).toMatch(/class="sf-price">\$\d+\.\d{2}</);
+    // Agent documents keep one language-free format whatever the prefix.
+    expect((await storefront("/fr/llms.txt")).text).not.toMatch(/\d+,\d{2}\s\$US/u);
+  });
+
+  it("sends a shopper back to the account page in the language they posted from", async () => {
+    const post = (prefix: string) =>
+      fetch(`${BASE_URL}/_sites/${slug}${prefix}/api/auth/sign-in`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "email=not-an-email&password=x",
+        redirect: "manual",
+      });
+    const fr = await post("/fr");
+    expect(fr.status).toBe(303);
+    // Path-based on localhost (`/_sites/{slug}/…`), host-based in production — only the tail is ours.
+    expect(new URL(fr.headers.get("location")!).pathname).toMatch(/\/fr\/account$/);
+    const plain = await post("");
+    const plainPath = new URL(plain.headers.get("location")!).pathname;
+    expect(plainPath).toMatch(/\/account$/);
+    expect(plainPath).not.toContain("/fr/");
+  });
 });

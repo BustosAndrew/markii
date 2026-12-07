@@ -83,7 +83,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
               <li key={p.id}>
                 <a href={`${baseUrl}/p/${p.slug}`}>{p.name}</a>
                 <span>
-                  <strong className="sf-price">{formatPrice(p.priceCents, p.currency)}</strong>
+                  <strong className="sf-price">{formatPrice(p.priceCents, p.currency, data.locale)}</strong>
                   <span className="sf-muted">
                     {" "}
                     — {p.stock > 0 ? fill(data.labels.product.inStock, { count: p.stock }) : data.labels.product.outOfStock}

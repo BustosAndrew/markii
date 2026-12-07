@@ -292,6 +292,8 @@ export async function serializeOrders(list: Order[]) {
       shippingMinor: o.shippingMinor,
       refundedMinor: o.refundedMinor,
       email: o.email,
+      /** The storefront language it was bought in (D55, §30); null for the store's own. */
+      language: o.language,
       cancelledAt: o.cancelledAt,
       cancelReason: o.cancelReason,
       agent: {

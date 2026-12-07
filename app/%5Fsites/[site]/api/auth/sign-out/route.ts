@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { handler } from "@/lib/api";
 import { loadStore } from "@/lib/commerce/cart";
+import { shopperLanguage } from "@/lib/i18n/cart";
 import { storefrontUrl } from "@/lib/queries";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -24,7 +25,8 @@ export const POST = handler(async (req, { params }) => {
   // The account page signs out with a plain form, so a redirect is the response
   // that flow can actually use.
   if ((req.headers.get("content-type") ?? "").includes("form")) {
-    return NextResponse.redirect(`${storefrontUrl(site)}/account`, { status: 303 });
+    const language = await shopperLanguage(site);
+    return NextResponse.redirect(`${storefrontUrl(site)}${language ? `/${language}` : ""}/account`, { status: 303 });
   }
 
   return NextResponse.json({ ok: true });

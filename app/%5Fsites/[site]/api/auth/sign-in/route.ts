@@ -7,6 +7,7 @@ import {
   readCredentialBody,
 } from "@/lib/auth/shopper";
 import { loadStore } from "@/lib/commerce/cart";
+import { shopperLanguage } from "@/lib/i18n/cart";
 import { storefrontUrl } from "@/lib/queries";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { credentialsSchema } from "@/lib/validation";
@@ -26,7 +27,9 @@ export const POST = handler(async (req, { params }) => {
   const site = await loadStore(slug);
 
   const { values, isFormPost } = await readCredentialBody(req);
-  const account = `${storefrontUrl(site)}/account`;
+  const language = await shopperLanguage(site);
+  // Back to the account page in the language the form was posted from (D55).
+  const account = `${storefrontUrl(site)}${language ? `/${language}` : ""}/account`;
 
   /**
    * A plain form post gets a redirect, not JSON — there is no JavaScript on the

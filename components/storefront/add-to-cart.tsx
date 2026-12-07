@@ -37,6 +37,7 @@ export function AddToCart({
   cartHref,
   locked = false,
   labels: l = labelsFor(undefined).product,
+  locale,
 }: {
   productId: number;
   currency: string;
@@ -47,6 +48,8 @@ export function AddToCart({
   locked?: boolean;
   /** The storefront's language (`@markii/renderer/i18n`) — the page passes its own. */
   labels?: StoreLabels["product"];
+  /** The page language's `Intl` locale, so the price reads as the product page's does. */
+  locale?: string;
 }) {
   const [selected, setSelected] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
@@ -118,7 +121,7 @@ export function AddToCart({
         </div>
       ))}
 
-      <p className="sf-price">{formatMinor(priceMinor, currency)}</p>
+      <p className="sf-price">{formatMinor(priceMinor, currency, locale)}</p>
       {available != null ? (
         <p className="sf-muted">
           {available > 0 ? fill(l.inStock, { count: available }) : l.outOfStock}

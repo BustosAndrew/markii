@@ -116,6 +116,8 @@ export async function POST(req: Request) {
     actionUrl: url,
     toEmail: to,
     newEmail: payload.user.new_email ?? null,
+    // The shopper's language (D55); the staff branch above stays English.
+    lang: route.lang,
   });
 
   /**

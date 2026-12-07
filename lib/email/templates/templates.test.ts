@@ -312,6 +312,9 @@ describe("translated order mail", () => {
     expect(mail.html).toContain('lang="fr"');
     expect(mail.html).toContain("Merci pour votre commande");
     expect(mail.html).toContain("Qté 2");
+    // Amounts in French form too — decimal comma, as the /fr/ storefront shows them.
+    expect(mail.html).toMatch(/32,50\s\$US/u);
+    expect(mail.text).not.toContain("$32.50");
     expect(mail.text).toContain("Merci pour votre commande");
     for (const english of ["Thanks for your order", "Qty", "Subtotal"]) {
       expect(mail.html).not.toContain(english);

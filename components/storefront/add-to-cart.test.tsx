@@ -48,6 +48,21 @@ describe("variant picker labels", () => {
     await waitFor(() => expect(ensureCart).toHaveBeenCalledWith({ productId: 1, variantId: 12, quantity: 1 }));
   });
 
+  it("prints the price in the page's language, as the product page does", () => {
+    render(
+      <AddToCart
+        productId={1}
+        currency="EUR"
+        basePriceMinor={2000}
+        cartHref="/fr/cart"
+        locale="fr"
+        options={[{ name: "Color", position: 0, values: ["Navy", "Red"] }]}
+        variants={variants}
+      />,
+    );
+    expect(screen.getByText(/^20,00\s€$/u)).toBeTruthy();
+  });
+
   it("shows the original when nothing is translated", () => {
     render(
       <AddToCart

@@ -102,6 +102,7 @@ export default async function ProductPage({ params }: Props) {
     cartHref: `${baseUrl}/cart`,
     locked,
     labels: data.labels.product,
+    locale: data.locale,
     options: shownOptions,
     variants: variantRows.map((v) => ({
       id: v.id,
@@ -140,7 +141,7 @@ export default async function ProductPage({ params }: Props) {
         tree={template.tree}
         documentId={template.id}
         before={productLd}
-        scope={{ product: productView(dbProduct, { baseUrl, categories: cats, products: prods }) }}
+        scope={{ product: productView(dbProduct, { baseUrl, categories: cats, products: prods, locale: data.locale }) }}
         extra={{
           product: {
             record: dbProduct,
@@ -182,7 +183,7 @@ export default async function ProductPage({ params }: Props) {
             <h1 className="sf-title">{product.name}</h1>
             <p>
               <strong className="sf-price">
-                {formatPrice(product.priceCents, product.currency)}
+                {formatPrice(product.priceCents, product.currency, data.locale)}
               </strong>
               <span className="sf-muted">
                 {" — "}
@@ -231,7 +232,7 @@ export default async function ProductPage({ params }: Props) {
                 <li key={p.id}>
                   <a href={`${baseUrl}/p/${p.slug}`}>{p.name}</a>
                   <span className="sf-price">
-                    {formatPrice(p.priceCents, p.currency)}
+                    {formatPrice(p.priceCents, p.currency, data.locale)}
                   </span>
                 </li>
               ))}
