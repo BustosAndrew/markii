@@ -69,7 +69,7 @@ describe("the read API's members-only answers", () => {
   });
 
   it("lists members-only pages beside the design", () => {
-    const site = { site: { name: "Leaf", slug: "leaf", themeId: "atlas", agentDiscovery: true, purchasesEnabled: true, paymentProviders: {} }, baseUrl: "https://leaf.test", prods: [], cats: [], colls: [] } as unknown as SiteData;
+    const site = { site: { name: "Leaf", slug: "leaf", themeId: "atlas", agentDiscovery: true, purchasesEnabled: true, paymentProviders: {} }, baseUrl: "https://leaf.test", rootUrl: "https://leaf.test", lang: "en", defaultLanguage: "en", languages: ["en"], prods: [], cats: [], colls: [] } as unknown as SiteData;
     expect(storeJson(site, null).membersOnlyPages).toEqual([]);
     expect(storeJson(site, null, [{ handle: "club", requiresTierId: 4 }]).membersOnlyPages).toEqual([{ handle: "club", requiresTierId: 4 }]);
   });

@@ -16,6 +16,10 @@ const prods = [product({ suggestedProductIds: [2, 3] }), product({ id: 2, slug: 
 const data = {
   site: { name: "Leaf", slug: "leaf", themeId: "atlas", agentDiscovery: true, purchasesEnabled: true, paymentProviders: { stripe: true, x402: false } },
   baseUrl: "https://leaf.test",
+  rootUrl: "https://leaf.test",
+  lang: "en",
+  defaultLanguage: "en",
+  languages: ["en"],
   prods,
   cats: [{ id: 7, parentId: null, name: "Teas", slug: "teas", description: null, enabled: true }, { id: 8, name: "Hidden", slug: "h", enabled: false }] as Category[],
   colls: [{ id: 4, handle: "new", title: "New", description: null, imageUrl: null }] as Collection[],
@@ -37,13 +41,29 @@ describe("the storefront read API's shapes (D53)", () => {
   it("the store lists enabled categories and the design without saved blocks", () => {
     const design = { format: "markii.theme", version: 1, theme: { themeId: "atlas", tokens: {}, customCss: "" }, documents: [], savedBlocks: [{ name: "x", node: { type: "text" } }] } as unknown as ThemePackage;
     const json = storeJson(data, design);
-    expect(json.store).toEqual({ name: "Leaf", slug: "leaf", url: "https://leaf.test", themeId: "atlas", agentDiscovery: true, purchasesEnabled: true, rails: { stripe: true, x402: false } });
+    expect(json.store).toEqual({
+      name: "Leaf", slug: "leaf", url: "https://leaf.test", themeId: "atlas", agentDiscovery: true, purchasesEnabled: true,
+      rails: { stripe: true, x402: false },
+      language: "en", defaultLanguage: "en", languages: [{ code: "en", nativeName: "English", url: "https://leaf.test" }],
+    });
     expect(json.categories.map((c) => c.slug)).toEqual(["teas"]);
     expect(json.collections[0].url).toBe("https://leaf.test/collections/new");
     expect(json.design?.savedBlocks).toEqual([]);
     // Head code is not part of a theme package at all, so it cannot leak here.
     expect(JSON.stringify(json)).not.toContain("headHtml");
     expect(storeJson(data, null).design).toBeNull();
+  });
+
+  it("answers under a language prefix in that language, every url staying in it (D55)", () => {
+    const fr = { ...data, lang: "fr", languages: ["en", "fr"], baseUrl: "https://leaf.test/fr" } as SiteData;
+    const json = storeJson(fr, null);
+    expect(json.store).toMatchObject({ url: "https://leaf.test/fr", language: "fr", defaultLanguage: "en" });
+    expect(json.store.languages).toEqual([
+      { code: "en", nativeName: "English", url: "https://leaf.test" },
+      { code: "fr", nativeName: "Français", url: "https://leaf.test/fr" },
+    ]);
+    expect(json.collections[0].url).toBe("https://leaf.test/fr/collections/new");
+    expect(productJson(fr, prods[0]).url).toBe("https://leaf.test/fr/p/tea");
   });
 
   it("clamps paging rather than refusing it", () => {

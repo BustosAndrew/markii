@@ -2,6 +2,7 @@ import type { BlogPost, Category, Collection, Product, SiteForm } from "@/lib/db
 import { descriptionOf, excerptOf } from "@/lib/blog/rules";
 import type { ContentGate } from "@/lib/commerce/memberships";
 import type { FormField } from "@markii/renderer/forms";
+import { languageInfo } from "@markii/renderer/languages";
 import type { ThemePackage } from "@markii/renderer/theme-package";
 import type { SiteData } from "@/lib/storefront";
 
@@ -21,6 +22,14 @@ import type { SiteData } from "@/lib/storefront";
  * travels in any package (D53), and the design here is a theme package.
  *
  * Pure, so the shapes are asserted against what the routes build.
+ *
+ * **In the store's other languages too** (D55): the same paths under
+ * `/{code}/` — `/fr/api/products` — answer with the merchant's translations
+ * applied wherever a page would show them: product names and descriptions,
+ * option labels, collections, posts, builder pages and regions, forms. Every
+ * `url` then stays in that language. What a client *sends back* never
+ * changes: option values, variant ids, form field names and choice values are
+ * the original's in every language, exactly as on the pages.
  *
  * **Money is `priceMinor` + `currency`** (D31/D50), like every newer surface.
  * The renderer's own `RenderProduct` still names it `priceCents`; an export
@@ -80,6 +89,7 @@ export type StorefrontProductJson = {
 
 export type StorefrontVariantJson = {
   id: number;
+  /** For display — in the request's language. Match on `optionValues`, which never are. */
   title: string;
   optionValues: Record<string, string>;
   priceMinor: number;
@@ -90,7 +100,13 @@ export type StorefrontVariantJson = {
 export type StorefrontProductDetailJson = StorefrontProductJson & {
   /** The tier's name, as the product page's lock shows it. Null when ungated, or the tier is gone. */
   requiresTier: { id: number; name: string } | null;
-  options: { name: string; position: number; values: string[] }[];
+  /**
+   * `name` and `values` are what a variant's `optionValues` hold and what a
+   * cart is matched on, in every language. `label` and `valueLabels[i]` (for
+   * `values[i]`) are what to show, present only where the merchant has a
+   * current translation — fall back to `name` / `values[i]`.
+   */
+  options: { name: string; position: number; values: string[]; label?: string; valueLabels?: string[] }[];
   variants: StorefrontVariantJson[];
 };
 
@@ -110,6 +126,16 @@ export type StorefrontStoreJson = {
     purchasesEnabled: boolean;
     /** The rails checkout accepts (`POST /api/checkout/session` `rail`). */
     rails: { stripe: boolean; x402: boolean };
+    /** The language this answer is in — the `/{code}/` it was asked under, else the store's own. */
+    language: string;
+    /** The store's own language: the one with no prefix. */
+    defaultLanguage: string;
+    /**
+     * Every language the store offers, its own first, each with its storefront
+     * root. One entry when the store is in one language. Read another by
+     * asking `{url}/api/…`.
+     */
+    languages: { code: string; nativeName: string; url: string }[];
   };
   categories: StorefrontCategoryJson[];
   collections: StorefrontCollectionJson[];
@@ -182,6 +208,13 @@ export function storeJson(
       agentDiscovery: site.agentDiscovery,
       purchasesEnabled: site.purchasesEnabled,
       rails: { stripe: Boolean(site.paymentProviders?.stripe), x402: Boolean(site.paymentProviders?.x402) },
+      language: data.lang,
+      defaultLanguage: data.defaultLanguage,
+      languages: data.languages.map((code) => ({
+        code,
+        nativeName: languageInfo(code).nativeName,
+        url: code === data.defaultLanguage ? data.rootUrl : `${data.rootUrl}/${code}`,
+      })),
     },
     categories: data.cats.filter((c) => c.enabled).map(categoryJson),
     collections: data.colls.map((c) => collectionJson(data, c)),
@@ -242,9 +275,18 @@ export type StorefrontFormJson = {
   url: string;
   /** Where a submission is posted — `application/x-www-form-urlencoded` or JSON. */
   submitUrl: string;
+  /**
+   * In another language: what to show for a choice field's `options`, by field
+   * name, index for index. Post the **original** option — a submission is
+   * matched on it in every language.
+   */
+  optionLabels?: Record<string, string[]>;
 };
 
-export function formJson(data: Pick<SiteData, "baseUrl">, f: SiteForm): StorefrontFormJson {
+export function formJson(
+  data: Pick<SiteData, "baseUrl">,
+  f: Pick<SiteForm, "handle" | "name" | "fields" | "submitLabel" | "successMessage"> & { optionLabels?: Record<string, string[]> },
+): StorefrontFormJson {
   const base = data.baseUrl.replace(/\/$/, "");
   return {
     handle: f.handle,
@@ -254,6 +296,7 @@ export function formJson(data: Pick<SiteData, "baseUrl">, f: SiteForm): Storefro
     successMessage: f.successMessage,
     url: `${base}/forms/${f.handle}`,
     submitUrl: `${base}/api/forms/${f.handle}`,
+    ...(f.optionLabels ? { optionLabels: f.optionLabels } : {}),
   };
 }
 

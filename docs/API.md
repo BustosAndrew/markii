@@ -3846,6 +3846,17 @@ under the builder preview. Answers `access-control-allow-origin: *` with **no**
 Not traffic-logged: an export reads it on revalidation, not per visitor. Money is `priceMinor` +
 `currency` (D50). Shapes: `lib/storefront/read-api.ts`.
 
+**In the store's other languages** (2026-12-08, D55 / §30): every route here answers under
+`/{code}/` too — `/fr/api/products` — with the merchant's translations applied wherever a page
+would show them, and every `url` in that language. An unoffered prefix is `404`, as for pages.
+**What a client sends back never changes**: option `name`/`values`, variant `optionValues` and ids,
+form field `name`s and choice `options` are the original's in every language. What to *show* is
+beside them — `options[].label` and `valueLabels[i]` on a product, `optionLabels[fieldName][i]` on a
+form, each present only where a current translation exists — and a variant's `title` is the
+translated one. `GET /api/store` adds `store.language`, `store.defaultLanguage` and
+`store.languages[{ code, nativeName, url }]` (the store's own first; one entry for a one-language
+store); its `design` carries translated document text, members-only trees still withheld.
+
 | Route | Answers |
 |---|---|
 | `GET /api/store` | `{ store: { name, slug, url, themeId, agentDiscovery, purchasesEnabled, rails: { stripe, x402 } }, categories[], collections[], design }` — `design` is the **published** theme package (§19, `format: "markii.theme"`) with `savedBlocks: []` and no head code, or `null` when nothing is published (render the fixed layout) |
@@ -4798,10 +4809,14 @@ English is unchanged everywhere:
 theirs, so navigating inside the dashboard is unchanged. URLs no route matches get
 `app/global-not-found.tsx`. A storefront 404 is now a page in its language.
 
+**The storefront read API follows too** (2026-12-08, §23): the same routes under `/{code}/`
+answer with the translations applied — products, option labels, collections, posts, builder pages
+and the published design's documents, forms — and `GET /api/store` names the answer's `language`,
+the store's `defaultLanguage` and every offered language with its root `url`.
+
 **Not translated yet** (stated, not hidden): Stripe's own failure reasons (passed through as
-Stripe wrote them), refusals from routes outside the storefront tree, and the storefront read API
-(§23), which answers in the store's own language. A read API — and a Next.js export — in other
-languages is its own piece of work.
+Stripe wrote them), refusals from routes outside the storefront tree, and the **Next.js export**,
+which reads the store's own language only and draws Markii's labels in English.
 
 | Method | Path | Notes |
 |---|---|---|

@@ -471,4 +471,47 @@ describe("multi-language storefronts", () => {
     expect((await call("/fr")).text).toMatch(/<html[^>]* lang="fr"/);
     expect((await call("")).text).toMatch(/<html[^>]* lang="en"/);
   });
+
+  it("answers the read API in French under /fr/ — labels translated, what a client sends back untouched", async () => {
+    const read = async (path: string) => {
+      const r = await fetch(`${BASE_URL}/_sites/${slug}${path}`);
+      expect(r.status, path).toBe(200);
+      return r.json();
+    };
+
+    const store = await read("/fr/api/store");
+    expect(store.store).toMatchObject({ language: "fr", defaultLanguage: "en" });
+    expect(store.store.url).toMatch(/\/fr$/);
+    expect(store.store.languages.map((l: { code: string }) => l.code)).toEqual(["en", "fr"]);
+    // The design carries the page's French text, as /fr/pages/about shows it.
+    const about = store.design.documents.find((d: { handle: string }) => d.handle === "about");
+    expect(JSON.stringify(about)).toContain("Notre histoire");
+    expect((await read("/api/store")).store.language).toBe("en");
+    expect(JSON.stringify((await read("/api/store")).design)).not.toContain("Notre histoire");
+
+    const listed = (await read("/fr/api/products")).products.find((p: { id: number }) => p.id === product.id);
+    expect(listed.name).toBe("Produit d'essai un");
+    expect(listed.url).toContain(`/fr/p/${product.slug}`);
+
+    const detail = await read(`/fr/api/products/${product.slug}`);
+    expect(detail.options[0]).toMatchObject({ name: "Color", values: ["Navy", "Red"], label: "Couleur", valueLabels: ["Marine", "Rouge"] });
+    const navy = detail.variants.find((v: { optionValues: Record<string, string> }) => v.optionValues.Color === "Navy");
+    expect(navy.title).toBe("Marine");
+    const plain = await read(`/api/products/${product.slug}`);
+    expect(plain.options[0]).not.toHaveProperty("label");
+    expect(plain.variants.find((v: { id: number }) => v.id === navy.id).title).toBe("Navy");
+
+    const page = await read("/fr/api/pages/about");
+    expect(page.title).toBe("À propos");
+    expect(JSON.stringify(page.tree)).toContain("Voir la gamme");
+
+    const form = await read("/fr/api/forms/contact");
+    expect(form).toMatchObject({ name: "Nous contacter", submitLabel: "Envoyer", optionLabels: { topic: ["Commande", "Autre"] } });
+    expect(form.fields.find((f: { name: string }) => f.name === "topic").options).toEqual(["Order", "Other"]);
+    expect(form.submitUrl).toMatch(/\/fr\/api\/forms\/contact$/);
+    expect(await read("/api/forms/contact")).not.toHaveProperty("optionLabels");
+
+    // A language the store does not offer is not a second copy of the store.
+    expect((await fetch(`${BASE_URL}/_sites/${slug}/de/api/store`)).status).toBe(404);
+  });
 });

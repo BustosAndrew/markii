@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { handler, notFound } from "@/lib/api";
 import { contentGateFor } from "@/lib/commerce/memberships";
-import { publishedPage } from "@/lib/storefront";
+import { publishedPage, translateDocument } from "@/lib/storefront";
 import { pageJson, READ_API_HEADERS } from "@/lib/storefront/read-api";
 import { loadReadableSite } from "@/lib/storefront/read-api-server";
 
@@ -20,7 +20,7 @@ import { loadReadableSite } from "@/lib/storefront/read-api-server";
 export const GET = handler(async (_req, { params }) => {
   const { site, handle } = await params;
   const data = await loadReadableSite(site);
-  const page = await publishedPage(data.site.id, handle);
+  const page = await translateDocument(data, await publishedPage(data.site.id, handle));
   if (!page) throw notFound("Page");
   if (page.requiresTierId == null) return NextResponse.json(pageJson(data, page), { headers: READ_API_HEADERS });
 

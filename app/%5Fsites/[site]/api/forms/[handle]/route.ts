@@ -73,7 +73,12 @@ export const GET = handler(async (_req, { params }) => {
   const data = await loadReadableSite(slug);
   const form = await formByHandle(data.site.id, handle);
   if (!form) throw notFound("Form");
-  return NextResponse.json(formJson(data, form), { headers: READ_API_HEADERS });
+  // The form's page's wording (D55); field names and choice values stay the original's.
+  const shown =
+    data.lang === data.defaultLanguage
+      ? form
+      : applyForm(form, (await translationsFor(data.site.id, data.lang, "form")).get(form.id));
+  return NextResponse.json(formJson(data, shown), { headers: READ_API_HEADERS });
 });
 
 /**

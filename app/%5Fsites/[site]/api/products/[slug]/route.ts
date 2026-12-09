@@ -5,6 +5,9 @@ import { levelsForVariants } from "@/lib/commerce/queries";
 import { db, membershipTiers, productOptions, variants } from "@/lib/db";
 import { productJson, READ_API_HEADERS, type StorefrontProductDetailJson } from "@/lib/storefront/read-api";
 import { loadReadableSite } from "@/lib/storefront/read-api-server";
+import { contentLanguage } from "@/lib/storefront";
+import { translatedVariantTitle, translateOptions } from "@/lib/i18n/content";
+import { translationsFor } from "@/lib/i18n/queries";
 
 /**
  * `GET /api/products/{slug}` on a storefront host (D53) — one enabled product
@@ -30,13 +33,21 @@ export const GET = handler(async (_req, { params }) => {
         .limit(1)
     : [];
 
+  // Labels in the request's language, as the product page shows them; the
+  // values a variant is matched on stay the original's (D55).
+  const language = contentLanguage(data);
+  const fields = language ? (await translationsFor(data.site.id, language, "product")).get(product.id) : undefined;
+  const shownOptions = translateOptions(
+    options.map((o) => ({ name: o.name, position: o.position, values: o.values })),
+    fields,
+  );
   const body: StorefrontProductDetailJson = {
     ...productJson(data, product),
     requiresTier: tier ?? null,
-    options: options.map((o) => ({ name: o.name, position: o.position, values: o.values })),
+    options: shownOptions,
     variants: variantRows.map((v) => ({
       id: v.id,
-      title: v.title,
+      title: fields ? translatedVariantTitle(v.optionValues, shownOptions, v.title) : v.title,
       optionValues: v.optionValues,
       priceMinor: v.priceMinor,
       available: (levels.get(v.id) ?? []).reduce((sum, row) => sum + row.available, 0),
