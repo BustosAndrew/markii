@@ -3,7 +3,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import type { ApiError } from "@/lib/api";
 import { db, sites } from "@/lib/db";
-import { isLanguageCode } from "@markii/renderer/languages";
+import { isLanguageCode, languageInfo } from "@markii/renderer/languages";
 import { shopperErrorText, type ErrorVars, type ShopperErrorId } from "./errors";
 import { LANGUAGE_HEADER } from "./header";
 import { shopperLanguage } from "./cart";
@@ -46,6 +46,12 @@ export async function storefrontErrorLanguage(
  */
 export async function shopperWords(site: StoreLanguages, id: ShopperErrorId, vars: ErrorVars = {}): Promise<string> {
   return shopperErrorText(id, vars, (await shopperLanguage(site)) ?? site.defaultLanguage);
+}
+
+/** A date for one of those sentences, written the way the shopper's language writes dates. */
+export async function shopperDate(site: StoreLanguages, date: Date): Promise<string> {
+  const lang = (await shopperLanguage(site)) ?? site.defaultLanguage;
+  return new Intl.DateTimeFormat(languageInfo(lang).locale, { dateStyle: "long", timeZone: "UTC" }).format(date);
 }
 
 /** A thrown refusal's sentence in the shopper's language, for a form post that redirects with it. */

@@ -664,7 +664,7 @@ Contract `docs/API.md` §18. The largest phase. Order within it:
 17. ~~**The admin dashboard** (G12)~~ — done 2026-09-15, same day, on the owner's ask. Three read
     routes (`/api/admin/overview`, `/api/admin/orgs` with search and a standing filter,
     `/api/admin/signups` — the digest's grouping over 1–30 days) and `operator: boolean` on
-    `/api/me`, plus the screens under `app/(admin)/`. **The operator is `support@markii.shop` in
+    `/api/me`, plus the screens under `app/(platform)/(admin)/`. **The operator is `support@markii.shop` in
     production** — set `PLATFORM_OPERATOR_EMAILS` there; the owner's own merchant account is not
     an operator. Two things found by looking at the rendered pages rather than the JSON: the
     merchant's audit log offered **Undo** on the operator's suspension (now masked — it could only

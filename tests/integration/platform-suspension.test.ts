@@ -101,9 +101,14 @@ describe.skipIf(!OPERATOR_DOMAIN)("platform suspension", () => {
     const su = await operator.get("/api/admin/signups?days=1");
     expect(su.status).toBe(200);
     expect(su.json.recent.map((r: { id: string }) => r.id)).toContain(orgId);
-    // The fixtures live at the platform domain and are never a burst.
-    const root = process.env.ROOT_DOMAIN?.trim().toLowerCase();
-    if (root) expect(su.json.bursts.map((b: { domain: string }) => b.domain)).not.toContain(root);
+    expect(Array.isArray(su.json.bursts)).toBe(true);
+    // Whether the platform's own domain is left out of `bursts` is not asserted
+    // here: the server excludes *its* ROOT_DOMAIN, and this process cannot see
+    // it. tests/README.md runs the server on `localhost` while this process
+    // reads `.env.local`, so a check against our own ROOT_DOMAIN compared the
+    // wrong domain and passed only until a day's runs left enough
+    // `@markii.shop` fixtures to cross the threshold. `signupBursts`'s
+    // exclusion is pinned in lib/auth/signup-review.test.ts.
 
     // Clamped, never trusted.
     expect((await operator.get("/api/admin/signups?days=9999")).json.days).toBe(30);

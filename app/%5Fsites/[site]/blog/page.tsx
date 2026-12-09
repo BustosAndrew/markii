@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { fill } from "@markii/renderer/i18n";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
@@ -29,7 +30,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const page = pageNumber((await searchParams).page);
   const title = `${data.labels.blog.blog} — ${data.site.name}`;
   return {
-    title: page > 1 ? `${title} (page ${page})` : title,
+    title: page > 1 ? fill(data.labels.blog.pageTitle, { title, page }) : title,
     robots: data.site.indexed ? undefined : { index: false },
     alternates: { types: { "application/rss+xml": `${data.baseUrl.replace(/\/$/, "")}/blog/feed.xml` } },
     ...pageSocialMetadata(data, { title, path: page > 1 ? `/blog?page=${page}` : "/blog" }),

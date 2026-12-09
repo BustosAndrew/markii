@@ -318,7 +318,7 @@ function Repeater({ node, ctx, p }: { node: PageNode; ctx: RenderContext; p: Rec
       {shown.map((item) => {
         const itemCtx: RenderContext = {
           ...ctx,
-          values: { ...ctx.values, item: productView(item, { baseUrl: ctx.baseUrl, categories: ctx.categories, products: ctx.products }) },
+          values: { ...ctx.values, item: productView(item, { baseUrl: ctx.baseUrl, categories: ctx.categories, products: ctx.products, locale: ctx.locale, labels: labelsOf(ctx).product }) },
         };
         return (
           <li key={item.id}>
@@ -791,7 +791,7 @@ export function BuilderRegion({ region, tree, ctx }: { region: RegionHandle; tre
   return (
     <>
       {css}
-      <div className="mk-region-announcement" role="region" aria-label="Announcement" {...marker}>
+      <div className="mk-region-announcement" role="region" aria-label={labelsOf(ctx).nav.announcement} {...marker}>
         {body}
       </div>
     </>

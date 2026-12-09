@@ -50,12 +50,18 @@ const bodySchema = z.object({
 });
 
 /** Stripe's refusal, in the storefront's own error shape. */
-function refuse(failure: MembershipBillingFailure) {
+/**
+ * A billing failure as a response. Markii's own "no card payments" sentence is
+ * said in the shopper's language (D55); anything Stripe wrote stays Stripe's.
+ */
+async function refuse(failure: MembershipBillingFailure, site: { defaultLanguage: string; languages: string[] | null }) {
+  const message =
+    failure.code === "configuration_required" ? await shopperWords(site, "cardPaymentsUnavailable") : failure.message;
   return NextResponse.json(
     {
       error: {
         code: failure.code === "configuration_required" ? "CONFIGURATION_REQUIRED" : "CONFLICT",
-        message: failure.message,
+        message,
         ...(failure.resolution ? { details: { resolution: failure.resolution } } : {}),
       },
     },
@@ -249,7 +255,7 @@ export const POST = handler(async (req, { params }) => {
       currency: priced.currency,
       interval: recurring.interval,
     });
-    if (!created.ok) return refuse(created);
+    if (!created.ok) return refuse(created, site);
     priceId = created.priceId;
 
     await db
@@ -290,7 +296,7 @@ export const POST = handler(async (req, { params }) => {
     name: [customer.firstName, customer.lastName].filter(Boolean).join(" ") || null,
     address: tax.provider === "stripe" ? taxAddress : null,
   });
-  if (!shopper.ok) return refuse(shopper);
+  if (!shopper.ok) return refuse(shopper, site);
 
   /**
    * Persisted **before** the subscription is created, so a failure below still
@@ -314,7 +320,7 @@ export const POST = handler(async (req, { params }) => {
     /** The store's own choice, carried to the only party that can act on it. */
     automaticTax: tax.provider === "stripe",
   });
-  if (!subscription.ok) return refuse(subscription);
+  if (!subscription.ok) return refuse(subscription, site);
 
   if (!subscription.subscription.clientSecret) {
     /**

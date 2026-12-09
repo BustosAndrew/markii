@@ -3,7 +3,12 @@ import { handler, notFound } from "@/lib/api";
 import { requestContextFrom } from "@/lib/auth/request-context";
 import { storefrontKeyFrom } from "@/lib/auth/storefront-key-format";
 import { storefrontDelegation } from "@/lib/auth/storefront-keys";
-import { CLIENT_ADDRESS_HEADER, clientAddressFrom } from "@/lib/forms/rules";
+import { CLIENT_ADDRESS_HEADER, clientAddressFrom, type FieldError } from "@/lib/forms/rules";
+import { applyForm } from "@/lib/i18n/content";
+import { shopperErrorText, type ShopperErrorId } from "@/lib/i18n/errors";
+import { translationsFor } from "@/lib/i18n/queries";
+import type { SiteForm } from "@/lib/db";
+import type { SiteData } from "@/lib/storefront";
 import { formByHandle, submitForm } from "@/lib/forms/submit";
 import { rateLimitHeaders } from "@/lib/rate-limit";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
@@ -71,19 +76,38 @@ export const GET = handler(async (_req, { params }) => {
   return NextResponse.json(formJson(data, form), { headers: READ_API_HEADERS });
 });
 
+/**
+ * A submission's field errors in the page's language (D55), each naming its
+ * field by the label the shopper was shown — the translated one when the form
+ * has a translation there. `field` stays the field's name, which is what a
+ * client matches on.
+ */
+async function wordedFieldErrors(data: SiteData, form: SiteForm, errors: FieldError[]) {
+  const shown =
+    data.lang === data.site.defaultLanguage
+      ? form
+      : applyForm(form, (await translationsFor(data.site.id, data.lang, "form")).get(form.id));
+  const labels = new Map(shown.fields.map((f) => [f.name, f.label]));
+  return errors.map((e) => ({
+    field: e.field,
+    message: shopperErrorText(e.wording.id, { ...e.wording.vars, field: labels.get(e.field) ?? e.wording.vars.field }, data.lang),
+  }));
+}
+
 export const POST = handler(async (req, { params }) => {
   const { site: slug, handle } = (await params) as { site: string; handle: string };
   const data = await loadSite(slug);
   if (!data || storefrontHalted(data)) return json(404, { error: { code: "NOT_FOUND", message: "Store not found" } });
+  const say = (id: ShopperErrorId) => shopperErrorText(id, {}, data.lang);
   const form = await formByHandle(data.site.id, handle);
-  if (!form) return json(404, { error: { code: "NOT_FOUND", message: "Form not found" } });
+  if (!form) return json(404, { error: { code: "NOT_FOUND", message: say("formNotFound") } });
 
   // A key that is wrong, or sent from a browser, is refused here rather than ignored.
   const delegated = storefrontKeyFrom(req.headers) ? (await storefrontDelegation(data.site.id)).kind === "server" : false;
   const forwarded = delegated ? clientAddressFrom(req.headers.get(CLIENT_ADDRESS_HEADER)) : null;
 
   const body = await readBody(req);
-  if (!body) return json(413, { error: { code: "VALIDATION_ERROR", message: "That message is too long to send." } });
+  if (!body) return json(413, { error: { code: "VALIDATION_ERROR", message: say("messageTooLong") } });
 
   const outcome = await submitForm({ site: data.site, form, input: body.input, ip: forwarded ?? requestContextFrom(req).ip });
   const base = data.baseUrl.replace(/\/$/, "");
@@ -102,13 +126,14 @@ export const POST = handler(async (req, { params }) => {
         for (const [k, v] of Object.entries(headers)) res.headers.set(k, String(v));
         return res;
       }
-      return json(429, { error: { code: "RATE_LIMITED", message: "Too many messages. Try again later.", details: { retryAfterSeconds: outcome.decision.retryAfterSeconds } } }, headers);
+      return json(429, { error: { code: "RATE_LIMITED", message: say("tooManyMessages"), details: { retryAfterSeconds: outcome.decision.retryAfterSeconds } } }, headers);
     }
-    case "invalid":
-      return body.json
-        ? json(400, { error: { code: "VALIDATION_ERROR", message: outcome.errors[0].message, details: { fields: outcome.errors } } })
-        : page("invalid", { field: outcome.errors[0].field });
+    case "invalid": {
+      if (!body.json) return page("invalid", { field: outcome.errors[0].field });
+      const fields = await wordedFieldErrors(data, form, outcome.errors);
+      return json(400, { error: { code: "VALIDATION_ERROR", message: fields[0].message, details: { fields } } });
+    }
     case "refused":
-      return body.json ? json(403, { error: { code: "SUBMISSION_REFUSED", message: "This message could not be sent." } }) : page("refused");
+      return body.json ? json(403, { error: { code: "SUBMISSION_REFUSED", message: say("messageNotSent") } }) : page("refused");
   }
 });

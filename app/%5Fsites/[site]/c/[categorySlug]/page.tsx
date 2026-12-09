@@ -57,7 +57,7 @@ export default async function CategoryPage({ params }: Props) {
           ) : null}
         </header>
         {children.length > 0 ? (
-          <nav className="sf-nav" aria-label="Subcategories">
+          <nav className="sf-nav" aria-label={data.labels.nav.subcategories}>
             {children.map((c) => (
               <a key={c.slug} href={`${baseUrl}/c/${c.slug}`}>
                 {c.name}

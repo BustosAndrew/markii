@@ -10,6 +10,7 @@ import {
   type Product,
   type Variant,
 } from "../db";
+import type { ShopperWording } from "../i18n/errors";
 import { allocate } from "./allocation";
 import { evaluateDiscounts, type DiscountEvaluation } from "./discounts";
 import { selectedRate, type QuotedRate, type ShippingQuote } from "./shipping";
@@ -49,7 +50,16 @@ export type ComponentState =
   /** The engine that would produce this has not been built or configured yet. */
   | "not_configured";
 
-export type MoneyComponent = { amountMinor: number; state: ComponentState; note?: string };
+export type MoneyComponent = {
+  amountMinor: number;
+  state: ComponentState;
+  note?: string;
+  /**
+   * `note` as a sentence id and its values — how `cartResponse` words it in the
+   * shopper's language (D55). Never on the wire: `note` is what callers read.
+   */
+  noteWording?: ShopperWording;
+};
 
 /**
  * Tax, plus the jurisdictions it came from.
@@ -75,7 +85,11 @@ export type TaxComponent = MoneyComponent & {
 /** Something the shopper has to be told about a line before they pay. */
 export type LineIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
-  | { code: "unavailable"; reason: string }
+  /**
+   * `reason` is English and stays for API callers; `cause` is what a storefront
+   * words from its own labels in the shopper's language (D55).
+   */
+  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" }
   | { code: "insufficient_stock"; available: number; requested: number };
 
 export type PricedLine = {
@@ -205,7 +219,11 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
         addOns: [],
         lineTotalMinor: 0,
         currency: cart.currency,
-        issues: [{ code: "unavailable", reason: product ? "no longer for sale" : "removed" }],
+        issues: [
+          product
+            ? { code: "unavailable", reason: "no longer for sale", cause: "not_for_sale" }
+            : { code: "unavailable", reason: "removed", cause: "removed" },
+        ],
       });
       continue;
     }
@@ -222,7 +240,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
         addOns: [],
         lineTotalMinor: 0,
         currency: cart.currency,
-        issues: [{ code: "unavailable", reason: "this option is no longer offered" }],
+        issues: [{ code: "unavailable", reason: "this option is no longer offered", cause: "option_gone" }],
       });
       continue;
     }
@@ -319,7 +337,12 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
 
   let shipping: MoneyComponent;
   if (quote.state === "not_required") {
-    shipping = { amountMinor: 0, state: "none", note: "Nothing in this cart requires shipping." };
+    shipping = {
+      amountMinor: 0,
+      state: "none",
+      note: "Nothing in this cart requires shipping.",
+      noteWording: { id: "shipNothing", vars: {} },
+    };
   } else if (rate) {
     /**
      * A `free_shipping` discount zeroes the rate rather than removing it: the
@@ -331,6 +354,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
           amountMinor: 0,
           state: "calculated",
           note: `${rate.name} (${rate.zoneName}) — free shipping applied`,
+          noteWording: { id: "shipFreeApplied", vars: { rate: rate.name, zone: rate.zoneName } },
         }
       : {
           amountMinor: rate.priceMinor,
@@ -344,9 +368,15 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       amountMinor: 0,
       state: "not_configured",
       note: `Select a shipping rate: ${quote.rates.map((r) => r.name).join(", ")}.`,
+      noteWording: { id: "shipSelectRate", vars: { rates: quote.rates.map((r) => r.name).join(", ") } },
     };
   } else {
-    shipping = { amountMinor: 0, state: "not_configured", note: quote.reason };
+    shipping = {
+      amountMinor: 0,
+      state: "not_configured",
+      note: quote.reason,
+      noteWording: quote.reasonWording,
+    };
   }
 
   /**
@@ -412,6 +442,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     amountMinor: taxResult.amountMinor,
     state: taxResult.state,
     note: taxResult.note,
+    noteWording: taxResult.noteWording,
     /**
      * Carried through rather than dropped. On a tax-inclusive store this is the
      * only place the tax figure appears at all — `amountMinor` is zero

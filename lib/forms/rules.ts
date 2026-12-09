@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import type { RateLimitPolicy } from "@/lib/rate-limit";
 import { limitFromEnv } from "@/lib/rate-limit";
 import { maxLengthOf, type FormField } from "@markii/renderer/forms";
+import type { ShopperWording } from "@/lib/i18n/errors";
 
 export const FORMS_PER_SITE = 50;
 export const BLOCKLIST_PER_SITE = 5_000;
@@ -108,7 +109,13 @@ export function candidatePatterns(email: string): string[] {
 
 export type ParsedSubmission =
   | { ok: true; values: { name: string; label: string; value: string | boolean }[]; email: string | null }
-  | { ok: false; errors: { field: string; message: string }[] };
+  | { ok: false; errors: FieldError[] };
+
+/**
+ * `message` is English; `wording` is how a storefront says it in the shopper's
+ * language (D55), with `{field}` replaced by the field's label in that language.
+ */
+export type FieldError = { field: string; message: string; wording: ShopperWording };
 
 /**
  * A submission checked against its form, answer by answer. Unknown keys are
@@ -116,7 +123,9 @@ export type ParsedSubmission =
  * the merchant asked for is kept.
  */
 export function parseSubmission(fields: FormField[], input: Record<string, unknown>): ParsedSubmission {
-  const errors: { field: string; message: string }[] = [];
+  const errors: FieldError[] = [];
+  const fail = (field: FormField, message: string, id: ShopperWording["id"], vars: ShopperWording["vars"] = {}) =>
+    errors.push({ field: field.name, message, wording: { id, vars: { field: field.label, ...vars } } });
   const values: { name: string; label: string; value: string | boolean }[] = [];
   let email: string | null = null;
 
@@ -124,33 +133,33 @@ export function parseSubmission(fields: FormField[], input: Record<string, unkno
     const raw = input[field.name];
     if (field.type === "checkbox") {
       const checked = raw === true || raw === "yes" || raw === "on" || raw === "true";
-      if (field.required && !checked) errors.push({ field: field.name, message: `${field.label} must be ticked.` });
+      if (field.required && !checked) fail(field, `${field.label} must be ticked.`, "fieldMustBeTicked");
       values.push({ name: field.name, label: field.label, value: checked });
       continue;
     }
     const text = typeof raw === "string" ? raw.replace(/\r\n?/g, "\n").trim() : typeof raw === "number" ? String(raw) : "";
     if (!text) {
-      if (field.required) errors.push({ field: field.name, message: `${field.label} is required.` });
+      if (field.required) fail(field, `${field.label} is required.`, "fieldRequired");
       values.push({ name: field.name, label: field.label, value: "" });
       continue;
     }
     if (text.length > maxLengthOf(field)) {
-      errors.push({ field: field.name, message: `${field.label} is longer than ${maxLengthOf(field)} characters.` });
+      fail(field, `${field.label} is longer than ${maxLengthOf(field)} characters.`, "fieldTooLong", { max: maxLengthOf(field) });
       continue;
     }
     if (field.type !== "textarea" && text.includes("\n")) {
-      errors.push({ field: field.name, message: `${field.label} must be on one line.` });
+      fail(field, `${field.label} must be on one line.`, "fieldOneLine");
       continue;
     }
     if (field.type === "email") {
       if (!isEmail(text)) {
-        errors.push({ field: field.name, message: `${field.label} is not an email address.` });
+        fail(field, `${field.label} is not an email address.`, "fieldNotEmail");
         continue;
       }
       email ??= text.toLowerCase();
     }
     if (field.type === "select" && !(field.options ?? []).includes(text)) {
-      errors.push({ field: field.name, message: `${field.label} must be one of the choices.` });
+      fail(field, `${field.label} must be one of the choices.`, "fieldNotAChoice");
       continue;
     }
     values.push({ name: field.name, label: field.label, value: text });

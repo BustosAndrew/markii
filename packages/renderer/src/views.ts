@@ -1,5 +1,6 @@
 import type { RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
 import { formatPrice } from "./format";
+import { fill, labelsFor, type StoreLabels } from "./i18n";
 import type { CollectionView, ProductView, StoreView } from "./bindings";
 
 /**
@@ -20,8 +21,9 @@ function trimBase(baseUrl: string) {
 
 export function productView(
   p: Product,
-  ctx: { baseUrl: string; categories: Category[]; products: Product[]; locale?: string },
+  ctx: { baseUrl: string; categories: Category[]; products: Product[]; locale?: string; labels?: StoreLabels["product"] },
 ): ProductView {
+  const labels = ctx.labels ?? labelsFor(undefined).product;
   const category = p.categoryId != null ? ctx.categories.find((c) => c.id === p.categoryId) : undefined;
   const enabled = new Set(ctx.products.filter((x) => x.enabled).map((x) => x.id));
   return {
@@ -35,7 +37,7 @@ export function productView(
     sku: p.sku ?? "",
     stock: p.stock,
     inStock: p.stock > 0,
-    stockStatus: p.stock > 0 ? `${p.stock} in stock` : "Out of stock",
+    stockStatus: p.stock > 0 ? fill(labels.inStock, { count: p.stock }) : labels.outOfStock,
     category: category?.name ?? "",
     relatedCount: p.suggestedProductIds.filter((id) => enabled.has(id)).length,
   };

@@ -179,7 +179,10 @@ describe("import commit", () => {
     const shopper = new Client();
     const page = await shopper.getRaw(`/_sites/${siteSlug}/p/${slug}`);
     expect(page.status).toBe(200);
-    expect(page.text).toContain("1500 JPY");
+    // Formatted for the page's language since prices followed it (D55) — the
+    // point is the amount: ¥1,500, never ¥15.
+    expect(page.text).toContain("¥1,500");
+    expect(page.text).not.toMatch(/¥15(?![,\d])/);
     expect(page.text).not.toContain("15.00 JPY");
     expect(page.text).toMatch(/"price":"1500","priceCurrency":"JPY"/);
     // The "buy via agent" block is x402-only, so it is not offered for a yen price.

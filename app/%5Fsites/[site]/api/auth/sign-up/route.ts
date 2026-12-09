@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { badRequest, handler, shopperBadRequest, shopperError } from "@/lib/api";
+import { handler, shopperBadRequest, shopperError } from "@/lib/api";
 import { setUserKind } from "@/lib/auth/admin";
 import { consumeAuthLimit, shopperRateLimited } from "@/lib/auth/rate-limits";
 import { signSiteRef } from "@/lib/auth/site-ref";
@@ -25,6 +25,17 @@ import { credentialsSchema } from "@/lib/validation";
  * `lib/supabase/server.ts`, which stamps `httpOnly` and **no `domain`**, so the
  * session stays on this storefront host and never reaches the dashboard.
  */
+/** Supabase Auth error codes a shopper can act on, and how each is said. */
+const SUPABASE_SIGN_UP_REFUSALS: Record<string, ShopperErrorId> = {
+  user_already_exists: "signUpEmailTaken",
+  email_exists: "signUpEmailTaken",
+  weak_password: "passwordTooWeak",
+  email_address_invalid: "enterValidCredentials",
+  validation_failed: "enterValidCredentials",
+  over_email_send_rate_limit: "tooManyAttemptsLater",
+  over_request_rate_limit: "tooManyAttemptsLater",
+};
+
 export const POST = handler(async (req, { params }) => {
   const { site: slug } = await params;
   const site = await loadStore(slug);
@@ -106,12 +117,23 @@ export const POST = handler(async (req, { params }) => {
   });
 
   if (error) {
-    if (isFormPost) return fail(error.message);
-    throw badRequest(error.message);
+    /**
+     * Supabase's refusals by their `code`, so they can be said in the
+     * shopper's language (D55). One it does not name is logged with its own
+     * text and told as the general "did not complete" — never passed through
+     * in English, and never a sentence that claims more than is known.
+     */
+    const id = SUPABASE_SIGN_UP_REFUSALS[error.code ?? ""];
+    if (!id) console.warn("[auth] unrecognised sign-up refusal", error.code, error.message);
+    const wordedId: ShopperErrorId = id ?? "signUpIncomplete";
+    if (isFormPost) return fail(await shopperWords(site, wordedId));
+    throw wordedId === "tooManyAttemptsLater"
+      ? shopperError("RATE_LIMITED", 429, wordedId)
+      : shopperBadRequest(wordedId);
   }
   if (!data.user) {
     if (isFormPost) return fail(await shopperWords(site, "signUpIncomplete"));
-    throw badRequest("Sign-up did not return a user");
+    throw shopperBadRequest("signUpIncomplete");
   }
 
   /**
@@ -136,7 +158,7 @@ export const POST = handler(async (req, { params }) => {
     // the page needs to say which one happened.
     const note =
       data.session === null
-        ? "?notice=" + encodeURIComponent("Check your email to confirm your address.")
+        ? "?notice=" + encodeURIComponent(await shopperWords(site, "checkEmailToConfirm"))
         : "";
     return NextResponse.redirect(`${account}${note}`, { status: 303 });
   }

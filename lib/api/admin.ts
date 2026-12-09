@@ -12,7 +12,7 @@ import { apiDelete, apiGet, apiPost, buildQuery } from "./client";
  * `503 CONFIGURATION_REQUIRED`. `MeResponse.operator` says whether to show
  * the way in; it grants nothing.
  *
- * The screens live under `/admin` (`app/(admin)/`) — **not** under the
+ * The screens live under `/admin` (`app/(platform)/(admin)/`) — **not** under the
  * merchant dashboard and never linked from merchant navigation except for the
  * operator-only link the sidebar shows when `me.operator` is true. It is not a
  * merchant feature.

@@ -9,6 +9,9 @@ import { assertAccess } from "./memberships";
 import { priceCart, productOnSite, unitPriceOf, type PricedCart } from "./pricing";
 import { variants } from "../db";
 import { translateCartLines } from "@/lib/i18n/cart";
+import { shopperErrorText, type ShopperErrorId } from "@/lib/i18n/errors";
+import type { DiscountRejection } from "./discounts";
+import type { MoneyComponent } from "./pricing";
 
 /**
  * Cart service (§18.4).
@@ -298,9 +301,50 @@ export function serializeCart(cart: Cart, priced: PricedCart) {
  * priced: the order this cart becomes is snapshotted from `priceCart`, in the
  * store's own language.
  */
-export async function cartResponse(cart: Cart, opts: { language?: string | null } = {}) {
+export async function cartResponse(
+  cart: Cart,
+  opts: { language?: string | null; storeLanguage?: string | null } = {},
+) {
   const priced = await priceCart(cart);
   const body = serializeCart(cart, priced);
-  if (!opts.language) return body;
-  return { ...body, lines: await translateCartLines(cart.siteId, opts.language, body.lines) };
+  /**
+   * The tax and shipping notes are Markii's sentences, so they follow the
+   * shopper's language, or the store's own when that is not English. Shipping
+   * rate and zone names inside them are the merchant's and stay as written.
+   */
+  const words = opts.language ?? opts.storeLanguage ?? null;
+  const worded = {
+    ...body,
+    tax: wordNote(body.tax, words),
+    shipping: wordNote(body.shipping, words),
+    rejectedCodes: body.rejectedCodes.map((r) => ({ ...r, reason: wordRejection(r.reason, words) })),
+  };
+  if (!opts.language) return worded;
+  return { ...worded, lines: await translateCartLines(cart.siteId, opts.language, body.lines) };
+}
+
+const REJECTION_WORDS: Record<DiscountRejection["code"], ShopperErrorId> = {
+  not_found: "discountNotFound",
+  disabled: "discountDisabled",
+  not_started: "discountNotStarted",
+  expired: "discountExpired",
+  below_minimum: "discountBelowMinimum",
+  usage_limit_reached: "discountUsageLimit",
+  customer_limit_reached: "discountCustomerLimit",
+  not_eligible: "discountNotEligible",
+  no_matching_items: "discountNoMatch",
+  does_not_combine: "discountNoCombine",
+};
+
+/** Why a code did not apply, in `lang`. `code` and the numbers beside it never change. */
+function wordRejection(reason: DiscountRejection, lang: string | null): DiscountRejection {
+  if (!lang || lang === "en") return reason;
+  return { ...reason, message: shopperErrorText(REJECTION_WORDS[reason.code], {}, lang) };
+}
+
+/** A money component with its note in `lang`, and without the wording it came from. */
+function wordNote<M extends MoneyComponent>(component: M, lang: string | null): M {
+  const { noteWording, ...rest } = component;
+  if (!noteWording || !lang || lang === "en") return rest as M;
+  return { ...rest, note: shopperErrorText(noteWording.id, noteWording.vars, lang) } as M;
 }

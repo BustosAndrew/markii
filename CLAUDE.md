@@ -164,7 +164,7 @@ Registry actions `platform.suspendOrg`/`unsuspendOrg` with a new **`operator`** 
 role resolves to). Suspension is a timestamp derived into standing **ahead of billing** — paying
 does not lift it — answering `403 ACCOUNT_SUSPENDED` to writes while reads and `billing.*` stay
 open. It lands in the merchant's own audit log as "Markii operator", reason included. **The
-screens exist**: `/admin` (`app/(admin)/`) — overview, organizations, sign-ups, suspend/reinstate —
+screens exist**: `/admin` (`app/(platform)/(admin)/`) — overview, organizations, sign-ups, suspend/reinstate —
 shown to operators only via `me.operator`. **Production operator is `support@markii.shop`.**
 Operators can also **reset a member's MFA** (`platform.resetMfa`, 2026-09-25): factors deleted
 via Supabase's admin API, codes voided, every session ended, notice mailed to the account email.
@@ -766,7 +766,7 @@ leaves it**. Translations are rows in `content_translations` (text only, live wh
 from their published copy, `outdated` derived from a source hash); fixed labels are
 `@markii/renderer/i18n`, **and a new storefront string goes into every catalogue** — a unit test holds
 them complete. **A new block with text props joins `NODE_TEXT_PROPS`** (`lib/i18n/content.ts`) or its
-text cannot be translated. `<html lang>` stays the root layout's. **Since 2026-12-05** option names and values, forms (`kind: "form"`), cart lines and
+text cannot be translated. **Since 2026-12-05** option names and values, forms (`kind: "form"`), cart lines and
 search follow the shopper's language too. **Option and choice translations are labels, never values**
 — a variant is still matched on, and a form still posts, the original — and a translated list of
 choices shows only while `current`, since it is matched by position. Cart lines are renamed in the
@@ -779,7 +779,7 @@ null is the store's own language. **A completed checkout now sends its own recei
 `sendCompletionMail` from `completeCheckout`, once, whichever caller won; card orders had sent none.
 **Prices follow the page language** (2026-12-07): pass `data.locale` to `formatPrice` / `ProductCard`
 / the islands — **a new storefront price must take it**, or that page and its cart disagree; agent
-documents deliberately call it without one. Shopper account mail follows `user_metadata.lang`. **Storefront refusals are worded too** (`lib/i18n/errors.ts`): throw `shopperConflict`/`shopperNotFound`/… from `lib/api.ts`, or `shopperWords()` for a built response — **a new shopper-facing message goes into every catalogue** (a test holds keys and placeholders), and a client acts on `code`/`details`, never on `message`.
+documents deliberately call it without one. Shopper account mail follows `user_metadata.lang`. **Storefront refusals are worded too** (`lib/i18n/errors.ts`): throw `shopperConflict`/`shopperNotFound`/… from `lib/api.ts`, or `shopperWords()` for a built response — **a new shopper-facing message goes into every catalogue** (a test holds keys and placeholders), and a client acts on `code`/`details`, never on `message`. **Cart notes, discount rejections, line issues (`cause`), downloads (falling back to the order's language), form errors, zod's and the 500's sentence, Supabase sign-up refusals and the throttle's 429 follow too** — markers carry a sentence id (`noteWording`, `wording`) and the route words it. **`<html lang>` is the page's**: storefronts have their own root layout (`app/%5Fsites/[site]/layout.tsx`) and Markii's own pages share one under `app/(platform)/` — **a new platform route group goes inside `(platform)`**, and fonts/CSS live in `app/root-html.tsx`. The read API (§23) is not translated.
 
 **Still planned:** everything in §10–15 and §19–21.
 
@@ -969,7 +969,7 @@ beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
 ## Architecture
 
 - `app/api/` — dashboard REST API (contract: `docs/API.md`)
-- `app/(dashboard)/` — merchant admin UI. Today: overview, inventory, categories, products,
+- `app/(platform)/(dashboard)/` — merchant admin UI. Today: overview, inventory, categories, products,
   websites, analytics, finances, integrations. Planned: catalog, collections, customers, orders,
   discounts, channels, test-lab, health, automations, **site builder**, settings (team, billing,
   tax, shipping, domains) — with redirects from `inventory` → `catalog` and

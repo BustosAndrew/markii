@@ -6,7 +6,7 @@ import { loadStore } from "@/lib/commerce/cart";
 import { cancelMembershipRenewal } from "@/lib/commerce/membership-billing";
 import { customerMemberships, customers, db, membershipTiers } from "@/lib/db";
 import { shopperLanguage } from "@/lib/i18n/cart";
-import { shopperWords } from "@/lib/i18n/error-language";
+import { shopperDate, shopperWords } from "@/lib/i18n/error-language";
 import { getIntegration } from "@/lib/integrations";
 import { storefrontUrl } from "@/lib/queries";
 
@@ -113,7 +113,7 @@ async function cancelRenewal(slug: string, id: string) {
     message: accessEndsAt
       ? await shopperWords(site, "renewalStoppedUntil", {
           tier: membership.tierName,
-          date: accessEndsAt.toISOString().slice(0, 10),
+          date: await shopperDate(site, accessEndsAt),
         })
       : await shopperWords(site, "renewalStopped", { tier: membership.tierName }),
     tierName: membership.tierName,

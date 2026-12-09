@@ -3,11 +3,14 @@ import { NextResponse } from "next/server";
 import { handler, notFound } from "@/lib/api";
 import { checkRedeemable } from "@/lib/commerce/delivery";
 import { siteHalted } from "@/lib/billing/standing-guard";
-import { db, digitalAssets, downloadEvents, downloadGrants, sites } from "@/lib/db";
+import { db, digitalAssets, downloadEvents, downloadGrants, orders, sites } from "@/lib/db";
+import { shopperErrorText, type ErrorVars, type ShopperErrorId } from "@/lib/i18n/errors";
+import { LANGUAGE_HEADER } from "@/lib/i18n/header";
+import { isLanguageCode, languageInfo } from "@markii/renderer/languages";
 import { DOWNLOAD_RATE_LIMIT, rateLimitHeaders } from "@/lib/rate-limit";
 import { consumeRateLimit } from "@/lib/rate-limit-store";
 import { isStorageConfigured, signedDownloadUrl } from "@/lib/storage";
-import { downloadLimitKey, retryWindowCopy } from "@/lib/storefront/fair-use";
+import { downloadLimitKey, retryWindowWording } from "@/lib/storefront/fair-use";
 
 /**
  * `GET /_sites/:site/download/:token` (§18.8) — redeem a download grant.
@@ -31,6 +34,28 @@ export const GET = handler(async (req, { params }) => {
   if (!store) throw notFound("Store");
 
   /**
+   * The language every refusal below is worded in (D55). The link is opened
+   * from a receipt, usually with no `/{code}/` in it, so after the path's own
+   * language comes **the one the order was placed in** — the receipt's — and
+   * then the store's. `code`, status and `details` never change with it.
+   */
+  const [placed] = await db
+    .select({ language: orders.language })
+    .from(downloadGrants)
+    .leftJoin(orders, eq(orders.id, downloadGrants.orderId))
+    .where(eq(downloadGrants.token, token))
+    .limit(1);
+  const offered = (code: string | null | undefined): code is string =>
+    isLanguageCode(code) && (code === store.defaultLanguage || (store.languages ?? []).includes(code));
+  const requested = req.headers.get(LANGUAGE_HEADER);
+  const lang = offered(requested)
+    ? requested
+    : offered(placed?.language)
+      ? placed.language
+      : store.defaultLanguage;
+  const say = (id: ShopperErrorId, vars: ErrorVars = {}) => shopperErrorText(id, vars, lang);
+
+  /**
    * **A halted store serves no downloads**, by the same rule that stops it
    * taking orders and renewing memberships.
    *
@@ -46,12 +71,8 @@ export const GET = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFLICT",
-          message: "This store is temporarily unavailable, so downloads are paused.",
-          details: {
-            resolution:
-              "Your download has not been used up and this link still works. " +
-              "Try again once the store is back.",
-          },
+          message: say("downloadsPaused"),
+          details: { resolution: say("downloadsPausedResolution") },
         },
       },
       { status: 409 },
@@ -63,12 +84,8 @@ export const GET = handler(async (req, { params }) => {
       {
         error: {
           code: "CONFIGURATION_REQUIRED",
-          message: "Downloads are not available on this store yet.",
-          details: {
-            resolution:
-              "File storage is not configured for this deployment. The purchase is recorded and " +
-              "the download will work once it is — no need to buy again.",
-          },
+          message: say("downloadsUnavailable"),
+          details: { resolution: say("downloadsUnavailableResolution") },
         },
       },
       { status: 503 },
@@ -91,7 +108,7 @@ export const GET = handler(async (req, { params }) => {
     .from(downloadGrants)
     .where(eq(downloadGrants.token, token))
     .limit(1);
-  if (!grantRef) throw notFound("Download");
+  if (!grantRef) throw notFoundIn();
 
   const fairUse = await consumeRateLimit(downloadLimitKey(grantRef.id), DOWNLOAD_RATE_LIMIT);
   if (!fairUse.allowed) {
@@ -99,12 +116,13 @@ export const GET = handler(async (req, { params }) => {
       {
         error: {
           code: "RATE_LIMITED",
-          message: `This download link has been used ${DOWNLOAD_RATE_LIMIT.limit} times today.`,
+          message: say("downloadDailyLimit", { limit: DOWNLOAD_RATE_LIMIT.limit }),
           details: {
             retryAfterSeconds: fairUse.retryAfterSeconds,
-            resolution:
-              `The link still works and this attempt was not counted against your downloads. ` +
-              `Try again in ${retryWindowCopy(fairUse.retryAfterSeconds)}.`,
+            resolution: (() => {
+              const w = retryWindowWording(fairUse.retryAfterSeconds);
+              return say(w.id, w.vars);
+            })(),
           },
         },
       },
@@ -178,15 +196,15 @@ export const GET = handler(async (req, { params }) => {
     return { kind: "ok" as const, asset, grant: updated };
   });
 
-  if (outcome.kind === "not_found") throw notFound("Download");
+  if (outcome.kind === "not_found") throw notFoundIn();
 
   if (outcome.kind === "asset_gone") {
     return NextResponse.json(
       {
         error: {
           code: "GONE",
-          message: "This file is no longer available from the store.",
-          details: { resolution: "Contact the store — your purchase is still on record." },
+          message: say("fileGone"),
+          details: { resolution: say("fileGoneResolution") },
         },
       },
       { status: 410 },
@@ -198,7 +216,7 @@ export const GET = handler(async (req, { params }) => {
       {
         error: {
           code: outcome.refusal.code.toUpperCase(),
-          message: outcome.refusal.message,
+          message: refusalText(outcome.refusal),
           details: {
             downloadCount: outcome.grant.downloadCount,
             downloadLimit: outcome.grant.downloadLimit,
@@ -232,12 +250,29 @@ export const GET = handler(async (req, { params }) => {
       {
         error: {
           code: "UPSTREAM_UNAVAILABLE",
-          message: "The download could not be prepared. This attempt has not been counted.",
+          message: say("downloadNotPrepared"),
           details: { reason: signed.message },
         },
       },
       { status: 502 },
     );
+  }
+
+  /** A 404 worded like every other refusal here — same code, same status. */
+  function notFoundIn() {
+    const e = notFound("Download");
+    e.message = say("downloadNotFound");
+    return e;
+  }
+
+  /** A redemption refusal in `lang`; a merchant's own revocation reason as they wrote it. */
+  function refusalText(refusal: NonNullable<ReturnType<typeof checkRedeemable>>): string {
+    if (!refusal.wording) return refusal.message;
+    if (refusal.code !== "expired") return say(refusal.wording.id, refusal.wording.vars);
+    const date = new Intl.DateTimeFormat(languageInfo(lang).locale, { dateStyle: "long", timeZone: "UTC" }).format(
+      refusal.expiresAt,
+    );
+    return say("downloadExpired", { date });
   }
 
   return NextResponse.redirect(signed.url, {

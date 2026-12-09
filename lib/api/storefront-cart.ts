@@ -59,7 +59,18 @@ export type CartLine = {
   lineTotalMinor: number;
   requiresShipping?: boolean;
   imageUrl?: string | null;
+  /** What the shopper must be told about this line (see `CartIssue`). */
+  issues?: CartIssue[];
 };
+
+/**
+ * A problem with one line. `reason` is English; a storefront words the issue
+ * from `code`, `cause` and the numbers, in the shopper's language.
+ */
+export type CartIssue =
+  | { code: "price_changed"; wasMinor: number; nowMinor: number }
+  | { code: "unavailable"; reason: string; cause?: "removed" | "not_for_sale" | "option_gone" }
+  | { code: "insufficient_stock"; available: number; requested: number };
 
 export type StorefrontCart = {
   token: string;
@@ -82,7 +93,8 @@ export type StorefrontCart = {
   rejectedCodes: unknown[];
   totalMinor: number;
   totalState: "final" | "provisional";
-  issues: { code: string; reason: string }[];
+  /** Blocking problems across the cart — never `price_changed`. */
+  issues: CartIssue[];
   expiresAt: string;
   updatedAt: string;
 };
@@ -109,7 +121,16 @@ async function parseError(res: Response): Promise<ApiClientError> {
   let message = res.statusText || "Request failed";
   let details: unknown;
   try {
-    const body = (await res.json()) as ApiErrorBody;
+    const body = (await res.json()) as ApiErrorBody & {
+      codeResult?: { reason?: { code?: string; message?: string } };
+    };
+    // A refused discount code answers 422 with the cart and `codeResult.reason`
+    // rather than an `error` — the reason is what the shopper should read.
+    const refused = body?.codeResult?.reason;
+    if (!body?.error && refused?.message) {
+      code = refused.code || code;
+      message = sanitizePublicCopy(refused.message) || message;
+    }
     if (body?.error) {
       code = body.error.code || code;
       message = sanitizePublicCopy(body.error.message || message) || message;

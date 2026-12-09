@@ -102,3 +102,23 @@ describe("newGrantToken", () => {
     for (let i = 0; i < 50; i++) expect(newGrantToken()).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 });
+
+/** Redemption refusals carry a sentence id for the storefront to word (D55). */
+describe("checkRedeemable wording", () => {
+  it("words a limit with its numbers", () => {
+    const refusal = checkRedeemable(grant({ downloadLimit: 5, downloadCount: 5 }));
+    expect(refusal?.wording).toEqual({ id: "downloadLimitReached", vars: { count: 5, limit: 5 } });
+  });
+
+  it("carries the expiry so the date can be written in the shopper's locale", () => {
+    const expiresAt = new Date("2026-01-02T00:00:00Z");
+    const refusal = checkRedeemable(grant({ expiresAt }), new Date("2026-02-01T00:00:00Z"));
+    expect(refusal?.code).toBe("expired");
+    expect(refusal?.code === "expired" && refusal.expiresAt).toEqual(expiresAt);
+  });
+
+  it("leaves a merchant's own revocation reason unworded, so it is shown as written", () => {
+    expect(checkRedeemable(grant({ revokedAt: new Date(), revokedReason: "refunded" }))?.wording).toBeUndefined();
+    expect(checkRedeemable(grant({ revokedAt: new Date() }))?.wording?.id).toBe("downloadRevoked");
+  });
+});

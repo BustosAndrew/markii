@@ -53,7 +53,7 @@ export const GET = handler(async (_req, { params }) => {
   const { site: slug, token } = await params;
   const site = await loadStore(slug);
   const cart = await loadCart(site, token);
-  return NextResponse.json(await cartResponse(cart, { language: await shopperLanguage(site) }));
+  return NextResponse.json(await cartResponse(cart, { language: await shopperLanguage(site), storeLanguage: site.defaultLanguage }));
 });
 
 export const PATCH = handler(async (req, { params }) => {
@@ -98,5 +98,5 @@ export const PATCH = handler(async (req, { params }) => {
     });
   }
 
-  return NextResponse.json(await cartResponse(cart, { language }));
+  return NextResponse.json(await cartResponse(cart, { language, storeLanguage: site.defaultLanguage }));
 });

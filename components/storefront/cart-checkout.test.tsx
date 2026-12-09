@@ -60,7 +60,7 @@ vi.mock("@/lib/api/storefront-cart", async (importOriginal) => ({
  */
 vi.mock("@stripe/stripe-js", () => ({ loadStripe: vi.fn(async () => null) }));
 
-const { CartCheckout } = await import("./cart-checkout");
+const { CartCheckout, issueMessages } = await import("./cart-checkout");
 
 /** A cart of 2 × $50.00 with $8.00 shipping — the basket used for every case. */
 function cartWith(tax: StorefrontCart["tax"], totalMinor: number): StorefrontCart {
@@ -336,5 +336,42 @@ describe("storefront cart sign-in for memberships", () => {
 
     await waitFor(() => expect(document.body.textContent).toContain("this store cannot take payments yet."));
     expect(document.body.textContent).not.toContain("Open your account to sign in");
+  });
+});
+
+/**
+ * Why the cart cannot check out, in the shopper's language (D55). This printed
+ * each issue's English `reason` — and a stock shortage has no `reason`, so it
+ * rendered as an empty bullet in every language.
+ */
+describe("storefront cart issues", () => {
+  const withIssues = (issues: unknown[], title = "Chemise en lin") =>
+    ({
+      ...cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800),
+      lines: [{ id: 1, productId: 1, variantId: null, title, quantity: 3, unitPriceMinor: 0, lineTotalMinor: 0, issues }],
+      issues: issues.filter((i) => (i as { code: string }).code !== "price_changed"),
+    }) as unknown as StorefrontCart;
+
+  it("names the item and the numbers when stock ran short", () => {
+    const cart = withIssues([{ code: "insufficient_stock", available: 1, requested: 3 }]);
+    expect(issueMessages(cart, labelsFor("fr").cart)).toEqual([
+      "Il ne reste que 1 « Chemise en lin » — vous en avez 3 dans votre panier.",
+    ]);
+  });
+
+  it("says why an item is unavailable from its cause, not the English reason", () => {
+    const l = labelsFor("fr").cart;
+    expect(issueMessages(withIssues([{ code: "unavailable", reason: "no longer for sale", cause: "not_for_sale" }]), l)[0]).toContain("Chemise en lin");
+    expect(issueMessages(withIssues([{ code: "unavailable", reason: "removed", cause: "removed" }]), l)).toEqual([l.issueRemoved]);
+    expect(issueMessages(withIssues([{ code: "unavailable", reason: "this option is no longer offered", cause: "option_gone" }]), l)[0]).not.toContain("option is no longer offered");
+  });
+
+  it("never shows a price change as a blocker", () => {
+    expect(issueMessages(withIssues([{ code: "price_changed", wasMinor: 1, nowMinor: 2 }]), labelsFor("fr").cart)).toEqual([]);
+  });
+
+  it("renders the worded issue in the island", async () => {
+    await renderCart(withIssues([{ code: "insufficient_stock", available: 1, requested: 3 }], "Linen shirt"));
+    expect(document.body.textContent).toContain("Only 1 of “Linen shirt” left — you have 3 in your cart.");
   });
 });

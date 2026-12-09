@@ -44,5 +44,5 @@ export const POST = handler(async (req, { params }) => {
     });
   }
 
-  return NextResponse.json(await cartResponse(cart, { language }), { status: 201 });
+  return NextResponse.json(await cartResponse(cart, { language, storeLanguage: site.defaultLanguage }), { status: 201 });
 });

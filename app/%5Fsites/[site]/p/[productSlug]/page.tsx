@@ -143,7 +143,7 @@ export default async function ProductPage({ params }: Props) {
         tree={template.tree}
         documentId={template.id}
         before={productLd}
-        scope={{ product: productView(dbProduct, { baseUrl, categories: cats, products: prods, locale: data.locale }) }}
+        scope={{ product: productView(dbProduct, { baseUrl, categories: cats, products: prods, locale: data.locale, labels: data.labels.product }) }}
         extra={{
           product: {
             record: dbProduct,

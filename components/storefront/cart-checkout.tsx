@@ -29,10 +29,43 @@ import {
   readCartToken,
   writeCartToken,
   removeDiscount,
+  type CartIssue,
   type StorefrontCart,
   setCartLanguage,
 } from "@/lib/api/storefront-cart";
 import "./cart-island.css";
+
+/**
+ * The cart's blocking problems in the shopper's language, one per line.
+ *
+ * Worded from each line's own issues so the item can be named — its title is
+ * already in the shopper's language. `cart.issues` is the fallback for a
+ * server that does not send them per line.
+ */
+export function issueMessages(cart: StorefrontCart, l: CartLabels): string[] {
+  const out: string[] = [];
+  for (const line of cart.lines) {
+    for (const issue of line.issues ?? []) {
+      const message = issueMessage(issue, line.title, l);
+      if (message) out.push(message);
+    }
+  }
+  if (out.length > 0) return out;
+  return cart.issues.map((issue) => issueMessage(issue, "", l) ?? "").filter(Boolean);
+}
+
+function issueMessage(issue: CartIssue, item: string, l: CartLabels): string | null {
+  switch (issue.code) {
+    case "price_changed":
+      return null;
+    case "insufficient_stock":
+      return fill(l.issueStock, { item, available: issue.available, requested: issue.requested });
+    case "unavailable":
+      if (issue.cause === "removed" || !item) return l.issueRemoved;
+      if (issue.cause === "option_gone") return fill(l.issueOptionGone, { item });
+      return fill(l.issueNotForSale, { item });
+  }
+}
 
 const stripeCache = new Map<string, Promise<Stripe | null>>();
 
@@ -440,8 +473,8 @@ export function CartCheckout({
 
         {cart.issues.length > 0 ? (
           <ul className="sf-error">
-            {cart.issues.map((i) => (
-              <li key={`${i.code}-${i.reason}`}>{i.reason}</li>
+            {issueMessages(cart, l).map((message, i) => (
+              <li key={i}>{message}</li>
             ))}
           </ul>
         ) : null}

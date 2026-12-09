@@ -5,7 +5,7 @@ import { db, formBlocklist, formSubmissions, siteForms, type SiteForm } from "@/
 import { sendPlatformMail } from "@/lib/email";
 import { consumeRateLimit } from "@/lib/rate-limit-store";
 import type { RateLimitDecision, RateLimitPolicy } from "@/lib/rate-limit";
-import { FORM_RATE_LIMITS, blockedBy, candidatePatterns, formLimitKeys, notificationText, parseSubmission } from "./rules";
+import { FORM_RATE_LIMITS, blockedBy, candidatePatterns, formLimitKeys, notificationText, parseSubmission, type FieldError } from "./rules";
 import type { RenderForm } from "@markii/renderer/forms";
 import { applyForm } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
@@ -31,7 +31,7 @@ import { translationsFor } from "@/lib/i18n/queries";
 export type SubmitOutcome =
   | { ok: true; submissionId: number; notify: "sent" | "failed" | "off" }
   | { ok: false; reason: "rate_limited"; decision: RateLimitDecision; policy: RateLimitPolicy }
-  | { ok: false; reason: "invalid"; errors: { field: string; message: string }[] }
+  | { ok: false; reason: "invalid"; errors: FieldError[] }
   | { ok: false; reason: "refused" };
 
 export async function formByHandle(siteId: number, handle: string): Promise<SiteForm | null> {

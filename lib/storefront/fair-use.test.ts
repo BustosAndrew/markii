@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   downloadLimitKey,
   retryWindowCopy,
+  retryWindowWording,
   storefrontLimitKey,
   storefrontSlugFromPath,
   throttledStorefrontBody,
@@ -86,5 +87,26 @@ describe("copy", () => {
     expect(retryWindowCopy(61)).toBe("2 minutes");
     expect(retryWindowCopy(3600)).toBe("1 hour");
     expect(retryWindowCopy(5 * 3600 + 1)).toBe("6 hours");
+  });
+});
+
+/** What a throttled shopper and a throttled download read, in their language (D55). */
+describe("fair use in the shopper's language", () => {
+  it("words the shopper's sentence and leaves the agents' note in English", () => {
+    const body = throttledStorefrontBody(30, "fr");
+    expect(body).toContain("Réessayez dans 30 s.");
+    expect(body).toContain("/llms.txt");
+    expect(body).not.toContain("Too many requests");
+  });
+
+  it("stays English with no language", () => {
+    expect(throttledStorefrontBody(30)).toContain("Retry in 30s.");
+  });
+
+  it("picks the singular sentence for one unit and carries the count otherwise", () => {
+    expect(retryWindowWording(1)).toEqual({ id: "downloadRetryMinute", vars: {} });
+    expect(retryWindowWording(61)).toEqual({ id: "downloadRetryMinutes", vars: { count: 2 } });
+    expect(retryWindowWording(3600)).toEqual({ id: "downloadRetryHour", vars: {} });
+    expect(retryWindowWording(5 * 3600 + 1)).toEqual({ id: "downloadRetryHours", vars: { count: 6 } });
   });
 });

@@ -561,6 +561,18 @@ permissions problem, so neither should show the step-up modal or "your role cann
 > store's own), so **never match on `error.message`** — use `code` and `details`. The subscription
 > checkout's sign-in refusal has `details.reason: "sign_in_required"`; `isSignInRequired()` in
 > `lib/api/storefront-cart.ts` reads it. Dashboard and MCP errors are unchanged (English).
+>
+> **2026-12-07 (last):** the rest of the storefront's text follows too.
+>
+> - `StorefrontCart.tax.note`, `.shipping.note` and `rejectedCodes[].reason.message` arrive worded.
+> - `CartLine.issues?: CartIssue[]` is typed now, and an `unavailable` issue has `cause`. Word issues
+>   from labels with `issueMessages()` in `cart-checkout.tsx`, never from `reason` (English).
+> - A refused discount code's 422 surfaces `codeResult.reason.message` as the `ApiClientError`
+>   message; it used to be "Unprocessable Entity".
+> - **Route move:** the four dashboard/marketing route groups now live under `app/(platform)/`, with
+>   one root layout `app/(platform)/layout.tsx`. URLs are unchanged. Storefronts have their own root
+>   layout (`<html lang>`). Fonts, CSS and viewport are shared in `app/root-html.tsx`, so change them
+>   there, not in a layout.
 
 Contract: `docs/API.md` §30; typed client `lib/api/translations.ts`. **Needs migration 0057** — until
 it is applied every route and action here answers 500. The storefront side is done (prefixed routes,
@@ -1187,7 +1199,7 @@ reason on standing — the merchant reads the grounds in **their own audit log**
 "Markii"). **A minimal branch was added to `trial-banner.tsx`** so the compiler and the merchant
 both see the right thing — restyle it as you see fit; the copy rules above are the constraint.
 
-**The operator screens are built** — `app/(admin)/admin/*`: overview, organizations, sign-ups,
+**The operator screens are built** — `app/(platform)/(admin)/admin/*`: overview, organizations, sign-ups,
 and the org page with `components/admin/suspend-controls.tsx`. Own shell (`components/admin/
 admin-shell.tsx`), own layout with the same sign-in → MFA gate as the dashboard, then
 `me.operator` (new on `MeResponse`): a non-operator sees a plain "not a platform operator" page.
@@ -1793,7 +1805,7 @@ the refusal honestly; do not mock past it.
   matches.
 
 Backend files (`app/api/`, `lib/db/`, `lib/billing/`, `lib/commerce/`, `lib/actions/`, `drizzle/`)
-and frontend files (`app/(dashboard)/`, `components/`, `lib/api/`) are otherwise disjoint, so the
+and frontend files (`app/(platform)/(dashboard)/`, `components/`, `lib/api/`) are otherwise disjoint, so the
 two streams do not collide in practice.
 
 ---

@@ -39,6 +39,8 @@ export function fillNodes(template: string, vars: Record<string, ReactNode>): Re
 
 const EN = {
   nav: {
+    subcategories: "Subcategories",
+    announcement: "Announcement",
     search: "Search",
     searchProducts: "Search products",
     account: "Account",
@@ -76,6 +78,10 @@ const EN = {
     joinWith: "Join with {products}.",
   },
   cart: {
+    issueRemoved: "An item in your cart is no longer available.",
+    issueNotForSale: "“{item}” is no longer for sale.",
+    issueOptionGone: "The option you chose for “{item}” is no longer offered.",
+    issueStock: "Only {available} of “{item}” left — you have {requested} in your cart.",
     loading: "Loading cart…",
     subscriptionStarted: "Subscription started",
     subscriptionConfirming: "Your payment is confirming. Membership access begins once the first invoice is paid — it may take a moment.",
@@ -172,6 +178,7 @@ const EN = {
     foundMany: "{count} products found.",
   },
   blog: {
+    pageTitle: "{title} (page {page})",
     blog: "Blog",
     noPosts: "No posts yet.",
     newer: "← Newer posts",
@@ -196,6 +203,11 @@ const EN = {
     backToStore: "← Back to the store",
   },
   store: {
+    agentReadable: "Agent-readable store — see {llms} and {agent}.",
+    welcome: "Welcome to {store}.",
+    agentReadableDescription: "{store} — agent-readable store",
+    notFound: "Page not found",
+    notFoundLead: "There is nothing at this address. It may have moved, or the link may be mistyped.",
     paused: "This store is temporarily paused. Please check back later.",
   },
 };
@@ -205,6 +217,8 @@ type Catalogue = { [G in keyof StoreLabels]: { [K in keyof StoreLabels[G]]: stri
 
 const ES: Catalogue = {
   nav: {
+    subcategories: "Subcategorías",
+    announcement: "Anuncio",
     search: "Buscar",
     searchProducts: "Buscar productos",
     account: "Cuenta",
@@ -242,6 +256,10 @@ const ES: Catalogue = {
     joinWith: "Hazte miembro con {products}.",
   },
   cart: {
+    issueRemoved: "Un artículo de tu carrito ya no está disponible.",
+    issueNotForSale: "“{item}” ya no está a la venta.",
+    issueOptionGone: "La opción que elegiste para “{item}” ya no se ofrece.",
+    issueStock: "Solo quedan {available} de “{item}” y tienes {requested} en tu carrito.",
     loading: "Cargando el carrito…",
     subscriptionStarted: "Suscripción iniciada",
     subscriptionConfirming: "Tu pago se está confirmando. El acceso de miembro comienza cuando se paga la primera factura; puede tardar un momento.",
@@ -338,6 +356,7 @@ const ES: Catalogue = {
     foundMany: "{count} productos encontrados.",
   },
   blog: {
+    pageTitle: "{title} (página {page})",
     blog: "Blog",
     noPosts: "Todavía no hay publicaciones.",
     newer: "← Publicaciones más recientes",
@@ -362,12 +381,19 @@ const ES: Catalogue = {
     backToStore: "← Volver a la tienda",
   },
   store: {
+    agentReadable: "Tienda legible para agentes: consulta {llms} y {agent}.",
+    welcome: "Te damos la bienvenida a {store}.",
+    agentReadableDescription: "{store}: tienda legible para agentes",
+    notFound: "Página no encontrada",
+    notFoundLead: "No hay nada en esta dirección. Puede que se haya movido o que el enlace esté mal escrito.",
     paused: "Esta tienda está en pausa temporalmente. Vuelve más tarde.",
   },
 };
 
 const FR: Catalogue = {
   nav: {
+    subcategories: "Sous-catégories",
+    announcement: "Annonce",
     search: "Rechercher",
     searchProducts: "Rechercher des produits",
     account: "Compte",
@@ -405,6 +431,10 @@ const FR: Catalogue = {
     joinWith: "Devenez membre avec {products}.",
   },
   cart: {
+    issueRemoved: "Un article de votre panier n’est plus disponible.",
+    issueNotForSale: "« {item} » n’est plus en vente.",
+    issueOptionGone: "L’option choisie pour « {item} » n’est plus proposée.",
+    issueStock: "Il ne reste que {available} « {item} » — vous en avez {requested} dans votre panier.",
     loading: "Chargement du panier…",
     subscriptionStarted: "Abonnement démarré",
     subscriptionConfirming: "Votre paiement est en cours de confirmation. L’accès membre commence dès que la première facture est réglée, ce qui peut prendre un instant.",
@@ -501,6 +531,7 @@ const FR: Catalogue = {
     foundMany: "{count} produits trouvés.",
   },
   blog: {
+    pageTitle: "{title} (page {page})",
     blog: "Blog",
     noPosts: "Aucun article pour le moment.",
     newer: "← Articles plus récents",
@@ -525,12 +556,19 @@ const FR: Catalogue = {
     backToStore: "← Retour à la boutique",
   },
   store: {
+    agentReadable: "Boutique lisible par les agents — voir {llms} et {agent}.",
+    welcome: "Bienvenue chez {store}.",
+    agentReadableDescription: "{store} — boutique lisible par les agents",
+    notFound: "Page introuvable",
+    notFoundLead: "Il n’y a rien à cette adresse. La page a peut-être été déplacée, ou le lien est mal saisi.",
     paused: "Cette boutique est temporairement en pause. Revenez plus tard.",
   },
 };
 
 const DE: Catalogue = {
   nav: {
+    subcategories: "Unterkategorien",
+    announcement: "Ankündigung",
     search: "Suchen",
     searchProducts: "Produkte suchen",
     account: "Konto",
@@ -568,6 +606,10 @@ const DE: Catalogue = {
     joinWith: "Werde Mitglied mit {products}.",
   },
   cart: {
+    issueRemoved: "Ein Artikel in deinem Warenkorb ist nicht mehr verfügbar.",
+    issueNotForSale: "„{item}“ ist nicht mehr erhältlich.",
+    issueOptionGone: "Die Option, die du für „{item}“ gewählt hast, wird nicht mehr angeboten.",
+    issueStock: "Von „{item}“ sind nur noch {available} da – du hast {requested} im Warenkorb.",
     loading: "Warenkorb wird geladen…",
     subscriptionStarted: "Abonnement gestartet",
     subscriptionConfirming: "Deine Zahlung wird bestätigt. Der Mitgliederzugang beginnt, sobald die erste Rechnung bezahlt ist – das kann einen Moment dauern.",
@@ -664,6 +706,7 @@ const DE: Catalogue = {
     foundMany: "{count} Produkte gefunden.",
   },
   blog: {
+    pageTitle: "{title} (Seite {page})",
     blog: "Blog",
     noPosts: "Noch keine Beiträge.",
     newer: "← Neuere Beiträge",
@@ -688,12 +731,19 @@ const DE: Catalogue = {
     backToStore: "← Zurück zum Shop",
   },
   store: {
+    agentReadable: "Für Agenten lesbarer Shop – siehe {llms} und {agent}.",
+    welcome: "Willkommen bei {store}.",
+    agentReadableDescription: "{store} – für Agenten lesbarer Shop",
+    notFound: "Seite nicht gefunden",
+    notFoundLead: "Unter dieser Adresse gibt es nichts. Vielleicht wurde die Seite verschoben oder der Link ist falsch geschrieben.",
     paused: "Dieser Shop ist vorübergehend pausiert. Bitte schau später wieder vorbei.",
   },
 };
 
 const IT: Catalogue = {
   nav: {
+    subcategories: "Sottocategorie",
+    announcement: "Annuncio",
     search: "Cerca",
     searchProducts: "Cerca prodotti",
     account: "Account",
@@ -731,6 +781,10 @@ const IT: Catalogue = {
     joinWith: "Diventa membro con {products}.",
   },
   cart: {
+    issueRemoved: "Un articolo nel tuo carrello non è più disponibile.",
+    issueNotForSale: "“{item}” non è più in vendita.",
+    issueOptionGone: "L’opzione che hai scelto per “{item}” non è più disponibile.",
+    issueStock: "Restano solo {available} di “{item}”: nel carrello ne hai {requested}.",
     loading: "Caricamento del carrello…",
     subscriptionStarted: "Abbonamento attivato",
     subscriptionConfirming: "Il pagamento è in fase di conferma. L’accesso per i membri inizia quando viene pagata la prima fattura: potrebbe volerci un momento.",
@@ -827,6 +881,7 @@ const IT: Catalogue = {
     foundMany: "{count} prodotti trovati.",
   },
   blog: {
+    pageTitle: "{title} (pagina {page})",
     blog: "Blog",
     noPosts: "Ancora nessun articolo.",
     newer: "← Articoli più recenti",
@@ -851,12 +906,19 @@ const IT: Catalogue = {
     backToStore: "← Torna al negozio",
   },
   store: {
+    agentReadable: "Negozio leggibile dagli agenti: vedi {llms} e {agent}.",
+    welcome: "Benvenuto da {store}.",
+    agentReadableDescription: "{store}: negozio leggibile dagli agenti",
+    notFound: "Pagina non trovata",
+    notFoundLead: "Non c’è nulla a questo indirizzo. La pagina potrebbe essere stata spostata o il link potrebbe essere errato.",
     paused: "Questo negozio è temporaneamente in pausa. Torna più tardi.",
   },
 };
 
 const PT: Catalogue = {
   nav: {
+    subcategories: "Subcategorias",
+    announcement: "Aviso",
     search: "Pesquisar",
     searchProducts: "Pesquisar produtos",
     account: "Conta",
@@ -894,6 +956,10 @@ const PT: Catalogue = {
     joinWith: "Torne-se membro com {products}.",
   },
   cart: {
+    issueRemoved: "Um item do seu carrinho não está mais disponível.",
+    issueNotForSale: "“{item}” não está mais à venda.",
+    issueOptionGone: "A opção escolhida para “{item}” não é mais oferecida.",
+    issueStock: "Restam apenas {available} de “{item}” — você tem {requested} no carrinho.",
     loading: "Carregando o carrinho…",
     subscriptionStarted: "Assinatura iniciada",
     subscriptionConfirming: "Seu pagamento está sendo confirmado. O acesso de membro começa quando a primeira fatura for paga — isso pode levar um momento.",
@@ -990,6 +1056,7 @@ const PT: Catalogue = {
     foundMany: "{count} produtos encontrados.",
   },
   blog: {
+    pageTitle: "{title} (página {page})",
     blog: "Blog",
     noPosts: "Ainda não há publicações.",
     newer: "← Publicações mais recentes",
@@ -1014,12 +1081,19 @@ const PT: Catalogue = {
     backToStore: "← Voltar à loja",
   },
   store: {
+    agentReadable: "Loja legível por agentes — veja {llms} e {agent}.",
+    welcome: "Boas-vindas à {store}.",
+    agentReadableDescription: "{store} — loja legível por agentes",
+    notFound: "Página não encontrada",
+    notFoundLead: "Não há nada neste endereço. A página pode ter sido movida ou o link pode estar errado.",
     paused: "Esta loja está temporariamente pausada. Volte mais tarde.",
   },
 };
 
 const JA: Catalogue = {
   nav: {
+    subcategories: "サブカテゴリ",
+    announcement: "お知らせ",
     search: "検索",
     searchProducts: "商品を検索",
     account: "アカウント",
@@ -1057,6 +1131,10 @@ const JA: Catalogue = {
     joinWith: "{products}で会員になれます。",
   },
   cart: {
+    issueRemoved: "カート内の商品の一つが購入できなくなりました。",
+    issueNotForSale: "「{item}」は販売終了となりました。",
+    issueOptionGone: "「{item}」で選択したオプションは提供されなくなりました。",
+    issueStock: "「{item}」の在庫は残り{available}点です(カート内: {requested}点)。",
     loading: "カートを読み込んでいます…",
     subscriptionStarted: "定期購入を開始しました",
     subscriptionConfirming: "お支払いを確認しています。最初の請求のお支払いが完了すると会員アクセスが始まります。少し時間がかかる場合があります。",
@@ -1153,6 +1231,7 @@ const JA: Catalogue = {
     foundMany: "{count}件の商品が見つかりました。",
   },
   blog: {
+    pageTitle: "{title}({page}ページ目)",
     blog: "ブログ",
     noPosts: "まだ記事はありません。",
     newer: "← 新しい記事",
@@ -1177,6 +1256,11 @@ const JA: Catalogue = {
     backToStore: "← ストアに戻る",
   },
   store: {
+    agentReadable: "AIエージェントが読み取れるストアです。{llms} と {agent} をご覧ください。",
+    welcome: "{store}へようこそ。",
+    agentReadableDescription: "{store} — AIエージェントが読み取れるストア",
+    notFound: "ページが見つかりません",
+    notFoundLead: "このアドレスには何もありません。ページが移動したか、リンクが間違っている可能性があります。",
     paused: "このストアは一時的に休止しています。後ほどもう一度お越しください。",
   },
 };

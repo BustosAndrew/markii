@@ -181,11 +181,11 @@ function isFrameworkSignal(e: unknown): boolean {
   );
 }
 
-export function errorResponse(e: unknown): NextResponse {
+export function errorResponse(e: unknown, opts: { message?: string } = {}): NextResponse {
   if (isFrameworkSignal(e)) throw e;
   if (e instanceof ZodError) {
     return NextResponse.json(
-      { error: { code: "VALIDATION_ERROR", message: "Invalid input", details: e.issues } },
+      { error: { code: "VALIDATION_ERROR", message: opts.message ?? "Invalid input", details: e.issues } },
       { status: 400 },
     );
   }
@@ -209,7 +209,7 @@ export function errorResponse(e: unknown): NextResponse {
   console.error(e);
   // Never echo raw exception text — stacks and driver errors are for logs only.
   return NextResponse.json(
-    { error: { code: "INTERNAL", message: "Something went wrong." } },
+    { error: { code: "INTERNAL", message: opts.message ?? "Something went wrong." } },
     { status: 500 },
   );
 }
@@ -222,8 +222,16 @@ export function handler(fn: (req: Request, ctx: RouteCtx) => Promise<Response>) 
     try {
       return await fn(req, ctx);
     } catch (e) {
-      if (e instanceof ApiError && e.wording) await reword(e, req, ctx);
-      return errorResponse(e);
+      if (e instanceof ApiError) {
+        if (e.wording) await reword(e, req, ctx);
+        return errorResponse(e);
+      }
+      if (isFrameworkSignal(e)) throw e;
+      // zod's refusal and an unexpected failure have no wording of their own;
+      // on a storefront they get Markii's sentence in the shopper's language.
+      // zod's `details` stay as they are — machine-readable, never translated.
+      const id = e instanceof ZodError ? "invalidInput" : "somethingWentWrong";
+      return errorResponse(e, { message: (await storefrontText(id, req, ctx)) ?? undefined });
     }
   };
 }
@@ -235,6 +243,16 @@ export function handler(fn: (req: Request, ctx: RouteCtx) => Promise<Response>) 
  * it. A failure here leaves the English standing: the wording is a courtesy,
  * the refusal is the answer.
  */
+async function storefrontText(id: ShopperErrorId, req: Request, ctx: RouteCtx): Promise<string | null> {
+  try {
+    const { storefrontErrorLanguage } = await import("@/lib/i18n/error-language");
+    const lang = await storefrontErrorLanguage(req, ctx);
+    return lang ? shopperErrorText(id, {}, lang) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function reword(e: ApiError, req: Request, ctx: RouteCtx): Promise<void> {
   try {
     const { storefrontErrorLanguage } = await import("@/lib/i18n/error-language");

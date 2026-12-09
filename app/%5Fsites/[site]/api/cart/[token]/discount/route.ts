@@ -42,7 +42,7 @@ export const POST = handler(async (req, { params }) => {
       .where(eq(carts.id, cart.id))
       .returning();
     return NextResponse.json({
-      ...(await cartResponse(updated, { language: await shopperLanguage(site) })),
+      ...(await cartResponse(updated, { language: await shopperLanguage(site), storeLanguage: site.defaultLanguage })),
       codeResult: { code: normalized, removed: true },
     });
   }
@@ -59,7 +59,7 @@ export const POST = handler(async (req, { params }) => {
     .where(eq(carts.id, cart.id))
     .returning();
 
-  const response = await cartResponse(withCode, { language: await shopperLanguage(site) });
+  const response = await cartResponse(withCode, { language: await shopperLanguage(site), storeLanguage: site.defaultLanguage });
   const rejection = response.rejectedCodes.find((r) => r.code === normalized);
   const applied = response.discounts.find((d) => d.code === normalized);
 
@@ -71,7 +71,7 @@ export const POST = handler(async (req, { params }) => {
       .returning();
     return NextResponse.json(
       {
-        ...(await cartResponse(reverted, { language: await shopperLanguage(site) })),
+        ...(await cartResponse(reverted, { language: await shopperLanguage(site), storeLanguage: site.defaultLanguage })),
         // `reason` stays nested: it has its own `code` field naming the *kind*
         // of rejection, which flattening would silently overwrite with the
         // discount code the shopper typed.

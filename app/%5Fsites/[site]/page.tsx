@@ -10,6 +10,7 @@ import { logTraffic } from "@/lib/agents";
 import { websiteJsonLd } from "@/lib/generators";
 import { loadSite, pageFor, storefrontHalted } from "@/lib/storefront";
 import { pageSocialMetadata } from "@/lib/storefront-meta";
+import { fill, fillNodes } from "@markii/renderer/i18n";
 
 type Props = { params: Promise<{ site: string }> };
 
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = seo?.title || data.site.name;
   const description =
     seo?.description ||
-    (data.site.agentDiscovery ? `${data.site.name} — agent-readable store` : data.site.name);
+    (data.site.agentDiscovery ? fill(data.labels.store.agentReadableDescription, { store: data.site.name }) : data.site.name);
   return {
     title,
     description,
@@ -90,12 +91,13 @@ export default async function StorePage({ params }: Props) {
           <h1 className="sf-title">{site.name}</h1>
           {site.agentDiscovery ? (
             <p className="sf-lede">
-              Agent-readable store — see{" "}
-              <a href={`${baseUrl}/llms.txt`}>llms.txt</a> and{" "}
-              <a href={`${baseUrl}/agent.md`}>agent.md</a>.
+              {fillNodes(data.labels.store.agentReadable, {
+                llms: <a href={`${baseUrl}/llms.txt`}>llms.txt</a>,
+                agent: <a href={`${baseUrl}/agent.md`}>agent.md</a>,
+              })}
             </p>
           ) : (
-            <p className="sf-lede">Welcome to {site.name}.</p>
+            <p className="sf-lede">{fill(data.labels.store.welcome, { store: site.name })}</p>
           )}
         </header>
         <ul className="sf-grid">

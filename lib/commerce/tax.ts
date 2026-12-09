@@ -10,6 +10,7 @@ import {
   type TaxSettings,
 } from "../db";
 import { getIntegration } from "../integrations";
+import type { ShopperWording } from "../i18n/errors";
 import { stripeConfigured } from "../payments";
 import { createTaxCalculation, type StripeTaxLine } from "../payments/stripe-tax";
 
@@ -36,6 +37,8 @@ export type TaxResult = {
   amountMinor: number;
   state: "calculated" | "none" | "not_configured";
   note?: string;
+  /** `note` as a sentence id, so a storefront can show it in the shopper's language (D55). */
+  noteWording?: ShopperWording;
   /** What was applied, for the shopper and for the merchant's records. */
   breakdown?: { name: string; rateBps: number; amountMinor: number }[];
   /** True when the tax is already inside the listed price rather than added. */
@@ -167,9 +170,15 @@ async function merchantAccount(siteId: number): Promise<string | null> {
 }
 
 /** The unconfigured Stripe answer, with the reason someone can act on. */
-function stripeNotConfigured(pricesIncludeTax: boolean, note: string): TaxResult {
-  return { amountMinor: 0, state: "not_configured", included: pricesIncludeTax, note };
+function stripeNotConfigured(
+  pricesIncludeTax: boolean,
+  note: string,
+  noteWording: ShopperWording,
+): TaxResult {
+  return { amountMinor: 0, state: "not_configured", included: pricesIncludeTax, note, noteWording };
 }
+
+const words = (id: ShopperWording["id"], vars: ShopperWording["vars"] = {}): ShopperWording => ({ id, vars });
 
 /**
  * Stripe Tax, on the merchant's own connected account.
@@ -200,18 +209,21 @@ async function stripeTax(input: {
     return stripeNotConfigured(
       settings.pricesIncludeTax,
       "Stripe Tax is selected but this platform has no Stripe credentials.",
+      words("taxNoCredentials"),
     );
   }
   if (!input.address?.country) {
     return stripeNotConfigured(
       settings.pricesIncludeTax,
       "A shipping address is required before Stripe Tax can be calculated.",
+      words("taxNeedAddressStripe"),
     );
   }
   if (input.lines.length === 0) {
     return stripeNotConfigured(
       settings.pricesIncludeTax,
       "There is nothing to calculate tax on yet.",
+      words("taxNothing"),
     );
   }
 
@@ -222,6 +234,8 @@ async function stripeTax(input: {
       "Stripe Tax is selected but this store is not connected to Stripe. Connect your Stripe " +
         "account in Settings → Payments — Stripe Tax runs on your own account, with your own " +
         "registrations.",
+      // The shopper sees this too; their wording leaves out the merchant's instructions.
+      words("taxNotConnected"),
     );
   }
 
@@ -262,6 +276,9 @@ async function stripeTax(input: {
         note: cart.result.inclusive
           ? `Includes ${cart.result.taxAmountMinor} of tax (prices are tax-inclusive).`
           : undefined,
+        noteWording: cart.result.inclusive
+          ? words("taxIncludes", { amount: cart.result.taxAmountMinor })
+          : undefined,
       };
     }
   }
@@ -300,6 +317,10 @@ async function stripeTax(input: {
       calc.code === "configuration_required"
         ? `Stripe Tax could not calculate: ${calc.reason}`
         : `Stripe Tax is temporarily unavailable: ${calc.reason}`,
+      // Stripe's own reason stays in its own words — it is the actionable part.
+      words(calc.code === "configuration_required" ? "taxCouldNotCalculate" : "taxTemporarilyUnavailable", {
+        reason: calc.reason,
+      }),
     );
   }
 
@@ -333,6 +354,7 @@ async function stripeTax(input: {
     note: settings.pricesIncludeTax
       ? `Includes ${taxAmountMinor} of tax (prices are tax-inclusive).`
       : undefined,
+    noteWording: settings.pricesIncludeTax ? words("taxIncludes", { amount: taxAmountMinor }) : undefined,
   };
 }
 
@@ -377,6 +399,7 @@ export async function calculateTax(input: {
       note: settings.pricesIncludeTax
         ? "No separate tax line: this store's prices are configured as tax-inclusive."
         : "This store has not configured tax collection.",
+      noteWording: words(settings.pricesIncludeTax ? "taxInclusiveNoLine" : "taxNotCollected"),
     };
   }
 
@@ -385,6 +408,7 @@ export async function calculateTax(input: {
       return stripeNotConfigured(
         settings.pricesIncludeTax,
         "Stripe Tax needs a currency and line detail to calculate.",
+        words("taxNeedCurrency"),
       );
     }
     return stripeTax({
@@ -408,6 +432,9 @@ export async function calculateTax(input: {
       note: input.address?.country
         ? `This store has no tax rate configured for ${input.address.country}.`
         : "A shipping address is required before tax can be calculated.",
+      noteWording: input.address?.country
+        ? words("taxNoRateForCountry", { country: input.address.country })
+        : words("taxNeedAddress"),
     };
   }
 
@@ -429,6 +456,9 @@ export async function calculateTax(input: {
     breakdown: [{ name: rate.name, rateBps: rate.rateBps, amountMinor }],
     note: settings.pricesIncludeTax
       ? `Includes ${rate.name} of ${amountMinor} (prices are tax-inclusive).`
+      : undefined,
+    noteWording: settings.pricesIncludeTax
+      ? words("taxIncludesRate", { rate: rate.name, amount: amountMinor })
       : undefined,
   };
 }

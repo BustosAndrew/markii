@@ -160,9 +160,9 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
    */
   const directSlug = storefrontSlugFromPath(req.nextUrl.pathname);
   if (directSlug) {
-    const throttled = throttleStorefront(req, directSlug, waitUntil);
-    if (throttled) return throttled;
     const { lang, rest } = withLanguage(req.nextUrl.pathname.replace(/^\/_sites\/[^/]+/, "") || "/");
+    const throttled = throttleStorefront(req, directSlug, waitUntil, lang);
+    if (throttled) return throttled;
     const csp = storefrontCspFor(req, rest, { preview: false });
     if (!lang) return csp.apply(NextResponse.next({ request: { headers: csp.headers } }));
     csp.headers.set(LANGUAGE_HEADER, lang);
@@ -215,11 +215,11 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
 
   // Storefront fair use (G12): counted once, here — the rewrite below does not
   // pass back through the proxy. The count is written in the background.
-  const throttled = throttleStorefront(req, slug, waitUntil);
-  if (throttled) return throttled;
-
   const url = req.nextUrl.clone();
   const { lang, rest } = withLanguage(url.pathname);
+  const throttled = throttleStorefront(req, slug, waitUntil, lang);
+  if (throttled) return throttled;
+
   const csp = storefrontCspFor(req, rest, { preview: false });
   if (lang) csp.headers.set(LANGUAGE_HEADER, lang);
   url.pathname = `/_sites/${slug}${rest === "/" ? "" : rest}`;

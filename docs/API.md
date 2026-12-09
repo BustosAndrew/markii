@@ -2456,7 +2456,7 @@ type MoneyComponent = {
 
 type LineIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
-  | { code: "unavailable"; reason: string }
+  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" }   // `reason` is English; word from `cause`
   | { code: "insufficient_stock"; available: number; requested: number };
 ```
 
@@ -4765,10 +4765,43 @@ French. **`code`, `status` and `details` never change with the language** — ac
 raised off the storefront (dashboard, MCP, agents) stays English. New: the subscription route's
 sign-in refusal carries `details.reason: "sign_in_required"`, which is what the cart island now reads.
 
-**Not translated yet** (stated, not hidden): zod's own `Invalid input` (its `details` are
-machine-readable), text another system wrote and Markii passes through (Supabase's sign-up errors,
-Stripe's failure reasons), the cart's line `issues[].reason`, and refusals from routes outside
-the storefront tree. `<html lang>` stays the platform's until the storefront has its own root layout.
+**The rest of the storefront followed the same day.** Same language rule throughout, and the
+English is unchanged everywhere:
+
+- **Cart notes.** `tax.note` and `shipping.note` are worded by `cartResponse` (its new
+  `storeLanguage` option), and so is each `rejectedCodes[].reason.message`. Shipping rate and zone
+  names inside a note are the merchant's own and stay as written. The `shipping-rates` route's
+  `reason` follows too.
+- **Cart line issues.** An `unavailable` issue gained **`cause`** (`removed` | `not_for_sale` |
+  `option_gone`) beside its English `reason`. The cart island words every issue from its labels
+  with the line's (translated) title. A stock shortage had printed as an empty bullet, because it
+  has no `reason`.
+- **Rejected discount codes.** The island now shows the reason. A refused code had shown the
+  shopper only "Unprocessable Entity", because the 422 carries `codeResult.reason`, not `error`.
+- **Downloads.** `/download/{token}` answers in the prefix's language, else **the order's
+  language** (the link is opened from the receipt), else the store's. Expiry dates use the
+  shopper's locale. A merchant's own revocation reason is shown as they wrote it.
+- **Forms.** JSON submissions name the field by its translated label (`details.fields[].field`
+  is still the field's name).
+- **Generic refusals.** On a storefront route, zod's `Invalid input` and the generic 500 get
+  Markii's sentence; zod's `details` are untouched.
+- **Sign-up.** Supabase's refusals are mapped by `error.code` (email taken, weak password,
+  invalid address, rate limited). Unrecognised ones are logged and told as "sign-up did not
+  complete" rather than passed through in English. The confirm-your-email notice follows too.
+- **Renewals.** The renewal-stopped notice dates in the shopper's locale.
+- **Throttling.** The 429 body's first sentence follows the path's language; the agents' note
+  stays English.
+- **Subscription checkout.** The "card payments not available" refusal follows.
+
+**`<html lang>` is the page's language** now that storefronts have their own root layout
+(`app/%5Fsites/[site]/layout.tsx`). Markii's own pages moved under one `app/(platform)` group with
+theirs, so navigating inside the dashboard is unchanged. URLs no route matches get
+`app/global-not-found.tsx`. A storefront 404 is now a page in its language.
+
+**Not translated yet** (stated, not hidden): Stripe's own failure reasons (passed through as
+Stripe wrote them), refusals from routes outside the storefront tree, and the storefront read API
+(§23), which answers in the store's own language. A read API — and a Next.js export — in other
+languages is its own piece of work.
 
 | Method | Path | Notes |
 |---|---|---|

@@ -423,4 +423,52 @@ describe("multi-language storefronts", () => {
       await ok("translations.setLanguages", { siteId, defaultLanguage: "en", languages: ["fr"] });
     }
   });
+
+  it("says the rest of the storefront in the shopper's language too", async () => {
+    const call = (path: string, method = "GET", body?: unknown) =>
+      fetch(`${BASE_URL}/_sites/${slug}${path}`, {
+        method,
+        headers: body === undefined ? {} : { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }).then(async (r) => ({ status: r.status, text: await r.text() }));
+    const json = (r: { text: string }) => JSON.parse(r.text);
+
+    // The cart's notes are Markii's sentences: an empty cart needs no shipping.
+    const cart = json(await call("/fr/api/cart", "POST", {}));
+    await trackCart(cleanup, cart.token);
+    expect(cart.shipping.note).toBe("Rien dans ce panier ne nécessite d’expédition.");
+    expect(cart.shipping).not.toHaveProperty("noteWording");
+    const english = json(await call("/api/cart", "POST", {}));
+    await trackCart(cleanup, english.token);
+    expect(english.shipping.note).toBe("Nothing in this cart requires shipping.");
+
+    // zod's refusal keeps its details and gets Markii's sentence.
+    const invalid = await call("/fr/api/cart", "POST", { quantity: -1 });
+    expect(invalid.status).toBe(400);
+    expect(json(invalid).error).toMatchObject({ code: "VALIDATION_ERROR", message: "Données non valides" });
+    expect(Array.isArray(json(invalid).error.details)).toBe(true);
+
+    // A refused discount code says why.
+    const code = await call(`/fr/api/cart/${encodeURIComponent(cart.token)}/discount`, "POST", { code: "NO-SUCH-CODE", action: "apply" });
+    expect(code.status).toBe(422);
+    expect(json(code).codeResult.reason).toEqual({ code: "not_found", message: "Ce code n’a pas été reconnu." });
+
+    // A form refusal names the field by the label the shopper was shown.
+    const form = await call("/fr/api/forms/contact", "POST", { email: "shopper@example.com", topic: "Nope" });
+    expect(form.status).toBe(400);
+    expect(json(form).error.message).toBe("« Sujet » doit être l’un des choix proposés.");
+    expect(json(form).error.details.fields).toEqual([{ field: "topic", message: "« Sujet » doit être l’un des choix proposés." }]);
+
+    // A download link, and a page that is not there.
+    const download = await call("/fr/download/no-such-token");
+    expect(download.status).toBe(404);
+    expect(json(download).error).toEqual({ code: "NOT_FOUND", message: "Téléchargement introuvable" });
+    const missing = await call("/fr/p/no-such-product-anywhere");
+    expect(missing.status).toBe(404);
+    expect(missing.text).toContain("Page introuvable");
+
+    // And the document says which language it is in.
+    expect((await call("/fr")).text).toMatch(/<html[^>]* lang="fr"/);
+    expect((await call("")).text).toMatch(/<html[^>]* lang="en"/);
+  });
 });

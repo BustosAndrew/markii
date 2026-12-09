@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const data = await loadSite((await params).site);
   if (!data) return {};
   return {
-    title: `Cart — ${data.site.name}`,
+    title: `${data.labels.nav.cart} — ${data.site.name}`,
     robots: { index: false },
   };
 }

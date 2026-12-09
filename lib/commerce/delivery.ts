@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import type { ShopperWording } from "../i18n/errors";
 import {
   digitalAssets,
   downloadGrants,
@@ -45,10 +46,15 @@ export type GrantableItem = {
  * order was refunded need three different messages — and only the last is not a
  * problem the merchant might want to fix for them.
  */
+/**
+ * `wording` is the sentence id a storefront shows in the shopper's language
+ * (D55); absent on a revocation carrying the merchant's own reason, which is
+ * shown as they wrote it. `message` stays English for API callers and tests.
+ */
 export type RedemptionRefusal =
-  | { code: "revoked"; message: string }
-  | { code: "expired"; message: string }
-  | { code: "limit_reached"; message: string };
+  | { code: "revoked"; message: string; wording?: ShopperWording }
+  | { code: "expired"; message: string; wording: ShopperWording; expiresAt: Date }
+  | { code: "limit_reached"; message: string; wording: ShopperWording };
 
 /** Whether a grant may be redeemed, and if not, precisely why. */
 export function checkRedeemable(
@@ -64,18 +70,25 @@ export function checkRedeemable(
       message:
         grant.revokedReason ??
         "Access to this download was withdrawn. Contact the store if you think this is wrong.",
+      wording: grant.revokedReason ? undefined : { id: "downloadRevoked", vars: {} },
     };
   }
   if (grant.expiresAt != null && grant.expiresAt.getTime() <= now.getTime()) {
     return {
       code: "expired",
       message: `This download link expired on ${grant.expiresAt.toISOString().slice(0, 10)}.`,
+      wording: { id: "downloadExpired", vars: { date: grant.expiresAt.toISOString().slice(0, 10) } },
+      expiresAt: grant.expiresAt,
     };
   }
   if (grant.downloadLimit != null && grant.downloadCount >= grant.downloadLimit) {
     return {
       code: "limit_reached",
       message: `This download has been used ${grant.downloadCount} of ${grant.downloadLimit} times.`,
+      wording: {
+        id: "downloadLimitReached",
+        vars: { count: grant.downloadCount, limit: grant.downloadLimit },
+      },
     };
   }
   return null;

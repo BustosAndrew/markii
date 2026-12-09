@@ -45,14 +45,14 @@ function prune(now: number) {
   for (const [key, until] of throttledUntil) if (until <= now) throttledUntil.delete(key);
 }
 
-function refusal(until: number, now: number): Response {
+function refusal(until: number, now: number, lang: string | null): Response {
   const decision: RateLimitDecision = {
     allowed: false,
     remaining: 0,
     resetAt: new Date(until),
     retryAfterSeconds: Math.max(1, Math.ceil((until - now) / 1000)),
   };
-  return new Response(throttledStorefrontBody(decision.retryAfterSeconds), {
+  return new Response(throttledStorefrontBody(decision.retryAfterSeconds, lang), {
     status: 429,
     headers: {
       "content-type": "text/plain; charset=utf-8",
@@ -75,6 +75,8 @@ export function throttleStorefront(
   req: Request,
   slug: string,
   waitUntil: (work: Promise<unknown>) => void,
+  /** The path's `/{code}/` language, which the refusal's sentence is worded in. */
+  lang: string | null = null,
 ): Response | null {
   const { ip } = requestContextFrom(req);
   if (!ip) return null;
@@ -84,7 +86,7 @@ export function throttleStorefront(
 
   const until = throttledUntil.get(key);
   if (until !== undefined) {
-    if (until > now) return refusal(until, now);
+    if (until > now) return refusal(until, now, lang);
     throttledUntil.delete(key);
   }
 

@@ -1,3 +1,5 @@
+import { shopperErrorText, type ShopperWording } from "../i18n/errors";
+
 /**
  * Storefront fair use (G12) — the pure half: which store a request is for, the
  * counter keys, and what a throttled caller is told.
@@ -56,12 +58,28 @@ export function downloadLimitKey(grantId: number): string {
  * questions in one request — the cheapest way to stop being throttled is to
  * stop crawling every page, and saying so is more useful than the 429 alone.
  */
-export function throttledStorefrontBody(retryAfterSeconds: number): string {
+export function throttledStorefrontBody(retryAfterSeconds: number, lang?: string | null): string {
+  // The shopper's sentence follows the path's language (D55); the agents' note
+  // stays English, because it names paths and parameters an agent reads as such.
   return (
-    `Too many requests to this store from your address. Retry in ${retryAfterSeconds}s.\n\n` +
+    `${shopperErrorText("tooManyRequests", { seconds: retryAfterSeconds }, lang)}\n\n` +
     "Agents: /llms.txt describes this store and /api/search?q= answers catalogue questions " +
     "in one request, without crawling every page.\n"
   );
+}
+
+/**
+ * `retryWindowCopy` as a whole sentence id, for a download refusal in the
+ * shopper's language (D55) — units differ by language, so the number travels
+ * alone and each catalogue builds the sentence around it.
+ */
+export function retryWindowWording(retryAfterSeconds: number): ShopperWording {
+  if (retryAfterSeconds >= 3600) {
+    const count = Math.ceil(retryAfterSeconds / 3600);
+    return count === 1 ? { id: "downloadRetryHour", vars: {} } : { id: "downloadRetryHours", vars: { count } };
+  }
+  const count = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+  return count === 1 ? { id: "downloadRetryMinute", vars: {} } : { id: "downloadRetryMinutes", vars: { count } };
 }
 
 /** "3 hours" / "1 minute" — whole units, never "0 minutes". */

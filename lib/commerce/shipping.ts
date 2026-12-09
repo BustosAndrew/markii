@@ -1,4 +1,5 @@
 import { asc, eq, inArray } from "drizzle-orm";
+import type { ShopperWording } from "../i18n/errors";
 import {
   cartLines,
   db,
@@ -144,9 +145,9 @@ export async function shippableLines(cartId: number) {
 
 export type ShippingQuote =
   | { state: "not_required"; rates: [] }
-  | { state: "no_zone"; rates: []; reason: string }
-  | { state: "no_address"; rates: []; reason: string }
-  | { state: "not_configured"; rates: []; reason: string }
+  | { state: "no_zone"; rates: []; reason: string; reasonWording: ShopperWording }
+  | { state: "no_address"; rates: []; reason: string; reasonWording: ShopperWording }
+  | { state: "not_configured"; rates: []; reason: string; reasonWording: ShopperWording }
   | { state: "quoted"; rates: QuotedRate[]; zone: { id: number; name: string } };
 
 /**
@@ -178,6 +179,7 @@ export async function quoteShipping(input: {
       reason:
         "This store has not configured any shipping zones yet. " +
         "No rate is quoted because none exists — this is not a free-shipping offer.",
+      reasonWording: { id: "shipNoZones", vars: {} },
     };
   }
 
@@ -186,6 +188,7 @@ export async function quoteShipping(input: {
       state: "no_address",
       rates: [],
       reason: "A shipping address is required before rates can be quoted.",
+      reasonWording: { id: "shipNeedAddress", vars: {} },
     };
   }
 
@@ -195,6 +198,7 @@ export async function quoteShipping(input: {
       state: "no_zone",
       rates: [],
       reason: `This store does not ship to ${input.address.country}.`,
+      reasonWording: { id: "shipNoCountry", vars: { country: input.address.country } },
     };
   }
 
@@ -213,6 +217,10 @@ export async function quoteShipping(input: {
       reason:
         `No rate in "${zone.name}" applies to this cart ` +
         `(${weightGrams}g, subtotal ${input.subtotalMinor}). The merchant has not set one up.`,
+      reasonWording: {
+        id: "shipNoRate",
+        vars: { zone: zone.name, weight: weightGrams, subtotal: input.subtotalMinor },
+      },
     };
   }
 

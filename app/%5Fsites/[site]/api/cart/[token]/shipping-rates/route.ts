@@ -4,6 +4,7 @@ import { handler } from "@/lib/api";
 import { loadCart, loadStore, setCartContact } from "@/lib/commerce/cart";
 import { priceCart } from "@/lib/commerce/pricing";
 import { quoteShipping } from "@/lib/commerce/shipping";
+import { shopperWords } from "@/lib/i18n/error-language";
 
 /**
  * `POST /api/cart/:token/shipping-rates` (§18.6) — quote rates for an address.
@@ -66,7 +67,10 @@ export const POST = handler(async (req, { params }) => {
     state: quote.state,
     rates: quote.rates,
     ...(quote.state === "quoted" ? { zone: quote.zone } : {}),
-    ...("reason" in quote ? { reason: quote.reason } : {}),
+    // Markii's sentence in the shopper's language (D55); `state` is what a client acts on.
+    ...("reason" in quote
+      ? { reason: await shopperWords(site, quote.reasonWording.id, quote.reasonWording.vars) }
+      : {}),
     selectedRateId: cart.shippingRateId,
   });
 });

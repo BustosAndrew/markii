@@ -126,3 +126,20 @@ describe("rendering", () => {
     expect(text).toContain("Email me back:\nNo");
   });
 });
+
+/** Each field error carries a sentence id, so the storefront can say it in the shopper's language (D55). */
+describe("parseSubmission wording", () => {
+  it("names the field and the limit in the wording, and keeps the English message", () => {
+    const r = parseSubmission(fields, { name: "a\nb", email: "not-an-email", topic: "Something else", message: "x".repeat(51) });
+    if (r.ok) throw new Error("expected refusal");
+    expect(r.errors.map((e) => e.wording.id)).toEqual(["fieldOneLine", "fieldNotEmail", "fieldNotAChoice", "fieldTooLong"]);
+    expect(r.errors[3].wording.vars).toEqual({ field: "Message", max: 50 });
+    expect(r.errors[3].message).toBe("Message is longer than 50 characters.");
+  });
+
+  it("words a missing required field", () => {
+    const r = parseSubmission(fields, {});
+    if (r.ok) throw new Error("expected refusal");
+    expect(r.errors[0]).toMatchObject({ field: "name", wording: { id: "fieldRequired", vars: { field: "Your name" } } });
+  });
+});
