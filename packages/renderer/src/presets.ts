@@ -1,5 +1,6 @@
 import { buildNode, validateTree, randomNodeId, type IdGenerator, type NodeInput } from "./tree";
 import type { PageNode } from "./types";
+import { fill, labelsFor, type StoreLabels } from "./i18n";
 
 /**
  * Presets: ready-made subtrees of ordinary blocks (`docs/BUILDER.md` §5).
@@ -112,6 +113,8 @@ export const PRESETS: Record<string, { label: string; description: string; node:
 export function defaultHomeTree(
   site: { name: string; agentDiscovery: boolean },
   id: IdGenerator = randomNodeId,
+  /** The store's wording in its language (`./i18n`); English without it. */
+  labels: StoreLabels["store"] = labelsFor(undefined).store,
 ): PageNode {
   const taken = new Set<string>();
   const root: PageNode = { id: id(), type: "root", props: {}, children: [] };
@@ -128,8 +131,8 @@ export function defaultHomeTree(
             type: "text",
             props: {
               markdown: site.agentDiscovery
-                ? "Agent-readable store — see [llms.txt](/llms.txt) and [agent.md](/agent.md)."
-                : `Welcome to ${site.name}.`,
+                ? fill(labels.agentReadable, { llms: "[llms.txt](/llms.txt)", agent: "[agent.md](/agent.md)" })
+                : fill(labels.welcome, { store: site.name }),
             },
           },
         ],

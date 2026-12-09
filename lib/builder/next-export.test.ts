@@ -16,9 +16,11 @@ describe("the Next.js export's files", () => {
   };
 
   it("is a whole Next.js project around the renderer", () => {
-    for (const p of ["package.json", "tsconfig.json", "next.config.ts", "README.md", ".env.example", "app/layout.tsx", "app/page.tsx", "app/p/[slug]/page.tsx", "app/cart/add/route.ts", "app/api/forms/[handle]/route.ts", "app/forms/[handle]/page.tsx", "app/blog/page.tsx", "app/blog/[handle]/page.tsx", "app/blog/feed.xml/route.ts", "renderer/src/post-list.tsx", "lib/shopper.ts", "renderer/src/render.tsx"]) {
+    for (const p of ["package.json", "tsconfig.json", "next.config.ts", "README.md", ".env.example", "proxy.ts", "lib/language.ts", "app/[lang]/layout.tsx", "app/[lang]/not-found.tsx", "app/[lang]/page.tsx", "app/[lang]/p/[slug]/page.tsx", "app/[lang]/cart/add/route.ts", "app/[lang]/api/forms/[handle]/route.ts", "app/[lang]/forms/[handle]/page.tsx", "app/[lang]/blog/page.tsx", "app/[lang]/blog/[handle]/page.tsx", "app/[lang]/blog/feed.xml/route.ts", "renderer/src/post-list.tsx", "renderer/src/i18n.tsx", "lib/shopper.ts", "renderer/src/render.tsx"]) {
       expect(paths, p).toContain(p);
     }
+    // Every page is under `[lang]` (the store's languages, D55) — a route left outside it would answer in no language.
+    expect(paths.filter((p) => p.startsWith("app/") && !p.startsWith("app/[lang]/"))).toEqual([]);
     expect(JSON.parse(text("tsconfig.json")).compilerOptions.paths).toEqual({ "@markii/renderer/*": ["./renderer/src/*"] });
     const manifest = JSON.parse(text("package.json"));
     expect(manifest.name).toBe("leaf-storefront");

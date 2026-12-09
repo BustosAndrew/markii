@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { DataValues } from "@markii/renderer/bindings";
+import { LanguageAlternates } from "@markii/renderer/language-switcher";
 import { DEFAULT_REGION_TREES } from "@markii/renderer/presets";
 import { BuilderPage, BuilderRegion, type RenderContext } from "@markii/renderer/render";
 import { cssProblems } from "@markii/renderer/sanitize";
@@ -7,12 +8,14 @@ import { ThemeShell } from "@markii/renderer/theme-shell";
 import { resolveTheme } from "@markii/renderer/tokens";
 import type { DocumentKind, PageNode } from "@markii/renderer/types";
 import { storeView } from "@markii/renderer/views";
-import { getCollectionProducts, getForm, getPosts, getProducts, siteUrl, storeUrl, toRenderPost, type StoreJson } from "./markii";
+import { labelsOf, languageLinks, localeOf } from "./language";
+import { getCollectionProducts, getForm, getPosts, getProducts, siteBase, siteUrl, storeBase, toRenderPost, type StoreJson } from "./markii";
 
 /**
  * A page of this store, drawn exactly as Markii draws it: the same renderer,
- * the same theme, the same published regions. Whatever the merchant has not
- * designed falls back to the renderer's own default layouts.
+ * the same theme, the same published regions, in the page's language.
+ * Whatever the merchant has not designed falls back to the renderer's own
+ * default layouts.
  */
 
 /** A document from the published design, or null. */
@@ -31,35 +34,42 @@ export function seoOf(store: StoreJson, kind: DocumentKind, handle: string) {
  * shopper here. Without one, straight to your store on Markii — forwarding
  * unkeyed would make every shopper look like this server to Markii's spam
  * limits, so one busy minute would lock everyone out. The shopper then lands
- * on the form's page on your Markii store afterwards.
+ * on the form's page on your Markii store afterwards, in the same language.
  */
-export function formAction(handle: string): string {
-  return process.env.MARKII_STOREFRONT_KEY ? `${siteUrl()}/api/forms/${handle}` : `${storeUrl()}/api/forms/${handle}`;
+export function formAction(lang: string, handle: string): string {
+  return process.env.MARKII_STOREFRONT_KEY ? `${siteBase(lang)}/api/forms/${handle}` : `${storeBase(lang)}/api/forms/${handle}`;
 }
 
-export async function renderContext(store: StoreJson, extra: Partial<RenderContext> = {}): Promise<RenderContext> {
-  const products = await getProducts();
-  const baseUrl = siteUrl();
+export async function renderContext(store: StoreJson, lang: string, path: string, extra: Partial<RenderContext> = {}): Promise<RenderContext> {
+  const products = await getProducts(lang);
+  const baseUrl = siteBase(lang);
   return {
     baseUrl,
     products,
     categories: store.categories,
     collections: store.collections,
-    membersOf: (handle, limit) => getCollectionProducts(handle, limit),
+    membersOf: (handle, limit) => getCollectionProducts(lang, handle, limit),
     formOf: async (handle) => {
-      const f = await getForm(handle);
-      return f ? { handle: f.handle, name: f.name, fields: f.fields, submitLabel: f.submitLabel } : null;
+      const f = await getForm(lang, handle);
+      return f
+        ? { handle: f.handle, name: f.name, fields: f.fields, submitLabel: f.submitLabel, ...(f.optionLabels ? { optionLabels: f.optionLabels } : {}) }
+        : null;
     },
-    formAction,
+    formAction: (handle) => formAction(lang, handle),
     // Only fetched when a page holds a latest-posts block; a store with no blog lists nothing.
-    postsOf: async (limit) => (await getPosts(1, limit))?.posts.map(toRenderPost) ?? [],
+    postsOf: async (limit) => (await getPosts(lang, 1, limit))?.posts.map(toRenderPost) ?? [],
     values: { store: storeView(store.store, { baseUrl, products, collections: store.collections }) },
+    labels: labelsOf(store.store),
+    locale: localeOf(store.store),
+    languageLinks: languageLinks(store.store, path, siteUrl()),
     ...extra,
   };
 }
 
 export async function StorePage({
   store,
+  lang,
+  path,
   tree,
   scope,
   extra,
@@ -67,6 +77,10 @@ export async function StorePage({
   children,
 }: {
   store: StoreJson;
+  /** The page's `[lang]`. */
+  lang: string;
+  /** The page's path without a language prefix (`/p/shirt`) — what the language switcher links to in each language. */
+  path: string;
   /** The page's document. Absent for a page drawn as plain storefront markup (`children`), like search results. */
   tree?: PageNode;
   children?: ReactNode;
@@ -76,15 +90,19 @@ export async function StorePage({
   before?: ReactNode;
 }) {
   // Regions get the store alone, as on Markii; the page's own product, collection or page data is for the page.
-  const shared = await renderContext(store);
+  const shared = await renderContext(store, lang, path);
   const ctx: RenderContext = { ...shared, ...extra, values: { ...shared.values, ...scope } };
   const theme = resolveTheme(store.design?.theme.themeId ?? store.store.themeId, store.design?.theme.tokens);
   const announcement = documentOf(store, "region", "announcement");
   const header = documentOf(store, "region", "header") ?? DEFAULT_REGION_TREES.header();
   const footer = documentOf(store, "region", "footer");
   const css = store.design?.theme.customCss ?? "";
+  const links = shared.languageLinks ?? [];
+  const own = links.find((l) => l.code === store.store.defaultLanguage)?.href ?? `${siteUrl()}/`;
   return (
     <ThemeShell theme={theme}>
+      {/* `hreflang` for every language of this page; React lifts them into <head>. */}
+      <LanguageAlternates links={links} defaultHref={own} />
       {before}
       {announcement ? <BuilderRegion region="announcement" tree={announcement} ctx={shared} /> : null}
       <BuilderRegion region="header" tree={header} ctx={shared} />

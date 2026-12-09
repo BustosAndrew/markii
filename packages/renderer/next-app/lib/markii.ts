@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { RenderCategory, RenderCollection, RenderPost, RenderProduct } from "@markii/renderer/catalog";
 import type { FormField } from "@markii/renderer/forms";
 import type { ThemePackage } from "@markii/renderer/theme-package";
+import { isLanguageParam, languagePrefix, OWN_LANGUAGE, type StoreLanguages } from "./language";
 import { currentShopperEmail } from "./shopper";
 
 /**
@@ -10,6 +11,10 @@ import { currentShopperEmail } from "./shopper";
  * the Markii repository). Catalogue and design are public reads, cached for a
  * minute; anything about a particular shopper is sent from this server with
  * your storefront key and never cached.
+ *
+ * **Every read takes the page's language** (`lib/language.ts`) and asks the
+ * store under the same prefix — `/fr/api/products` — so names, descriptions,
+ * option labels, pages and forms arrive in it, and every `url` stays in it.
  *
  * Environment (see `.env.example`):
  * - `MARKII_STORE_URL` — the store on Markii, e.g. `https://leaf.markii.shop`. Required.
@@ -31,6 +36,16 @@ export function siteUrl(): string {
   return (process.env.SITE_URL ?? "").replace(/\/$/, "");
 }
 
+/** This site's root in `lang` — where its links point. `/fr` on a French page; `SITE_URL` alone in the store's own language. */
+export function siteBase(lang: string): string {
+  return `${siteUrl()}${languagePrefix(lang)}`;
+}
+
+/** The store on Markii in `lang` — its hosted cart and its forms answer in the shopper's language there too. */
+export function storeBase(lang: string): string {
+  return `${storeUrl()}${languagePrefix(lang)}`;
+}
+
 export type StoreJson = {
   store: {
     name: string;
@@ -40,7 +55,7 @@ export type StoreJson = {
     agentDiscovery: boolean;
     purchasesEnabled: boolean;
     rails: { stripe: boolean; x402: boolean };
-  };
+  } & StoreLanguages;
   categories: RenderCategory[];
   collections: (RenderCollection & { url: string })[];
   /** The published design, or null when the store has never published one. */
@@ -70,7 +85,9 @@ type ProductJson = {
 
 export type ProductDetailJson = ProductJson & {
   requiresTier: { id: number; name: string } | null;
-  options: { name: string; position: number; values: string[] }[];
+  /** `name` / `values` are what a variant matches on; `label` / `valueLabels` are what to show, when translated. */
+  options: { name: string; position: number; values: string[]; label?: string; valueLabels?: string[] }[];
+  /** `title` is in the page's language; `optionValues` never are. */
   variants: { id: number; title: string; optionValues: Record<string, string>; priceMinor: number; available: number }[];
 };
 
@@ -92,22 +109,27 @@ export function toRenderProduct(p: ProductJson): RenderProduct {
   };
 }
 
-async function read<T>(path: string): Promise<T | null> {
-  const res = await fetch(`${storeUrl()}${path}`, { next: { revalidate: REVALIDATE_SECONDS } });
+async function read<T>(lang: string, path: string): Promise<T | null> {
+  // Every path reaches `app/[lang]`, so `lang` may be anything a visitor typed: only a language is asked about.
+  if (!isLanguageParam(lang)) return null;
+  const res = await fetch(`${storeBase(lang)}${path}`, { next: { revalidate: REVALIDATE_SECONDS } });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Markii answered ${res.status} for ${path}`);
   return (await res.json()) as T;
 }
 
-/** The store, or null when Markii says it is unavailable (paused, or not found). */
-export const getStore = cache(() => read<StoreJson>("/api/store"));
+/**
+ * The store in `lang`, or null when Markii says it is unavailable (paused, or
+ * not found) — or the store does not offer that language.
+ */
+export const getStore = cache((lang: string) => read<StoreJson>(lang, "/api/store"));
 
 /** Every enabled product, paged through. */
-export const getProducts = cache(async (): Promise<RenderProduct[]> => {
+export const getProducts = cache(async (lang: string): Promise<RenderProduct[]> => {
   const out: RenderProduct[] = [];
   let offset: number | null = 0;
   while (offset !== null) {
-    const page: { products: ProductJson[]; next: number | null } | null = await read(`/api/products?limit=250&offset=${offset}`);
+    const page: { products: ProductJson[]; next: number | null } | null = await read(lang, `/api/products?limit=250&offset=${offset}`);
     if (!page) break;
     out.push(...page.products.map(toRenderProduct));
     offset = page.next;
@@ -115,10 +137,10 @@ export const getProducts = cache(async (): Promise<RenderProduct[]> => {
   return out;
 });
 
-export const getProduct = cache((slug: string) => read<ProductDetailJson>(`/api/products/${encodeURIComponent(slug)}`));
+export const getProduct = cache((lang: string, slug: string) => read<ProductDetailJson>(lang, `/api/products/${encodeURIComponent(slug)}`));
 
-export const getCollectionProducts = cache(async (handle: string, limit: number): Promise<RenderProduct[]> => {
-  const res = await read<{ products: ProductJson[] }>(`/api/collections/${encodeURIComponent(handle)}?limit=${limit}`);
+export const getCollectionProducts = cache(async (lang: string, handle: string, limit: number): Promise<RenderProduct[]> => {
+  const res = await read<{ products: ProductJson[] }>(lang, `/api/collections/${encodeURIComponent(handle)}?limit=${limit}`);
   return res ? res.products.map(toRenderProduct) : [];
 });
 
@@ -131,9 +153,11 @@ export type FormJson = {
   successMessage: string;
   url: string;
   submitUrl: string;
+  /** In another language: what to show for each choice field's `options`, index for index. Post the original option. */
+  optionLabels?: Record<string, string[]>;
 };
 
-export const getForm = cache((handle: string) => read<FormJson>(`/api/forms/${encodeURIComponent(handle)}`));
+export const getForm = cache((lang: string, handle: string) => read<FormJson>(lang, `/api/forms/${encodeURIComponent(handle)}`));
 
 /** A live post as Markii lists it (`GET /api/blog/posts`). Drafts and scheduled posts are never served. */
 export type PostSummaryJson = {
@@ -170,7 +194,7 @@ export type PostJson = PostSummaryJson & {
 export type PostPage = { posts: PostSummaryJson[]; page: number; pages: number; total: number };
 
 /** A page of the store's live posts, newest first. Null when the store is unavailable. */
-export const getPosts = cache((page: number, limit = 20) => read<PostPage>(`/api/blog/posts?page=${page}&limit=${limit}`));
+export const getPosts = cache((lang: string, page: number, limit = 20) => read<PostPage>(lang, `/api/blog/posts?page=${page}&limit=${limit}`));
 
 /**
  * One post. A public post is a cached read like the catalogue. A members-only
@@ -178,11 +202,11 @@ export const getPosts = cache((page: number, limit = 20) => read<PostPage>(`/api
  * verified email), never cached, because Markii sends its body only to a
  * member — and what one shopper may read must not be cached for the next.
  */
-export const getPost = cache(async (handle: string): Promise<PostJson | null> => {
+export const getPost = cache(async (lang: string, handle: string): Promise<PostJson | null> => {
   const path = `/api/blog/posts/${encodeURIComponent(handle)}`;
-  const post = await read<PostJson>(path);
+  const post = await read<PostJson>(lang, path);
   if (!post?.membersOnly) return post;
-  return (await readAsShopper<PostJson>(path)) ?? post;
+  return (await readAsShopper<PostJson>(lang, path)) ?? post;
 });
 
 /** A published page (`GET /api/pages/{handle}`): its tree, or `locked` with none for a members-only page this shopper may not read. */
@@ -199,10 +223,10 @@ export type PageJson = {
 };
 
 /** A members-only page, asked for as the shopper — never cached, for the reason on `getPost`. */
-export const getPage = cache((handle: string) => readAsShopper<PageJson>(`/api/pages/${encodeURIComponent(handle)}`));
+export const getPage = cache((lang: string, handle: string) => readAsShopper<PageJson>(lang, `/api/pages/${encodeURIComponent(handle)}`));
 
-async function readAsShopper<T>(path: string): Promise<T | null> {
-  const res = await asShopper(path);
+async function readAsShopper<T>(lang: string, path: string): Promise<T | null> {
+  const res = await asShopper(lang, path);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Markii answered ${res.status} for ${path}`);
   return (await res.json()) as T;
@@ -226,14 +250,16 @@ export function toRenderPost(p: PostSummaryJson): RenderPost {
  * A call to the store **as the signed-in shopper**: your storefront key plus
  * the email your sign-in verified. From this server only — Markii refuses a
  * key that arrives from a browser. Without a shopper or a key it is a guest call.
+ * In `lang`, so what Markii says back — a cart's line names, a refusal — is in
+ * the shopper's language, and a cart remembers it for the order's emails.
  */
-export async function asShopper(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
+export async function asShopper(lang: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   const key = process.env.MARKII_STOREFRONT_KEY;
   const email = await currentShopperEmail();
   if (key) headers.authorization = `Bearer ${key}`;
   if (key && email) headers["markii-shopper-email"] = email;
-  return fetch(`${storeUrl()}${path}`, {
+  return fetch(`${storeBase(lang)}${path}`, {
     method: init.method ?? "GET",
     headers,
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -244,7 +270,7 @@ export async function asShopper(path: string, init: { method?: string; body?: un
 /** The membership tiers the signed-in shopper holds now, or none. */
 export const memberTierIds = cache(async (): Promise<Set<number>> => {
   if (!process.env.MARKII_STOREFRONT_KEY || !(await currentShopperEmail())) return new Set();
-  const res = await asShopper("/api/account/memberships");
+  const res = await asShopper(OWN_LANGUAGE, "/api/account/memberships");
   if (!res.ok) return new Set();
   const body = (await res.json()) as { memberships: { tier: { id: number }; status: string }[] };
   return new Set(body.memberships.filter((m) => m.status === "active").map((m) => m.tier.id));

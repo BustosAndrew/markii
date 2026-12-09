@@ -3050,7 +3050,7 @@ its tokens — and writes a version snapshot.
 | `POST` | `/api/builder/sites/:idOrSlug/preview-session` | `201 { url, expiresAt }` — a two-hour live-preview URL for the editor's iframe (M2). A route, not an action: the result is a credential and must stay out of the audit log, as API tokens do |
 | `POST` | `/api/builder/sites/:idOrSlug/theme-export` | D53. `201 { url, expiresAt, source, documents, savedBlocks, images, headCodeLeftOut }` — the design as a theme package file with the store's own images inside, behind a five-minute link. Body `{ source: "draft" \| "published" }` (default draft). `cms.read`. A route: the result is a download link |
 | `POST` | `/api/builder/sites/:idOrSlug/theme-import/upload-url` | D53. `201 { uploadId, uploadUrl, method: "PUT", headers }` — the browser `PUT`s the file straight to private storage (past 4.5 MB a request cannot carry it). A new `uploadId` every time. `cms.write` |
-| `POST` | `/api/builder/sites/:idOrSlug/next-export` | D53, 2026-11-20. `201 { url, expiresAt, files, bytes, storeUrl, storeLive }` — the storefront as a **Next.js app** the merchant owns, a zip behind a five-minute link. It reads the store **live** through the storefront read API (§23) and draws with `@markii/renderer`, so design and catalogue changes need no re-export; it checks out on this store's hosted cart (`/cart?recover=`). Apache 2.0 throughout, **no secret inside**. `storeLive: false` for a draft or paused store — it exports, and shows nothing until live. `cms.read`. A route: it changes nothing |
+| `POST` | `/api/builder/sites/:idOrSlug/next-export` | D53, 2026-11-20. `201 { url, expiresAt, files, bytes, storeUrl, storeLive }` — the storefront as a **Next.js app** the merchant owns, a zip behind a five-minute link. It reads the store **live** through the storefront read API (§23) and draws with `@markii/renderer`, so design and catalogue changes need no re-export; **in every language the store offers**, at the same `/{code}/` addresses (2026-12-08, §30); it checks out on this store's hosted cart (`/cart?recover=`). Apache 2.0 throughout, **no secret inside**. `storeLive: false` for a draft or paused store — it exports, and shows nothing until live. `cms.read`. A route: it changes nothing |
 | `POST` | `/api/builder/sites/:idOrSlug/theme-import` | D53. `{ uploadId, discardUnpublished? }`, `?dryRun=1` — checks and stores the file's images in this org, then runs **`builder.importTheme`**. Answers the invocation outcome plus `images` |
 
 All `cms.read`. Writes are `cms.write`:
@@ -4814,9 +4814,17 @@ answer with the translations applied — products, option labels, collections, p
 and the published design's documents, forms — and `GET /api/store` names the answer's `language`,
 the store's `defaultLanguage` and every offered language with its root `url`.
 
+**The Next.js export follows too** (2026-12-08): every page sits under `app/[lang]/` in the
+scaffold, and the export's own `proxy.ts` rewrites an unprefixed path to `lang = "_"` (the store's
+own language) while `/fr/…` passes through — so the export answers at the same addresses Markii does.
+Each page reads the read API under its prefix, draws Markii's labels in that language with its
+`Intl` locale, sets `<html lang>`, and emits the switcher and `hreflang` links; carts are built under
+the prefix, so the hosted checkout and the order's emails follow. Its 404 is worded too (the proxy
+passes the language on `x-store-language`, set only there, for the one page with no route
+parameter). Pages render per request; their reads are cached for a minute.
+
 **Not translated yet** (stated, not hidden): Stripe's own failure reasons (passed through as
-Stripe wrote them), refusals from routes outside the storefront tree, and the **Next.js export**,
-which reads the store's own language only and draws Markii's labels in English.
+Stripe wrote them) and refusals from routes outside the storefront tree.
 
 | Method | Path | Notes |
 |---|---|---|

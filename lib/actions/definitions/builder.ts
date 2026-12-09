@@ -6,6 +6,7 @@ import { cleanHeadCode } from "../../builder/head-code";
 import { conditionSchema } from "@markii/renderer/bindings";
 import { cssProblems } from "@markii/renderer/sanitize";
 import { DEFAULT_REGION_TREES, DEFAULT_TEMPLATE_TREES, PRESETS, blankPageTree, defaultHomeTree } from "@markii/renderer/presets";
+import { labelsFor } from "@markii/renderer/i18n";
 import {
   bumpRevision,
   catalogFacts,
@@ -167,7 +168,7 @@ export const startDesign = defineAction({
         kind: "page",
         handle: HOME_HANDLE,
         title: "Home",
-        draftTree: defaultHomeTree(site),
+        draftTree: defaultHomeTree(site, undefined, labelsFor(site.defaultLanguage).store),
       })
       .onConflictDoNothing();
     ctx.recordDiff({ entity: "siteDesign", entityId: String(id), path: "started", before: false, after: true });
@@ -1275,7 +1276,7 @@ export const discardDraft = defineAction({
           })
           .where(eq(siteDocuments.id, doc.id));
       } else if (doc.handle === HOME_HANDLE && doc.kind === "page") {
-        await ctx.db.update(siteDocuments).set({ draftTree: defaultHomeTree(site), draftDeleted: false }).where(eq(siteDocuments.id, doc.id));
+        await ctx.db.update(siteDocuments).set({ draftTree: defaultHomeTree(site, undefined, labelsFor(site.defaultLanguage).store), draftDeleted: false }).where(eq(siteDocuments.id, doc.id));
       } else {
         await ctx.db.delete(siteDocuments).where(eq(siteDocuments.id, doc.id));
       }

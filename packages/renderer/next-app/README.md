@@ -55,6 +55,25 @@ limits and your blocklist — see them in the Markii dashboard.
   page there. Markii only accepts the shopper's address from a server that holds your key, so without
   one this app cannot forward posts for its shoppers.
 
+## Languages
+
+If your store offers more than one language on Markii, so does this app, at the same addresses: your
+store's own language at `/`, every other under its code — `/fr/p/shirt`. Each page reads its language
+from your store on Markii, so product names, option labels, collections, posts, pages and forms show
+your translations, and Markii's own wording (Add to cart, Search, the blog's pager) is in that language.
+A header language switcher and `hreflang` links to every version come with it, and `<html lang>` is
+the page's. The cart is built in the shopper's language, so your hosted checkout and the order's emails
+are in it too.
+
+Which languages exist, and what is translated, you manage in the Markii dashboard — nothing here needs
+changing when you add one. A language your store does not offer is a 404.
+
+**How it works:** every page lives under `app/[lang]/`. `proxy.ts` sends a path with no language
+prefix there with `lang` set to `_`, meaning your store's own language, so the address a shopper sees
+stays unprefixed. **Add new pages under `app/[lang]/` too.** A file you put in `public/` is served as
+it is — but name it with an extension (`robots.txt`, `logo.png`), because `proxy.ts` treats any path
+whose last part has no dot as a page.
+
 ## Blog
 
 Posts you publish on Markii appear at `/blog` and `/blog/{handle}`, drawn as Markii draws them, with the
@@ -71,7 +90,7 @@ here for the next visitor.
 ## For AI agents
 
 `/llms.txt`, `/llms-full.txt`, `/agent.md` and `/sitemap.xml` are your store's own documents, served
-from here with your pages pointed at this site. Product and collection pages carry the same
+from here with your pages pointed at this site — in each of your store's languages too (`/fr/llms.txt`). Product and collection pages carry the same
 Schema.org structured data as on Markii. Agents that buy are pointed at your store's APIs on Markii.
 
 ## Updating
