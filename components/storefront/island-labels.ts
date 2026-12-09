@@ -20,6 +20,7 @@ export const ADD_TO_CART_LABELS = [
   "outOfStock",
   "quantity",
   "unavailable",
+  "viewCart",
 ] as const satisfies readonly (keyof StoreLabels["product"])[];
 
 export type AddToCartLabels = Pick<StoreLabels["product"], (typeof ADD_TO_CART_LABELS)[number]>;

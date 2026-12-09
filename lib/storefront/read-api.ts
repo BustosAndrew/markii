@@ -95,6 +95,12 @@ export type StorefrontVariantJson = {
   priceMinor: number;
   /** Sellable now, summed across locations — what the product page's picker shows. */
   available: number;
+  /**
+   * The merchant sells this variant past zero (inventory policy `continue`):
+   * it can be added to a cart however low `available` is. Sellable is
+   * `available > 0 || continueSelling` — exactly what the cart accepts.
+   */
+  continueSelling: boolean;
 };
 
 export type StorefrontProductDetailJson = StorefrontProductJson & {

@@ -112,6 +112,7 @@ export default async function ProductPage({ params }: Props) {
       optionValues: v.optionValues,
       priceMinor: v.priceMinor,
       available: (levels.get(v.id) ?? []).reduce((sum, row) => sum + row.available, 0),
+      continueSelling: v.inventoryPolicy === "continue",
     })),
   };
   const agentCheckout =

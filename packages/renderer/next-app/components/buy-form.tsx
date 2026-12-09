@@ -24,7 +24,9 @@ export function BuyForm({
   locked: boolean;
   error?: string;
 }) {
-  const sellable = product.variants.length > 0 ? product.variants.filter((v) => v.available > 0) : null;
+  // A variant the merchant sells past zero can be bought at any stock level — the cart accepts it.
+  const canSell = (v: ProductDetailJson["variants"][number]) => v.available > 0 || v.continueSelling === true;
+  const sellable = product.variants.length > 0 ? product.variants.filter(canSell) : null;
   const soldOut = sellable ? sellable.length === 0 : product.stock <= 0;
   // One option names the choice ("Couleur"); several are a combination, under a plain "Option".
   const optionLabel = product.options.length === 1 ? (product.options[0].label ?? product.options[0].name) : labels.product.option;
@@ -37,9 +39,9 @@ export function BuyForm({
           {optionLabel}{" "}
           <select name="variantId" defaultValue={sellable[0]?.id}>
             {product.variants.map((v) => (
-              <option key={v.id} value={v.id} disabled={v.available <= 0}>
+              <option key={v.id} value={v.id} disabled={!canSell(v)}>
                 {v.title}
-                {v.available <= 0 ? ` — ${labels.product.outOfStock}` : ""}
+                {canSell(v) ? "" : ` — ${labels.product.outOfStock}`}
               </option>
             ))}
           </select>

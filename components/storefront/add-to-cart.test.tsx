@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { labelsFor } from "@markii/renderer/i18n";
 
 /**
  * The variant picker in a translated storefront (D55). Option names and values
@@ -19,8 +20,8 @@ afterEach(() => {
 });
 
 const variants = [
-  { id: 11, title: "Navy", optionValues: { Color: "Navy" }, priceMinor: 2000, available: 3 },
-  { id: 12, title: "Red", optionValues: { Color: "Red" }, priceMinor: 2500, available: 3 },
+  { id: 11, title: "Navy", optionValues: { Color: "Navy" }, priceMinor: 2000, available: 3, continueSelling: false },
+  { id: 12, title: "Red", optionValues: { Color: "Red" }, priceMinor: 2500, available: 3, continueSelling: false },
 ];
 
 describe("variant picker labels", () => {
@@ -76,5 +77,58 @@ describe("variant picker labels", () => {
     );
     const select = screen.getByLabelText("Color") as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(["Navy", "Red"]);
+  });
+});
+
+/**
+ * Stock and the merchant's inventory policy. The cart accepts a `continue`
+ * variant at any stock level, so a picker that called it "out of stock" and
+ * disabled the button refused a sale the store would have taken.
+ */
+describe("variant stock", () => {
+  const one = (v: { available: number; continueSelling: boolean }) => (
+    <AddToCart
+      productId={1}
+      currency="USD"
+      basePriceMinor={2000}
+      cartHref="/cart"
+      options={[{ name: "Color", position: 0, values: ["Navy"] }]}
+      variants={[{ id: 11, title: "Navy", optionValues: { Color: "Navy" }, priceMinor: 2000, ...v }]}
+    />
+  );
+
+  it("sells a variant the merchant sells past zero, and claims nothing about its stock", async () => {
+    render(one({ available: 0, continueSelling: true }));
+    expect(screen.queryByText("Out of stock")).toBeNull();
+    const button = screen.getByRole("button", { name: "Add to cart" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    await waitFor(() => expect(ensureCart).toHaveBeenCalledWith({ productId: 1, variantId: 11, quantity: 1 }));
+  });
+
+  it("still counts real stock on such a variant", () => {
+    render(one({ available: 4, continueSelling: true }));
+    expect(screen.getByText("4 in stock")).toBeTruthy();
+  });
+
+  it("stops a variant that stops at zero", () => {
+    render(one({ available: 0, continueSelling: false }));
+    expect(screen.getByText("Out of stock")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Add to cart" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("names the cart link in the page's language", () => {
+    render(
+      <AddToCart
+        productId={1}
+        currency="USD"
+        basePriceMinor={2000}
+        cartHref="/fr/cart"
+        options={[]}
+        variants={[]}
+        labels={{ ...labelsFor("fr").product }}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Voir le panier" })).toBeTruthy();
   });
 });

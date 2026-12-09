@@ -497,6 +497,8 @@ describe("multi-language storefronts", () => {
     expect(detail.options[0]).toMatchObject({ name: "Color", values: ["Navy", "Red"], label: "Couleur", valueLabels: ["Marine", "Rouge"] });
     const navy = detail.variants.find((v: { optionValues: Record<string, string> }) => v.optionValues.Color === "Navy");
     expect(navy.title).toBe("Marine");
+    // The fixture sells past zero, and says so: a client must not call it out of stock.
+    expect(navy).toMatchObject({ available: 0, continueSelling: true });
     const plain = await read(`/api/products/${product.slug}`);
     expect(plain.options[0]).not.toHaveProperty("label");
     expect(plain.variants.find((v: { id: number }) => v.id === navy.id).title).toBe("Navy");

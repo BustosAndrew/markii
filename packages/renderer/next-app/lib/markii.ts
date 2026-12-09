@@ -88,7 +88,11 @@ export type ProductDetailJson = ProductJson & {
   /** `name` / `values` are what a variant matches on; `label` / `valueLabels` are what to show, when translated. */
   options: { name: string; position: number; values: string[]; label?: string; valueLabels?: string[] }[];
   /** `title` is in the page's language; `optionValues` never are. */
-  variants: { id: number; title: string; optionValues: Record<string, string>; priceMinor: number; available: number }[];
+  /**
+   * `continueSelling`: the merchant sells it past zero, so it can be bought whatever `available` says.
+   * Absent from a Markii that predates it — read as false, which is what that Markii's own page showed.
+   */
+  variants: { id: number; title: string; optionValues: Record<string, string>; priceMinor: number; available: number; continueSelling?: boolean }[];
 };
 
 /** The API's product as the renderer draws it — the one place the two shapes meet. */

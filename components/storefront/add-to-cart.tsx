@@ -23,7 +23,18 @@ export type StorefrontVariant = {
   optionValues: Record<string, string>;
   priceMinor: number;
   available: number;
+  /**
+   * The merchant sells this variant past zero (inventory policy `continue`).
+   * Then `available` at or below zero is not "out of stock": the cart and
+   * checkout accept it, so the picker must too.
+   */
+  continueSelling: boolean;
 };
+
+/** Whether a variant can be added now — what the cart itself will accept. */
+export function variantSellable(v: Pick<StorefrontVariant, "available" | "continueSelling">): boolean {
+  return v.available > 0 || v.continueSelling;
+}
 
 /**
  * Sanctioned storefront island: variant choice + add to cart.
@@ -76,10 +87,7 @@ export function AddToCart({
   const priceMinor = variant?.priceMinor ?? basePriceMinor;
   const available = variant ? variant.available : null;
   const needsVariant = variants.length > 0;
-  const canBuy =
-    !locked &&
-    (!needsVariant || variant != null) &&
-    (available == null || available > 0);
+  const canBuy = !locked && (!needsVariant || variant != null) && (variant == null || variantSellable(variant));
 
   async function onAdd() {
     setBusy(true);
@@ -123,7 +131,8 @@ export function AddToCart({
       ))}
 
       <p className="sf-price">{formatMinor(priceMinor, currency, locale)}</p>
-      {available != null ? (
+      {/* A variant sold past zero says nothing about stock: "out of stock" would be false, and a count below one meaningless. */}
+      {available != null && (available > 0 || !variant?.continueSelling) ? (
         <p className="sf-muted">
           {available > 0 ? fill(l.inStock, { count: available }) : l.outOfStock}
         </p>
@@ -151,7 +160,7 @@ export function AddToCart({
           {busy ? l.adding : l.addToCart}
         </button>
         <a className="sf-link" href={cartHref}>
-          View cart
+          {l.viewCart}
         </a>
       </div>
 

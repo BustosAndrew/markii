@@ -51,6 +51,7 @@ export const GET = handler(async (_req, { params }) => {
       optionValues: v.optionValues,
       priceMinor: v.priceMinor,
       available: (levels.get(v.id) ?? []).reduce((sum, row) => sum + row.available, 0),
+      continueSelling: v.inventoryPolicy === "continue",
     })),
   };
   return NextResponse.json(body, { headers: READ_API_HEADERS });
