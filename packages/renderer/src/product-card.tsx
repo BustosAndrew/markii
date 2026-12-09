@@ -1,5 +1,6 @@
 import { formatPrice } from "./format";
-import { fill, labelsFor, type StoreLabels } from "./i18n";
+import { labelsFor, type StoreLabels } from "./i18n";
+import { stockLine } from "./stock";
 
 /**
  * A product as a card in a grid — the fixed storefront's listings and the
@@ -13,6 +14,7 @@ export function ProductCard({
   priceCents,
   currency,
   stock,
+  continueSelling,
   imageUrl,
   showPrice = true,
   labels = labelsFor(undefined).product,
@@ -23,6 +25,8 @@ export function ProductCard({
   priceCents: number;
   currency: string;
   stock: number;
+  /** Sold past zero — reads "Available to order" rather than "Out of stock" at zero. */
+  continueSelling?: boolean;
   imageUrl?: string | null;
   /** A builder product grid may hide prices (D51); every other caller shows them. */
   showPrice?: boolean;
@@ -41,7 +45,7 @@ export function ProductCard({
         <h2>{name}</h2>
         {showPrice ? <p className="sf-price">{formatPrice(priceCents, currency, locale)}</p> : null}
         <p className="sf-muted">
-          {stock > 0 ? fill(labels.inStock, { count: stock }) : labels.outOfStock}
+          {stockLine({ stock, continueSelling }, labels)}
         </p>
       </a>
     </li>

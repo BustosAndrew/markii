@@ -76,6 +76,8 @@ type ProductJson = {
   priceMinor: number;
   currency: string;
   stock: number;
+  /** Sold past zero: buyable at any stock. Absent from a Markii that predates it — read as false. */
+  continueSelling?: boolean;
   images: string[];
   categoryId: number | null;
   suggestedProductIds: number[];
@@ -108,6 +110,7 @@ export function toRenderProduct(p: ProductJson): RenderProduct {
     currency: p.currency,
     sku: p.sku,
     stock: p.stock,
+    continueSelling: p.continueSelling === true,
     images: p.images,
     suggestedProductIds: p.suggestedProductIds,
   };

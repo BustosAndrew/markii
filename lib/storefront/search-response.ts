@@ -1,4 +1,5 @@
-import type { Product } from "@/lib/db";
+import type { StorefrontProduct } from "@/lib/commerce/live-stock";
+import { isSellable } from "@markii/renderer/stock";
 import type { SiteData } from "@/lib/storefront";
 import type { SearchResult } from "./search";
 
@@ -24,7 +25,9 @@ export type SearchResultJson = {
   priceMinor: number;
   currency: string;
   stock: number;
+  /** Buyable: `stock > 0 || continueSelling`, as on the read API (§23). */
   inStock: boolean;
+  continueSelling: boolean;
   category: { name: string; slug: string } | null;
   membersOnly: boolean;
 };
@@ -39,7 +42,7 @@ export type SearchResponseJson = {
 const strip = (s: string | null | undefined) =>
   (s ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
-export function searchResultJson(data: SiteData, product: Product): SearchResultJson {
+export function searchResultJson(data: SiteData, product: StorefrontProduct): SearchResultJson {
   const category =
     product.categoryId != null ? data.cats.find((c) => c.id === product.categoryId) : undefined;
   const description = strip(product.description).slice(0, 160);
@@ -52,7 +55,8 @@ export function searchResultJson(data: SiteData, product: Product): SearchResult
     priceMinor: product.priceCents,
     currency: product.currency,
     stock: product.stock,
-    inStock: product.stock > 0,
+    inStock: isSellable(product),
+    continueSelling: product.continueSelling,
     category: category && category.enabled ? { name: category.name, slug: category.slug } : null,
     membersOnly: product.requiresTierId != null,
   };

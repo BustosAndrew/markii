@@ -11,7 +11,6 @@ import {
   sites,
   type Category,
   type Collection,
-  type Product,
   type Site,
 } from "@/lib/db";
 import { previewBaseFor, requestPreviewState } from "@/lib/builder/preview";
@@ -26,12 +25,14 @@ import type { LanguageLink } from "@markii/renderer/language-switcher";
 import { labelsFor, type StoreLabels } from "@markii/renderer/i18n";
 import { applyCollection, applyDocument, applyProduct } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
+import { withLiveStock, type StorefrontProduct } from "@/lib/commerce/live-stock";
 import { requestedLanguage, requestedPath } from "@/lib/i18n/request";
 
 export type SiteData = {
   site: Site;
   cats: Category[];
-  prods: Product[];
+  /** Stock read from the ledger where a product has variants (`lib/commerce/live-stock.ts`). */
+  prods: StorefrontProduct[];
   /** Published only. Membership is resolved per page, not here — rules are evaluated at read time. */
   colls: Collection[];
   bundle: Bundle;
@@ -162,13 +163,14 @@ export async function loadSite(siteSlug: string): Promise<SiteData | null> {
   const translated = lang !== defaultLanguage;
 
   const cats = await db.select().from(categories).where(eq(categories.siteId, site.id));
-  let prods = await db.select().from(products).where(eq(products.siteId, site.id));
+  let rows = await db.select().from(products).where(eq(products.siteId, site.id));
   let colls = await publishedCollectionsFor(site.id);
   if (translated) {
     const [pt, ct] = await Promise.all([translationsFor(site.id, lang, "product"), translationsFor(site.id, lang, "collection")]);
-    prods = prods.map((p) => applyProduct(p, pt.get(p.id)));
+    rows = rows.map((p) => applyProduct(p, pt.get(p.id)));
     colls = colls.map((c) => applyCollection(c, ct.get(c.id)));
   }
+  const prods = await withLiveStock(rows);
   const [design] = await db
     .select({
       publishedTokens: siteDesigns.publishedTokens,

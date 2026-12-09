@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
-import { contentTranslations, db, products, type Product } from "@/lib/db";
+import { contentTranslations, db, products } from "@/lib/db";
 import { applyProduct } from "@/lib/i18n/content";
+import { withLiveStock, type StorefrontProduct } from "@/lib/commerce/live-stock";
 import { translationsFor } from "@/lib/i18n/queries";
 
 /**
@@ -50,7 +51,7 @@ export function likePattern(term: string): string {
 }
 
 export type SearchResult = {
-  product: Product;
+  product: StorefrontProduct;
   /** `ts_rank_cd` of the full-text match; 0 when only the substring fallback matched. */
   rank: number;
 };
@@ -123,8 +124,6 @@ export async function searchProducts(
     .limit(clampLimit(limit));
 
   const translations = language ? await translationsFor(siteId, language, "product") : null;
-  return rows.map((r) => ({
-    product: translations ? applyProduct(r.product, translations.get(r.product.id)) : r.product,
-    rank: Number(r.rank),
-  }));
+  const live = await withLiveStock(rows.map((r) => (translations ? applyProduct(r.product, translations.get(r.product.id)) : r.product)));
+  return rows.map((r, i) => ({ product: live[i], rank: Number(r.rank) }));
 }

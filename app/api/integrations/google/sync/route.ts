@@ -7,6 +7,7 @@ import { db, products, sites } from "@/lib/db";
 import { getIntegration, upsertIntegration } from "@/lib/integrations";
 import { storefrontUrl } from "@/lib/queries";
 import { decimalMinor } from "@markii/renderer/money";
+import { withLiveStock } from "@/lib/commerce/live-stock";
 
 /** Push live sites' enabled products to Google Merchant Center (Content API v2.1). */
 export const POST = orgHandler(async (_req, { orgId }) => {
@@ -25,7 +26,7 @@ export const POST = orgHandler(async (_req, { orgId }) => {
         .where(inArray(products.siteId, liveSites.map((s) => s.id)))
         .limit(50)
     : [];
-  const enabled = rows.filter((p) => p.enabled);
+  const enabled = await withLiveStock(rows.filter((p) => p.enabled));
 
   const { google } = await import("googleapis");
   const auth = new google.auth.GoogleAuth({
@@ -50,6 +51,11 @@ export const POST = orgHandler(async (_req, { orgId }) => {
           contentLanguage: "en",
           targetCountry: "US",
           channel: "online",
+          /**
+           * The ledger's stock, not the legacy counter (`lib/commerce/live-stock.ts`).
+           * A product sold past zero still reports "out of stock" at zero: Google's
+           * "backorder" requires an availability date, which Markii does not have.
+           */
           availability: p.stock > 0 ? "in stock" : "out of stock",
           condition: "new",
           price: { value: decimalMinor(p.priceCents, p.currency), currency: p.currency },

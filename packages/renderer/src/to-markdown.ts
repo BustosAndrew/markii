@@ -1,5 +1,6 @@
 import type { MembersOf, PostsOf, RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
 import { formatPrice } from "./format";
+import { isSellable } from "./stock";
 import { REPEATER_SOURCES, boundProps, evaluateCondition, type DataValues, type RepeaterSource } from "./bindings";
 import { parseMarkdown, safeHref, type Inline } from "./markdown";
 import type { PageNode } from "./types";
@@ -91,7 +92,7 @@ function productLines(items: Product[], ctx: MarkdownContext, showPrice = true):
   return items
     .map((p) => {
       const price = showPrice ? ` — ${formatPrice(p.priceCents, p.currency)}` : "";
-      return `- [${line(p.name)}](${base(ctx)}/p/${p.slug})${price}${p.stock > 0 ? "" : " (out of stock)"}`;
+      return `- [${line(p.name)}](${base(ctx)}/p/${p.slug})${price}${isSellable(p) ? "" : " (out of stock)"}`;
     })
     .join("\n");
 }

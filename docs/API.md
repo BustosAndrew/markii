@@ -3869,8 +3869,14 @@ store); its `design` carries translated document text, members-only trees still 
 | `GET /api/pages/{handle}` | 2026-11-26. One published builder page: `{ handle, title, seo, url, membersOnly, requiresTierId, locked, gate, tree }`. For a members-only page `tree` is `null` and `locked: true` unless the caller holds the tier (as above), `private, no-store`. `404` for no such published page |
 
 A product is `{ id, slug, name, url, description, summary, sku, priceMinor, currency, stock,
-inStock, images, categoryId, suggestedProductIds, membersOnly, requiresTierId }`; the single-product
-route adds `requiresTier: { id, name } | null`. A post is `{ handle, title, excerpt, coverImage, coverAlt,
+inStock, continueSelling, images, categoryId, suggestedProductIds, membersOnly, requiresTierId }`; the single-product
+route adds `requiresTier: { id, name } | null`. **Stock is the ledger's for a product with variants**
+(2026-12-09, `lib/commerce/live-stock.ts`) — each variant's available-to-sell, summed, none below zero —
+because the legacy `products.stock` counter is never moved by variant stock and had every storefront surface,
+JSON-LD and Google sync included, reading a stale number. `continueSelling` is any variant sold past zero;
+**`inStock` is `stock > 0 || continueSelling`**, the same rule as the cart. `/api/search` results carry the
+same three fields. Pages say "Available to order" and the JSON-LD says `BackOrder` for such a product at zero
+(`@markii/renderer/stock`); Google sync still says out of stock there, because Google's backorder needs a date. A post is `{ handle, title, excerpt, coverImage, coverAlt,
 author, publishedAt, updatedAt, url, membersOnly, requiresTierId }` — `excerpt` is what shoppers see (the
 merchant's, else the body's opening words — on a members-only post only the merchant's), never the
 editor's raw field. **`GET /api/store` withholds members-only pages' trees** (each such document's tree is

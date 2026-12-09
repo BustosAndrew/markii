@@ -1,4 +1,5 @@
 import { decimalMinor } from "./money";
+import { schemaAvailability } from "./stock";
 import { plainText } from "./views";
 
 /**
@@ -20,6 +21,7 @@ export function productStructuredData(
     priceCents: number;
     currency: string;
     stock: number;
+    continueSelling?: boolean;
   },
   storeName: string,
   baseUrl: string,
@@ -38,7 +40,7 @@ export function productStructuredData(
       // The currency's own decimals, as the price is charged.
       price: decimalMinor(product.priceCents, product.currency),
       priceCurrency: product.currency,
-      availability: product.stock > 0 ? ("https://schema.org/InStock" as const) : ("https://schema.org/OutOfStock" as const),
+      availability: schemaAvailability(product),
       url,
       seller: { "@type": "Organization" as const, name: storeName },
     },

@@ -1,6 +1,7 @@
 import type { RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
 import { formatPrice } from "./format";
-import { fill, labelsFor, type StoreLabels } from "./i18n";
+import { labelsFor, type StoreLabels } from "./i18n";
+import { isSellable, stockLine } from "./stock";
 import type { CollectionView, ProductView, StoreView } from "./bindings";
 
 /**
@@ -36,8 +37,8 @@ export function productView(
     url: `${trimBase(ctx.baseUrl)}/p/${p.slug}`,
     sku: p.sku ?? "",
     stock: p.stock,
-    inStock: p.stock > 0,
-    stockStatus: p.stock > 0 ? fill(labels.inStock, { count: p.stock }) : labels.outOfStock,
+    inStock: isSellable(p),
+    stockStatus: stockLine(p, labels),
     category: category?.name ?? "",
     relatedCount: p.suggestedProductIds.filter((id) => enabled.has(id)).length,
   };

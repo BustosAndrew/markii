@@ -260,6 +260,7 @@ function ProductItems({ items, ctx, showPrice }: { items: Product[]; ctx: Render
       priceCents={p.priceCents}
       currency={p.currency}
       stock={p.stock}
+      continueSelling={p.continueSelling}
       imageUrl={p.images[0]}
       showPrice={showPrice}
       labels={labelsOf(ctx).product}

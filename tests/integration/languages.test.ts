@@ -498,7 +498,11 @@ describe("multi-language storefronts", () => {
     const navy = detail.variants.find((v: { optionValues: Record<string, string> }) => v.optionValues.Color === "Navy");
     expect(navy.title).toBe("Marine");
     // The fixture sells past zero, and says so: a client must not call it out of stock.
-    expect(navy).toMatchObject({ available: 0, continueSelling: true });
+    expect(navy.continueSelling).toBe(true);
+    // The product's stock is the ledger's (Navy's seeded units less the one sold; Red has none),
+    // not the legacy counter the fixture was created with (60), which variant stock never moves.
+    expect(listed).toMatchObject({ stock: navy.available, inStock: true, continueSelling: true });
+    expect(navy.available).toBeLessThan(60);
     const plain = await read(`/api/products/${product.slug}`);
     expect(plain.options[0]).not.toHaveProperty("label");
     expect(plain.variants.find((v: { id: number }) => v.id === navy.id).title).toBe("Navy");

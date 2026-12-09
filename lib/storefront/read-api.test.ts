@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Category, Collection, Product } from "@/lib/db";
+import type { Category, Collection } from "@/lib/db";
+import type { StorefrontProduct as Product } from "@/lib/commerce/live-stock";
 import type { SiteData } from "@/lib/storefront";
 import type { ThemePackage } from "@markii/renderer/theme-package";
 import { pageParams, PRODUCT_PAGE_MAX, productJson, READ_API_HEADERS, storeJson } from "./read-api";
@@ -8,7 +9,7 @@ const product = (over: Partial<Product>): Product =>
   ({
     id: 1, slug: "tea", name: "Green tea", enabled: true, priceCents: 1500, currency: "JPY", stock: 3,
     categoryId: 7, suggestedProductIds: [], images: ["https://cdn.test/t.jpg"], description: "<p>Loose <b>leaf</b></p>",
-    sku: "T-1", requiresTierId: null, costMinor: 400, ...over,
+    sku: "T-1", requiresTierId: null, costMinor: 400, continueSelling: false, ...over,
   }) as unknown as Product;
 
 const prods = [product({ suggestedProductIds: [2, 3] }), product({ id: 2, slug: "mug" }), product({ id: 3, slug: "old", enabled: false })];
@@ -32,6 +33,11 @@ describe("the storefront read API's shapes (D53)", () => {
     expect(json.suggestedProductIds).toEqual([2]);
     expect(Object.keys(json)).not.toContain("costMinor");
     expect(Object.keys(json)).not.toContain("priceCents");
+  });
+
+  it("a product sold past zero is in stock at zero, and says why", () => {
+    expect(productJson(data, product({ stock: 0 }))).toMatchObject({ stock: 0, inStock: false, continueSelling: false });
+    expect(productJson(data, product({ stock: 0, continueSelling: true }))).toMatchObject({ stock: 0, inStock: true, continueSelling: true });
   });
 
   it("says a gated product is members-only", () => {

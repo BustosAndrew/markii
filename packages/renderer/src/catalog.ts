@@ -21,6 +21,8 @@ export type RenderProduct = {
   currency: string;
   sku: string | null;
   stock: number;
+  /** Sold past zero (`./stock`): buyable at any stock level. Absent is `false`. */
+  continueSelling?: boolean;
   images: string[];
   suggestedProductIds: number[];
 };

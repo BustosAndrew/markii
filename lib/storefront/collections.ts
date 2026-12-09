@@ -1,6 +1,7 @@
 import { and, asc, eq, isNotNull } from "drizzle-orm";
-import { collections, db, type Collection, type Product } from "@/lib/db";
+import { collections, db, type Collection } from "@/lib/db";
 import { membersOf } from "@/lib/commerce/collection-queries";
+import { withLiveStock, type StorefrontProduct } from "@/lib/commerce/live-stock";
 
 /**
  * Collections as a storefront sees them (§18.2).
@@ -45,9 +46,9 @@ export async function publishedCollectionByHandle(
  * Filtered after the fact rather than pushed into the rule SQL, so the one
  * place rules are evaluated stays shared with the dashboard's counts.
  */
-export async function storefrontMembersOf(collection: Collection, limit = 200): Promise<Product[]> {
+export async function storefrontMembersOf(collection: Collection, limit = 200): Promise<StorefrontProduct[]> {
   const members = await membersOf(collection, limit, 0);
-  return members.filter((p) => p.enabled);
+  return withLiveStock(members.filter((p) => p.enabled));
 }
 
 /**
@@ -55,7 +56,7 @@ export async function storefrontMembersOf(collection: Collection, limit = 200): 
  * bound to the store's published collections. The drawing code asks by
  * handle; this is Markii's side of that line, answering from the database.
  */
-export function membersByHandle(published: Collection[]): (handle: string, limit: number) => Promise<Product[]> {
+export function membersByHandle(published: Collection[]): (handle: string, limit: number) => Promise<StorefrontProduct[]> {
   return async (handle, limit) => {
     const collection = published.find((c) => c.handle === handle);
     return collection ? storefrontMembersOf(collection, limit) : [];

@@ -1,10 +1,12 @@
-import type { BlogPost, Category, Collection, Product, SiteForm } from "@/lib/db";
+import type { BlogPost, Category, Collection, SiteForm } from "@/lib/db";
 import { descriptionOf, excerptOf } from "@/lib/blog/rules";
 import type { ContentGate } from "@/lib/commerce/memberships";
 import type { FormField } from "@markii/renderer/forms";
 import { languageInfo } from "@markii/renderer/languages";
 import type { ThemePackage } from "@markii/renderer/theme-package";
 import type { SiteData } from "@/lib/storefront";
+import type { StorefrontProduct } from "@/lib/commerce/live-stock";
+import { isSellable } from "@markii/renderer/stock";
 
 /**
  * The storefront read API (D53) — what a headless storefront, an exported
@@ -70,7 +72,13 @@ export type StorefrontProductJson = {
   priceMinor: number;
   currency: string;
   stock: number;
+  /**
+   * Buyable: `stock > 0 || continueSelling`. `stock` is the ledger's for a
+   * product with variants (summed, never below zero per variant).
+   */
   inStock: boolean;
+  /** Some variant is sold past zero, so the product is buyable at any stock — "Available to order". */
+  continueSelling: boolean;
   images: string[];
   categoryId: number | null;
   /** Enabled ones only — a disabled product is not on the storefront to suggest. */
@@ -175,7 +183,7 @@ export function collectionJson(data: Pick<SiteData, "baseUrl">, c: Collection): 
   };
 }
 
-export function productJson(data: Pick<SiteData, "baseUrl" | "prods">, p: Product): StorefrontProductJson {
+export function productJson(data: Pick<SiteData, "baseUrl" | "prods">, p: StorefrontProduct): StorefrontProductJson {
   const enabledIds = new Set(data.prods.filter((x) => x.enabled).map((x) => x.id));
   const summary = strip(p.description).slice(0, 160);
   return {
@@ -189,7 +197,8 @@ export function productJson(data: Pick<SiteData, "baseUrl" | "prods">, p: Produc
     priceMinor: p.priceCents,
     currency: p.currency,
     stock: p.stock,
-    inStock: p.stock > 0,
+    inStock: isSellable(p),
+    continueSelling: p.continueSelling,
     images: p.images ?? [],
     categoryId: p.categoryId ?? null,
     suggestedProductIds: (p.suggestedProductIds ?? []).filter((id) => enabledIds.has(id)),

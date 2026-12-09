@@ -8,6 +8,7 @@ import { formatPrice } from "@/lib/generators";
 import { contentLanguage, loadSite, storefrontHalted } from "@/lib/storefront";
 import { normalizeQuery, searchProducts } from "@/lib/storefront/search";
 import { fill } from "@markii/renderer/i18n";
+import { stockLine } from "@markii/renderer/stock";
 
 type Props = {
   params: Promise<{ site: string }>;
@@ -86,7 +87,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
                   <strong className="sf-price">{formatPrice(p.priceCents, p.currency, data.locale)}</strong>
                   <span className="sf-muted">
                     {" "}
-                    — {p.stock > 0 ? fill(data.labels.product.inStock, { count: p.stock }) : data.labels.product.outOfStock}
+                    — {stockLine(p, data.labels.product)}
                     {p.requiresTierId != null ? ` — ${data.labels.members.membersOnly}` : ""}
                   </span>
                 </span>

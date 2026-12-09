@@ -14,6 +14,7 @@ import { db, productOptions, variants } from "@/lib/db";
 import { formatPrice, productJsonLd } from "@/lib/generators";
 import { x402SettlesCurrency } from "@/lib/x402";
 import { productView } from "@markii/renderer/views";
+import { stockLine } from "@markii/renderer/stock";
 import { contentLanguage, documentFor, loadSite, storefrontHalted } from "@/lib/storefront";
 import { translateOptions } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
@@ -190,7 +191,7 @@ export default async function ProductPage({ params }: Props) {
               </strong>
               <span className="sf-muted">
                 {" — "}
-                {product.stock > 0 ? `${product.stock} in stock` : "out of stock"}
+                {stockLine(product, data.labels.product)}
                 {product.sku ? ` — SKU ${product.sku}` : ""}
               </span>
             </p>

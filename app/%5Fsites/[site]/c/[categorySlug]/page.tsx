@@ -6,6 +6,7 @@ import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
 import { formatPrice } from "@/lib/generators";
+import { stockLine } from "@markii/renderer/stock";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 
 type Props = { params: Promise<{ site: string; categorySlug: string }> };
@@ -75,7 +76,7 @@ export default async function CategoryPage({ params }: Props) {
                 </strong>
                 <span className="sf-muted">
                   {" "}
-                  — {p.stock > 0 ? `${p.stock} in stock` : "out of stock"}
+                  — {stockLine(p, data.labels.product)}
                 </span>
               </span>
             </li>

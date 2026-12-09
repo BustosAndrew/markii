@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { formatPrice } from "@markii/renderer/format";
 import { fill } from "@markii/renderer/i18n";
+import { stockLine } from "@markii/renderer/stock";
 import { labelsOf, localeOf } from "../../../lib/language";
 import { getStore, siteBase, storeBase } from "../../../lib/markii";
 import { StorePage } from "../../../lib/page";
@@ -13,7 +14,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: store ? labelsOf(store.store).search.title : "Search", robots: { index: false } };
 }
 
-type Result = { name: string; slug: string; priceMinor: number; currency: string; stock: number; membersOnly: boolean };
+type Result = { name: string; slug: string; priceMinor: number; currency: string; stock: number; continueSelling?: boolean; membersOnly: boolean };
 
 /**
  * Search, answered by the store's own `/api/search` in the page's language —
@@ -57,7 +58,7 @@ export default async function SearchRoute({ params, searchParams }: Props) {
                   <strong className="sf-price">{formatPrice(p.priceMinor, p.currency, locale)}</strong>
                   <span className="sf-muted">
                     {" "}
-                    — {p.stock > 0 ? fill(labels.product.inStock, { count: p.stock }) : labels.product.outOfStock}
+                    — {stockLine(p, labels.product)}
                     {p.membersOnly ? ` — ${labels.members.membersOnly}` : ""}
                   </span>
                 </span>

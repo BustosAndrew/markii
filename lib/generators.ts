@@ -46,6 +46,8 @@ export type Bundle = {
     categorySlug?: string | null;
     sku?: string | null;
     stock: number;
+    /** Sold past zero — buyable at any stock (`@markii/renderer/stock`). */
+    continueSelling?: boolean;
     images: string[];
   }[];
 };
@@ -53,7 +55,7 @@ export type Bundle = {
 export function bundleFromDb(
   site: Site,
   cats: Category[],
-  prods: Product[],
+  prods: (Product & { continueSelling?: boolean })[],
   /** Published collections only — the caller applies that filter (`lib/storefront/collections.ts`). */
   colls: Collection[] = [],
 ): Bundle {
@@ -90,6 +92,7 @@ export function bundleFromDb(
         categorySlug: p.categoryId != null ? (catById.get(p.categoryId)?.slug ?? null) : null,
         sku: p.sku,
         stock: p.stock,
+        continueSelling: p.continueSelling ?? false,
         images: p.images,
       })),
   };
@@ -209,7 +212,7 @@ export function generateLlmsTxt(
     const desc = strip(p.description).slice(0, 160);
     lines.push(
       `- [${p.name}](${baseUrl}/p/${p.slug}) — ${formatPrice(p.priceCents, p.currency)}${
-        p.stock > 0 ? ` (${p.stock} in stock)` : " (out of stock)"
+        p.stock > 0 ? ` (${p.stock} in stock)` : p.continueSelling ? " (available to order)" : " (out of stock)"
       }${desc ? ` — ${desc}` : ""}`,
     );
   }
@@ -270,7 +273,7 @@ product page. \`q\` accepts quoted phrases and \`-excluded\` words. Answers JSON
 { "query": "...", "limit": 20, "count": 1,
   "results": [ { "name": "...", "slug": "...", "url": "${baseUrl}/p/{slug}", "sku": null,
                  "description": "...", "priceMinor": 1200, "currency": "USD",
-                 "stock": 3, "inStock": true, "category": { "name": "...", "slug": "..." },
+                 "stock": 3, "inStock": true, "continueSelling": false, "category": { "name": "...", "slug": "..." },
                  "membersOnly": false } ] }
 \`\`\`
 
@@ -281,7 +284,7 @@ ${purchaseSection}
 ## Catalog
 
 ${products
-  .map((p) => `- \`${p.slug}\` — ${p.name} — ${formatPrice(p.priceCents, p.currency)} — stock ${p.stock}`)
+  .map((p) => `- \`${p.slug}\` — ${p.name} — ${formatPrice(p.priceCents, p.currency)} — stock ${p.stock}${p.continueSelling ? " (orders accepted past zero)" : ""}`)
   .join("\n")}
 `;
 }
@@ -436,7 +439,7 @@ export function generateStorefrontHtml(bundle: Bundle, baseUrl: string): string 
 ${p.images[0] ? `<img src="${escapeHtml(p.images[0])}" alt="${escapeHtml(p.name)}" loading="lazy">` : ""}
 <h2>${escapeHtml(p.name)}</h2>
 <p class="sf-price">${formatPrice(p.priceCents, p.currency)}</p>
-<p class="sf-muted">${p.stock > 0 ? `${p.stock} in stock` : "Out of stock"}</p>
+<p class="sf-muted">${p.stock > 0 ? `${p.stock} in stock` : p.continueSelling ? "Available to order" : "Out of stock"}</p>
 </a></li>`,
     )
     .join("\n");
