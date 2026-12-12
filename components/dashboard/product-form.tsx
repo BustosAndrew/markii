@@ -54,6 +54,8 @@ export function ProductForm({
   );
   const [sku, setSku] = useState(product?.sku ?? "");
   const [stock, setStock] = useState(String(product?.stock ?? 0));
+  // Once there are variants, stock is theirs (the ledger); the product's own field moves nothing.
+  const stockByVariant = product?.stockTrackedBy === "variants";
   const [categoryId, setCategoryId] = useState(
     product?.categoryId != null ? String(product.categoryId) : "",
   );
@@ -139,7 +141,7 @@ export function ProductForm({
         priceCents,
         currency,
         sku: sku.trim() || null,
-        stock: Number(stock) || 0,
+        stock: stockByVariant ? undefined : Number(stock) || 0,
         categoryId: categoryId ? Number(categoryId) : null,
         images,
         enabled,
@@ -267,12 +269,22 @@ export function ProductForm({
         </div>
         <div>
           <Label htmlFor="stock">Stock</Label>
-          <Input
-            id="stock"
-            inputMode="numeric"
-            value={stock}
-            onChange={(e) => setStock(e.target.value)}
-          />
+          {stockByVariant && product ? (
+            <>
+              <Input id="stock" value={String(product.availableStock)} readOnly disabled />
+              <p className="mt-1.5 text-xs leading-5 text-muted">
+                Tracked per variant — adjust each variant&apos;s stock below.
+                {product.continueSelling ? " Some variants keep selling at zero." : ""}
+              </p>
+            </>
+          ) : (
+            <Input
+              id="stock"
+              inputMode="numeric"
+              value={stock}
+              onChange={(e) => setStock(e.target.value)}
+            />
+          )}
         </div>
       </div>
 

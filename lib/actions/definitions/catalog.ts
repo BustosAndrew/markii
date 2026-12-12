@@ -251,7 +251,8 @@ export const updateProduct = defineAction({
   id: "catalog.updateProduct",
   description:
     "Update a product's fields: name, description, price (priceCents, minor units of the store's " +
-    "currency), SKU, stock, images, category, slug, enabled, suggested products, add-ons, and " +
+    "currency), SKU, stock (only for a product without variants — theirs is adjusted with inventory.adjust), " +
+    "images, category, slug, enabled, suggested products, add-ons, and " +
     "membership tiers. Only the fields supplied change. Passing siteId moves the product to " +
     "another of the organization's stores, which clears its category unless one on the target " +
     "store is given. A slug change leaves a redirect from the old /p/ address unless " +
@@ -282,6 +283,20 @@ export const updateProduct = defineAction({
   async run({ productId, redirectOldLink, ...input }, ctx) {
     const product = await ownedProduct(ctx, productId);
     const orgId = ctx.actor.orgId!;
+
+    /**
+     * Once a product has variants its stock is theirs, in the ledger, and the
+     * product's own counter is read by nothing — so changing it would "save" a
+     * number no shopper, checkout or listing ever sees. Refused rather than
+     * accepted; the same value is let through, because a form that saves every
+     * field sends it back unchanged.
+     */
+    if (input.stock !== undefined && input.stock !== product.stock) {
+      const [hasVariant] = await ctx.db.select({ id: variants.id }).from(variants).where(eq(variants.productId, product.id)).limit(1);
+      if (hasVariant) {
+        throw conflict("This product's stock is tracked per variant. Adjust each variant's stock with inventory.adjust instead.");
+      }
+    }
 
     const siteChanged = input.siteId != null && input.siteId !== product.siteId;
     const targetSiteId = input.siteId ?? product.siteId;

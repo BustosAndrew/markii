@@ -16,6 +16,7 @@ import {
   type Site,
 } from "@/lib/db";
 import { ownSites, siteScope, siteScopeForStaff, type OrgId } from "@/lib/tenancy";
+import { liveStockFor } from "@/lib/commerce/live-stock";
 
 // ---------- URLs ----------
 
@@ -185,11 +186,21 @@ export async function serializeSite(site: Site) {
 export async function serializeProducts(list: Product[]) {
   const siteMap = await sitesById(uniq(list.map((p) => p.siteId)));
   const catMap = await categoriesById(uniq(list.map((p) => p.categoryId)));
+  const live = await liveStockFor(list.map((p) => p.id));
   return list.map((p) => {
     const site = siteMap.get(p.siteId);
     const cat = p.categoryId != null ? catMap.get(p.categoryId) : undefined;
+    const l = live.get(p.id);
     return {
       ...p,
+      /**
+       * What can sell now — the storefront's number (`lib/commerce/live-stock.ts`).
+       * `stock` stays the stored counter, which is what a save writes; once a
+       * product has variants nothing reads it, so screens show this instead.
+       */
+      availableStock: l?.stock ?? p.stock,
+      continueSelling: l?.continueSelling ?? false,
+      stockTrackedBy: l ? ("variants" as const) : ("product" as const),
       site: site ? siteRef(site) : null,
       category: cat ? categoryRef(cat) : null,
     };

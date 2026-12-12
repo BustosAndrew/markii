@@ -1,9 +1,10 @@
-import { and, asc, count, desc, eq, gt, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { boolParam, conflict, intParam, notFound, pagination, slugify } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { ownSites, siteScope, siteScopeForStaff } from "@/lib/tenancy";
 import { categories, db, products, sites } from "@/lib/db";
+import { sellableSql } from "@/lib/commerce/live-stock";
 import { assertTiersOnSite, serializeProductDetail, serializeProducts } from "@/lib/queries";
 import { productCreateSchema } from "@/lib/validation";
 
@@ -28,7 +29,8 @@ export const GET = orgHandler(async (req, { session, orgId }) => {
   if (categoryId != null) conds.push(eq(products.categoryId, categoryId));
   const enabled = boolParam(sp, "enabled");
   if (enabled !== undefined) conds.push(eq(products.enabled, enabled));
-  if (boolParam(sp, "inStock") === true) conds.push(gt(products.stock, 0));
+  // Buyable, as the storefront decides it: the ledger's stock where there are variants, or sold past zero.
+  if (boolParam(sp, "inStock") === true) conds.push(sellableSql);
   const where = and(...conds);
 
   const sortMap: Record<string, SQL | ReturnType<typeof asc>> = {

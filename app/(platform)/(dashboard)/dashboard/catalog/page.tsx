@@ -264,14 +264,19 @@ export default async function CatalogPage({
                           {formatCents(product.priceCents, product.currency)}
                         </td>
                         <td className="px-4 py-3">
-                          {product.stock === 0 ? (
-                            <Badge variant="error">Out of stock</Badge>
-                          ) : product.stock <= 15 ? (
+                          {/* What can sell, as the storefront shows it — the variants' ledger stock when there are variants. */}
+                          {product.availableStock <= 0 ? (
+                            product.continueSelling ? (
+                              <Badge>Selling past zero</Badge>
+                            ) : (
+                              <Badge variant="error">Out of stock</Badge>
+                            )
+                          ) : product.availableStock <= 15 ? (
                             <span className="tabular-nums text-warning-text">
-                              {product.stock} left
+                              {product.availableStock} left
                             </span>
                           ) : (
-                            <span className="tabular-nums text-foreground">{product.stock}</span>
+                            <span className="tabular-nums text-foreground">{product.availableStock}</span>
                           )}
                         </td>
                         <td className="px-4 py-3">

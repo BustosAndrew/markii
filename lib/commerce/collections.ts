@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, gt, ilike, lt, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, lt, or, type SQL, type SQLWrapper } from "drizzle-orm";
 import { products, type Collection, type CollectionRule } from "../db";
+import { liveStockSql } from "./live-stock";
 
 /**
  * Automated-collection rule evaluation (§18.2).
@@ -18,11 +19,17 @@ import { products, type Collection, type CollectionRule } from "../db";
 export const SUPPORTED_RULE_FIELDS = ["title", "price", "stock", "sku"] as const;
 export const UNSUPPORTED_RULE_FIELDS = ["tag", "vendor", "type"] as const;
 
-/** Column each rule field maps to. `title` is the product's name. */
+/**
+ * Column each rule field maps to. `title` is the product's name. **`stock` is
+ * the storefront's number** (`lib/commerce/live-stock.ts`): the ledger's for a
+ * product with variants, never the legacy counter variant stock does not move —
+ * or an "In stock" collection would show a sold-out product and hide a restocked
+ * one. It stays a number: a variant sold past zero still has stock 0 here.
+ */
 const COLUMN = {
   title: products.name,
   price: products.priceCents,
-  stock: products.stock,
+  stock: liveStockSql,
   sku: products.sku,
 } as const;
 
@@ -37,6 +44,8 @@ const NUMERIC_FIELDS = new Set(["price", "stock"]);
  */
 export function ruleToCondition(rule: CollectionRule): SQL | null {
   const column = COLUMN[rule.field];
+  // A column or, for stock, an expression: compared through the one signature both satisfy.
+  const left: SQLWrapper = column;
   const isNumeric = NUMERIC_FIELDS.has(rule.field);
 
   if (isNumeric) {
@@ -44,11 +53,11 @@ export function ruleToCondition(rule: CollectionRule): SQL | null {
     if (!Number.isFinite(n)) return null;
     switch (rule.op) {
       case "eq":
-        return eq(column, n);
+        return eq(left, n);
       case "gt":
-        return gt(column, n);
+        return gt(left, n);
       case "lt":
-        return lt(column, n);
+        return lt(left, n);
       default:
         return null; // contains / starts_with are meaningless on a number
     }
@@ -56,7 +65,7 @@ export function ruleToCondition(rule: CollectionRule): SQL | null {
 
   switch (rule.op) {
     case "eq":
-      return eq(column, rule.value);
+      return eq(left, rule.value);
     case "contains":
       return ilike(column, `%${rule.value}%`);
     case "starts_with":

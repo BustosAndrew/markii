@@ -613,9 +613,18 @@ duplicated too). New slug gets a `-copy` suffix. → `201` **Category**.
 ## 4. Products
 
 ### `GET /api/products`
-Query: `q` (name/slug/SKU), `siteId`, `categoryId`, `enabled`, `inStock` (`true` ⇒ stock > 0),
+Query: `q` (name/slug/SKU), `siteId`, `categoryId`, `enabled`, `inStock` (`true` ⇒ buyable: `availableStock > 0`
+or `continueSelling` — changed 2026-12-12, it read the stored counter),
 `sort` (`name|priceCents|-priceCents|createdAt|-createdAt`), `page`, `limit`.
 → paginated **Product** list (includes `site` + `category` refs for the table).
+
+**Stock on a Product (2026-12-12).** `stock` is the stored counter — what a save writes. Once a product
+has variants nothing reads it: their ledger is the stock (`lib/commerce/live-stock.ts`). So every Product
+also carries **`availableStock`** (what can sell now: the variants' available-to-sell summed, none below
+zero, else `stock`), **`continueSelling`** (some variant sold past zero) and **`stockTrackedBy`**
+(`"variants"` | `"product"`). **`PATCH` refuses a changed `stock` with `409` when `stockTrackedBy` is
+`"variants"`** — it would save a number no shopper or checkout sees; the unchanged value is accepted,
+so a form that saves every field keeps working. Variant stock moves with `inventory.adjust`.
 
 The inventory page is this endpoint with no `siteId` filter; per-site product tabs pass `siteId`.
 
@@ -2340,7 +2349,10 @@ it, and so does the Agent Ops undo path.
 >
 > **Rule fields are narrower than the type below.** Products carry no `tag`, `vendor`, or `type`
 > column, so rules on those fields are **rejected with an explanatory error** rather than accepted
-> and silently matching nothing. Supported today: `title`, `price`, `stock`, `sku`. Numeric fields
+> and silently matching nothing. Supported today: `title`, `price`, `stock`, `sku`. **`stock` is the
+> storefront's number** (2026-12-12): the variants' ledger stock for a product with variants, not the
+> stored counter they never move — so `stock gt 0` drops a sold-out product and picks up a restocked one
+> with no edit. A variant sold past zero still counts as 0 there. Numeric fields
 > take `eq`/`gt`/`lt`; text fields take `eq`/`contains`/`starts_with` — a mismatched pair is also
 > refused. The other three become available when the product model grows those fields.
 >

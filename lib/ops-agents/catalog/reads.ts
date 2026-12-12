@@ -15,6 +15,7 @@ import {
 import { notFound } from "../../api";
 import { computeReadiness } from "../../readiness/compute";
 import { ownSitesForStaff, siteScopeForStaff } from "../../tenancy";
+import { liveStockFor, type LiveStock } from "../../commerce/live-stock";
 
 /**
  * The catalog agent's reads (D47).
@@ -39,6 +40,16 @@ const DETAIL_TEXT_CHARS = 4_000;
 function clip(text: string | null, max: number): string | null {
   if (text == null) return null;
   return text.length > max ? `${text.slice(0, max)}… (${text.length} characters)` : text;
+}
+
+/**
+ * Stock as the agent should state it: what can sell now (the ledger's, for a
+ * product with variants), and where it is changed — the product's own counter
+ * moves nothing once variants exist, so proposing an edit to it would be refused.
+ */
+function stockFacts(p: { id: number; stock: number }, live: Map<number, LiveStock>) {
+  const l = live.get(p.id);
+  return { stock: l?.stock ?? p.stock, continueSelling: l?.continueSelling ?? false, stockTrackedBy: l ? ("variants" as const) : ("product" as const) };
 }
 
 function productScope(scope: ReadScope): SQL {
@@ -90,6 +101,7 @@ export async function searchProducts(scope: ReadScope, q: ProductSearch) {
     .limit(q.limit)
     .offset(q.offset);
 
+  const live = await liveStockFor(rows.map((p) => p.id));
   return {
     total: Number(total?.c ?? 0),
     items: rows.map((p) => ({
@@ -100,7 +112,7 @@ export async function searchProducts(scope: ReadScope, q: ProductSearch) {
       priceCents: p.priceCents,
       currency: p.currency,
       enabled: p.enabled,
-      stock: p.stock,
+      ...stockFacts(p, live),
       sku: p.sku,
       categoryId: p.categoryId,
       description: clip(p.description, LIST_TEXT_CHARS),
@@ -164,7 +176,7 @@ export async function getProduct(scope: ReadScope, productId: number) {
     priceCents: p.priceCents,
     currency: p.currency,
     sku: p.sku,
-    stock: p.stock,
+    ...stockFacts(p, await liveStockFor([p.id])),
     enabled: p.enabled,
     images: p.images,
     category: category ?? null,

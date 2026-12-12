@@ -110,7 +110,18 @@ export type Product = {
   priceCents: number;
   currency: string;
   sku: string | null;
+  /**
+   * The stored counter — what a save writes. **Not what sells once the product
+   * has variants**: then `stockTrackedBy` is `"variants"`, nothing reads this,
+   * and `catalog.updateProduct` refuses to change it. Show `availableStock`.
+   */
   stock: number;
+  /** What can sell now: the variants' ledger stock summed (none below zero), else `stock`. 2026-12-12. */
+  availableStock: number;
+  /** Some variant is sold past zero — buyable at any stock ("Available to order"). */
+  continueSelling: boolean;
+  /** Where stock is changed: the product's own field, or each variant's levels (`inventory.adjust`). */
+  stockTrackedBy: "product" | "variants";
   downloadLimit: number | null;
   downloadExpiryDays: number | null;
   requiresTierId: number | null;

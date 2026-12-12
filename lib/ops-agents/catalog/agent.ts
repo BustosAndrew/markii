@@ -92,7 +92,8 @@ export function catalogTools(turn: TurnContext, scope: ReadScope) {
     get_product: tool({
       description:
         "One product in full: fields, category, collections, and variants with their price and " +
-        "stock per location.",
+        "stock per location. `stock` is what can sell now; when `stockTrackedBy` is \"variants\" it is " +
+        "theirs summed, and a change is proposed per variant with inventory.adjust — catalog.updateProduct refuses it.",
       inputSchema: z.object({ productId: z.number().int().positive() }),
       execute: ({ productId }) => asResult(() => getProduct(scope, productId)),
     }),

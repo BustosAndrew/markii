@@ -533,6 +533,17 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-12 — live stock on Product — screens done
+
+`Product` (`lib/api/types.ts`) gains **`availableStock`**, **`continueSelling`** and
+**`stockTrackedBy: "product" | "variants"`**. `stock` is still the stored counter a save writes, but once a
+product has variants nothing reads it — **show `availableStock`** wherever stock is displayed. `PATCH
+/api/products/:id` answers **`409` to a changed `stock`** on a variant-tracked product (an unchanged
+value passes). Done already: the catalog table shows `availableStock` (and "Selling past zero" rather
+than "Out of stock" when `continueSelling`), and the product form shows stock read-only with a pointer to
+the variant editor's *Adjust stock* when `stockTrackedBy === "variants"`, leaving `stock` out of the save.
+`?inStock=true` now means buyable, as the storefront decides it.
+
 ### 🟢 New 2026-12-03 — multi-language content (D55) — screens built
 
 > **Update 2026-12-05 (backend, small screen touches done):** `TranslationKind` gains **`form`**

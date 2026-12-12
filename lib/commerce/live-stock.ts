@@ -1,5 +1,5 @@
 import { inArray, sql } from "drizzle-orm";
-import { db, inventoryLedger, variants, type Product } from "../db";
+import { db, inventoryLedger, products, variants, type Product } from "../db";
 
 /**
  * A product's stock as the storefront shows it.
@@ -66,7 +66,36 @@ async function variantStock(productIds: number[]): Promise<VariantStockRow[]> {
   return rows.map((r) => ({ productId: r.productId, inventoryPolicy: r.inventoryPolicy, available: Number(r.available) }));
 }
 
+/**
+ * The same rule as SQL, for a query that filters on stock rather than reading
+ * rows — automated collection rules and the dashboard's "in stock" filter.
+ * Correlated on `products.id`, so it belongs in a query **from `products`**.
+ * With no variants the inner select has no rows, its sum is null, and the
+ * legacy counter answers — exactly as `applyLiveStock` does.
+ */
+export const liveStockSql = sql<number>`coalesce((
+  select sum(greatest(0, per_variant.available)) from (
+    select coalesce(sum(${inventoryLedger.availableDelta}), 0) - coalesce(sum(${inventoryLedger.committedDelta}), 0) as available
+    from ${variants} left join ${inventoryLedger} on ${inventoryLedger.variantId} = ${variants.id}
+    where ${variants.productId} = ${products.id}
+    group by ${variants.id}
+  ) as per_variant
+), ${products.stock})::int`;
+
+/** Some variant is sold past zero — `continueSelling`, as SQL. */
+export const continueSellingSql = sql<boolean>`exists (
+  select 1 from ${variants} where ${variants.productId} = ${products.id} and ${variants.inventoryPolicy} = 'continue'
+)`;
+
+/** Buyable (`stock > 0 || continueSelling`), as SQL. */
+export const sellableSql = sql<boolean>`(${liveStockSql} > 0 or ${continueSellingSql})`;
+
+/** Live stock for the products that have variants; a product without any has no entry. */
+export async function liveStockFor(productIds: number[]): Promise<Map<number, LiveStock>> {
+  return liveStockByProduct(await variantStock(productIds));
+}
+
 /** Product rows with their stock read from the ledger where they have variants. */
 export async function withLiveStock<P extends { id: number; stock: number }>(rows: P[]): Promise<WithLiveStock<P>[]> {
-  return applyLiveStock(rows, liveStockByProduct(await variantStock(rows.map((p) => p.id))));
+  return applyLiveStock(rows, await liveStockFor(rows.map((p) => p.id)));
 }
