@@ -127,3 +127,53 @@ describe("agent checkout with variants", () => {
     expect(r.json.error).toMatch(/recurring membership/);
   });
 });
+
+/**
+ * Listings price a variant product as its variants are charged — the cheapest
+ * to the dearest — never at the product's own stored price, which nothing
+ * keeps in step with them (`lib/commerce/live-stock.ts`).
+ */
+describe("variant price ranges on storefront listings", () => {
+  const cleanup = new Cleanup();
+  const shopper = new Client();
+  let slug: string;
+  let product: any;
+
+  beforeAll(async () => {
+    const store = await createTestStore(cleanup, "price-range");
+    slug = store.slug;
+    product = store.products[0];
+    // Stored at one price; the variants are charged two others.
+    await sql`update products set price_cents = 1400 where id = ${product.id}`;
+    const vs = await sql`insert into variants (product_id, title, option_values, price_minor, position)
+      values (${product.id}, 'S', ${sql.json({ Size: "S" })}, 1600, 0),
+             (${product.id}, 'L', ${sql.json({ Size: "L" })}, 1800, 1) returning id`;
+    for (const v of vs) cleanup.variantIds.push(v.id);
+  }, 120_000);
+
+  afterAll(async () => {
+    await cleanup.run();
+  });
+
+  it("shows the range on the home page and product page, and lists it in llms.txt and agent.md", async () => {
+    for (const path of ["", `/p/${product.slug}`]) {
+      const page = await shopper.getRaw(`/_sites/${slug}${path}`);
+      expect(page.status).toBe(200);
+      expect(page.text).toContain("$16.00 – $18.00");
+      expect(page.text).not.toContain("$14.00");
+    }
+    expect((await shopper.getRaw(`/_sites/${slug}/llms.txt`)).text).toContain(`— $16.00 – $18.00`);
+    expect((await shopper.getRaw(`/_sites/${slug}/agent.md`)).text).toContain(`— $16.00 – $18.00 —`);
+  });
+
+  it("answers the read API and search with the cheapest price and the dearest beside it", async () => {
+    const read = await shopper.get(`/_sites/${slug}/api/products/${product.slug}`);
+    expect(read.status, JSON.stringify(read.json)).toBe(200);
+    expect(read.json).toMatchObject({ priceMinor: 1600, priceMaxMinor: 1800 });
+
+    const found = await shopper.get(`/_sites/${slug}/api/search?q=${encodeURIComponent(product.name)}`);
+    expect(found.status).toBe(200);
+    const hit = found.json.results.find((r: any) => r.slug === product.slug);
+    expect(hit).toMatchObject({ priceMinor: 1600, priceMaxMinor: 1800 });
+  });
+});

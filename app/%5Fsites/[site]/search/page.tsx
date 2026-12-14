@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
-import { formatPrice } from "@/lib/generators";
+import { formatPriceRange } from "@/lib/generators";
 import { contentLanguage, loadSite, storefrontHalted } from "@/lib/storefront";
 import { normalizeQuery, searchProducts } from "@/lib/storefront/search";
 import { fill } from "@markii/renderer/i18n";
@@ -84,7 +84,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
               <li key={p.id}>
                 <a href={`${baseUrl}/p/${p.slug}`}>{p.name}</a>
                 <span>
-                  <strong className="sf-price">{formatPrice(p.priceCents, p.currency, data.locale)}</strong>
+                  <strong className="sf-price">{formatPriceRange(p.priceCents, p.priceMaxCents, p.currency, data.locale)}</strong>
                   <span className="sf-muted">
                     {" "}
                     — {stockLine(p, data.labels.product)}

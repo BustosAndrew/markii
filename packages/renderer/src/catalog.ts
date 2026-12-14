@@ -16,8 +16,10 @@ export type RenderProduct = {
   enabled: boolean;
   categoryId: number | null;
   description: string | null;
-  /** The currency's own minor unit (D50), despite the name. */
+  /** The currency's own minor unit (D50), despite the name. With variants, the cheapest variant's price. */
   priceCents: number;
+  /** The dearest variant's price, when variants are priced differently; absent or null otherwise. */
+  priceMaxCents?: number | null;
   currency: string;
   sku: string | null;
   stock: number;

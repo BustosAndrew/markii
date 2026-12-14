@@ -22,7 +22,9 @@ export type SearchResultJson = {
   sku: string | null;
   /** Plain text, tags stripped, at most 160 characters. Same rule as `llms.txt`. */
   description: string | null;
+  /** With variants, the cheapest variant's price; `priceMaxMinor` the dearest when they differ, else null. */
   priceMinor: number;
+  priceMaxMinor: number | null;
   currency: string;
   stock: number;
   /** Buyable: `stock > 0 || continueSelling`, as on the read API (§23). */
@@ -53,6 +55,7 @@ export function searchResultJson(data: SiteData, product: StorefrontProduct): Se
     sku: product.sku ?? null,
     description: description || null,
     priceMinor: product.priceCents,
+    priceMaxMinor: product.priceMaxCents,
     currency: product.currency,
     stock: product.stock,
     inStock: isSellable(product),

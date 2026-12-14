@@ -3881,7 +3881,7 @@ store); its `design` carries translated document text, members-only trees still 
 | `GET /api/blog/posts/{handle}` | the post plus `body` (the Markdown subset `@markii/renderer/article` draws), `description` and `seo { title?, description?, ogImage?, noindex? }`. A draft, a scheduled post and an unknown handle are the same `404`. **Members-only (§18.9):** `locked: true`, `body: ""` and `gate { tierName, join[{ name, slug, url }] }` unless the caller holds the tier — a signed-in shopper here, or an export's server with the storefront key and `Markii-Shopper-Email` — and `cache-control: private, no-store` either way |
 | `GET /api/pages/{handle}` | 2026-11-26. One published builder page: `{ handle, title, seo, url, membersOnly, requiresTierId, locked, gate, tree }`. For a members-only page `tree` is `null` and `locked: true` unless the caller holds the tier (as above), `private, no-store`. `404` for no such published page |
 
-A product is `{ id, slug, name, url, description, summary, sku, priceMinor, currency, stock,
+A product is `{ id, slug, name, url, description, summary, sku, priceMinor, priceMaxMinor, currency, stock,
 inStock, continueSelling, images, categoryId, suggestedProductIds, membersOnly, requiresTierId }`; the single-product
 route adds `requiresTier: { id, name } | null`. **Stock is the ledger's for a product with variants**
 (2026-12-09, `lib/commerce/live-stock.ts`) — each variant's available-to-sell, summed, none below zero —
@@ -3889,7 +3889,13 @@ because the legacy `products.stock` counter is never moved by variant stock and 
 JSON-LD and Google sync included, reading a stale number. `continueSelling` is any variant sold past zero;
 **`inStock` is `stock > 0 || continueSelling`**, the same rule as the cart. `/api/search` results carry the
 same three fields. Pages say "Available to order" and the JSON-LD says `BackOrder` for such a product at zero
-(`@markii/renderer/stock`); Google sync still says out of stock there, because Google's backorder needs a date. A post is `{ handle, title, excerpt, coverImage, coverAlt,
+(`@markii/renderer/stock`); Google sync still says out of stock there, because Google's backorder needs a date.
+**Price follows the same rule (2026-12-13):** a product with variants is priced at its **cheapest variant's**
+`priceMinor`, with **`priceMaxMinor`** its dearest when they differ (else `null`, as for a product without
+variants) — checkout charges the variant's price and nothing keeps `products.price_cents` in step, so listings
+showed a price nobody was charged. Pages, cards, `llms.txt`, `agent.md`, `llms-full.txt` and builder product
+grids show a range (`formatPriceRange`, `$16.00 – $18.00`); `/api/search` results carry both fields; Google
+sync sends the cheapest. The dashboard keeps the stored price. A post is `{ handle, title, excerpt, coverImage, coverAlt,
 author, publishedAt, updatedAt, url, membersOnly, requiresTierId }` — `excerpt` is what shoppers see (the
 merchant's, else the body's opening words — on a members-only post only the merchant's), never the
 editor's raw field. **`GET /api/store` withholds members-only pages' trees** (each such document's tree is

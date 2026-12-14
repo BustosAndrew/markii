@@ -5,7 +5,7 @@ import { redirectOrNotFound } from "@/lib/storefront/redirects";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
-import { formatPrice } from "@/lib/generators";
+import { formatPriceRange } from "@/lib/generators";
 import { stockLine } from "@markii/renderer/stock";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 
@@ -72,7 +72,7 @@ export default async function CategoryPage({ params }: Props) {
               <a href={`${baseUrl}/p/${p.slug}`}>{p.name}</a>
               <span>
                 <strong className="sf-price">
-                  {formatPrice(p.priceCents, p.currency, data.locale)}
+                  {formatPriceRange(p.priceCents, p.priceMaxCents, p.currency, data.locale)}
                 </strong>
                 <span className="sf-muted">
                   {" "}

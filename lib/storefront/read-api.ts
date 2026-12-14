@@ -69,7 +69,10 @@ export type StorefrontProductJson = {
   /** Plain text, tags stripped, at most 160 characters. */
   summary: string | null;
   sku: string | null;
+  /** With variants, the cheapest variant's price — each variant's own is in `variants[].priceMinor`. */
   priceMinor: number;
+  /** The dearest variant's price when they differ; null otherwise. Show the two as a range. */
+  priceMaxMinor: number | null;
   currency: string;
   stock: number;
   /**
@@ -195,6 +198,7 @@ export function productJson(data: Pick<SiteData, "baseUrl" | "prods">, p: Storef
     summary: summary || null,
     sku: p.sku ?? null,
     priceMinor: p.priceCents,
+    priceMaxMinor: p.priceMaxCents,
     currency: p.currency,
     stock: p.stock,
     inStock: isSellable(p),

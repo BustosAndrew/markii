@@ -11,7 +11,7 @@ import { logTraffic } from "@/lib/agents";
 import { levelsForVariants } from "@/lib/commerce/queries";
 import { membershipGateFor } from "@/lib/commerce/memberships";
 import { db, productOptions, variants } from "@/lib/db";
-import { formatPrice, productJsonLd } from "@/lib/generators";
+import { formatPriceRange, productJsonLd } from "@/lib/generators";
 import { x402SettlesCurrency } from "@/lib/x402";
 import { productView } from "@markii/renderer/views";
 import { stockLine } from "@markii/renderer/stock";
@@ -116,6 +116,8 @@ export default async function ProductPage({ params }: Props) {
     productId: dbProduct.id,
     currency: product.currency,
     basePriceMinor: product.priceCents,
+    // Shown as a range until a variant is chosen, as the page's heading shows it.
+    basePriceMaxMinor: product.priceMaxCents ?? null,
     cartHref: `${baseUrl}/cart`,
     locked,
     // Only what the island reads — its props are serialised into the page.
@@ -211,7 +213,7 @@ export default async function ProductPage({ params }: Props) {
             <h1 className="sf-title">{product.name}</h1>
             <p>
               <strong className="sf-price">
-                {formatPrice(product.priceCents, product.currency, data.locale)}
+                {formatPriceRange(product.priceCents, product.priceMaxCents, product.currency, data.locale)}
               </strong>
               <span className="sf-muted">
                 {" — "}
@@ -260,7 +262,7 @@ export default async function ProductPage({ params }: Props) {
                 <li key={p.id}>
                   <a href={`${baseUrl}/p/${p.slug}`}>{p.name}</a>
                   <span className="sf-price">
-                    {formatPrice(p.priceCents, p.currency, data.locale)}
+                    {formatPriceRange(p.priceCents, p.priceMaxCents, p.currency, data.locale)}
                   </span>
                 </li>
               ))}

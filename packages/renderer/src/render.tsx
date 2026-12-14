@@ -258,6 +258,7 @@ function ProductItems({ items, ctx, showPrice }: { items: Product[]; ctx: Render
       name={p.name}
       href={`${base(ctx)}/p/${p.slug}`}
       priceCents={p.priceCents}
+      priceMaxCents={p.priceMaxCents}
       currency={p.currency}
       stock={p.stock}
       continueSelling={p.continueSelling}

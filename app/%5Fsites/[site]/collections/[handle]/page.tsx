@@ -112,6 +112,7 @@ export default async function CollectionPage({ params }: Props) {
                 name={p.name}
                 href={`${baseUrl}/p/${p.slug}`}
                 priceCents={p.priceCents}
+                priceMaxCents={p.priceMaxCents}
                 currency={p.currency}
                 stock={p.stock}
                 continueSelling={p.continueSelling}

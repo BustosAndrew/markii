@@ -74,6 +74,8 @@ type ProductJson = {
   description: string | null;
   sku: string | null;
   priceMinor: number;
+  /** The dearest variant's price when variants differ. Absent from a Markii that predates it — one price. */
+  priceMaxMinor?: number | null;
   currency: string;
   stock: number;
   /** Sold past zero: buyable at any stock. Absent from a Markii that predates it — read as false. */
@@ -107,6 +109,7 @@ export function toRenderProduct(p: ProductJson): RenderProduct {
     categoryId: p.categoryId,
     description: p.description,
     priceCents: p.priceMinor,
+    priceMaxCents: p.priceMaxMinor ?? null,
     currency: p.currency,
     sku: p.sku,
     stock: p.stock,

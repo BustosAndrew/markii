@@ -44,6 +44,7 @@ export function AddToCart({
   productId,
   currency,
   basePriceMinor,
+  basePriceMaxMinor = null,
   options,
   variants,
   cartHref,
@@ -54,6 +55,8 @@ export function AddToCart({
   productId: number;
   currency: string;
   basePriceMinor: number;
+  /** The dearest variant's price when they differ — the range shows until one is chosen. */
+  basePriceMaxMinor?: number | null;
   options: StorefrontVariantOption[];
   variants: StorefrontVariant[];
   cartHref: string;
@@ -130,7 +133,11 @@ export function AddToCart({
         </div>
       ))}
 
-      <p className="sf-price">{formatMinor(priceMinor, currency, locale)}</p>
+      <p className="sf-price">
+        {variant == null && basePriceMaxMinor != null && basePriceMaxMinor > basePriceMinor
+          ? `${formatMinor(basePriceMinor, currency, locale)} – ${formatMinor(basePriceMaxMinor, currency, locale)}`
+          : formatMinor(priceMinor, currency, locale)}
+      </p>
       {/* A variant sold past zero says nothing about stock: "out of stock" would be false, and a count below one meaningless. */}
       {available != null && (available > 0 || !variant?.continueSelling) ? (
         <p className="sf-muted">

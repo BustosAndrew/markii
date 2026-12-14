@@ -1,5 +1,5 @@
 import type { RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
-import { formatPrice } from "./format";
+import { formatPriceRange } from "./format";
 import { labelsFor, type StoreLabels } from "./i18n";
 import { isSellable, stockLine } from "./stock";
 import type { CollectionView, ProductView, StoreView } from "./bindings";
@@ -31,7 +31,8 @@ export function productView(
     slug: p.slug,
     title: p.name,
     description: plainText(p.description),
-    price: formatPrice(p.priceCents, p.currency, ctx.locale),
+    // A range when the variants are priced differently; `priceMinor` is then the cheapest.
+    price: formatPriceRange(p.priceCents, p.priceMaxCents, p.currency, ctx.locale),
     priceMinor: p.priceCents,
     image: p.images[0] ?? "",
     url: `${trimBase(ctx.baseUrl)}/p/${p.slug}`,

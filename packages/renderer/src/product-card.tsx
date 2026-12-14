@@ -1,4 +1,4 @@
-import { formatPrice } from "./format";
+import { formatPriceRange } from "./format";
 import { labelsFor, type StoreLabels } from "./i18n";
 import { stockLine } from "./stock";
 
@@ -12,6 +12,7 @@ export function ProductCard({
   name,
   href,
   priceCents,
+  priceMaxCents,
   currency,
   stock,
   continueSelling,
@@ -23,6 +24,8 @@ export function ProductCard({
   name: string;
   href: string;
   priceCents: number;
+  /** The dearest variant's price when they differ — the card shows the range. */
+  priceMaxCents?: number | null;
   currency: string;
   stock: number;
   /** Sold past zero — reads "Available to order" rather than "Out of stock" at zero. */
@@ -43,7 +46,7 @@ export function ProductCard({
           <img src={imageUrl} alt={name} loading="lazy" />
         ) : null}
         <h2>{name}</h2>
-        {showPrice ? <p className="sf-price">{formatPrice(priceCents, currency, locale)}</p> : null}
+        {showPrice ? <p className="sf-price">{formatPriceRange(priceCents, priceMaxCents, currency, locale)}</p> : null}
         <p className="sf-muted">
           {stockLine({ stock, continueSelling }, labels)}
         </p>

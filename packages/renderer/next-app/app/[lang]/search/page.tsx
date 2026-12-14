@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { formatPrice } from "@markii/renderer/format";
+import { formatPriceRange } from "@markii/renderer/format";
 import { fill } from "@markii/renderer/i18n";
 import { stockLine } from "@markii/renderer/stock";
 import { labelsOf, localeOf } from "../../../lib/language";
@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: store ? labelsOf(store.store).search.title : "Search", robots: { index: false } };
 }
 
-type Result = { name: string; slug: string; priceMinor: number; currency: string; stock: number; continueSelling?: boolean; membersOnly: boolean };
+type Result = { name: string; slug: string; priceMinor: number; priceMaxMinor?: number | null; currency: string; stock: number; continueSelling?: boolean; membersOnly: boolean };
 
 /**
  * Search, answered by the store's own `/api/search` in the page's language —
@@ -55,7 +55,7 @@ export default async function SearchRoute({ params, searchParams }: Props) {
               <li key={p.slug}>
                 <a href={`${base}/p/${p.slug}`}>{p.name}</a>
                 <span>
-                  <strong className="sf-price">{formatPrice(p.priceMinor, p.currency, locale)}</strong>
+                  <strong className="sf-price">{formatPriceRange(p.priceMinor, p.priceMaxMinor, p.currency, locale)}</strong>
                   <span className="sf-muted">
                     {" "}
                     — {stockLine(p, labels.product)}

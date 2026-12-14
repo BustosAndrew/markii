@@ -1,7 +1,7 @@
 import type { Product as SchemaProduct, WithContext } from "schema-dts";
 import { slugify, tenantBaseUrl } from "@/lib/api";
 import { productStructuredData, type OfferVariant } from "@markii/renderer/structured-data";
-import { formatPrice } from "@markii/renderer/format";
+import { formatPrice, formatPriceRange } from "@markii/renderer/format";
 import type { Category, Collection, Product, Site } from "@/lib/db";
 import { getTheme, themeDocumentStylesheet } from "@markii/renderer/themes";
 import { languagePath } from "@markii/renderer/languages";
@@ -40,7 +40,10 @@ export type Bundle = {
   products: {
     name: string;
     slug: string;
+    /** With variants, the cheapest variant's price (`lib/commerce/live-stock.ts`). */
     priceCents: number;
+    /** The dearest variant's price when they differ; listings show the range. */
+    priceMaxCents?: number | null;
     currency: string;
     description?: string | null;
     categorySlug?: string | null;
@@ -55,7 +58,7 @@ export type Bundle = {
 export function bundleFromDb(
   site: Site,
   cats: Category[],
-  prods: (Product & { continueSelling?: boolean })[],
+  prods: (Product & { continueSelling?: boolean; priceMaxCents?: number | null })[],
   /** Published collections only — the caller applies that filter (`lib/storefront/collections.ts`). */
   colls: Collection[] = [],
 ): Bundle {
@@ -87,6 +90,7 @@ export function bundleFromDb(
         name: p.name,
         slug: p.slug,
         priceCents: p.priceCents,
+        priceMaxCents: p.priceMaxCents ?? null,
         currency: p.currency,
         description: p.description,
         categorySlug: p.categoryId != null ? (catById.get(p.categoryId)?.slug ?? null) : null,
@@ -106,7 +110,7 @@ export function bundleFromDb(
  * yen product showed one price while charging 100× another (D49).
  */
 /** One definition, kept with the builder's drawing code (D53) so every surface shows the same price. */
-export { formatPrice };
+export { formatPrice, formatPriceRange };
 
 export function escapeHtml(s: string): string {
   return s
@@ -211,7 +215,7 @@ export function generateLlmsTxt(
   for (const p of products) {
     const desc = strip(p.description).slice(0, 160);
     lines.push(
-      `- [${p.name}](${baseUrl}/p/${p.slug}) — ${formatPrice(p.priceCents, p.currency)}${
+      `- [${p.name}](${baseUrl}/p/${p.slug}) — ${formatPriceRange(p.priceCents, p.priceMaxCents, p.currency)}${
         p.stock > 0 ? ` (${p.stock} in stock)` : p.continueSelling ? " (available to order)" : " (out of stock)"
       }${desc ? ` — ${desc}` : ""}`,
     );
@@ -276,12 +280,14 @@ product page. \`q\` accepts quoted phrases and \`-excluded\` words. Answers JSON
 \`\`\`json
 { "query": "...", "limit": 20, "count": 1,
   "results": [ { "name": "...", "slug": "...", "url": "${baseUrl}/p/{slug}", "sku": null,
-                 "description": "...", "priceMinor": 1200, "currency": "USD",
+                 "description": "...", "priceMinor": 1200, "priceMaxMinor": null, "currency": "USD",
                  "stock": 3, "inStock": true, "continueSelling": false, "category": { "name": "...", "slug": "..." },
                  "membersOnly": false } ] }
 \`\`\`
 
-\`priceMinor\` is in the currency's minor unit (cents for USD). \`membersOnly\` products need a
+\`priceMinor\` is in the currency's minor unit (cents for USD) — for a product with variants, the
+cheapest variant's, with \`priceMaxMinor\` the dearest when they differ (null otherwise). Prices
+in this document and \`llms.txt\` follow the same rule, shown as a range. \`membersOnly\` products need a
 signed-in member of the store and cannot be bought through the agent checkout, and neither can a
 recurring membership. A product with variants is priced per variant — read its product page's
 JSON-LD, where each variant is an \`Offer\` at its own price.
@@ -290,7 +296,7 @@ ${purchaseSection}
 ## Catalog
 
 ${products
-  .map((p) => `- \`${p.slug}\` — ${p.name} — ${formatPrice(p.priceCents, p.currency)} — stock ${p.stock}${p.continueSelling ? " (orders accepted past zero)" : ""}`)
+  .map((p) => `- \`${p.slug}\` — ${p.name} — ${formatPriceRange(p.priceCents, p.priceMaxCents, p.currency)} — stock ${p.stock}${p.continueSelling ? " (orders accepted past zero)" : ""}`)
   .join("\n")}
 `;
 }
@@ -446,7 +452,7 @@ export function generateStorefrontHtml(bundle: Bundle, baseUrl: string): string 
       (p) => `<li><a class="sf-card" href="${baseUrl}/p/${escapeHtml(p.slug)}">
 ${p.images[0] ? `<img src="${escapeHtml(p.images[0])}" alt="${escapeHtml(p.name)}" loading="lazy">` : ""}
 <h2>${escapeHtml(p.name)}</h2>
-<p class="sf-price">${formatPrice(p.priceCents, p.currency)}</p>
+<p class="sf-price">${formatPriceRange(p.priceCents, p.priceMaxCents, p.currency)}</p>
 <p class="sf-muted">${p.stock > 0 ? `${p.stock} in stock` : p.continueSelling ? "Available to order" : "Out of stock"}</p>
 </a></li>`,
     )

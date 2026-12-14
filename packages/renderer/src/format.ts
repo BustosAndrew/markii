@@ -18,3 +18,15 @@ export function formatPrice(cents: number, currency: string, locale?: string): s
   const value = decimalMinor(cents, currency);
   return currency === "USD" || currency === "USDC" ? `$${value}` : `${value} ${currency}`;
 }
+
+/**
+ * A product's price as a range when its variants are priced differently —
+ * `$14.00 – $18.00`. The storefront's product price is then its cheapest
+ * variant's and `maxCents` its dearest (`lib/commerce/live-stock.ts`); one
+ * price, or none given, prints as `formatPrice` does. A range rather than
+ * "From $14": numbers format per locale, words would need every language.
+ */
+export function formatPriceRange(minCents: number, maxCents: number | null | undefined, currency: string, locale?: string): string {
+  const low = formatPrice(minCents, currency, locale);
+  return maxCents != null && maxCents > minCents ? `${low} – ${formatPrice(maxCents, currency, locale)}` : low;
+}

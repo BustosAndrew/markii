@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPrice, generateAgentMd, generateLlmsTxt, productJsonLd, type Bundle } from "./generators";
+import { formatPrice, formatPriceRange, generateAgentMd, generateLlmsTxt, productJsonLd, type Bundle } from "./generators";
 
 /**
  * What a shopper reads and what an agent parses must be what checkout charges.
@@ -58,5 +58,27 @@ describe("agent documents", () => {
   it("tell an agent that x402 takes USD prices only", () => {
     const md = generateAgentMd(bundle("USD", 1999), "https://tea.test", { rails: { x402: true } });
     expect(md).toContain("USD prices only");
+  });
+});
+
+describe("variant price ranges", () => {
+  // A variant product's storefront price is its cheapest variant's, with the dearest beside it
+  // (`lib/commerce/live-stock.ts`) — never the product's own price, which checkout does not charge.
+  const ranged: Bundle = {
+    site: { name: "Tea House", slug: "tea" },
+    categories: [],
+    products: [{ name: "Tee", slug: "tee", priceCents: 1600, priceMaxCents: 1800, currency: "USD", stock: 3, images: [] }],
+  };
+
+  it("formats a range only when the prices differ", () => {
+    expect(formatPriceRange(1600, 1800, "USD")).toBe("$16.00 – $18.00");
+    expect(formatPriceRange(1600, 1600, "USD")).toBe("$16.00");
+    expect(formatPriceRange(1600, null, "USD")).toBe("$16.00");
+    expect(formatPriceRange(1500, 1800, "JPY")).toBe("1500 JPY – 1800 JPY");
+  });
+
+  it("lists a variant product as its range in llms.txt and agent.md", () => {
+    expect(generateLlmsTxt(ranged, "https://tea.test")).toContain("— $16.00 – $18.00");
+    expect(generateAgentMd(ranged, "https://tea.test")).toContain("— Tee — $16.00 – $18.00 —");
   });
 });
