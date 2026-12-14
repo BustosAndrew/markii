@@ -25,6 +25,7 @@ import {
 } from "@/lib/x402";
 import { checkoutSchema } from "@/lib/validation";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
+import { requiredAddOnsFor } from "@/lib/storefront/add-ons";
 
 /**
  * The x402 agent checkout — one shot: challenge, pay, present the hash.
@@ -169,16 +170,42 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     );
   }
 
-  const amountCents = unitPriceMinor * quantity;
+  /**
+   * Mandatory add-ons are part of the item (§18.4): `priceCart` adds every one
+   * whether or not the shopper asked, so this rail does too — it used to leave
+   * them out, so an agent paid less than a shopper and its order lacked them.
+   * Priced and filtered exactly as `priceCart` does (`requiredAddOnsFor`), in
+   * the store's own names, as an order records them.
+   */
+  const addOns = (await requiredAddOnsFor(site.id, product)).map((a) => ({
+    productId: a.productId,
+    name: a.name,
+    unitPriceMinor: a.priceMinor,
+    mandatory: true,
+  }));
+  const perUnitMinor = unitPriceMinor + addOns.reduce((s, a) => s + a.unitPriceMinor, 0);
+
+  const amountCents = perUnitMinor * quantity;
   const userAgent = req.headers.get("user-agent");
   const resource = `${baseUrl}/api/checkout`;
-  const challenge = () =>
-    buildChallenge({
+  const withAddOns = addOns.length ? ` (with ${addOns.map((a) => a.name).join(", ")})` : "";
+  /** What the amount is made of, beside the x402 challenge, so an agent can see why it differs from a listed price. */
+  const quote = {
+    currency: product.currency,
+    quantity,
+    unitPriceMinor,
+    addOns: addOns.map(({ productId, name, unitPriceMinor }) => ({ productId, name, unitPriceMinor, required: true })),
+    totalMinor: amountCents,
+  };
+  const challenge = () => ({
+    ...buildChallenge({
       resource,
-      description: `${quantity}× ${itemName} from ${site.name}`,
+      description: `${quantity}× ${itemName}${withAddOns} from ${site.name}`,
       payTo,
       amountCents,
-    });
+    }),
+    quote,
+  });
 
   await logTraffic({ siteId: site.id, path: "/api/checkout", userAgent, productId: product.id });
 
@@ -260,6 +287,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
       variantId: defaultVariant?.id ?? null,
       quantity,
       unitPriceMinorAtAdd: unitPriceMinor,
+      addOnIds: addOns.map((a) => a.productId),
     });
     await tx.insert(checkoutSessions).values({
       id: sessionId,
@@ -286,7 +314,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
           quantity,
           unitPriceMinor,
           subtotalMinor: amountCents,
-          addOns: [],
+          addOns,
         },
       ],
       expiresAt,
@@ -335,6 +363,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
         id: order.id,
         product: { id: product.id, name: product.name, slug: product.slug },
         variant: defaultVariant ? { id: defaultVariant.id, title: defaultVariant.title } : null,
+        addOns: quote.addOns,
         quantity,
         amountCents,
         currency: "USDC",

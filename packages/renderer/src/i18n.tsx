@@ -67,6 +67,7 @@ const EN = {
     paymentProtocol: "Payment protocol: {link} (x402 / USDC)",
     lockedForTier: "This product is available to {tier} members. {link} to check whether your membership covers it.",
     includedWithTier: "Included with your {tier} membership.",
+    requiredAddOn: "Required add-on: {name} (+{price})",
   },
   members: {
     membersOnly: "Members only",
@@ -248,6 +249,7 @@ const ES: Catalogue = {
     paymentProtocol: "Protocolo de pago: {link} (x402 / USDC)",
     lockedForTier: "Este producto está disponible para miembros {tier}. {link} para comprobar si tu membresía lo incluye.",
     includedWithTier: "Incluido con tu membresía {tier}.",
+    requiredAddOn: "Complemento obligatorio: {name} (+{price})",
   },
   members: {
     membersOnly: "Solo para miembros",
@@ -426,6 +428,7 @@ const FR: Catalogue = {
     paymentProtocol: "Protocole de paiement : {link} (x402 / USDC)",
     lockedForTier: "Ce produit est réservé aux membres {tier}. {link} pour vérifier si votre adhésion le comprend.",
     includedWithTier: "Inclus dans votre adhésion {tier}.",
+    requiredAddOn: "Complément obligatoire : {name} (+{price})",
   },
   members: {
     membersOnly: "Réservé aux membres",
@@ -604,6 +607,7 @@ const DE: Catalogue = {
     paymentProtocol: "Zahlungsprotokoll: {link} (x402 / USDC)",
     lockedForTier: "Dieses Produkt ist für {tier}-Mitglieder verfügbar. {link}, um zu prüfen, ob deine Mitgliedschaft es abdeckt.",
     includedWithTier: "In deiner {tier}-Mitgliedschaft enthalten.",
+    requiredAddOn: "Erforderlicher Zusatzartikel: {name} (+{price})",
   },
   members: {
     membersOnly: "Nur für Mitglieder",
@@ -782,6 +786,7 @@ const IT: Catalogue = {
     paymentProtocol: "Protocollo di pagamento: {link} (x402 / USDC)",
     lockedForTier: "Questo prodotto è disponibile per i membri {tier}. {link} per verificare se la tua iscrizione lo include.",
     includedWithTier: "Incluso nella tua iscrizione {tier}.",
+    requiredAddOn: "Aggiunta obbligatoria: {name} (+{price})",
   },
   members: {
     membersOnly: "Solo per i membri",
@@ -960,6 +965,7 @@ const PT: Catalogue = {
     paymentProtocol: "Protocolo de pagamento: {link} (x402 / USDC)",
     lockedForTier: "Este produto está disponível para membros {tier}. {link} para verificar se a sua assinatura o inclui.",
     includedWithTier: "Incluído na sua assinatura {tier}.",
+    requiredAddOn: "Complemento obrigatório: {name} (+{price})",
   },
   members: {
     membersOnly: "Somente para membros",
@@ -1138,6 +1144,7 @@ const JA: Catalogue = {
     paymentProtocol: "支払いプロトコル: {link}（x402 / USDC）",
     lockedForTier: "この商品は{tier}会員向けです。会員資格の対象かどうかは{link}してご確認ください。",
     includedWithTier: "{tier}会員資格に含まれています。",
+    requiredAddOn: "必須の追加商品：{name}（+{price}）",
   },
   members: {
     membersOnly: "会員限定",

@@ -253,6 +253,24 @@ describe("storefront cart totals", () => {
  * non-USD cart sends the shopper into a `409` from the server — a checkout
  * that cannot proceed and does not say why until they have tried.
  */
+describe("storefront cart add-ons", () => {
+  it("names a required add-on and its price under the line whose total includes it", async () => {
+    // The line read $69.00 for a $50.00 item with nothing to say why.
+    const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 7700);
+    cart.lines = [
+      {
+        ...cart.lines[0],
+        quantity: 1,
+        addOns: [{ productId: 9, name: "Gift box", unitPriceMinor: 1900, mandatory: true }],
+        lineTotalMinor: 6900,
+      },
+    ];
+    await renderCart(cart);
+    expect(document.body.textContent).toContain("+ Gift box ($19.00)");
+    expect(document.body.textContent).toContain("$69.00");
+  });
+});
+
 describe("storefront cart rails", () => {
   const eurCart = () => {
     const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800);

@@ -65,3 +65,41 @@ describe("productStructuredData offers", () => {
     expect(offers).toMatchObject({ lowPrice: "1500", highPrice: "1800", priceCurrency: "JPY" });
   });
 });
+
+describe("productStructuredData required add-ons", () => {
+  const giftBox = { name: "Gift box", priceMinor: 1900 };
+
+  it("prices them into the offer, as the cart charges them, and names the parts", () => {
+    const { offers } = productStructuredData({ ...base, requiredAddOns: [giftBox] }, "Shop", "https://s.test");
+    expect(offers).toMatchObject({
+      "@type": "Offer",
+      price: "33.00",
+      priceSpecification: {
+        "@type": "CompoundPriceSpecification",
+        price: "33.00",
+        priceCurrency: "USD",
+        priceComponent: [
+          { "@type": "UnitPriceSpecification", name: "Tee", price: "14.00" },
+          { "@type": "UnitPriceSpecification", name: "Gift box", price: "19.00" },
+        ],
+      },
+    });
+  });
+
+  it("adds them to every variant's offer and to the range", () => {
+    const { offers } = productStructuredData(
+      { ...base, variants: [variant(1, "S", 1600), variant(2, "L", 1800)], requiredAddOns: [giftBox] },
+      "Shop",
+      "https://s.test",
+    );
+    expect(offers).toMatchObject({ lowPrice: "35.00", highPrice: "37.00" });
+    const each = (offers as { offers: { price: string; priceSpecification: { priceComponent: { name: string }[] } }[] }).offers;
+    expect(each.map((o) => o.price)).toEqual(["35.00", "37.00"]);
+    expect(each[1].priceSpecification.priceComponent[0].name).toBe("Tee — L");
+  });
+
+  it("carries no price specification without them", () => {
+    const { offers } = productStructuredData(base, "Shop", "https://s.test");
+    expect(JSON.parse(JSON.stringify(offers))).not.toHaveProperty("priceSpecification");
+  });
+});

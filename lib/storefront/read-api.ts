@@ -125,6 +125,13 @@ export type StorefrontProductDetailJson = StorefrontProductJson & {
    */
   options: { name: string; position: number; values: string[]; label?: string; valueLabels?: string[] }[];
   variants: StorefrontVariantJson[];
+  /**
+   * Add-ons the cart adds to every line of this product whether or not they
+   * were chosen, each at `priceMinor` per unit — so one costs `priceMinor` (or
+   * the variant's) **plus all of these**. Show them beside the buy button.
+   * `name` is in the request's language; `slug` is the add-on's own product.
+   */
+  requiredAddOns: { productId: number; slug: string; name: string; priceMinor: number }[];
 };
 
 export type StorefrontStoreJson = {

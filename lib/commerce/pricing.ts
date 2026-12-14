@@ -190,6 +190,25 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
   const prods = productIds.size
     ? await db.select().from(products).where(inArray(products.id, [...productIds]))
     : [];
+  /**
+   * Required add-ons ride on every line whether or not they were chosen, so
+   * they are loaded too. Only the chosen ones used to be — and nothing sends a
+   * choice (the storefront's button has none), so a required add-on was looked
+   * up, not found, and dropped: no cart ever charged one, while the product
+   * page, its JSON-LD and the agent checkout all said it was required. Read
+   * from this store only, as `requiredAddOnsFor` reads them.
+   */
+  const requiredIds = [
+    ...new Set(prods.flatMap((p) => p.addOns.filter((a) => a.mandatory).map((a) => a.productId))),
+  ].filter((id) => !productIds.has(id));
+  if (requiredIds.length) {
+    prods.push(
+      ...(await db
+        .select()
+        .from(products)
+        .where(and(inArray(products.id, requiredIds), eq(products.siteId, cart.siteId)))),
+    );
+  }
   const variantIds = rows.map((l) => l.variantId).filter((v): v is number => v != null);
   const vars = variantIds.length
     ? await db.select().from(variants).where(inArray(variants.id, variantIds))

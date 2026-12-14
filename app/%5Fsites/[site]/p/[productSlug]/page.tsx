@@ -16,6 +16,8 @@ import { x402SettlesCurrency } from "@/lib/x402";
 import { productView } from "@markii/renderer/views";
 import { stockLine } from "@markii/renderer/stock";
 import { contentLanguage, documentFor, loadSite, storefrontHalted } from "@/lib/storefront";
+import { requiredAddOnsFor } from "@/lib/storefront/add-ons";
+import { RequiredAddOns, type RequiredAddOn } from "@markii/renderer/add-ons";
 import { translateOptions } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
 import { StorefrontBuilderPage } from "@/components/storefront/builder-page";
@@ -83,6 +85,17 @@ export default async function ProductPage({ params }: Props) {
     .orderBy(asc(variants.position), asc(variants.id));
   const levels = await levelsForVariants(variantRows.map((v) => v.id));
   const availableOf = (id: number) => (levels.get(id) ?? []).reduce((sum, row) => sum + row.available, 0);
+  /**
+   * The cart adds these to every line of this product, so the page says so
+   * beside the button, and the JSON-LD prices them in — without them both
+   * quoted less than checkout charges. Named in the shopper's language.
+   */
+  const requiredAddOns: RequiredAddOn[] = (await requiredAddOnsFor(site.id, dbProduct, prods)).map((a) => ({
+    productId: a.productId,
+    name: a.name,
+    priceMinor: a.priceMinor,
+    href: `${baseUrl}/p/${a.slug}`,
+  }));
   // Each variant at its own price — what the cart and the agent checkout charge.
   const jsonLd = productJsonLd(
     bundle,
@@ -96,6 +109,7 @@ export default async function ProductPage({ params }: Props) {
       available: availableOf(v.id),
       continueSelling: v.inventoryPolicy === "continue",
     })),
+    requiredAddOns,
   );
 
   const gate = dbProduct.requiresTierId
@@ -180,6 +194,7 @@ export default async function ProductPage({ params }: Props) {
               buy: <AddToCart {...addToCart} />,
               gate: gate ? { tierName: gate.tierName, unlocked: gate.unlocked } : null,
               agentCheckout: agentCheckout ? { request: agentCheckout, agentMdHref: `${baseUrl}/agent.md` } : null,
+              requiredAddOns,
             },
           },
         }}
@@ -241,6 +256,7 @@ export default async function ProductPage({ params }: Props) {
               </p>
             ) : null}
 
+            <RequiredAddOns addOns={requiredAddOns} currency={product.currency} locale={data.locale} labels={data.labels.product} />
             <AddToCart {...addToCart} />
 
             {agentCheckout ? (

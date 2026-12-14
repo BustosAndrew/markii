@@ -240,6 +240,9 @@ export function generateAgentMd(
    unnecessary otherwise; without it such a product answers \`409\` listing each variant's \`id\`,
    \`title\` and \`priceMinor\`. The ids are also each \`Offer\`'s \`identifier\` in the product
    page's JSON-LD. You pay the chosen variant's own price — the same as a shopper's cart.
+   A product's **required add-ons** are always included, as they are in a shopper's cart; the
+   \`402\` carries a \`quote\` beside the challenge itemising \`unitPriceMinor\`, \`addOns\` and
+   \`totalMinor\`, so read it when the amount differs from the listed price.
 2. Without payment you receive \`402 Payment Required\` with an \`accepts\` array:
    scheme \`exact\`, network \`base-sepolia\`, asset USDC
    (\`0x036CbD53842c5426634e7929541eC2318f3dCF7e\`), \`payTo\` ${opts.payTo ?? "(store wallet)"} and
@@ -309,9 +312,11 @@ export function productJsonLd(
   baseUrl: string,
   /** The product's variants in store order — they, not the product, carry the price checkout charges. */
   variants: OfferVariant[] = [],
+  /** Charged with every one (`requiredAddOnsFor`), so each offer's price includes them. */
+  requiredAddOns: { name: string; priceMinor: number }[] = [],
 ): WithContext<SchemaProduct> {
   // The renderer's, so an exported store emits the same structured data (D53).
-  return productStructuredData({ ...product, variants }, bundle.site.name, baseUrl) as WithContext<SchemaProduct>;
+  return productStructuredData({ ...product, variants, requiredAddOns }, bundle.site.name, baseUrl) as WithContext<SchemaProduct>;
 }
 
 // ---------- sitemap ----------

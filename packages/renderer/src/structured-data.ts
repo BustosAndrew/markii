@@ -43,6 +43,12 @@ export function productStructuredData(
     continueSelling?: boolean;
     /** In the order the store lists them. Absent or empty: the product's own price is the offer. */
     variants?: OfferVariant[];
+    /**
+     * Add-ons the cart always charges with this product (`./add-ons`). Each
+     * offer's price includes them, as checkout does, and a
+     * `CompoundPriceSpecification` names the parts.
+     */
+    requiredAddOns?: { name: string; priceMinor: number }[];
   },
   storeName: string,
   baseUrl: string,
@@ -50,12 +56,35 @@ export function productStructuredData(
   const url = `${baseUrl}/p/${product.slug}`;
   const seller = { "@type": "Organization" as const, name: storeName };
   const variants = product.variants ?? [];
+  const addOns = product.requiredAddOns ?? [];
+  const addOnMinor = addOns.reduce((sum, a) => sum + a.priceMinor, 0);
+  const money = (minor: number) => decimalMinor(minor, product.currency);
+  /** What one is charged at — the item and every required add-on — and, with add-ons, its parts. */
+  const priced = (itemMinor: number, itemName: string) => ({
+    price: money(itemMinor + addOnMinor),
+    priceSpecification: addOns.length
+      ? {
+          "@type": "CompoundPriceSpecification" as const,
+          price: money(itemMinor + addOnMinor),
+          priceCurrency: product.currency,
+          priceComponent: [
+            { "@type": "UnitPriceSpecification" as const, name: itemName, price: money(itemMinor), priceCurrency: product.currency },
+            ...addOns.map((a) => ({
+              "@type": "UnitPriceSpecification" as const,
+              name: a.name,
+              price: money(a.priceMinor),
+              priceCurrency: product.currency,
+            })),
+          ],
+        }
+      : undefined,
+  });
   const offerFor = (v: OfferVariant) => ({
     "@type": "Offer" as const,
     name: v.title,
     identifier: String(v.id),
     sku: v.sku ?? undefined,
-    price: decimalMinor(v.priceMinor, product.currency),
+    ...priced(v.priceMinor, variants.length === 1 ? product.name : `${product.name} — ${v.title}`),
     priceCurrency: product.currency,
     availability: schemaAvailability({ stock: Math.max(0, v.available), continueSelling: v.continueSelling }),
     url,
@@ -67,7 +96,7 @@ export function productStructuredData(
       ? {
           "@type": "Offer" as const,
           // The currency's own decimals, as the price is charged.
-          price: decimalMinor(product.priceCents, product.currency),
+          ...priced(product.priceCents, product.name),
           priceCurrency: product.currency,
           availability: schemaAvailability(product),
           url,
@@ -78,8 +107,8 @@ export function productStructuredData(
           { ...offerFor(variants[0]), name: undefined, sku: variants[0].sku ?? product.sku ?? undefined }
         : {
             "@type": "AggregateOffer" as const,
-            lowPrice: decimalMinor(Math.min(...prices), product.currency),
-            highPrice: decimalMinor(Math.max(...prices), product.currency),
+            lowPrice: money(Math.min(...prices) + addOnMinor),
+            highPrice: money(Math.max(...prices) + addOnMinor),
             priceCurrency: product.currency,
             offerCount: variants.length,
             availability: schemaAvailability(product),

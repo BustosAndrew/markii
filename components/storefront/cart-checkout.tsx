@@ -377,6 +377,12 @@ export function CartCheckout({
             <li key={line.id}>
               <span>
                 {line.title} × {line.quantity}
+                {/* The line total includes them, so they are named — it would otherwise read dearer than the product page. */}
+                {(line.addOns ?? []).map((a) => (
+                  <span key={a.productId} className="sf-muted sf-addon">
+                    <br />+ {a.name} ({formatMinor(a.unitPriceMinor, cart.currency)})
+                  </span>
+                ))}
               </span>
               <span className="sf-price">
                 {formatMinor(line.lineTotalMinor, cart.currency)}

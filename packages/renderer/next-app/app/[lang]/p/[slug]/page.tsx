@@ -29,6 +29,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const tiers = product.requiresTier ? await memberTierIds() : new Set<number>();
   const gate = product.requiresTier ? { tierName: product.requiresTier.name, unlocked: tiers.has(product.requiresTier.id) } : null;
   const error = (await searchParams).cart_error;
+  // The cart adds these to every unit, so the page shows them and the JSON-LD prices them in.
+  const requiredAddOns = (product.requiredAddOns ?? []).map((a) => ({ ...a, href: `${baseUrl}/p/${a.slug}` }));
 
   return (
     <StorePage
@@ -38,7 +40,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       tree={documentOf(store, "template", "product") ?? DEFAULT_TEMPLATE_TREES.product()}
       // The Product JSON-LD is the route's, as on Markii — no design can remove what buying agents read.
       // Variants carry the prices checkout charges, so they are offered at those.
-      before={<JsonLd data={productStructuredData({ ...record, variants: product.variants.map((v) => ({ ...v, continueSelling: v.continueSelling ?? false })) }, store.store.name, baseUrl)} />}
+      before={<JsonLd data={productStructuredData({ ...record, variants: product.variants.map((v) => ({ ...v, continueSelling: v.continueSelling ?? false })), requiredAddOns }, store.store.name, baseUrl)} />}
       scope={{
         product: productView(record, { baseUrl, categories: store.categories, products, locale: localeOf(store.store), labels: labels.product }),
       }}
@@ -49,6 +51,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
             buy: <BuyForm product={product} lang={lang} labels={labels} locked={gate !== null && !gate.unlocked} error={error} />,
             gate,
             agentCheckout: null,
+            requiredAddOns,
           },
         },
       }}

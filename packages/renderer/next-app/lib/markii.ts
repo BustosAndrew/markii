@@ -97,6 +97,11 @@ export type ProductDetailJson = ProductJson & {
    * Absent from a Markii that predates it — read as false, which is what that Markii's own page showed.
    */
   variants: { id: number; title: string; optionValues: Record<string, string>; priceMinor: number; available: number; continueSelling?: boolean }[];
+  /**
+   * Charged with every unit, chosen or not — show them beside the buy button.
+   * Absent from a Markii that predates it, which still charged them.
+   */
+  requiredAddOns?: { productId: number; slug: string; name: string; priceMinor: number }[];
 };
 
 /** The API's product as the renderer draws it — the one place the two shapes meet. */

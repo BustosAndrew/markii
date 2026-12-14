@@ -533,6 +533,18 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-14 — required add-ons are charged and shown — storefront done
+
+A product's **mandatory add-ons are now really charged in the cart** (they never were — `priceCart`
+dropped any not named in `addOnIds`, and nothing sends that). Storefront side, already done: the product
+page draws "Required add-on: {name} (+{price})" beside Add to cart (`@markii/renderer/add-ons`, label
+`product.requiredAddOn` in every catalogue; the product template's Buy block draws it too), the cart
+island lists each line's add-ons under its title, and `CartLine` (`lib/api/storefront-cart.ts`) gains
+`addOns?`. The read API's product detail gains `requiredAddOns`, which the Next.js export draws.
+**Dashboard gap, not new:** no screen edits `addOns` — they are set only through `PATCH
+/api/products/:id` (`addOns[] { productId, mandatory }`), the store import and MCP. An editor on the
+product form would want a hint beside *Required*: *"Charged with every unit and shown on the product page."*
+
 ### 🟢 New 2026-12-12 — live stock on Product — screens done
 
 `Product` (`lib/api/types.ts`) gains **`availableStock`**, **`continueSelling`** and

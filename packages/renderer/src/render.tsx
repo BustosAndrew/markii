@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { RequiredAddOns, type RequiredAddOn } from "./add-ons";
 import type { RenderForm } from "./forms";
 import { FormView } from "./forms-view";
 import { fill, fillNodes, labelsFor, type StoreLabels } from "./i18n";
@@ -48,6 +49,8 @@ export type ProductPurchase = {
   gate: { tierName: string; unlocked: boolean } | null;
   /** The x402 checkout request an agent would send, or null when this product cannot be bought that way here. */
   agentCheckout: { request: string; agentMdHref: string } | null;
+  /** Add-ons the cart always charges with this product (`./add-ons`). Absent: none. */
+  requiredAddOns?: RequiredAddOn[];
 };
 
 export type RenderContext = {
@@ -354,6 +357,7 @@ function ProductBuy({ node, ctx, p }: { node: PageNode; ctx: RenderContext; p: R
           )}
         </p>
       ) : null}
+      <RequiredAddOns addOns={purchase.requiredAddOns ?? []} currency={ctx.product.record.currency} locale={ctx.locale} labels={l.product} />
       {purchase.buy}
       {p.showAgentCheckout !== false && purchase.agentCheckout && !locked ? (
         <>

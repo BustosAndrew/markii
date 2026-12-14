@@ -56,6 +56,12 @@ export type CartLine = {
   title: string;
   quantity: number;
   unitPriceMinor: number;
+  /**
+   * Add-ons riding on this line — every required one, chosen or not — each at
+   * `unitPriceMinor` per unit. `lineTotalMinor` already includes them, so a
+   * line costs more than `unitPriceMinor × quantity` when there are any.
+   */
+  addOns?: { productId: number; name: string; unitPriceMinor: number; mandatory: boolean }[];
   lineTotalMinor: number;
   requiresShipping?: boolean;
   imageUrl?: string | null;

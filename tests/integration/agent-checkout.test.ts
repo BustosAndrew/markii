@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Cleanup, Client, createTestStore, signUpMerchant, sql, trackOrderCascade } from "./helpers";
+import { Cleanup, Client, createTestStore, signUpMerchant, sql, trackCart, trackOrderCascade } from "./helpers";
 
 /**
  * The x402 agent checkout and variants (`app/%5Fsites/[site]/api/checkout`).
@@ -98,6 +98,73 @@ describe("agent checkout with variants", () => {
 
     const [line] = await sql`select variant_id, variant_title, unit_price_minor from order_lines where order_id = ${paid.order.id}`;
     expect(line).toMatchObject({ variant_id: largeId, variant_title: "L", unit_price_minor: 1800 });
+  });
+
+  it("charges a required add-on as a shopper's cart does, and itemises it beside the challenge", async () => {
+    // Test Product Two ($19.00) is required with every unit — the cart has always added it; this rail did not.
+    await sql`update products set add_ons = ${sql.json([{ productId: products[1].id, mandatory: true }])} where id = ${products[0].id}`;
+    try {
+      const body = { productId: products[0].id, variantId: largeId, quantity: 1 };
+      const quote = await checkout(body);
+      expect(quote.status, JSON.stringify(quote.json)).toBe(402);
+      // $18.00 + $19.00, in USDC base units.
+      expect(quote.json.accepts[0].maxAmountRequired).toBe("37000000");
+      expect(quote.json.quote).toMatchObject({
+        unitPriceMinor: 1800,
+        addOns: [{ productId: products[1].id, unitPriceMinor: 1900, required: true }],
+        totalMinor: 3700,
+      });
+
+      const { BASE_URL } = await import("./setup");
+      const paid = await fetch(`${BASE_URL}/_sites/${slug}/api/checkout`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-payment": Buffer.from(JSON.stringify({ txHash: `0xaddon${Date.now().toString(16)}`, from: "0xagent" })).toString("base64"),
+        },
+        body: JSON.stringify(body),
+      }).then((r) => r.json());
+      expect(paid.success, JSON.stringify(paid)).toBe(true);
+      await trackOrderCascade(cleanup, paid.order.id);
+      expect(paid.order.amountCents).toBe(3700);
+
+      const [line] = await sql`select unit_price_minor, subtotal_minor, add_ons from order_lines where order_id = ${paid.order.id}`;
+      expect(line).toMatchObject({ unit_price_minor: 1800, subtotal_minor: 3700 });
+      expect(line.add_ons).toMatchObject([{ productId: products[1].id, unitPriceMinor: 1900 }]);
+    } finally {
+      await sql`update products set add_ons = '[]'::jsonb where id = ${products[0].id}`;
+    }
+  });
+
+  it("states the required add-on wherever the price is quoted, before the cart charges it", async () => {
+    // The page said $14–$18 and the JSON-LD agreed, while the cart charged $37 for the large one.
+    await sql`update products set add_ons = ${sql.json([{ productId: products[1].id, mandatory: true }])} where id = ${products[0].id}`;
+    try {
+      const page = await shopper.getRaw(`/_sites/${slug}/p/${products[0].slug}`);
+      expect(page.status).toBe(200);
+      // React separates adjacent text with comments; read the text as a shopper would.
+      const text = page.text.replace(/<!-- -->/g, "");
+      expect(text).toMatch(new RegExp(`Required add-on: <a href="[^"]*/p/${products[1].slug}">${products[1].name}</a> \\(\\+\\$19\\.00\\)`));
+      expect(page.text).toContain(`"lowPrice":"33.00","highPrice":"37.00"`);
+      expect(page.text).toContain(`"@type":"CompoundPriceSpecification"`);
+
+      const read = await shopper.get(`/_sites/${slug}/api/products/${products[0].slug}`);
+      expect(read.status, JSON.stringify(read.json)).toBe(200);
+      expect(read.json.requiredAddOns).toEqual([
+        { productId: products[1].id, slug: products[1].slug, name: products[1].name, priceMinor: 1900 },
+      ]);
+
+      const cart = await shopper.post(`/_sites/${slug}/api/cart`, { productId: products[0].id, variantId: largeId, quantity: 1 });
+      expect(cart.status, JSON.stringify(cart.json)).toBe(201);
+      await trackCart(cleanup, cart.json.token);
+      expect(cart.json.lines[0]).toMatchObject({
+        unitPriceMinor: 1800,
+        lineTotalMinor: 3700,
+        addOns: [{ productId: products[1].id, name: products[1].name, unitPriceMinor: 1900, mandatory: true }],
+      });
+    } finally {
+      await sql`update products set add_ons = '[]'::jsonb where id = ${products[0].id}`;
+    }
   });
 
   it("publishes each variant's price and id in the product page's JSON-LD, and an example that names one", async () => {
