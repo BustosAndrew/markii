@@ -40,9 +40,9 @@ describe("live stock on the dashboard and in collection rules", () => {
       defaultPriceMinor: 1400,
     });
     expect(options.status, JSON.stringify(options.json)).toBe(200);
-    const vs = await sql`select id, option_values from variants where product_id = ${products[0].id}`;
+    const vs = await sql`select id from variants where product_id = ${products[0].id} order by position, id`;
     for (const v of vs) cleanup.variantIds.push(v.id);
-    navyId = vs.find((v) => v.option_values.Color === "Navy")!.id;
+    navyId = vs[0].id;
     const [loc] = await sql`insert into locations (site_id, name, is_default) values (${siteId}, 'Live stock', true) returning id`;
     locationId = loc.id;
     cleanup.locationIds.push(locationId);
@@ -96,7 +96,17 @@ describe("live stock on the dashboard and in collection rules", () => {
   });
 
   it("counts a product sold past zero as buyable, but not as stock", async () => {
+    // The agent checkout checks the chosen variant's stock before its 402 challenge.
+    const agentCheckout = () =>
+      shopper.post(`/_sites/${slug}/api/checkout`, { productId: products[0].id, variantId: navyId, quantity: 1 });
+    const refused = await agentCheckout();
+    expect(refused.status, JSON.stringify(refused.json)).toBe(409);
+    expect(refused.json.error).toMatch(/insufficient stock/);
+
     await sql`update variants set inventory_policy = 'continue' where id = ${navyId}`;
+    // Sold past zero, the agent is quoted rather than turned away — as a shopper's cart is.
+    const quoted = await agentCheckout();
+    expect(quoted.status, JSON.stringify(quoted.json)).toBe(402);
     expect(await product(products[0].id)).toMatchObject({ availableStock: 0, continueSelling: true });
     expect(await inStockIds()).toContain(products[0].id);
     const page = await shopper.getRaw(`/_sites/${slug}/p/${products[0].slug}`);

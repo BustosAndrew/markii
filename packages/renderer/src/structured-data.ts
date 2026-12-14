@@ -2,11 +2,30 @@ import { decimalMinor } from "./money";
 import { schemaAvailability } from "./stock";
 import { plainText } from "./views";
 
+/** One way a product is sold — a variant, priced and stocked as checkout reads it. */
+export type OfferVariant = {
+  id: number;
+  title: string;
+  sku?: string | null;
+  /** The currency's own minor unit — what the cart and the agent checkout charge for it. */
+  priceMinor: number;
+  /** What it can still sell; negative when oversold. */
+  available: number;
+  /** Inventory policy `continue` — buyable at any stock. */
+  continueSelling: boolean;
+};
+
 /**
  * A product's Schema.org `Product` JSON-LD — what buying agents read off a
  * product page. **One builder for Markii's product route and an exported
  * store's** (D53), so the structured data an agent finds cannot depend on who
  * is hosting the page. `lib/generators.ts` `productJsonLd` is this, typed.
+ *
+ * **A product with variants is offered at its variants' prices**, never its
+ * own: checkout charges the variant's `priceMinor`, and nothing keeps the
+ * product's price in step with it. One variant is one `Offer`; several are an
+ * `AggregateOffer` carrying an `Offer` per variant, each with the variant id as
+ * its `identifier` — the `variantId` the agent checkout takes.
  *
  * Route-level, never a block: no design can remove it.
  */
@@ -22,11 +41,52 @@ export function productStructuredData(
     currency: string;
     stock: number;
     continueSelling?: boolean;
+    /** In the order the store lists them. Absent or empty: the product's own price is the offer. */
+    variants?: OfferVariant[];
   },
   storeName: string,
   baseUrl: string,
 ) {
   const url = `${baseUrl}/p/${product.slug}`;
+  const seller = { "@type": "Organization" as const, name: storeName };
+  const variants = product.variants ?? [];
+  const offerFor = (v: OfferVariant) => ({
+    "@type": "Offer" as const,
+    name: v.title,
+    identifier: String(v.id),
+    sku: v.sku ?? undefined,
+    price: decimalMinor(v.priceMinor, product.currency),
+    priceCurrency: product.currency,
+    availability: schemaAvailability({ stock: Math.max(0, v.available), continueSelling: v.continueSelling }),
+    url,
+    seller,
+  });
+  const prices = variants.map((v) => v.priceMinor);
+  const offers =
+    variants.length === 0
+      ? {
+          "@type": "Offer" as const,
+          // The currency's own decimals, as the price is charged.
+          price: decimalMinor(product.priceCents, product.currency),
+          priceCurrency: product.currency,
+          availability: schemaAvailability(product),
+          url,
+          seller,
+        }
+      : variants.length === 1
+        ? // Its title is the product's own ("Default"), so it is not repeated.
+          { ...offerFor(variants[0]), name: undefined, sku: variants[0].sku ?? product.sku ?? undefined }
+        : {
+            "@type": "AggregateOffer" as const,
+            lowPrice: decimalMinor(Math.min(...prices), product.currency),
+            highPrice: decimalMinor(Math.max(...prices), product.currency),
+            priceCurrency: product.currency,
+            offerCount: variants.length,
+            availability: schemaAvailability(product),
+            url,
+            seller,
+            offers: variants.map(offerFor),
+          };
   return {
     "@context": "https://schema.org" as const,
     "@type": "Product" as const,
@@ -35,15 +95,7 @@ export function productStructuredData(
     image: product.images.length ? product.images : undefined,
     sku: product.sku ?? undefined,
     url,
-    offers: {
-      "@type": "Offer" as const,
-      // The currency's own decimals, as the price is charged.
-      price: decimalMinor(product.priceCents, product.currency),
-      priceCurrency: product.currency,
-      availability: schemaAvailability(product),
-      url,
-      seller: { "@type": "Organization" as const, name: storeName },
-    },
+    offers,
   };
 }
 

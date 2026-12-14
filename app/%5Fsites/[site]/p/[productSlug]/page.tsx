@@ -67,7 +67,6 @@ export default async function ProductPage({ params }: Props) {
   const suggested = prods.filter(
     (p) => dbProduct.suggestedProductIds.includes(p.id) && p.enabled,
   );
-  const jsonLd = productJsonLd(bundle, product, baseUrl);
   const themeId = site.themeId ?? "studio";
   const description = stripHtml(product.description);
 
@@ -80,8 +79,24 @@ export default async function ProductPage({ params }: Props) {
     .select()
     .from(variants)
     .where(eq(variants.productId, dbProduct.id))
-    .orderBy(asc(variants.position));
+    // Position, then id — the same order the agent checkout and the read API list them in.
+    .orderBy(asc(variants.position), asc(variants.id));
   const levels = await levelsForVariants(variantRows.map((v) => v.id));
+  const availableOf = (id: number) => (levels.get(id) ?? []).reduce((sum, row) => sum + row.available, 0);
+  // Each variant at its own price — what the cart and the agent checkout charge.
+  const jsonLd = productJsonLd(
+    bundle,
+    product,
+    baseUrl,
+    variantRows.map((v) => ({
+      id: v.id,
+      title: v.title,
+      sku: v.sku,
+      priceMinor: v.priceMinor,
+      available: availableOf(v.id),
+      continueSelling: v.inventoryPolicy === "continue",
+    })),
+  );
 
   const gate = dbProduct.requiresTierId
     ? await membershipGateFor(site.id, dbProduct.requiresTierId)
@@ -112,17 +127,26 @@ export default async function ProductPage({ params }: Props) {
       title: v.title,
       optionValues: v.optionValues,
       priceMinor: v.priceMinor,
-      available: (levels.get(v.id) ?? []).reduce((sum, row) => sum + row.available, 0),
+      available: availableOf(v.id),
       continueSelling: v.inventoryPolicy === "continue",
     })),
   };
+  /**
+   * Not offered for a members-only product or a recurring membership: the
+   * agent checkout has no signed-in shopper to check a membership against or
+   * renew one for, and refuses both. With several variants the example names
+   * the first, since the checkout refuses to guess which one an agent meant.
+   */
   const agentCheckout =
-    !locked &&
+    !dbProduct.requiresTierId &&
+    dbProduct.grantsRenewalInterval === "none" &&
     site.agentDiscovery &&
     site.purchasesEnabled &&
     site.paymentProviders?.x402 &&
     x402SettlesCurrency(product.currency)
-      ? `POST ${baseUrl}/api/checkout\n{"productSlug": "${product.slug}", "quantity": 1}`
+      ? `POST ${baseUrl}/api/checkout\n{"productSlug": "${product.slug}", ${
+          variantRows.length > 1 ? `"variantId": ${variantRows[0].id}, ` : ""
+        }"quantity": 1}`
       : null;
   const productLd = (
     <script

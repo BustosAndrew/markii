@@ -57,7 +57,7 @@ Recommended after that: fill catalog gaps (the Catalog agent can propose fixes),
       body: `Payment methods are peers — pick any combination per store.
 
 - Card, through Stripe Connect. You connect your own Stripe account; charges are made on it, payouts go straight to you, and your rates and dashboard are Stripe's. Markii takes no cut of the charge and never holds your funds. Stripe's processing fee is Stripe's. Stripe may ask for verification documents before it enables charges — until it does, card payments are not offered at checkout.
-- x402 (USDC). Payment goes to a wallet address you set, on the store or as your organization's default. USDC is tied to the US dollar, so x402 is only offered for products priced in USD; for other currencies shoppers pay by card.
+- x402 (USDC). Payment goes to a wallet address you set, on the store or as your organization's default. USDC is tied to the US dollar, so x402 is only offered for products priced in USD; for other currencies shoppers pay by card. Members-only products and recurring memberships are not sold over x402 — a buying agent has no shopper account to check or renew. For a product with variants, the agent chooses one and pays that variant's own price.
 - PayPal is not available yet.
 
 Markii charges no platform fee for using your own payment provider, on any plan.

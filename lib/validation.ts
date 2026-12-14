@@ -298,5 +298,7 @@ export const importUrlSchema = z.object({ url: z.string().url() });
 export const checkoutSchema = z.object({
   productId: z.number().int().positive().optional(),
   productSlug: z.string().optional(),
+  /** Which variant — required when the product has more than one (the x402 checkout will not guess). */
+  variantId: z.number().int().positive().optional(),
   quantity: z.number().int().positive().max(1000).default(1),
 });

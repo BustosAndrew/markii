@@ -21,6 +21,7 @@ import { stripeConfigured } from "../payments";
 import { isSesConfigured } from "../email/ses";
 import { resolveSender } from "../email/identity";
 import { ownSites } from "../tenancy";
+import { liveStockByProduct } from "../commerce/live-stock";
 import { issueId, productFindings, storeFindings, type ProductFacts, type RuleFinding, type StoreFacts } from "./rules";
 import { buildReport, compareIssues } from "./score";
 import type { AgentReadinessReport, ReadinessIssue } from "./types";
@@ -155,9 +156,14 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
         requiresShipping: digital ? false : v.requiresShipping,
       })),
       stock: p.stock,
-      variantStock: vs.length
-        ? vs.reduce((sum, v) => sum + (levelByVariant.get(v.id) ?? 0), 0)
-        : null,
+      // The storefront's own rule (`lib/commerce/live-stock.ts`): an oversold
+      // variant does not cancel another's stock, and selling past zero is buyable.
+      ...(() => {
+        const live = liveStockByProduct(
+          vs.map((v) => ({ productId: p.id, inventoryPolicy: v.inventoryPolicy, available: levelByVariant.get(v.id) ?? 0 })),
+        ).get(p.id);
+        return { variantStock: live ? live.stock : null, continueSelling: live?.continueSelling ?? false };
+      })(),
     };
   });
 
@@ -492,7 +498,7 @@ export function completenessFor(p: ProductFacts): {
       if (shippable.length === 0) return [true, true];
       return [shippable.some((v) => v.weightGrams != null), true];
     })(),
-    inventory: [p.variants.length > 0, (p.variantStock ?? p.stock) > 0],
+    inventory: [p.variants.length > 0, (p.variantStock ?? p.stock) > 0 || p.continueSelling],
   };
 
   const groups: Record<string, { complete: number; total: number; state: GroupState }> = {};

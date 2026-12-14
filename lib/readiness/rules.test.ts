@@ -24,6 +24,7 @@ const product = (over: Partial<ProductFacts> = {}): ProductFacts => ({
   variants: [{ id: 10, sku: "TEE-BLUE-M", barcode: "5012345678900", weightGrams: 180, requiresShipping: true }],
   stock: 0,
   variantStock: 12,
+  continueSelling: false,
   ...over,
 });
 
@@ -149,6 +150,10 @@ describe("productFindings", () => {
 
   it("flags an enabled product with no stock", () => {
     expect(codes(productFindings(product({ variantStock: 0 })))).toContain("OUT_OF_STOCK");
+  });
+
+  it("does not call a product sold past zero out of stock — checkout takes it", () => {
+    expect(codes(productFindings(product({ variantStock: 0, continueSelling: true })))).not.toContain("OUT_OF_STOCK");
   });
 
   it("reads the legacy counter only when there are no variants", () => {

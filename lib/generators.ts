@@ -1,6 +1,6 @@
 import type { Product as SchemaProduct, WithContext } from "schema-dts";
 import { slugify, tenantBaseUrl } from "@/lib/api";
-import { productStructuredData } from "@markii/renderer/structured-data";
+import { productStructuredData, type OfferVariant } from "@markii/renderer/structured-data";
 import { formatPrice } from "@markii/renderer/format";
 import type { Category, Collection, Product, Site } from "@/lib/db";
 import { getTheme, themeDocumentStylesheet } from "@markii/renderer/themes";
@@ -231,7 +231,11 @@ export function generateAgentMd(
   const purchaseSection = x402On
     ? `## Purchase (x402 / USDC)
 
-1. \`POST ${baseUrl}/api/checkout\` with JSON body \`{ "productSlug": "...", "quantity": 1 }\`.
+1. \`POST ${baseUrl}/api/checkout\` with JSON body \`{ "productSlug": "...", "variantId": 123, "quantity": 1 }\`.
+   \`variantId\` is required when a product comes in several variants (sizes, colours) and
+   unnecessary otherwise; without it such a product answers \`409\` listing each variant's \`id\`,
+   \`title\` and \`priceMinor\`. The ids are also each \`Offer\`'s \`identifier\` in the product
+   page's JSON-LD. You pay the chosen variant's own price — the same as a shopper's cart.
 2. Without payment you receive \`402 Payment Required\` with an \`accepts\` array:
    scheme \`exact\`, network \`base-sepolia\`, asset USDC
    (\`0x036CbD53842c5426634e7929541eC2318f3dCF7e\`), \`payTo\` ${opts.payTo ?? "(store wallet)"} and
@@ -278,7 +282,9 @@ product page. \`q\` accepts quoted phrases and \`-excluded\` words. Answers JSON
 \`\`\`
 
 \`priceMinor\` is in the currency's minor unit (cents for USD). \`membersOnly\` products need a
-signed-in member of the store and cannot be bought through the agent checkout.
+signed-in member of the store and cannot be bought through the agent checkout, and neither can a
+recurring membership. A product with variants is priced per variant — read its product page's
+JSON-LD, where each variant is an \`Offer\` at its own price.
 
 ${purchaseSection}
 ## Catalog
@@ -295,9 +301,11 @@ export function productJsonLd(
   bundle: Bundle,
   product: Bundle["products"][number],
   baseUrl: string,
+  /** The product's variants in store order — they, not the product, carry the price checkout charges. */
+  variants: OfferVariant[] = [],
 ): WithContext<SchemaProduct> {
   // The renderer's, so an exported store emits the same structured data (D53).
-  return productStructuredData(product, bundle.site.name, baseUrl) as WithContext<SchemaProduct>;
+  return productStructuredData({ ...product, variants }, bundle.site.name, baseUrl) as WithContext<SchemaProduct>;
 }
 
 // ---------- sitemap ----------

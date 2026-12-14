@@ -65,8 +65,10 @@ export type ProductFacts = {
   variants: { id: number; sku: string | null; barcode: string | null; weightGrams: number | null; requiresShipping: boolean }[];
   /** Legacy per-product counter, used only when there are no variants. */
   stock: number;
-  /** Available-to-sell across variants, when there are any. */
+  /** Available-to-sell across variants, when there are any — each variant's, none below zero, summed. */
   variantStock: number | null;
+  /** Some variant is sold past zero, so the product is buyable at any stock. */
+  continueSelling: boolean;
 };
 
 /** How short a description has to be before an agent has little to retrieve on. */
@@ -201,8 +203,9 @@ export function productFindings(p: ProductFacts): RuleFinding[] {
 
   // Stock. Variant-backed products read the ledger; the rest still read the
   // legacy counter, and that difference is itself worth surfacing.
+  // A variant sold past zero is buyable at any stock, so nothing is refused at checkout.
   const available = p.variantStock ?? p.stock;
-  if (available <= 0) {
+  if (available <= 0 && !p.continueSelling) {
     findings.push({
       code: "OUT_OF_STOCK",
       severity: "warning",

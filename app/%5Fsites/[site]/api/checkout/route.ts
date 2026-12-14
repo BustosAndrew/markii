@@ -6,6 +6,7 @@ import { badRequest, handler, notFound } from "@/lib/api";
 import { createCart } from "@/lib/commerce/cart";
 import { deliveryForOrder } from "@/lib/commerce/delivery";
 import { completeCheckout } from "@/lib/commerce/orders";
+import { assertAccess } from "@/lib/commerce/memberships";
 import { availableToSell } from "@/lib/commerce/pricing";
 import {
   RESERVATION_TTL_MS,
@@ -36,7 +37,8 @@ import { loadSite, storefrontHalted } from "@/lib/storefront";
  * a sale that bypassed it would be invisible to billing forever.
  *
  * **What deliberately did not change is the quote.** This route still charges
- * `price × quantity`, with no tax or shipping, because that is the amount the
+ * `price × quantity` — the chosen variant's price, as the cart charges it — with
+ * no tax or shipping, because that is the amount the
  * 402 challenge advertised and the agent has *already paid on-chain* by the time
  * the second request arrives. Refusing after settlement — as the human checkout
  * correctly does before it — would strand the agent's money. When §18.6 lands,
@@ -55,7 +57,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     return NextResponse.json({ error: "purchases are disabled on this store" }, { status: 403 });
   }
 
-  const { productId, productSlug, quantity } = checkoutSchema.parse(input);
+  const { productId, productSlug, variantId, quantity } = checkoutSchema.parse(input);
   if (productId == null && !productSlug) throw badRequest("productId or productSlug is required");
   const product = data.prods.find(
     (p) => (productId != null ? p.id === productId : p.slug === productSlug) && p.enabled,
@@ -63,20 +65,78 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
   if (!product) throw notFound("Product");
 
   /**
+   * Members-only products and recurring memberships are refused **before** the
+   * challenge, as everything here is. An agent has no signed-in shopper: there
+   * is no membership to check, and no one a renewal months later could charge.
+   * The cart refuses both for an anonymous shopper; this rail used to sell them
+   * to anyone with USDC, while `agent.md` said it would not.
+   */
+  await assertAccess(product, null);
+  // The same test the cart's `recurringMembershipInCart` applies.
+  if (product.grantsRenewalInterval !== "none") {
+    return NextResponse.json(
+      { error: "this is a recurring membership — it is bought by a signed-in shopper on the store, not through the agent checkout" },
+      { status: 409 },
+    );
+  }
+
+  /**
    * Stock has two sources during the variant migration and reading the wrong one
    * oversells: for a variant-backed product the ledger is authoritative and
    * `products.stock` is stale legacy; for everything else `products.stock` is
    * still the only number there is.
+   *
+   * **The variant is the agent's to choose.** With several, one is required and
+   * the refusal lists them — this rail used to buy the first and charge the
+   * product's own price, so an agent paid a different amount than a shopper did
+   * for the same variant, and got a variant it never picked. One variant is
+   * unambiguous and needs no id.
    */
-  const [defaultVariant] = await db
-    .select({ id: variants.id })
+  const productVariants = await db
+    .select({
+      id: variants.id,
+      title: variants.title,
+      sku: variants.sku,
+      priceMinor: variants.priceMinor,
+      inventoryPolicy: variants.inventoryPolicy,
+    })
     .from(variants)
     .where(eq(variants.productId, product.id))
-    .orderBy(variants.position, variants.id)
-    .limit(1);
+    .orderBy(variants.position, variants.id);
 
+  let defaultVariant: (typeof productVariants)[number] | undefined;
+  if (variantId != null) {
+    defaultVariant = productVariants.find((v) => v.id === variantId);
+    if (!defaultVariant) throw notFound("Variant");
+  } else if (productVariants.length === 1) {
+    defaultVariant = productVariants[0];
+  } else if (productVariants.length > 1) {
+    return NextResponse.json(
+      {
+        error: "this product comes in variants — send the one you want as variantId",
+        variants: productVariants.map((v) => ({
+          id: v.id,
+          title: v.title,
+          sku: v.sku,
+          priceMinor: v.priceMinor,
+          currency: product.currency,
+        })),
+      },
+      { status: 409 },
+    );
+  }
+  /** What a unit costs — the variant's own price, exactly as `priceCart` charges it. */
+  const unitPriceMinor = defaultVariant ? defaultVariant.priceMinor : product.priceCents;
+  const variantTitle = defaultVariant && productVariants.length > 1 ? defaultVariant.title : null;
+  const itemName = variantTitle ? `${product.name} — ${variantTitle}` : product.name;
+
+  /**
+   * A variant the merchant sells past zero (`continue`) is never short — the
+   * reservation below honours that, and refusing here instead turned agents
+   * away from a sale the store takes from shoppers.
+   */
   const available = defaultVariant ? await availableToSell(defaultVariant.id) : product.stock;
-  if (available < quantity) {
+  if (defaultVariant?.inventoryPolicy !== "continue" && available < quantity) {
     return NextResponse.json(
       { error: `insufficient stock: ${available} left, ${quantity} requested` },
       { status: 409 },
@@ -109,13 +169,13 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     );
   }
 
-  const amountCents = product.priceCents * quantity;
+  const amountCents = unitPriceMinor * quantity;
   const userAgent = req.headers.get("user-agent");
   const resource = `${baseUrl}/api/checkout`;
   const challenge = () =>
     buildChallenge({
       resource,
-      description: `${quantity}× ${product.name} from ${site.name}`,
+      description: `${quantity}× ${itemName} from ${site.name}`,
       payTo,
       amountCents,
     });
@@ -199,7 +259,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
       productId: product.id,
       variantId: defaultVariant?.id ?? null,
       quantity,
-      unitPriceMinorAtAdd: product.priceCents,
+      unitPriceMinorAtAdd: unitPriceMinor,
     });
     await tx.insert(checkoutSessions).values({
       id: sessionId,
@@ -219,11 +279,12 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
         {
           productId: product.id,
           variantId: defaultVariant?.id ?? null,
-          title: product.name,
-          variantTitle: null,
-          sku: product.sku,
+          // Named as `priceCart` names a line, so the order reads the same whichever rail took it.
+          title: defaultVariant ? `${product.name} — ${defaultVariant.title}` : product.name,
+          variantTitle: defaultVariant?.title ?? null,
+          sku: defaultVariant?.sku ?? product.sku,
           quantity,
-          unitPriceMinor: product.priceCents,
+          unitPriceMinor,
           subtotalMinor: amountCents,
           addOns: [],
         },
@@ -273,6 +334,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
       order: {
         id: order.id,
         product: { id: product.id, name: product.name, slug: product.slug },
+        variant: defaultVariant ? { id: defaultVariant.id, title: defaultVariant.title } : null,
         quantity,
         amountCents,
         currency: "USDC",
@@ -283,8 +345,8 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
       fulfillment: {
         message:
           delivery.downloads.length > 0 || delivery.licenceKeys.length > 0
-            ? `Order confirmed — ${quantity}× ${product.name}. Your download is ready below.`
-            : `Order confirmed — ${quantity}× ${product.name}. Thank you for shopping at ${site.name}.`,
+            ? `Order confirmed — ${quantity}× ${itemName}. Your download is ready below.`
+            : `Order confirmed — ${quantity}× ${itemName}. Thank you for shopping at ${site.name}.`,
         support: `${baseUrl}/agent.md`,
       },
     },
@@ -304,13 +366,14 @@ export const POST = handler(async (req, { params }) => {
   return checkout(req, site, raw ? JSON.parse(raw) : {});
 });
 
-// GET makes curl demos easy: /api/checkout?productSlug=x&quantity=1
+// GET makes curl demos easy: /api/checkout?productSlug=x&variantId=7&quantity=1
 export const GET = handler(async (req, { params }) => {
   const { site } = await params;
   const sp = new URL(req.url).searchParams;
   return checkout(req, site, {
     productSlug: sp.get("productSlug") ?? undefined,
     productId: sp.get("productId") ? Number(sp.get("productId")) : undefined,
+    variantId: sp.get("variantId") ? Number(sp.get("variantId")) : undefined,
     quantity: sp.get("quantity") ? Number(sp.get("quantity")) : undefined,
   });
 });

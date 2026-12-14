@@ -37,7 +37,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
       path={`/p/${product.slug}`}
       tree={documentOf(store, "template", "product") ?? DEFAULT_TEMPLATE_TREES.product()}
       // The Product JSON-LD is the route's, as on Markii — no design can remove what buying agents read.
-      before={<JsonLd data={productStructuredData(record, store.store.name, baseUrl)} />}
+      // Variants carry the prices checkout charges, so they are offered at those.
+      before={<JsonLd data={productStructuredData({ ...record, variants: product.variants.map((v) => ({ ...v, continueSelling: v.continueSelling ?? false })) }, store.store.name, baseUrl)} />}
       scope={{
         product: productView(record, { baseUrl, categories: store.categories, products, locale: localeOf(store.store), labels: labels.product }),
       }}
