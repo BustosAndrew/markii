@@ -5,6 +5,7 @@ import {
   draftValue,
   fieldShape,
   groupTranslationFields,
+  isChoiceListField,
   languageStorefrontUrl,
   payloadValue,
 } from "./translation-fields";
@@ -49,5 +50,12 @@ describe("translation field shapes", () => {
   it("puts an extra language on /{code}/ and leaves the store language unprefixed", () => {
     expect(languageStorefrontUrl("https://quiet.markii.shop/", "en", "en")).toBe("https://quiet.markii.shop");
     expect(languageStorefrontUrl("https://quiet.markii.shop/", "fr", "en")).toBe("https://quiet.markii.shop/fr");
+  });
+
+  it("treats option values and form choices as lists that go stale on reorder", () => {
+    expect(isChoiceListField("option.Color.values")).toBe(true);
+    expect(isChoiceListField("field.email.options")).toBe(true);
+    expect(isChoiceListField("option.Color")).toBe(false);
+    expect(isChoiceListField("name")).toBe(false);
   });
 });

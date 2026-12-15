@@ -6,6 +6,7 @@ import {
   listCategories,
   listDigitalAssets,
   listMembershipTiers,
+  listProducts,
   listSites,
 } from "@/lib/api/server";
 import { firstParam, loadOrError } from "@/lib/api/load";
@@ -80,9 +81,10 @@ export default async function ProductDetailPage({
 
   const product = productResult.data;
   const sites = sitesResult.data?.items ?? [];
-  const [matrixResult, assetsResult, ...taxResults] = await Promise.all([
+  const [matrixResult, assetsResult, catalogResult, ...taxResults] = await Promise.all([
     loadOrError(() => getVariantMatrix(slug, { siteId: product.siteId })),
     loadOrError(() => listDigitalAssets({ siteId: product.siteId, limit: 100 })),
+    loadOrError(() => listProducts({ siteId: product.siteId, limit: 100 })),
     ...sites.map((site) => loadOrError(() => getTaxSettings(site.id))),
   ]);
 
@@ -111,6 +113,7 @@ export default async function ProductDetailPage({
         product={product}
         sites={sites}
         categories={categories}
+        catalog={catalogResult.data?.items ?? []}
         tiers={(tiersResult.data?.items ?? []).map((tier) => ({
           id: tier.id,
           name: tier.name,

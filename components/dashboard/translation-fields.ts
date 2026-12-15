@@ -71,6 +71,11 @@ export type FieldGroup = {
   fields: { field: TranslationField; label: string; shape: FieldShape; objectKeys: string[] }[];
 };
 
+/** Option values and form choices — outdated until the list is re-translated. */
+export function isChoiceListField(key: string): boolean {
+  return key.endsWith(".values") || key.endsWith(".options");
+}
+
 export function fieldShape(key: string, original: unknown): FieldShape {
   if (key === "body" || key.endsWith(".markdown")) return "markdown";
   if (Array.isArray(original)) {

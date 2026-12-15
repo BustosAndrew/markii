@@ -154,6 +154,8 @@ Abandoned-cart reminders are off by default and switched on per store — one re
       summary: "Adding products, variants and stock, collections, categories, and imports.",
       body: `Products can have options and variants (size, colour), each with its own price, SKU and stock. Stock is tracked per location as a ledger, so every change has a reason and can be reversed. Once a product has variants, its stock is the variants' added together — change it in each variant's Adjust stock, not on the product. A variant set to keep selling at zero stays buyable and shows as "Available to order" in the store; automated collections with a stock rule, the catalog list and its In stock filter all use the same numbers the store shows.
 
+A product can require other products as add-ons. A required add-on is charged with every unit and shown on the product page beside Add to cart; set it on the product itself.
+
 Categories organise a store's catalog; collections are curated (manual) or rule-based groups that appear on the storefront once published.
 
 You can import a catalog from a CSV file, a Shopify or WooCommerce store, or a site's product pages — when creating a store or from the Catalog page. What an import brings across:
@@ -262,7 +264,7 @@ Markii translates the store's fixed wording itself — Add to cart, the cart and
 
 Order emails — the receipt, shipping, refund and cancellation notices, download links and the abandoned-cart reminder — go out in the language the shopper checked out in, using your translated product names. Every order now gets its receipt automatically when payment completes. Prices are shown the way each language writes them (19,99 € in French), always in your store's currency — nothing is converted. A shopper who creates an account in French gets their account emails in French. Messages a shopper sees when something cannot go ahead — an item out of stock, a wrong password, a cart that has expired, a discount code that does not apply, a form field that needs fixing, a download link that has run out — are in their language too, and so are the cart's tax and shipping notes. Messages from Stripe itself are shown as Stripe writes them. If you reorder or rename an option's values or a form's choices, their translation stops showing until you update it, so a shopper never sees one choice labelled as another.
 
-Open Languages on a website to choose the store's own language and up to six more. Adding a language makes that address live at once. Translate a product, collection, post or published page from its editor (Translate), or anything — forms included — from the Languages list. An unpublished page cannot be translated until you publish it. If you later change the original, its translation is marked Outdated until you update it.`,
+Open Languages on a website to choose the store's own language and up to six more. Adding a language makes that address live at once. Translate a product, collection, post, form or published page from its editor (Translate), or anything from the Languages list. An unpublished page cannot be translated until you publish it. If you later change the original, its translation is marked Outdated until you update it.`,
       links: [{ label: "Websites", href: "/dashboard/websites" }],
     },
     {

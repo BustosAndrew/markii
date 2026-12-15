@@ -131,7 +131,21 @@ export type Product = {
   images: string[];
   enabled: boolean;
   suggestedProductIds: number[];
-  addOns: { productId: number; mandatory: boolean }[];
+  /**
+   * Other products sold with this one. `mandatory` ones are charged with every
+   * unit and shown on the product page (2026-12-14). `product` is detail-only.
+   */
+  addOns: {
+    productId: number;
+    mandatory: boolean;
+    product?: {
+      id: number;
+      name: string;
+      slug: string;
+      priceCents: number;
+      images: string[];
+    } | null;
+  }[];
   /**
    * Where an imported product came from (§5, D49) — all null for a product
    * made in Markii. Read-only: no route accepts these.

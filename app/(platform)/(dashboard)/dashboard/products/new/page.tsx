@@ -1,14 +1,11 @@
-import { getMe, getTaxSettings } from "@/lib/api/server";
-import { listCategories } from "@/lib/api/server";
-import { listMembershipTiers } from "@/lib/api/server";
-import { listSites } from "@/lib/api/server";
+import { getMe, getTaxSettings, listCategories, listMembershipTiers, listProducts, listSites } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
 import { PageHeader } from "@/components/ui/page-header";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { ProductForm } from "@/components/dashboard/product-form";
 
 export default async function NewProductPage() {
-  const [sitesResult, categoriesResult, tiersResult, meResult] = await Promise.all([
+  const [sitesResult, categoriesResult, tiersResult, meResult, catalogResult] = await Promise.all([
     loadOrError(() =>
       listSites({ limit: 100, sort: "name" }),
     ),
@@ -17,6 +14,7 @@ export default async function NewProductPage() {
     ),
     loadOrError(() => listMembershipTiers()),
     loadOrError(() => getMe()),
+    loadOrError(() => listProducts({ limit: 100 })),
   ]);
 
   if (sitesResult.error || !sitesResult.data) {
@@ -54,6 +52,7 @@ export default async function NewProductPage() {
         mode="create"
         sites={sites}
         categories={categoriesResult.data?.items ?? []}
+        catalog={catalogResult.data?.items ?? []}
         tiers={(tiersResult.data?.items ?? []).map((tier) => ({
           id: tier.id,
           name: tier.name,

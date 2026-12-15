@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Timeline } from "@/components/ui/timeline";
 import { loadOrError } from "@/lib/api/load";
+import { STORE_LANGUAGES } from "@markii/renderer/languages";
 import { formatMinor } from "@markii/renderer/money";
 import type {
   OrderDetail,
@@ -365,6 +366,11 @@ export default async function OrderDetailPage({
         {o.cancelledAt ? <Badge variant="neutral">Cancelled</Badge> : null}
         {/* The rail, named explicitly wherever a payment appears. */}
         <Badge variant="info">Rail: {o.provider}</Badge>
+        {o.language ? (
+          <Badge variant="neutral">
+            Placed in {STORE_LANGUAGES.find((l) => l.code === o.language)?.name ?? o.language}
+          </Badge>
+        ) : null}
       </div>
 
       <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">

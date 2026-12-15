@@ -205,6 +205,10 @@ export function VariantEditor({
                   onChange={(e) => updateOptionDraft(index, { valuesText: e.target.value })}
                   className="mt-1.5"
                 />
+                <p className="mt-1.5 text-xs leading-5 text-muted">
+                  Reordering or renaming values marks the translation outdated. Update to show again —
+                  until then the storefront shows the original.
+                </p>
               </div>
             </div>
           ))}

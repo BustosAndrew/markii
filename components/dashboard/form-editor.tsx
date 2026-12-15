@@ -13,7 +13,7 @@ import {
 import { ApiClientError } from "@/lib/api/types";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { UndoBar } from "@/components/dashboard/undo-bar";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
@@ -224,6 +224,10 @@ export function FormEditor({
                   value={(field.options ?? []).join("\n")}
                   onChange={(e) => setField(i, { options: e.target.value.split("\n") })}
                 />
+                <p className="mt-1.5 text-xs leading-5 text-muted">
+                  Reordering or renaming choices marks the translation outdated. Update to show again —
+                  until then the storefront shows the original.
+                </p>
               </div>
             ) : null}
             {field.type === "text" || field.type === "textarea" ? (
@@ -286,13 +290,25 @@ export function FormEditor({
             {busy ? "Saving…" : editing ? "Save" : "Create form"}
           </Button>
           {editing && form ? (
+            <ButtonLink href={`/dashboard/websites/${siteSlug}/languages/form/${form.id}`} variant="secondary">
+              Translate
+            </ButtonLink>
+          ) : null}
+          {editing && form ? (
             <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(true)}>
               Delete
             </Button>
           ) : null}
         </div>
       ) : (
-        <p className="text-sm text-muted">You can view this form but not change it.</p>
+        <div className="space-y-2">
+          <p className="text-sm text-muted">You can view this form but not change it.</p>
+          {editing && form ? (
+            <ButtonLink href={`/dashboard/websites/${siteSlug}/languages/form/${form.id}`} variant="secondary">
+              Translate
+            </ButtonLink>
+          ) : null}
+        </div>
       )}
       {editing ? (
         <p className="text-sm text-muted">

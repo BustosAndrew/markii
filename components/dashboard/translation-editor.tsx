@@ -10,7 +10,13 @@ import type { PageNode } from "@markii/renderer/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
-import { draftValue, groupTranslationFields, payloadValue, valuesEqual } from "./translation-fields";
+import {
+  draftValue,
+  groupTranslationFields,
+  isChoiceListField,
+  payloadValue,
+  valuesEqual,
+} from "./translation-fields";
 
 function StateBadge({ state }: { state: TranslationField["state"] }) {
   if (state === "outdated") return <Badge variant="warning">Outdated</Badge>;
@@ -224,6 +230,11 @@ export function TranslationEditor({
                     ))}
                   </div>
                 )}
+                {field.state === "outdated" && (isChoiceListField(field.key) || shape === "strings") ? (
+                  <p className="mt-1.5 text-xs leading-5 text-muted">
+                    Update to show again — shoppers see the original until you do.
+                  </p>
+                ) : null}
                 <FieldError>{fieldErrors[field.key]}</FieldError>
               </div>
             </div>

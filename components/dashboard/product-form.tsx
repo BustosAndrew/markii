@@ -20,6 +20,18 @@ import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/fiel
 import { Toggle } from "@/components/ui/toggle";
 
 type TierOption = Pick<MembershipTier, "id" | "name" | "siteId">;
+type CatalogProduct = Pick<Product, "id" | "name" | "slug" | "siteId" | "enabled">;
+type AddOnDraft = { productId: number; mandatory: boolean };
+
+const MAX_ADD_ONS = 20;
+
+function addOnName(
+  addOn: AddOnDraft,
+  catalog: CatalogProduct[],
+  nested?: Product["addOns"][number]["product"],
+): string {
+  return nested?.name ?? catalog.find((p) => p.id === addOn.productId)?.name ?? `Product ${addOn.productId}`;
+}
 
 export function ProductForm({
   mode,
@@ -27,6 +39,7 @@ export function ProductForm({
   sites,
   categories,
   tiers,
+  catalog = [],
   taxProviders = {},
   orgCurrency = "USD",
 }: {
@@ -36,6 +49,8 @@ export function ProductForm({
   categories: Category[];
   /** Loaded in the page RSC — never fetch tiers from the browser. */
   tiers: TierOption[];
+  /** Other products on the org, for the add-on picker. Loaded on the server. */
+  catalog?: CatalogProduct[];
   /** Per-storefront tax provider, loaded on the server. Missing keys mean unknown. */
   taxProviders?: Record<number, TaxProvider>;
   /** Org billing currency — new products are priced in this, not hardcoded USD (D50). */
@@ -75,6 +90,10 @@ export function ProductForm({
     Product["grantsRenewalInterval"]
   >(product?.grantsRenewalInterval ?? "none");
   const [redirectOldLink, setRedirectOldLink] = useState(true);
+  const [addOns, setAddOns] = useState<AddOnDraft[]>(
+    () => product?.addOns.map((a) => ({ productId: a.productId, mandatory: a.mandatory })) ?? [],
+  );
+  const [addOnToAdd, setAddOnToAdd] = useState("");
   const siteSlug = product ? sites.find((s) => s.id === product.siteId)?.slug : undefined;
   const slugChanged = mode === "edit" && Boolean(product) && slug.trim() !== (product?.slug ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +121,21 @@ export function ProductForm({
   const siteTaxProvider = taxProviders[Number(siteId)];
   const recurringBlockedByManualTax =
     effectiveRenewalInterval !== "none" && siteTaxProvider === "manual";
+  const siteCatalog = useMemo(
+    () => catalog.filter((p) => String(p.siteId) === siteId && p.id !== product?.id),
+    [catalog, product?.id, siteId],
+  );
+  const addOnCandidates = useMemo(() => {
+    const taken = new Set(addOns.map((a) => a.productId));
+    return siteCatalog.filter((p) => !taken.has(p.id));
+  }, [addOns, siteCatalog]);
+  const effectiveAddOns = useMemo(() => {
+    const sameSite = product != null && String(product.siteId) === siteId;
+    return addOns.filter((a) => {
+      if (siteCatalog.some((p) => p.id === a.productId)) return true;
+      return Boolean(sameSite && product?.addOns.some((x) => x.productId === a.productId));
+    });
+  }, [addOns, product, siteCatalog, siteId]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -156,6 +190,10 @@ export function ProductForm({
         grantsRenewalInterval: effectiveGrantsTierId
           ? effectiveRenewalInterval
           : "none",
+        addOns: effectiveAddOns.map((a) => ({
+          productId: a.productId,
+          mandatory: a.mandatory,
+        })),
       };
 
       if (mode === "create") {
@@ -483,6 +521,123 @@ export function ProductForm({
           </ul>
         ) : null}
       </div>
+
+      <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+        <div>
+          <h2 className="text-base font-medium text-foreground">Add-ons</h2>
+          <p className="mt-1 text-sm leading-6 text-muted">
+            Other products sold with this one. A required add-on is charged with every unit and shown
+            on the product page. Optional ones are not added to the cart unless a buying agent names
+            them.
+          </p>
+        </div>
+
+        {effectiveAddOns.length > 0 ? (
+          <ul className="mt-4 space-y-2">
+            {effectiveAddOns.map((addOn) => {
+              const nested = product?.addOns.find((a) => a.productId === addOn.productId)?.product;
+              const listed = siteCatalog.find((p) => p.id === addOn.productId);
+              return (
+                <li
+                  key={addOn.productId}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border px-3 py-2 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-foreground">
+                      {addOnName(addOn, siteCatalog, nested)}
+                    </p>
+                    {listed && !listed.enabled ? (
+                      <p className="text-xs text-muted">Hidden from the store — dropped at checkout.</p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 text-sm text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={addOn.mandatory}
+                        disabled={busy}
+                        onChange={(e) =>
+                          setAddOns((prev) =>
+                            prev.map((a) =>
+                              a.productId === addOn.productId
+                                ? { ...a, mandatory: e.target.checked }
+                                : a,
+                            ),
+                          )
+                        }
+                      />
+                      Required
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="shrink-0"
+                      disabled={busy}
+                      onClick={() =>
+                        setAddOns((prev) => prev.filter((a) => a.productId !== addOn.productId))
+                      }
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+
+        {effectiveAddOns.length > 0 ? (
+          <p className="mt-2 text-xs leading-5 text-muted">
+            Required: charged with every unit and shown on the product page.
+          </p>
+        ) : null}
+
+        {effectiveAddOns.length >= MAX_ADD_ONS ? (
+          <p className="mt-3 text-sm text-muted">A product can have at most {MAX_ADD_ONS} add-ons.</p>
+        ) : addOnCandidates.length > 0 ? (
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <Select
+              id="add-on"
+              value={addOnToAdd}
+              disabled={busy}
+              onChange={(e) => setAddOnToAdd(e.target.value)}
+            >
+              <option value="">Add a product…</option>
+              {addOnCandidates.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.enabled ? "" : " (hidden)"}
+                </option>
+              ))}
+            </Select>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy || !addOnToAdd}
+              onClick={() => {
+                const id = Number(addOnToAdd);
+                if (!Number.isInteger(id) || id <= 0) return;
+                setAddOns((prev) =>
+                  prev.some((a) => a.productId === id)
+                    ? prev
+                    : [...prev, { productId: id, mandatory: true }],
+                );
+                setAddOnToAdd("");
+              }}
+            >
+              Add
+            </Button>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-muted">
+            {!siteId
+              ? "Choose a store first."
+              : siteCatalog.length === 0
+                ? "No other products on this store yet. Add one, then come back."
+                : "Every other product on this store is already an add-on."}
+          </p>
+        )}
+      </section>
 
       <div className="rounded-[var(--radius-card)] border border-border bg-surface px-5">
         <Toggle

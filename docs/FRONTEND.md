@@ -84,7 +84,7 @@ API-independent work so you don't outrun the backend") no longer applies to A, B
 | Site builder | §19 | ✅ **LIVE, screens built** (D51 M1–M7 · D53) | `/dashboard/websites/[slug]/design` — editor, live preview, brand agent, templates/regions/bindings (M4), page SEO + agent documents (M5), custom CSS/HTML/classes and Theme-tab custom scripts (M6); breakpoint switcher, multi-select, copy/paste, saved blocks (M7); **theme copy/export/import and Next.js export** on the Theme tab (D53). Storefront keys: website settings, Exported storefront |
 | **Brand agent** | §27 | ✅ **LIVE, screen built** (beta, 2026-11-02) | Lives in the site editor, not a drawer: directory `surface: "editor"`, and the Agents menu navigates to `href`. Edits the draft directly; Stop is `stopBrandAgent` |
 | Theme marketplace | §29 | ✅ **LIVE, screens built** (2026-11-30, D54) | `/dashboard/marketplace` browse/buy/install; Sell tab for listings; `/admin/marketplace` for operators |
-| **Multi-language content** | §30 | ✅ **LIVE, screens built** (2026-12-03, D55) · **needs migration 0057** | `/dashboard/websites/[slug]/languages` — store languages and translations; Translate on product, collection, post and page editors |
+| **Multi-language content** | §30 | ✅ **LIVE, screens built** (2026-12-03, D55) · **needs migration 0057** | `/dashboard/websites/[slug]/languages` — store languages and translations; Translate on product, collection, post, form and page editors |
 | Channels, Test Lab | §10 · §12 · §20 | ⛔ Deferred | Out of launch scope — do not start |
 | Platform admin | §26 | ✅ LIVE, screens built | `/admin` when `me.operator`. Suspend/reinstate, **Reset MFA**, and **theme marketplace review**. Never on merchant nav for anyone else |
 
@@ -533,7 +533,7 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
-### 🟢 New 2026-12-14 — required add-ons are charged and shown — storefront done
+### 🟢 New 2026-12-14 — required add-ons are charged and shown — screens built
 
 A product's **mandatory add-ons are now really charged in the cart** (they never were — `priceCart`
 dropped any not named in `addOnIds`, and nothing sends that). Storefront side, already done: the product
@@ -541,9 +541,11 @@ page draws "Required add-on: {name} (+{price})" beside Add to cart (`@markii/ren
 `product.requiredAddOn` in every catalogue; the product template's Buy block draws it too), the cart
 island lists each line's add-ons under its title, and `CartLine` (`lib/api/storefront-cart.ts`) gains
 `addOns?`. The read API's product detail gains `requiredAddOns`, which the Next.js export draws.
-**Dashboard gap, not new:** no screen edits `addOns` — they are set only through `PATCH
-/api/products/:id` (`addOns[] { productId, mandatory }`), the store import and MCP. An editor on the
-product form would want a hint beside *Required*: *"Charged with every unit and shown on the product page."*
+
+**Dashboard (2026-12-14):** the product form's Add-ons editor writes `addOns[] { productId, mandatory }`
+through `PATCH /api/products/:id`. Required is the default; the hint beside it is *"Charged with every
+unit and shown on the product page."* Optional add-ons are not added to the cart unless a buying
+agent names them.
 
 ### 🟢 New 2026-12-12 — live stock on Product — screens done
 
@@ -563,10 +565,11 @@ the variant editor's *Adjust stock* when `stockTrackedBy === "variants"`, leavin
 > `option.{name}.values` (`string[]`, one per original value) — and forms carry `name`, `submitLabel`,
 > `successMessage`, `field.{name}.label|placeholder|options`. Already done so they render: the
 > Languages list includes forms, `KIND_LABEL.form`, and readable labels for those keys in
-> `translation-fields.ts` (`namedFieldLabel`). **Still yours:** a *Translate* link on the form
+> `translation-fields.ts` (`namedFieldLabel`). **Done 2026-12-14:** *Translate* on the form
 > editor (`/dashboard/websites/{slug}/languages/form/{formId}`), like the product one. A values or
 > choices list reads `outdated` whenever the original list is reordered or renamed, and the
-> storefront then shows the original — say so beside those fields ("Update to show again").
+> storefront then shows the original — said beside those fields ("Update to show again") on the
+> form editor, the variant option values, and the translation editor.
 >
 > **Also 2026-12-05 — order mail (backend only, no screen work required):** every completed checkout
 > now sends its receipt automatically, so the order timeline gains an `email_sent` / `email_failed`
@@ -575,7 +578,7 @@ the variant editor's *Adjust stock* when `stockTrackedBy === "variants"`, leavin
 > receipts must be resent by hand, if it does.
 >
 > **2026-12-07:** `Order.language` (`string | null`, `lib/api/types.ts`) is in `GET /api/orders` and
-> `/api/orders/:id` — e.g. "Placed in French" on the order page; null is the store's own language.
+> `/api/orders/:id` — "Placed in French" on the order page; null is the store's own language.
 > Storefront prices now follow the page language: `formatPrice` takes a third `locale` argument, and
 > `ProductCard` and `AddToCart` a `locale` prop (`CartCheckout` derives it from `lang`). **Pass
 > `data.locale` in any new storefront price.** The dashboard is unaffected.
@@ -603,7 +606,7 @@ switcher, hreflang, sitemap, `llms.txt`, translated labels, Stripe's form). `Sit
 `defaultLanguage` and `languages` — **`PATCH /api/sites/:id` refuses both by name**, so the settings
 form calls the action, not the site PATCH.
 
-**Built 2026-12-03** at `/dashboard/websites/[slug]/languages` (`StoreLanguagesForm`, overview, `TranslationEditor`); Translate on the product, collection and post forms and in the site editor's Pages tab. The preview language select is `{previewUrl}/{code}`.
+**Built 2026-12-03** at `/dashboard/websites/[slug]/languages` (`StoreLanguagesForm`, overview, `TranslationEditor`); Translate on the product, collection, post and form editors and in the site editor's Pages tab. The preview language select is `{previewUrl}/{code}`.
 
 - **Languages** (store settings, `cms.write`): *Store language* (what the products and pages are
   written in) and up to six more, chosen from `getTranslationOverview().available` (show
@@ -625,7 +628,7 @@ form calls the action, not the site PATCH.
   `catalog.write`, posts and pages `cms.write`; disable per kind by permission). Send only changed
   keys; **empty text or `null` clears** a field. Validation errors are `400` with `details.field` =
   `fields.{key}` — show beside that field. Undoable.
-- **Where it opens**: a *Translate* action on the product, collection and post editors and in the
+- **Where it opens**: a *Translate* action on the product, collection, post and form editors and in the
   site editor's page menu. Pages translate from the **published** copy — an unpublished page answers
   404; say "Publish this page to translate it." The site editor's preview shows a language at
   `{previewUrl}/{code}`.
