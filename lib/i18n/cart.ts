@@ -82,7 +82,8 @@ async function productNamer(siteId: number, language: string, items: { productId
   };
 }
 
-type Line = { productId: number; variantId: number | null; title: string; addOns?: { productId: number; name: string }[] };
+type AddOnName = { productId: number; name: string };
+type Line = { productId: number; variantId: number | null; title: string; addOns?: AddOnName[]; optionalAddOns?: AddOnName[] };
 
 /**
  * Cart lines named in the shopper's language (D55): the product's translated
@@ -97,18 +98,22 @@ type Line = { productId: number; variantId: number | null; title: string; addOns
 export async function translateCartLines<L extends Line>(siteId: number, language: string | null, lines: L[]): Promise<L[]> {
   if (!language || lines.length === 0) return lines;
   // Add-ons are products too, and are named beside the line they ride on.
-  const addOnItems = lines.flatMap((l) => (l.addOns ?? []).map((a) => ({ productId: a.productId, variantId: null })));
+  const addOnItems = lines.flatMap((l) =>
+    [...(l.addOns ?? []), ...(l.optionalAddOns ?? [])].map((a) => ({ productId: a.productId, variantId: null })),
+  );
   const names = await productNamer(siteId, language, [...lines, ...addOnItems]);
   if (!names) return lines;
   return lines.map((line) => {
     const product = names.product(line.productId);
     const title = product ? renamedTitle(line.title, product, names.variant(line.productId, line.variantId)) : line.title;
     // Renamed only while the name is still the product's own, as a title is.
-    const addOns = line.addOns?.map((a) => {
+    const rename = <A extends AddOnName>(a: A): A => {
       const named = names.product(a.productId);
       return named && a.name === named.original ? { ...a, name: named.translated } : a;
-    });
-    return { ...line, title, ...(addOns ? { addOns } : {}) };
+    };
+    const addOns = line.addOns?.map(rename);
+    const optionalAddOns = line.optionalAddOns?.map(rename);
+    return { ...line, title, ...(addOns ? { addOns } : {}), ...(optionalAddOns ? { optionalAddOns } : {}) };
   });
 }
 

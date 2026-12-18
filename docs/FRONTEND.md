@@ -553,6 +553,12 @@ ticked ids as `addOnIds`; `createCart`, `patchCart`'s `add` and `ensureCart` in
 line**. The read API's product detail gains `optionalAddOns`, which the Next.js export's buy form
 draws as checkboxes. Nothing else for the dashboard.
 
+**Changing a line's add-ons (2026-12-17):** cart lines now carry `optionalAddOns` (`CartLine` in
+`lib/api/storefront-cart.ts`) and `patchCart` takes `setAddOns: { lineId, addOnIds }` — the whole new
+choice. The cart island draws a checkbox per offered add-on under each line (label `cart.addOn`, in
+all seven catalogues); a chosen one shows as the ticked box rather than also as a "+" line. **The
+server may merge the line into an identical one**, so re-read the returned `lines`. No dashboard work.
+
 ### 🟢 New 2026-12-12 — live stock on Product — screens done
 
 `Product` (`lib/api/types.ts`) gains **`availableStock`**, **`continueSelling`** and

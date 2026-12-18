@@ -8,6 +8,7 @@ import {
   loadCart,
   loadStore,
   setCartContact,
+  setLineAddOns,
   setLineQuantity,
 } from "@/lib/commerce/cart";
 import { rememberCartLanguage, shopperLanguage } from "@/lib/i18n/cart";
@@ -44,6 +45,13 @@ const patchSchema = z.object({
   setQuantity: z
     .object({ lineId: z.number().int().positive(), quantity: z.number().int().min(0).max(999) })
     .optional(),
+  /** The line's whole new choice of optional add-ons; `[]` removes them all. */
+  setAddOns: z
+    .object({
+      lineId: z.number().int().positive(),
+      addOnIds: z.array(z.number().int().positive()).max(20),
+    })
+    .optional(),
   email: z.email().max(255).nullish(),
   shippingAddress: addressSchema.nullish(),
   shippingRateId: z.string().max(120).nullish(),
@@ -73,6 +81,9 @@ export const PATCH = handler(async (req, { params }) => {
       quantity: input.add.quantity,
       addOnIds: input.add.addOnIds,
     });
+  }
+  if (input.setAddOns) {
+    cart = await setLineAddOns(site, cart, input.setAddOns.lineId, input.setAddOns.addOnIds);
   }
   if (input.setQuantity) {
     cart = await setLineQuantity(cart, input.setQuantity.lineId, input.setQuantity.quantity);

@@ -28,10 +28,11 @@ import { labelsFor } from "@markii/renderer/i18n";
  * put `"not_applicable"` into `MoneyComponent["state"]` for months.
  */
 
-const { getCart, createCheckoutSession, createSubscriptionCheckout } = vi.hoisted(() => ({
+const { getCart, createCheckoutSession, createSubscriptionCheckout, patchCart } = vi.hoisted(() => ({
   getCart: vi.fn(),
   createCheckoutSession: vi.fn(),
   createSubscriptionCheckout: vi.fn(),
+  patchCart: vi.fn<(token: string, body: unknown) => Promise<unknown>>(async () => undefined),
 }));
 
 /**
@@ -45,7 +46,7 @@ vi.mock("@/lib/api/storefront-cart", async (importOriginal) => ({
   createCheckoutSession,
   createSubscriptionCheckout,
   ensureCart: vi.fn(async () => undefined),
-  patchCart: vi.fn(async () => undefined),
+  patchCart,
   readCartToken: () => "test-cart-token",
   writeCartToken: vi.fn(),
   clearCartToken: vi.fn(),
@@ -268,6 +269,44 @@ describe("storefront cart add-ons", () => {
     await renderCart(cart);
     expect(document.body.textContent).toContain("+ Gift box ($19.00)");
     expect(document.body.textContent).toContain("$69.00");
+  });
+
+  it("offers an optional add-on as a checkbox on the line, and sends the line's new choice", async () => {
+    // Changing one used to mean removing the item and adding it again from the product page.
+    const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800);
+    cart.lines = [
+      {
+        ...cart.lines[0],
+        quantity: 1,
+        addOns: [
+          { productId: 9, name: "Gift box", unitPriceMinor: 1900, mandatory: true },
+          { productId: 40, name: "Gift wrap", unitPriceMinor: 500, mandatory: false },
+        ],
+        optionalAddOns: [
+          { productId: 40, name: "Gift wrap", unitPriceMinor: 500 },
+          { productId: 41, name: "Card", unitPriceMinor: 300 },
+        ],
+        lineTotalMinor: 7400,
+      },
+    ];
+    patchCart.mockResolvedValue(cart);
+    await renderCart(cart);
+    const wrap = screen.getByLabelText("Add Gift wrap (+$5.00)") as HTMLInputElement;
+    const card = screen.getByLabelText("Add Card (+$3.00)") as HTMLInputElement;
+    expect([wrap.checked, card.checked]).toEqual([true, false]);
+    // A chosen one is the ticked box, not also a "+" line.
+    expect(document.body.textContent).not.toContain("+ Gift wrap");
+    expect(document.body.textContent).toContain("+ Gift box ($19.00)");
+
+    fireEvent.click(card);
+    await waitFor(() =>
+      expect(patchCart).toHaveBeenCalledWith("test-cart-token", { setAddOns: { lineId: 1, addOnIds: [40, 41] } }),
+    );
+    await waitFor(() => expect(wrap.disabled).toBe(false));
+    fireEvent.click(wrap);
+    await waitFor(() =>
+      expect(patchCart).toHaveBeenCalledWith("test-cart-token", { setAddOns: { lineId: 1, addOnIds: [] } }),
+    );
   });
 });
 

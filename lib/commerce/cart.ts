@@ -206,6 +206,66 @@ function sameIds(a: number[], b: number[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
+/**
+ * Changes which optional add-ons a line carries — the cart's checkbox per line.
+ *
+ * `addOnIds` is the whole new choice, normalised as `addLine` normalises it, so
+ * a required add-on or an unlisted id is ignored rather than refused. The line's
+ * identity includes its add-ons (migration 0059), so if another line of the same
+ * item already carries the new choice the two **merge**: its quantity grows and
+ * this line goes, in one transaction. Updating in place would break the unique
+ * index, and two lines for one choice is the duplicate the index exists to stop.
+ *
+ * Nothing is priced here. The price stamped at add (`unitPriceMinorAtAdd`) is the
+ * item's own and does not move; add-ons are always charged at today's price.
+ */
+export async function setLineAddOns(
+  site: Site,
+  cart: Cart,
+  lineId: number,
+  chosen: number[],
+): Promise<Cart> {
+  const [line] = await db
+    .select()
+    .from(cartLines)
+    .where(and(eq(cartLines.id, lineId), eq(cartLines.cartId, cart.id)))
+    .limit(1);
+  if (!line) throw shopperNotFound("cartLineNotFound");
+
+  const product = await productOnSite(site.id, line.productId);
+  if (!product) throw shopperNotFound("productNotFound");
+  if (!product.enabled) throw shopperConflict("productNotForSale", { product: product.name });
+
+  const addOnIds = chosenAddOnIds(product.addOns, chosen);
+  if (sameIds(chosenAddOnIds(product.addOns, line.addOnIds), addOnIds)) return touch(cart.id);
+
+  await db.transaction(async (tx) => {
+    const others = await tx
+      .select()
+      .from(cartLines)
+      .where(and(eq(cartLines.cartId, cart.id), eq(cartLines.productId, line.productId)));
+    const twin = others.find(
+      (l) =>
+        l.id !== line.id &&
+        l.variantId === line.variantId &&
+        sameIds(chosenAddOnIds(product.addOns, l.addOnIds), addOnIds),
+    );
+    if (twin) {
+      await tx
+        .update(cartLines)
+        .set({ quantity: twin.quantity + line.quantity, updatedAt: new Date() })
+        .where(eq(cartLines.id, twin.id));
+      await tx.delete(cartLines).where(eq(cartLines.id, line.id));
+    } else {
+      await tx
+        .update(cartLines)
+        .set({ addOnIds, updatedAt: new Date() })
+        .where(eq(cartLines.id, line.id));
+    }
+  });
+  return touch(cart.id);
+}
+
 /** Sets a line's quantity; zero removes it. */
 export async function setLineQuantity(
   cart: Cart,

@@ -154,7 +154,7 @@ Abandoned-cart reminders are off by default and switched on per store — one re
       summary: "Adding products, variants and stock, collections, categories, and imports.",
       body: `Products can have options and variants (size, colour), each with its own price, SKU and stock. Stock is tracked per location as a ledger, so every change has a reason and can be reversed. Once a product has variants, its stock is the variants' added together — change it in each variant's Adjust stock, not on the product. A variant set to keep selling at zero stays buyable and shows as "Available to order" in the store; automated collections with a stock rule, the catalog list and its In stock filter all use the same numbers the store shows.
 
-A product can sell other products as add-ons, set on the product itself. A required add-on is charged with every unit and shown on the product page beside Add to cart; an optional one is a checkbox there, charged only when the shopper ticks it.
+A product can sell other products as add-ons, set on the product itself. A required add-on is charged with every unit and shown on the product page beside Add to cart; an optional one is a checkbox there, charged only when the shopper ticks it, and the shopper can tick or untick it again in the cart.
 
 Categories organise a store's catalog; collections are curated (manual) or rule-based groups that appear on the storefront once published.
 

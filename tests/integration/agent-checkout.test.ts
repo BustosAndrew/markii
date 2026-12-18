@@ -205,6 +205,25 @@ describe("agent checkout with variants", () => {
         [2, 2 * (1800 + 1900 + 3800), [required.id, optional.id].sort()],
       ]);
 
+      // Each line offers the optional one, so the choice can change in the cart.
+      for (const l of cart.json.lines) {
+        expect(l.optionalAddOns).toEqual([{ productId: optional.id, name: optional.name, unitPriceMinor: 3800 }]);
+      }
+      const plain = cart.json.lines.find((l: any) => l.quantity === 1);
+      const setAddOns = (lineId: number, addOnIds: number[]) =>
+        shopper.patch(`/_sites/${slug}/api/cart/${created.json.token}`, { setAddOns: { lineId, addOnIds } });
+      // Ticking it on the plain line makes it the other line's twin, so the two merge.
+      const merged = await setAddOns(plain.id, [optional.id]);
+      expect(merged.status, JSON.stringify(merged.json)).toBe(200);
+      expect(merged.json.lines.map((l: any) => [l.quantity, l.lineTotalMinor])).toEqual([[3, 3 * (1800 + 1900 + 3800)]]);
+      // Unticking it leaves the required one, which no choice can remove.
+      const unticked = await setAddOns(merged.json.lines[0].id, []);
+      expect(unticked.status, JSON.stringify(unticked.json)).toBe(200);
+      expect(unticked.json.lines.map((l: any) => [l.quantity, l.lineTotalMinor, l.addOns.map((a: any) => a.productId)])).toEqual([
+        [3, 3 * (1800 + 1900), [required.id]],
+      ]);
+      expect((await setAddOns(plain.id, [optional.id])).status).toBe(404);
+
       // An agent names it the same way, and is refused one the product does not offer — before paying.
       const refused = await checkout({ productId: products[0].id, variantId: largeId, quantity: 1, addOnIds: [999_999] });
       expect(refused.status, JSON.stringify(refused.json)).toBe(409);

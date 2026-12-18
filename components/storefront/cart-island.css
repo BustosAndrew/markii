@@ -38,6 +38,15 @@
   font-size: 0.9rem;
   cursor: pointer;
 }
+/* The same choice under a cart line, where the checkbox is the label itself. */
+label.sf-addon-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
 .sf-field-row {
   display: flex;
   gap: 0.5rem;

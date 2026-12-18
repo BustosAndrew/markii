@@ -103,6 +103,14 @@ export type PricedLine = {
   quantity: number;
   unitPriceMinor: number;
   addOns: { productId: number; name: string; unitPriceMinor: number; mandatory: boolean }[];
+  /**
+   * The optional add-ons this line could carry, chosen or not, in the
+   * merchant's order — what the cart offers as a checkbox per line (a chosen
+   * one is also in `addOns`). The same rule as the product page (`addOnsFor`):
+   * enabled, this store's, never members-only. Display only; nothing is charged
+   * from it.
+   */
+  optionalAddOns: { productId: number; name: string; unitPriceMinor: number }[];
   /** `(unit + add-ons) × quantity`. */
   lineTotalMinor: number;
   currency: string;
@@ -197,16 +205,20 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
    * up, not found, and dropped: no cart ever charged one, while the product
    * page, its JSON-LD and the agent checkout all said it was required. Read
    * from this store only, as `addOnsFor` reads them.
+   *
+   * Optional ones are loaded too, chosen or not, so a line can offer them
+   * (`optionalAddOns`) — that is how a shopper changes a line's add-ons
+   * without removing it and starting again.
    */
-  const requiredIds = [
-    ...new Set(prods.flatMap((p) => p.addOns.filter((a) => a.mandatory).map((a) => a.productId))),
+  const listedIds = [
+    ...new Set(prods.flatMap((p) => p.addOns.map((a) => a.productId))),
   ].filter((id) => !productIds.has(id));
-  if (requiredIds.length) {
+  if (listedIds.length) {
     prods.push(
       ...(await db
         .select()
         .from(products)
-        .where(and(inArray(products.id, requiredIds), eq(products.siteId, cart.siteId)))),
+        .where(and(inArray(products.id, listedIds), eq(products.siteId, cart.siteId)))),
     );
   }
   const variantIds = rows.map((l) => l.variantId).filter((v): v is number => v != null);
@@ -236,6 +248,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
         quantity: line.quantity,
         unitPriceMinor: 0,
         addOns: [],
+        optionalAddOns: [],
         lineTotalMinor: 0,
         currency: cart.currency,
         issues: [
@@ -257,6 +270,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
         quantity: line.quantity,
         unitPriceMinor: 0,
         addOns: [],
+        optionalAddOns: [],
         lineTotalMinor: 0,
         currency: cart.currency,
         issues: [{ code: "unavailable", reason: "this option is no longer offered", cause: "option_gone" }],
@@ -293,6 +307,15 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
 
     const perUnit = unitPriceMinor + addOns.reduce((s, a) => s + a.unitPriceMinor, 0);
 
+    const optionalAddOns = product.addOns
+      .filter((a) => !a.mandatory)
+      .map((a) => byProduct.get(a.productId))
+      .filter(
+        (p): p is NonNullable<typeof p> =>
+          p !== undefined && p.enabled && p.siteId === cart.siteId && p.requiresTierId == null,
+      )
+      .map((p) => ({ productId: p.id, name: p.name, unitPriceMinor: p.priceCents }));
+
     const stock = variant ? await availableToSell(variant.id) : product.stock;
     const policy = variant?.inventoryPolicy ?? "deny";
     if (policy === "deny" && stock < line.quantity) {
@@ -309,6 +332,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       quantity: line.quantity,
       unitPriceMinor,
       addOns,
+      optionalAddOns,
       lineTotalMinor: perUnit * line.quantity,
       currency: product.currency,
       issues,

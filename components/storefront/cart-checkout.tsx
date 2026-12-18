@@ -377,12 +377,43 @@ export function CartCheckout({
             <li key={line.id}>
               <span>
                 {line.title} × {line.quantity}
-                {/* The line total includes them, so they are named — it would otherwise read dearer than the product page. */}
-                {(line.addOns ?? []).map((a) => (
-                  <span key={a.productId} className="sf-muted sf-addon">
-                    <br />+ {a.name} ({formatMinor(a.unitPriceMinor, cart.currency)})
-                  </span>
-                ))}
+                {/*
+                  The line total includes them, so they are named — it would
+                  otherwise read dearer than the product page. One the line could
+                  carry is a checkbox instead, so a choice can change without
+                  removing the item and starting again.
+                */}
+                {(line.addOns ?? [])
+                  .filter((a) => a.mandatory || !(line.optionalAddOns ?? []).some((o) => o.productId === a.productId))
+                  .map((a) => (
+                    <span key={a.productId} className="sf-muted sf-addon">
+                      <br />+ {a.name} ({formatMinor(a.unitPriceMinor, cart.currency)})
+                    </span>
+                  ))}
+                {(line.optionalAddOns ?? []).map((o) => {
+                  const chosen = (line.addOns ?? []).filter((a) => !a.mandatory).map((a) => a.productId);
+                  const on = chosen.includes(o.productId);
+                  return (
+                    <label key={o.productId} className="sf-muted sf-addon sf-addon-choice">
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        disabled={busy}
+                        onChange={() =>
+                          void run(() =>
+                            patchCart(cart.token, {
+                              setAddOns: {
+                                lineId: line.id,
+                                addOnIds: on ? chosen.filter((id) => id !== o.productId) : [...chosen, o.productId],
+                              },
+                            }),
+                          )
+                        }
+                      />{" "}
+                      {fill(l.addOn, { name: o.name, price: formatMinor(o.unitPriceMinor, cart.currency) })}
+                    </label>
+                  );
+                })}
               </span>
               <span className="sf-price">
                 {formatMinor(line.lineTotalMinor, cart.currency)}

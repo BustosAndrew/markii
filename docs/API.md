@@ -2495,6 +2495,16 @@ each as a checkbox ("Add {name} (+{price})", label `product.optionalAddOn`), the
 members-only product is never offered as an optional add-on — checkout checks access on add-ons and
 would refuse the cart.
 
+**A line's add-ons can be changed in the cart (2026-12-17).** Every priced line carries
+`optionalAddOns[]` (`productId`, `name`, `unitPriceMinor`) — the optional add-ons it could carry,
+chosen or not, by the same rule as the product page, named in the cart's language; a chosen one is
+also in `addOns`. `PATCH /api/cart/:token` takes `setAddOns: { lineId, addOnIds }`, the line's whole
+new choice (`[]` removes them all; normalised like `add`, so a required id changes nothing). If
+another line of the same item already carries that choice **the two merge** — its quantity grows and
+this line is deleted, so a client must re-read `lines` rather than keep the line id. The cart page
+draws each as a checkbox under the line (label `cart.addOn`). Nothing priced moves except the add-ons
+themselves, which are always charged at today's price.
+
 **Routes are under the site tree, not `/api/storefront/*`.** On a storefront host `proxy.ts`
 rewrites every path to `/_sites/{slug}/…`, so a platform-shaped path is unreachable from the store
 the shopper is actually standing in. The slug therefore comes from the Host header, which also means
@@ -2503,7 +2513,7 @@ a cart can never be created against a different store than the one being browsed
 | Method | Route (storefront host) | Notes |
 |---|---|---|
 | `POST` | `/api/cart` | Create cart; optional first line |
-| `GET`/`PATCH` | `/api/cart/:token` | Read; add / set-quantity (0 removes) / set email + address |
+| `GET`/`PATCH` | `/api/cart/:token` | Read; add / set-quantity (0 removes) / set a line's add-ons / set email + address |
 | `POST` | `/api/cart/:token/discount` | Apply or remove a code (§18.5). A rejection says **why** |
 | `POST` | `/api/cart/:token/shipping-rates` | Quote the merchant's rates for an address (§18.6) |
 | `POST` | `/api/checkout/session` | Freeze the quote → reserve inventory → start payment on a rail |

@@ -62,6 +62,13 @@ export type CartLine = {
    * line costs more than `unitPriceMinor × quantity` when there are any.
    */
   addOns?: { productId: number; name: string; unitPriceMinor: number; mandatory: boolean }[];
+  /**
+   * The optional add-ons this line could carry, chosen or not (a chosen one is
+   * also in `addOns`). Change the choice with `patchCart(token, { setAddOns })`;
+   * the same item with another choice is another line, so the server may merge
+   * this one into it.
+   */
+  optionalAddOns?: { productId: number; name: string; unitPriceMinor: number }[];
   lineTotalMinor: number;
   requiresShipping?: boolean;
   imageUrl?: string | null;
@@ -219,6 +226,8 @@ export function patchCart(
   body: {
     add?: { productId: number; variantId?: number | null; quantity?: number; addOnIds?: number[] };
     setQuantity?: { lineId: number; quantity: number };
+    /** The line's whole new choice of optional add-ons; `[]` removes them all. */
+    setAddOns?: { lineId: number; addOnIds: number[] };
     email?: string;
     shippingAddress?: Record<string, string>;
     shippingRateId?: number | null;
