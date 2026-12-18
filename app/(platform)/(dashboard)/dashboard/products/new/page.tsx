@@ -53,6 +53,7 @@ export default async function NewProductPage() {
         sites={sites}
         categories={categoriesResult.data?.items ?? []}
         catalog={catalogResult.data?.items ?? []}
+        catalogTruncated={(catalogResult.data?.total ?? 0) > (catalogResult.data?.items.length ?? 0)}
         tiers={(tiersResult.data?.items ?? []).map((tier) => ({
           id: tier.id,
           name: tier.name,

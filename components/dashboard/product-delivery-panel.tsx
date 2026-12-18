@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  addLicenceKeys,
   attachAsset,
   detachAsset,
   setDownloadPolicy,
@@ -15,7 +16,142 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FieldError, Input, Label, Select } from "@/components/ui/field";
+import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/field";
+
+/** The most one `delivery.addLicenceKeys` call takes, and the longest key. */
+const MAX_KEYS = 10_000;
+const MAX_KEY_LENGTH = 500;
+
+/**
+ * The product's pool of licence keys. Its own component so its message sits
+ * beside its button, not under the file section's.
+ */
+function LicenceKeysSection({
+  product,
+  variants,
+}: {
+  product: Product;
+  variants: { id: number; title: string }[];
+}) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [variantId, setVariantId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const keys = text.split(/\r?\n/).map((k) => k.trim()).filter(Boolean);
+  const pool = product.licenceKeys;
+
+  async function onAdd() {
+    setError(null);
+    setNotice(null);
+    if (keys.length > MAX_KEYS) {
+      setError(`Add at most ${MAX_KEYS.toLocaleString()} keys at a time — this list has ${keys.length.toLocaleString()}.`);
+      return;
+    }
+    const long = keys.findIndex((k) => k.length > MAX_KEY_LENGTH);
+    if (long !== -1) {
+      setError(`Key ${long + 1} in the list is longer than ${MAX_KEY_LENGTH} characters. Put one key on each line.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const outcome = await addLicenceKeys({
+        productId: product.id,
+        variantId: variantId ? Number(variantId) : null,
+        keys,
+      });
+      if (!outcome.ok || !outcome.result) {
+        setError("The keys could not be added.");
+        return;
+      }
+      const { added, duplicatesIgnored, available } = outcome.result;
+      setText("");
+      setNotice(
+        `${added} added, ${available} left to sell.` +
+          (duplicatesIgnored > 0 ? ` ${duplicatesIgnored} skipped — already loaded.` : ""),
+      );
+      router.refresh();
+    } catch (err) {
+      setError(publicErrorMessage(err, "The keys could not be added."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-medium text-foreground">Licence keys</h2>
+          <p className="mt-1 text-sm leading-6 text-muted">
+            Load keys your own system issued — Markii never makes them up. Each unit sold takes one,
+            and a refund puts it back.
+          </p>
+        </div>
+        {pool ? (
+          pool.total === 0 ? (
+            <Badge variant="neutral">No keys loaded</Badge>
+          ) : (
+            <Badge variant={pool.available === 0 ? "error" : "neutral"}>
+              {pool.available === 0 ? "Out of keys" : `${pool.available} of ${pool.total} left`}
+            </Badge>
+          )
+        ) : null}
+      </div>
+
+      {pool && pool.total > 0 && pool.available === 0 ? (
+        <p className="mt-3 rounded-[var(--radius-control)] bg-warning-bg px-3 py-2 text-sm leading-6 text-warning-text">
+          This product still sells, but buyers get no key. Keys you add go to new orders only — an
+          order already missing one shows it on its timeline, and you send that key yourself.
+        </p>
+      ) : null}
+
+      <div className="mt-5 space-y-4">
+        <div>
+          <Label htmlFor="licence-keys">Keys, one per line</Label>
+          <Textarea
+            id="licence-keys"
+            rows={5}
+            value={text}
+            disabled={busy}
+            spellCheck={false}
+            autoComplete="off"
+            className="font-mono"
+            onChange={(event) => setText(event.target.value)}
+          />
+        </div>
+        {variants.length > 1 ? (
+          <div>
+            <Label htmlFor="licence-variant">Sold with</Label>
+            <Select
+              id="licence-variant"
+              value={variantId}
+              disabled={busy}
+              onChange={(event) => setVariantId(event.target.value)}
+            >
+              <option value="">Any variant</option>
+              {variants.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.title}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={busy || keys.length === 0} onClick={() => void onAdd()}>
+            {busy ? "Adding…" : keys.length > 0 ? `Add ${keys.length.toLocaleString()} ${keys.length === 1 ? "key" : "keys"}` : "Add keys"}
+          </Button>
+          <p className="text-sm text-muted">Keys cannot be removed once added, so check the list first.</p>
+        </div>
+      </div>
+
+      {notice ? <p className="mt-4 text-sm text-success-text">{notice}</p> : null}
+      {error ? <FieldError>{error}</FieldError> : null}
+    </section>
+  );
+}
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -33,8 +169,11 @@ function formatBytes(bytes: number) {
 export function ProductDeliveryPanel({
   product,
   library,
+  variants = [],
 }: {
   product: Product;
+  /** The product's variants, for keys sold with one of them. */
+  variants?: { id: number; title: string }[];
   /** Org/site assets from the server — avoids a client fetch on mount. */
   library: DigitalAsset[];
 }) {
@@ -334,6 +473,8 @@ export function ProductDeliveryPanel({
         {notice ? <p className="mt-4 text-sm text-success-text">{notice}</p> : null}
         {error ? <FieldError>{error}</FieldError> : null}
       </section>
+
+      <LicenceKeysSection product={product} variants={variants} />
 
       <ConfirmDialog
         open={detachTarget !== null}

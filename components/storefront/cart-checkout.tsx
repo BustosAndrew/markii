@@ -92,9 +92,12 @@ function StripePay({
   sessionId,
   onOrderDone,
   onSubscriptionDone,
+  onBusy,
   l,
 }: {
   l: CartLabels;
+  /** True while a payment is confirming, and for good once one has been taken. */
+  onBusy: (busy: boolean) => void;
   mode: "order" | "subscription";
   sessionId: string | null;
   onOrderDone: (orderId: number) => void;
@@ -109,7 +112,10 @@ function StripePay({
     e.preventDefault();
     if (!stripe || !elements) return;
     setBusy(true);
+    onBusy(true);
     setError(null);
+    // Once Stripe has the money, "Change cart" must stay off: it would lead to paying twice.
+    let taken = false;
     try {
       const result = await stripe.confirmPayment({
         elements,
@@ -119,6 +125,7 @@ function StripePay({
         setError(result.error.message ?? l.paymentFailed);
         return;
       }
+      taken = true;
       if (mode === "subscription") {
         // Membership is granted by invoice.paid — never claim access here.
         clearCartToken();
@@ -142,6 +149,7 @@ function StripePay({
       setError(err instanceof Error ? err.message : l.paymentFailed);
     } finally {
       setBusy(false);
+      if (!taken) onBusy(false);
     }
   }
 
@@ -368,6 +376,15 @@ export function CartCheckout({
     ] as const
   ).filter(Boolean) as ("stripe" | "x402")[];
 
+  /**
+   * Opening payment freezes the quote on the server, so nothing that moves the
+   * total may be edited beside it: ticking an add-on then showed a new total
+   * over a payment form still charging the old one. "Change cart" closes the
+   * payment; paying again opens a fresh quote.
+   */
+  const paymentOpen = stripePay != null || x402Pay != null;
+  const locked = busy || paymentOpen;
+
   return (
     <div className="sf-cart-island sf-cart-layout">
       <div>
@@ -398,7 +415,7 @@ export function CartCheckout({
                       <input
                         type="checkbox"
                         checked={on}
-                        disabled={busy}
+                        disabled={locked}
                         onChange={() =>
                           void run(() =>
                             patchCart(cart.token, {
@@ -421,7 +438,7 @@ export function CartCheckout({
               <button
                 type="button"
                 className="sf-link"
-                disabled={busy}
+                disabled={locked}
                 onClick={() =>
                   void run(() =>
                     patchCart(cart.token, {
@@ -525,12 +542,13 @@ export function CartCheckout({
           <input
             type="email"
             value={email}
+            disabled={paymentOpen}
             onChange={(e) => setEmail(e.target.value)}
             required
           />
         </label>
 
-        <fieldset className="sf-fieldset">
+        <fieldset className="sf-fieldset" disabled={paymentOpen}>
           <legend>{l.shippingAddress}</legend>
           <label className="sf-field">
             {l.country}
@@ -590,6 +608,7 @@ export function CartCheckout({
             {l.shippingRate}
             <select
               value={cart.shippingRateId ?? ""}
+              disabled={locked}
               onChange={(e) =>
                 void run(() =>
                   patchCart(cart.token, {
@@ -611,12 +630,13 @@ export function CartCheckout({
           <input
             placeholder={l.discountCode}
             value={code}
+            disabled={paymentOpen}
             onChange={(e) => setCode(e.target.value)}
           />
           <button
             type="button"
             className="sf-btn"
-            disabled={busy || !code.trim()}
+            disabled={locked || !code.trim()}
             onClick={() =>
               void run(() => applyDiscount(cart.token, code.trim()))
             }
@@ -629,7 +649,7 @@ export function CartCheckout({
             key={c}
             type="button"
             className="sf-link"
-            disabled={busy}
+            disabled={locked}
             onClick={() => void run(() => removeDiscount(cart.token, c))}
           >
             {fill(l.removeCode, { code: c })}
@@ -637,7 +657,7 @@ export function CartCheckout({
         ))}
 
         {availableRails.length > 1 ? (
-          <fieldset className="sf-fieldset">
+          <fieldset className="sf-fieldset" disabled={locked}>
             <legend>{l.payment}</legend>
             {availableRails.map((r) => (
               <label key={r} className="sf-radio">
@@ -757,6 +777,25 @@ export function CartCheckout({
           </button>
         ) : null}
 
+        {paymentOpen ? (
+          <p className="sf-muted">
+            {l.totalFixed}{" "}
+            <button
+              type="button"
+              className="sf-link"
+              disabled={busy}
+              onClick={() => {
+                setStripePay(null);
+                setX402Pay(null);
+                setTxHash("");
+                setError(null);
+              }}
+            >
+              {l.changeCart}
+            </button>
+          </p>
+        ) : null}
+
         {stripePay ? (
           <div className="sf-checkout-pay">
             {stripePay.mode === "subscription" && stripePay.note ? (
@@ -770,6 +809,7 @@ export function CartCheckout({
                 l={l}
                 mode={stripePay.mode}
                 sessionId={stripePay.sessionId}
+                onBusy={setBusy}
                 onOrderDone={(id) => setOrderId(id)}
                 onSubscriptionDone={() => setSubscriptionStarted(true)}
               />

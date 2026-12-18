@@ -1,6 +1,7 @@
 import { and, asc, count, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { badRequest, dateRange, enumParam, intParam, notFound, tenantBaseUrl } from "@/lib/api";
 import {
+  licenceKeys,
   agentTraffic,
   categories,
   db,
@@ -226,8 +227,17 @@ export async function serializeProductDetail(p: Product) {
     .innerJoin(digitalAssets, eq(digitalAssets.id, productDigitalAssets.assetId))
     .where(eq(productDigitalAssets.productId, p.id))
     .orderBy(asc(productDigitalAssets.position), asc(productDigitalAssets.id));
+  // Counts only — a key is the thing being sold, and no read returns one.
+  const [keys] = await db
+    .select({
+      total: count(),
+      available: sql<number>`count(*) filter (where ${licenceKeys.assignedAt} is null and ${licenceKeys.revokedAt} is null)::int`,
+    })
+    .from(licenceKeys)
+    .where(eq(licenceKeys.productId, p.id));
   return {
     ...base,
+    licenceKeys: { available: Number(keys?.available ?? 0), total: Number(keys?.total ?? 0) },
     digitalAssets: attachments,
     suggestedProducts: p.suggestedProductIds
       .map((id) => related.get(id))
@@ -235,7 +245,10 @@ export async function serializeProductDetail(p: Product) {
       .map(productRef),
     addOns: p.addOns.map((a) => {
       const prod = related.get(a.productId);
-      return { ...a, product: prod ? productRef(prod) : null };
+      return {
+        ...a,
+        product: prod ? { ...productRef(prod), enabled: prod.enabled, requiresTierId: prod.requiresTierId } : null,
+      };
     }),
   };
 }

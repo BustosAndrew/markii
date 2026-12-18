@@ -465,6 +465,15 @@ export const addLicenceKeys = defineAction({
   async run(input, ctx) {
     const product = await ownedProduct(ctx, input.productId);
     if (!ctx.actor.orgId) throw notFound("Product");
+    if (input.variantId != null) {
+      const [variant] = await ctx.db
+        .select({ id: variants.id })
+        .from(variants)
+        .where(and(eq(variants.id, input.variantId), eq(variants.productId, product.id)))
+        .limit(1);
+      // Keys for another product's variant could never be claimed by a sale.
+      if (!variant) throw badRequest("That variant does not belong to this product");
+    }
 
     // Duplicates within one submission would silently become one key, leaving
     // the merchant believing they loaded more stock than they did.

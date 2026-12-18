@@ -198,6 +198,70 @@ describe("checkout", () => {
     expect(late.status).toBe(409);
   });
 
+  /** Units on hand and units held, from the ledger. */
+  async function levels(variantId: number) {
+    const [l] = await sql`select coalesce(sum(available_delta),0)::int a,
+      coalesce(sum(committed_delta),0)::int c from inventory_ledger where variant_id = ${variantId}`;
+    return { onHand: l.a, held: l.c };
+  }
+
+  it("lets a shopper reopen checkout for the last unit their own checkout holds", async () => {
+    const v = await makeVariant("reopen", 1);
+    const open = async (cartToken: string) => {
+      const s = await client.post(checkout("/session"), { cartToken, rail: "x402" });
+      if (s.json.id) cleanup.checkoutSessionIds.push(s.json.id);
+      return s;
+    };
+    const mine = await client.post(cart(), { productId: p1.id, variantId: v.id, quantity: 1 });
+    await trackCart(cleanup, mine.json.token);
+    const other = await client.post(cart(), { productId: p1.id, variantId: v.id, quantity: 1 });
+    await trackCart(cleanup, other.json.token);
+
+    const first = await open(mine.json.token);
+    expect(first.status).toBe(201);
+
+    // The shopper's own hold is not a shortage in their own cart…
+    const reread = await client.get(cart(`/${mine.json.token}`));
+    expect(reread.json.issues).toEqual([]);
+    // …and is still one in everybody else's.
+    const theirs = await client.get(cart(`/${other.json.token}`));
+    expect(theirs.json.issues).toMatchObject([{ code: "insufficient_stock", available: 0 }]);
+    expect((await open(other.json.token)).status).toBe(409);
+
+    const second = await open(mine.json.token);
+    expect(second.status).toBe(201);
+    // One hold, not two: the first was handed over in the same transaction.
+    expect(await levels(v.id)).toEqual({ onHand: 1, held: 1 });
+
+    const done = await client.post(checkout(`/session/${second.json.id}/complete`), {
+      paymentReference: `0xreopen${Date.now().toString(16)}`,
+    });
+    expect(done.status).toBe(200);
+    await trackOrderCascade(cleanup, done.json.orderId);
+    expect(await levels(v.id)).toEqual({ onHand: 0, held: 0 });
+  });
+
+  it("still honours USDC sent to a checkout the shopper has since reopened", async () => {
+    // An on-chain payment cannot be called back, so the replaced checkout must
+    // stay completable — and the sale must take its stock, hold or no hold.
+    const v = await makeVariant("replaced", 2);
+    const c = await client.post(cart(), { productId: p1.id, variantId: v.id, quantity: 1 });
+    await trackCart(cleanup, c.json.token);
+    const body = { cartToken: c.json.token, rail: "x402" };
+    const first = await client.post(checkout("/session"), body);
+    const second = await client.post(checkout("/session"), body);
+    cleanup.checkoutSessionIds.push(first.json.id, second.json.id);
+    expect(second.status).toBe(201);
+    expect(await levels(v.id)).toEqual({ onHand: 2, held: 1 });
+
+    const done = await client.post(checkout(`/session/${first.json.id}/complete`), {
+      paymentReference: `0xreplaced${Date.now().toString(16)}`,
+    });
+    expect(done.status).toBe(200);
+    await trackOrderCascade(cleanup, done.json.orderId);
+    expect(await levels(v.id)).toEqual({ onHand: 1, held: 1 });
+  });
+
   it("refuses the card rail rather than pretending it works", async () => {
     const v = await makeVariant("card", 2);
     const c = await client.post(cart(), { productId: p1.id, variantId: v.id, quantity: 1 });

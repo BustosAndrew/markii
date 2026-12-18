@@ -114,6 +114,7 @@ export default async function ProductDetailPage({
         sites={sites}
         categories={categories}
         catalog={catalogResult.data?.items ?? []}
+        catalogTruncated={(catalogResult.data?.total ?? 0) > (catalogResult.data?.items.length ?? 0)}
         tiers={(tiersResult.data?.items ?? []).map((tier) => ({
           id: tier.id,
           name: tier.name,
@@ -125,6 +126,7 @@ export default async function ProductDetailPage({
         <ProductDeliveryPanel
           product={product}
           library={assetsResult.data?.items ?? []}
+          variants={matrixResult.data?.variants.map((v) => ({ id: v.id, title: v.title })) ?? []}
         />
         {assetsResult.error ? (
           <p className="mt-2 text-sm text-muted">

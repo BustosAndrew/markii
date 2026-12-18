@@ -533,6 +533,19 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-18 — licence keys, the add-on search, reopening checkout — screens built
+
+- **Licence keys** can be loaded at last: a *Licence keys* section on the product page
+  (`ProductDeliveryPanel`), `addLicenceKeys` in `lib/api/delivery.ts`, and `Product.licenceKeys`
+  (`{ available, total }`, detail only). `total: 0` is "sells no keys"; `available: 0` with a total is
+  **out of keys**, and the product still sells. Adding is not undoable and no read returns a key. Do not
+  say that new keys fill older orders — nothing does that.
+- **Add-ons editor:** the picker held the newest 100 products and said nothing about the rest. Past that
+  (`catalogTruncated`) it shows a search. `addOns[].product` gained `enabled` and `requiresTierId`.
+- **Storefront checkout:** opening checkout again replaces the cart's earlier one and takes over its
+  stock hold (`docs/API.md` §18.4). New refusal `paymentStillProcessing`, worded by the server; no
+  client change.
+
 ### 🟢 New 2026-12-14 — required add-ons are charged and shown — screens built
 
 A product's **mandatory add-ons are now really charged in the cart** (they never were — `priceCart`
@@ -557,7 +570,15 @@ draws as checkboxes. Nothing else for the dashboard.
 `lib/api/storefront-cart.ts`) and `patchCart` takes `setAddOns: { lineId, addOnIds }` — the whole new
 choice. The cart island draws a checkbox per offered add-on under each line (label `cart.addOn`, in
 all seven catalogues); a chosen one shows as the ticked box rather than also as a "+" line. **The
-server may merge the line into an identical one**, so re-read the returned `lines`. No dashboard work.
+server may merge the line into an identical one**, so re-read the returned `lines`.
+
+**The cart locks while payment is open (2026-12-18).** Opening checkout freezes the quote, so every
+control that moves the total (add-ons, Remove, shipping, codes, rail) is disabled until the shopper
+presses *Change cart* (labels `cart.totalFixed`, `cart.changeCart`), which closes the payment form. It
+is off while a card payment confirms and stays off once one is taken. **Gate any new cart control on
+`locked`, not `busy`**, or the page shows one total and charges another. **Add-ons editor:** a
+members-only add-on now says what happens to it — optional, never offered; required, blocks checkout
+for shoppers without the membership.
 
 ### 🟢 New 2026-12-12 — live stock on Product — screens done
 
@@ -1726,10 +1747,10 @@ it) rather than `subscriptionState.code`; `past_due` **still grants access** for
 weeks, and the storefront serves for a month — never lock a merchant out over a card Stripe is
 still retrying.
 
-Two screens that need care rather than effort, and one that is missing:
+Three screens that need care rather than effort:
 
-- **Billing address (G3, 2026-09-13).** Not built. Without it every merchant is invoiced untaxed;
-  see the 🔴 entry above.
+- **Billing address (G3, 2026-09-13).** Built (`components/dashboard/billing-address-form.tsx`). A
+  merchant who leaves it empty is invoiced untaxed, and the screen says so.
 - **Add-ons.** `GET` is real and tells you whether a tier includes one (`includedInPlan`) versus
   whether it was bought (`purchased`). Buying refuses with `409` because the products do not exist.
   Render them as unavailable with the reason — **not** as a purchasable upsell, and not as "coming

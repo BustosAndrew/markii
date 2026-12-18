@@ -1,5 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
+  checkoutSessions,
+  inventoryReservations,
   cartLines,
   db,
   inventoryLedger,
@@ -157,7 +159,7 @@ export type PricedCart = {
  * whether a sale may proceed. That decision reads under a row lock inside a
  * transaction; see `lib/commerce/reservations.ts`.
  */
-export async function availableToSell(variantId: number): Promise<number> {
+export async function availableToSell(variantId: number, forCartId?: number): Promise<number> {
   const [row] = await db
     .select({
       available: sql<string>`coalesce(sum(${inventoryLedger.availableDelta}), 0)`,
@@ -165,7 +167,26 @@ export async function availableToSell(variantId: number): Promise<number> {
     })
     .from(inventoryLedger)
     .where(eq(inventoryLedger.variantId, variantId));
-  return Number(row?.available ?? 0) - Number(row?.committed ?? 0);
+  const free = Number(row?.available ?? 0) - Number(row?.committed ?? 0);
+  if (forCartId === undefined) return free;
+
+  /**
+   * What this cart's own open checkout holds is available **to this cart**.
+   * Counted against it, a shopper going back to change a basket with the last
+   * unit in it was told there were none left.
+   */
+  const [own] = await db
+    .select({ held: sql<string>`coalesce(sum(${inventoryReservations.quantity}), 0)` })
+    .from(inventoryReservations)
+    .innerJoin(checkoutSessions, eq(checkoutSessions.id, inventoryReservations.checkoutSessionId))
+    .where(
+      and(
+        eq(checkoutSessions.cartId, forCartId),
+        eq(inventoryReservations.variantId, variantId),
+        eq(inventoryReservations.status, "held"),
+      ),
+    );
+  return free + Number(own?.held ?? 0);
 }
 
 /**
@@ -316,7 +337,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       )
       .map((p) => ({ productId: p.id, name: p.name, unitPriceMinor: p.priceCents }));
 
-    const stock = variant ? await availableToSell(variant.id) : product.stock;
+    const stock = variant ? await availableToSell(variant.id, cart.id) : product.stock;
     const policy = variant?.inventoryPolicy ?? "deny";
     if (policy === "deny" && stock < line.quantity) {
       issues.push({ code: "insufficient_stock", available: stock, requested: line.quantity });

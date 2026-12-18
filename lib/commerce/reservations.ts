@@ -174,6 +174,12 @@ export async function releaseForSession(tx: Tx, sessionId: string, reason: strin
  *
  * One ledger row carries both halves — `-committed` and `-available` — so the
  * two can never be applied separately by a partial failure.
+ *
+ * **A hold already given back still sells.** A card declined and then retried, or
+ * USDC sent to a checkout the shopper has since reopened, completes a session
+ * whose hold was released. The goods are paid for, so the stock leaves all the
+ * same; only the `-committed` half is absent, because the release wrote it.
+ * Skipping those left a paid order that never reduced stock.
  */
 export async function consumeForSession(tx: Tx, sessionId: string): Promise<number> {
   const held = await tx
@@ -197,7 +203,27 @@ export async function consumeForSession(tx: Tx, sessionId: string): Promise<numb
       actorType: "system",
     });
   }
-  return held.length;
+
+  const released = await tx
+    .update(inventoryReservations)
+    .set({ status: "consumed", resolvedAt: new Date() })
+    .where(
+      and(
+        eq(inventoryReservations.checkoutSessionId, sessionId),
+        eq(inventoryReservations.status, "released"),
+      ),
+    )
+    .returning();
+  for (const r of released) {
+    await tx.insert(inventoryLedger).values({
+      variantId: r.variantId,
+      locationId: r.locationId,
+      availableDelta: -r.quantity,
+      reason: `sold via checkout ${sessionId} after its hold was released`,
+      actorType: "system",
+    });
+  }
+  return held.length + released.length;
 }
 
 /**

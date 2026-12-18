@@ -144,8 +144,15 @@ export type Product = {
       slug: string;
       priceCents: number;
       images: string[];
+      enabled: boolean;
+      requiresTierId: number | null;
     } | null;
   }[];
+  /**
+   * The licence key pool (§18.8) — detail only. `total` 0: this product sells no
+   * keys. `available` 0 with a `total`: it ran out, and the next order is owed one.
+   */
+  licenceKeys?: { available: number; total: number };
   /**
    * Where an imported product came from (§5, D49) — all null for a product
    * made in Markii. Read-only: no route accepts these.

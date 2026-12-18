@@ -119,6 +119,54 @@ export async function createPaymentIntent(input: {
   };
 }
 
+/**
+ * What became of a payment Markii tried to call off.
+ *
+ * - `canceled` — it can never be paid now;
+ * - `paid` / `in_flight` — too late: the money moved, or may still;
+ * - `unknown` — Stripe did not say, so it must be treated as still payable.
+ */
+export type CancelOutcome = "canceled" | "paid" | "in_flight" | "unknown";
+
+/**
+ * Cancels an unpaid PaymentIntent on the merchant's account, so a checkout the
+ * shopper has replaced cannot be paid as well as its replacement.
+ *
+ * Stripe refuses to cancel one that has succeeded or is processing, and answers
+ * an error for one already cancelled — three very different facts behind one
+ * failure — so anything but a clean cancel is settled by reading the intent.
+ */
+export async function cancelPaymentIntent(
+  accountId: string,
+  paymentIntentId: string,
+): Promise<CancelOutcome> {
+  const secret = process.env.STRIPE_SECRET_KEY;
+  if (!secret) return "unknown";
+
+  try {
+    const res = await fetch(`${PAYMENT_INTENTS}/${encodeURIComponent(paymentIntentId)}/cancel`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        authorization: `Bearer ${secret}`,
+        "Stripe-Account": accountId,
+      },
+      body: "cancellation_reason=abandoned",
+    });
+    const json = (await res.json().catch(() => ({}))) as { status?: string };
+    if (res.ok && json.status === "canceled") return "canceled";
+  } catch {
+    // Unreachable, or a lost answer. The read below decides.
+  }
+
+  const intent = await retrievePaymentIntent(accountId, paymentIntentId);
+  if (!intent.ok) return "unknown";
+  if (intent.paid) return "paid";
+  if (intent.status === "canceled") return "canceled";
+  if (intent.status === "processing" || intent.status === "requires_capture") return "in_flight";
+  return "unknown";
+}
+
 export type IntentStatus = {
   ok: true;
   status: string;

@@ -310,6 +310,47 @@ describe("storefront cart add-ons", () => {
   });
 });
 
+/**
+ * Opening payment freezes the quote on the server, but the cart beside it
+ * stayed editable: ticking an add-on showed a new total above a payment form
+ * still charging the old one.
+ */
+describe("storefront cart while payment is open", () => {
+  it("locks everything that moves the total, until the shopper asks to change the cart", async () => {
+    const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800);
+    cart.lines = [
+      { ...cart.lines[0], addOns: [], optionalAddOns: [{ productId: 41, name: "Card", unitPriceMinor: 300 }] },
+    ];
+    cart.discountCodes = ["SAVE"];
+    createCheckoutSession.mockResolvedValue({
+      id: "s1",
+      rail: "x402",
+      currency: "USD",
+      totalMinor: 10800,
+      payment: { payTo: "0xabc" },
+    });
+    await renderCart(cart);
+    const controls = () => [
+      screen.getByLabelText("Add Card (+$3.00)"),
+      screen.getByText("Remove"),
+      screen.getByText("Remove SAVE"),
+      screen.getByLabelText("Shipping rate"),
+    ];
+    for (const el of controls()) expect(el.matches(":disabled")).toBe(false);
+
+    fireEvent.change(document.querySelector('input[type="email"]')!, { target: { value: "a@example.com" } });
+    fireEvent.click(screen.getByText("Continue to payment"));
+    await waitFor(() => expect(screen.getByText("Confirm payment")).toBeTruthy());
+    for (const el of controls()) expect(el.matches(":disabled")).toBe(true);
+
+    await waitFor(() => expect(screen.getByText("Change cart").matches(":disabled")).toBe(false));
+    fireEvent.click(screen.getByText("Change cart"));
+    expect(screen.queryByText("Confirm payment")).toBeNull();
+    expect(screen.getByText("Continue to payment")).toBeTruthy();
+    for (const el of controls()) expect(el.matches(":disabled")).toBe(false);
+  });
+});
+
 describe("storefront cart rails", () => {
   const eurCart = () => {
     const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800);

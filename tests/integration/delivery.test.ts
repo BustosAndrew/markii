@@ -309,6 +309,13 @@ describe("digital delivery", () => {
     expect(again.json.result.duplicatesIgnored).toBe(2);
   });
 
+  it("reports the pool on the product, so a merchant can see it running out", async () => {
+    const detail = await merchant.get(`/api/products/${digitalProduct.id}`);
+    // Four loaded across the tests above; the two sold were refunded back.
+    expect(detail.json.licenceKeys).toEqual({ available: 4, total: 4 });
+    expect(JSON.stringify(detail.json)).not.toContain("KEY-AAA-111");
+  });
+
   it("keeps the licence keys out of the audit log", async () => {
     const [row] = await sql`select input from action_invocations
       where action_id = 'delivery.addLicenceKeys' order by occurred_at desc limit 1`;
@@ -316,6 +323,18 @@ describe("digital delivery", () => {
     // steal, readable by anyone who can read the audit trail.
     expect(JSON.stringify(row.input)).not.toContain("KEY-AAA-111");
     expect(JSON.stringify(row.input)).toContain("redacted");
+  });
+
+  it("refuses keys for a variant of some other product", async () => {
+    // Such a key could never be claimed by a sale: loaded, counted, and useless.
+    const r = await merchant.invoke("delivery.addLicenceKeys", {
+      productId: digitalProduct.id,
+      variantId: 2_000_000_000,
+      keys: ["KEY-EEE-555"],
+    });
+    expect(r.status).toBe(400);
+    const [row] = await sql`select count(*)::int n from licence_keys where key = 'KEY-EEE-555'`;
+    expect(row.n).toBe(0);
   });
 
   it("404s an unknown token without confirming whether it could exist", async () => {

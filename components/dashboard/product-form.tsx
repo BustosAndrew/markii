@@ -8,11 +8,13 @@ import {
   createProduct,
   deleteProduct,
   duplicateProduct,
+  listProducts,
   updateProduct,
 } from "@/lib/api/products";
 import type { TaxProvider } from "@/lib/api/tax-shipping";
 import { currencyExponent, decimalMinor, parseDecimalToMinor } from "@markii/renderer/money";
 import { uploadProductImage } from "@/lib/api/uploads";
+import { publicErrorMessage } from "@/lib/api/public-copy";
 import { ApiClientError, type Category, type Product, type Site } from "@/lib/api/types";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -20,7 +22,7 @@ import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/fiel
 import { Toggle } from "@/components/ui/toggle";
 
 type TierOption = Pick<MembershipTier, "id" | "name" | "siteId">;
-type CatalogProduct = Pick<Product, "id" | "name" | "slug" | "siteId" | "enabled">;
+type CatalogProduct = Pick<Product, "id" | "name" | "slug" | "siteId" | "enabled" | "requiresTierId">;
 type AddOnDraft = { productId: number; mandatory: boolean };
 
 const MAX_ADD_ONS = 20;
@@ -40,6 +42,7 @@ export function ProductForm({
   categories,
   tiers,
   catalog = [],
+  catalogTruncated = false,
   taxProviders = {},
   orgCurrency = "USD",
 }: {
@@ -51,6 +54,8 @@ export function ProductForm({
   tiers: TierOption[];
   /** Other products on the org, for the add-on picker. Loaded on the server. */
   catalog?: CatalogProduct[];
+  /** `catalog` is only the first page, so the add-on picker offers a search for the rest. */
+  catalogTruncated?: boolean;
   /** Per-storefront tax provider, loaded on the server. Missing keys mean unknown. */
   taxProviders?: Record<number, TaxProvider>;
   /** Org billing currency — new products are priced in this, not hardcoded USD (D50). */
@@ -94,6 +99,12 @@ export function ProductForm({
     () => product?.addOns.map((a) => ({ productId: a.productId, mandatory: a.mandatory })) ?? [],
   );
   const [addOnToAdd, setAddOnToAdd] = useState("");
+  /** Products the add-on search has turned up, kept so a chosen one keeps its name and notes. */
+  const [found, setFound] = useState<CatalogProduct[]>([]);
+  const [addOnSearch, setAddOnSearch] = useState("");
+  const [addOnMatches, setAddOnMatches] = useState<{ siteId: string; q: string; ids: number[]; total: number } | null>(null);
+  const [addOnSearchError, setAddOnSearchError] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
   const siteSlug = product ? sites.find((s) => s.id === product.siteId)?.slug : undefined;
   const slugChanged = mode === "edit" && Boolean(product) && slug.trim() !== (product?.slug ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -121,14 +132,16 @@ export function ProductForm({
   const siteTaxProvider = taxProviders[Number(siteId)];
   const recurringBlockedByManualTax =
     effectiveRenewalInterval !== "none" && siteTaxProvider === "manual";
-  const siteCatalog = useMemo(
-    () => catalog.filter((p) => String(p.siteId) === siteId && p.id !== product?.id),
-    [catalog, product?.id, siteId],
-  );
+  const siteCatalog = useMemo(() => {
+    const byId = new Map([...catalog, ...found].map((p) => [p.id, p]));
+    return [...byId.values()].filter((p) => String(p.siteId) === siteId && p.id !== product?.id);
+  }, [catalog, found, product?.id, siteId]);
+  /** A search belongs to the store it was made on. */
+  const matches = addOnMatches?.siteId === siteId ? addOnMatches : null;
   const addOnCandidates = useMemo(() => {
     const taken = new Set(addOns.map((a) => a.productId));
-    return siteCatalog.filter((p) => !taken.has(p.id));
-  }, [addOns, siteCatalog]);
+    return siteCatalog.filter((p) => !taken.has(p.id) && (!matches || matches.ids.includes(p.id)));
+  }, [addOns, matches, siteCatalog]);
   const effectiveAddOns = useMemo(() => {
     const sameSite = product != null && String(product.siteId) === siteId;
     return addOns.filter((a) => {
@@ -136,6 +149,26 @@ export function ProductForm({
       return Boolean(sameSite && product?.addOns.some((x) => x.productId === a.productId));
     });
   }, [addOns, product, siteCatalog, siteId]);
+
+  async function searchAddOns() {
+    const q = addOnSearch.trim();
+    setAddOnSearchError(null);
+    setAddOnToAdd("");
+    if (!q) {
+      setAddOnMatches(null);
+      return;
+    }
+    setSearching(true);
+    try {
+      const { items, total } = await listProducts({ siteId: Number(siteId), q, sort: "name", limit: 100 });
+      setFound((prev) => [...prev, ...items]);
+      setAddOnMatches({ siteId, q, ids: items.map((p) => p.id), total });
+    } catch (err) {
+      setAddOnSearchError(publicErrorMessage(err, "The search failed. Try again."));
+    } finally {
+      setSearching(false);
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -536,7 +569,7 @@ export function ProductForm({
           <ul className="mt-4 space-y-2">
             {effectiveAddOns.map((addOn) => {
               const nested = product?.addOns.find((a) => a.productId === addOn.productId)?.product;
-              const listed = siteCatalog.find((p) => p.id === addOn.productId);
+              const listed = siteCatalog.find((p) => p.id === addOn.productId) ?? nested;
               return (
                 <li
                   key={addOn.productId}
@@ -548,6 +581,13 @@ export function ProductForm({
                     </p>
                     {listed && !listed.enabled ? (
                       <p className="text-xs text-muted">Hidden from the store — dropped at checkout.</p>
+                    ) : listed?.requiresTierId != null ? (
+                      // What `addOnsFor` and checkout's access check do with a gated add-on.
+                      <p className="text-xs text-warning-text">
+                        {addOn.mandatory
+                          ? "Members-only — shoppers without its membership cannot check out with this product."
+                          : "Members-only — never offered to shoppers as an optional add-on."}
+                      </p>
                     ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
@@ -592,6 +632,38 @@ export function ProductForm({
           </p>
         ) : null}
 
+        {catalogTruncated && siteId && effectiveAddOns.length < MAX_ADD_ONS ? (
+          <div className="mt-4">
+            <Label htmlFor="add-on-search">Find a product</Label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                id="add-on-search"
+                value={addOnSearch}
+                placeholder="Name, link or SKU"
+                disabled={busy}
+                onChange={(e) => setAddOnSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter searches; it must not save the product.
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  if (!searching) void searchAddOns();
+                }}
+              />
+              <Button type="button" variant="secondary" disabled={busy || searching} onClick={() => void searchAddOns()}>
+                {searching ? "Searching…" : "Search"}
+              </Button>
+            </div>
+            <p className="mt-1.5 text-xs leading-5 text-muted">
+              {matches && matches.total > matches.ids.length
+                ? `The list below has the first ${matches.ids.length} of ${matches.total} matches. Search for something more specific to see others.`
+                : matches
+                  ? "The list below has every match. Clear the search to go back."
+                  : "The list below has your newest products only. Search to find the rest."}
+            </p>
+            {addOnSearchError ? <FieldError>{addOnSearchError}</FieldError> : null}
+          </div>
+        ) : null}
+
         {effectiveAddOns.length >= MAX_ADD_ONS ? (
           <p className="mt-3 text-sm text-muted">A product can have at most {MAX_ADD_ONS} add-ons.</p>
         ) : addOnCandidates.length > 0 ? (
@@ -632,6 +704,10 @@ export function ProductForm({
           <p className="mt-3 text-sm text-muted">
             {!siteId
               ? "Choose a store first."
+              : matches
+                ? `No other products match “${matches.q}”.`
+              : catalogTruncated
+                ? "Search above to find a product."
               : siteCatalog.length === 0
                 ? "No other products on this store yet. Add one, then come back."
                 : "Every other product on this store is already an add-on."}

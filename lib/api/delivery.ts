@@ -149,6 +149,27 @@ export async function uploadDigitalAsset(
   return (await res.json()) as DigitalAsset & { usage: MediaUsage };
 }
 
+export type LicenceKeysAdded = {
+  productId: number;
+  added: number;
+  /** Already in the org's pool (or a repeat in the list) and not added again. */
+  duplicatesIgnored: number;
+  /** Unsold keys for the product now, every variant's included. */
+  available: number;
+};
+
+/**
+ * Loads keys the merchant's own system issued; each unit sold claims one.
+ * **Not undoable**, and there is no route that reads a key back out of the pool.
+ * The counts are on `Product.licenceKeys` (detail only).
+ */
+export function addLicenceKeys(
+  body: { productId: number; variantId?: number | null; keys: string[] },
+  init?: RequestInit,
+) {
+  return invokeAction<LicenceKeysAdded>("delivery.addLicenceKeys", body, init);
+}
+
 /** Makes an uploaded asset part of what a product delivers. Undoable. */
 export function attachAsset(
   body: { productId: number; assetId: number; variantId?: number | null; position?: number },

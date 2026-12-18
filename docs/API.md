@@ -645,7 +645,8 @@ Only `siteId`, `name`, `priceCents` required. → `201` **Product**.
 
 ### `GET /api/products/:idOrSlug`
 → **Product** with `site`, `category`, expanded `suggestedProducts`, and expanded add-on
-products. (`?siteId=` to disambiguate slug collisions.)
+products (with `enabled` and `requiresTierId`), and `licenceKeys: { available, total }` — counts
+only; `total` 0 means the product sells no keys (2026-12-18). (`?siteId=` to disambiguate slug collisions.)
 
 ### `PATCH /api/products/:idOrSlug`
 Any subset — reassign category/site (`{ "categoryId": 4 }`, `{ "siteId": 2 }`), toggle
@@ -2543,6 +2544,17 @@ reservations are taken in ascending variant id so two carts cannot deadlock. Hol
 minutes and are swept before each new reservation. `products.stock` remains the source for products
 that predate §18.1 variants — reading the wrong one of the two oversells.
 
+**A cart has one open checkout (2026-12-18).** Opening another for the same cart — after *Change cart*, a
+reload, a declined card — replaces the earlier one (`lib/commerce/replaced-checkouts.ts`): its hold is
+released in the transaction that reserves again. Before, the last unit was refused to the shopper
+already holding it. **Card:** the old PaymentIntent is cancelled on the merchant's account first. If it
+was paid the answer is `409` "already checked out"; if it is processing, `409` "still processing"; if
+Stripe does not answer, the old checkout and its hold are left alone. **x402:** the old session stays
+completable, because USDC already sent cannot be called back. A cart's own hold is never a shortage in
+that cart (`availableToSell(variantId, cartId)`), only in everyone else's. **A session completed after
+its hold was released still takes its stock** (`consumeForSession`) — a card declined and then retried
+used to sell a unit without reducing stock.
+
 Card data will go to Stripe-hosted elements only (PCI SAQ-A). **The card rail is not implemented**:
 `lib/payments/` returns an explicit `configuration_required`, and `/complete` refuses a `stripe`
 session rather than accepting the caller's word that payment succeeded.
@@ -2880,7 +2892,7 @@ is irrelevant for this segment.
 | `delivery.setDownloadPolicy` | low | Per-product download cap and expiry. Null means unlimited |
 | `delivery.reissueDownload` | medium | Reset the counter, extend expiry, un-revoke |
 | `delivery.revokeDownload` | medium | Withdraw access — fraud, chargebacks |
-| `delivery.addLicenceKeys` | medium | Load keys into a product's pool. Input is **redacted** from the audit log |
+| `delivery.addLicenceKeys` | medium | Load keys into a product's pool. Input is **redacted** from the audit log. A `variantId` must belong to the product (2026-12-18). Counts are `licenceKeys: { available, total }` on product detail; no read returns a key |
 
 **Upload is a route, not an action.** Actions take JSON and write their input to an audit table;
 base64-ing a 2 GB course file through that is not a thing to do. The bytes land on the route;

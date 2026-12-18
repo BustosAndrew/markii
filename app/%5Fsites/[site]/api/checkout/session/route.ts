@@ -14,6 +14,7 @@ import {
 } from "@/lib/commerce/cart";
 import { assertCartAccess, recurringMembershipInCart } from "@/lib/commerce/memberships";
 import { priceCart, snapshotLines } from "@/lib/commerce/pricing";
+import { callOffEarlierCheckouts, releaseReplaced } from "@/lib/commerce/replaced-checkouts";
 import {
   RESERVATION_TTL_MS,
   reservationsForCart,
@@ -158,6 +159,13 @@ export const POST = handler(async (req, { params }) => {
   }
 
   /**
+   * A cart has one open checkout. Any earlier one is called off here — after
+   * every refusal above, so a request that was never going to open a checkout
+   * does not cost the shopper the one they have.
+   */
+  const replaced = await callOffEarlierCheckouts(site, cart);
+
+  /**
    * Minted before the payment starts, because on the card rail it *is* the
    * idempotency key: a retried session creation reuses the same PaymentIntent
    * rather than opening a second authorisation on the shopper's card.
@@ -241,6 +249,7 @@ export const POST = handler(async (req, { params }) => {
       paymentReference: paymentIntentId,
       expiresAt,
     });
+    await releaseReplaced(tx, replaced);
     await reserveForSession(tx, sessionId, requests, expiresAt);
   });
 

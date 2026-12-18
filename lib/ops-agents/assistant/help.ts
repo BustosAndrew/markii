@@ -154,7 +154,7 @@ Abandoned-cart reminders are off by default and switched on per store — one re
       summary: "Adding products, variants and stock, collections, categories, and imports.",
       body: `Products can have options and variants (size, colour), each with its own price, SKU and stock. Stock is tracked per location as a ledger, so every change has a reason and can be reversed. Once a product has variants, its stock is the variants' added together — change it in each variant's Adjust stock, not on the product. A variant set to keep selling at zero stays buyable and shows as "Available to order" in the store; automated collections with a stock rule, the catalog list and its In stock filter all use the same numbers the store shows.
 
-A product can sell other products as add-ons, set on the product itself. A required add-on is charged with every unit and shown on the product page beside Add to cart; an optional one is a checkbox there, charged only when the shopper ticks it, and the shopper can tick or untick it again in the cart.
+A product can sell other products as add-ons, set on the product itself. A required add-on is charged with every unit and shown on the product page beside Add to cart; an optional one is a checkbox there, charged only when the shopper ticks it, and the shopper can tick or untick it again in the cart until they open payment, which fixes the total (Change cart goes back). A members-only product is never offered as an optional add-on; as a required one, it stops shoppers without that membership from checking out.
 
 Categories organise a store's catalog; collections are curated (manual) or rule-based groups that appear on the storefront once published.
 
@@ -180,7 +180,9 @@ The Catalog agent can review your catalog and propose fixes — descriptions, pr
       summary: "Selling downloads and licence keys.",
       body: `Attach files or licence keys to a product and it becomes digital: buyers get a download link by email after paying, and nothing ships.
 
-Files are stored privately and each download link is signed, limited, and throttled, so download limits mean something. You can reissue or revoke a buyer's access from the order. A refund revokes access too.`,
+Files are stored privately and each download link is signed, limited, and throttled, so download limits mean something. You can reissue or revoke a buyer's access from the order. A refund revokes access too.
+
+Licence keys are loaded on the product's page, under Licence keys, one per line. They are keys your own system issued — Markii never generates them. Each unit sold takes one and a refund puts it back. Keys cannot be removed once added. If a product runs out it still sells, but the buyer gets no key: the order's timeline says so, and you send that key yourself, because keys added later go to new orders only.`,
       links: [{ label: "Digital delivery", href: "/dashboard/delivery" }],
     },
     {
