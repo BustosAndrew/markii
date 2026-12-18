@@ -51,6 +51,7 @@ export function AddToCart({
   locked = false,
   labels: l = labelsFor(undefined).product,
   locale,
+  optionalAddOns = [],
 }: {
   productId: number;
   currency: string;
@@ -65,6 +66,13 @@ export function AddToCart({
   labels?: AddToCartLabels;
   /** The page language's `Intl` locale, so the price reads as the product page's does. */
   locale?: string;
+  /**
+   * Add-ons the shopper may tick, each at its own price per unit. Ticked ones
+   * go to the cart as `addOnIds`, and the same item with a different choice is
+   * a separate line. Required add-ons are not here: the page states them, and
+   * the cart adds them without being asked.
+   */
+  optionalAddOns?: { productId: number; name: string; priceMinor: number }[];
 }) {
   const [selected, setSelected] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
@@ -74,6 +82,7 @@ export function AddToCart({
     return init;
   });
   const [qty, setQty] = useState(1);
+  const [chosenAddOns, setChosenAddOns] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -101,6 +110,7 @@ export function AddToCart({
         productId,
         variantId: variant?.id ?? null,
         quantity: qty,
+        addOnIds: chosenAddOns,
       });
       setMessage(l.added);
     } catch (err) {
@@ -144,6 +154,23 @@ export function AddToCart({
           {available > 0 ? fill(l.inStock, { count: available }) : l.outOfStock}
         </p>
       ) : null}
+
+      {optionalAddOns.map((a) => (
+        <div key={a.productId} className="sf-addon-choice">
+          <label>
+            <input
+              type="checkbox"
+              checked={chosenAddOns.includes(a.productId)}
+              onChange={(e) =>
+                setChosenAddOns((prev) =>
+                  e.target.checked ? [...prev, a.productId] : prev.filter((id) => id !== a.productId),
+                )
+              }
+            />{" "}
+            {fill(l.optionalAddOn, { name: a.name, price: formatMinor(a.priceMinor, currency, locale) })}
+          </label>
+        </div>
+      ))}
 
       <div className="sf-field">
         <label htmlFor="qty">{l.quantity}</label>

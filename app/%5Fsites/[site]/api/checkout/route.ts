@@ -25,7 +25,8 @@ import {
 } from "@/lib/x402";
 import { checkoutSchema } from "@/lib/validation";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
-import { requiredAddOnsFor } from "@/lib/storefront/add-ons";
+import { addOnsFor } from "@/lib/storefront/add-ons";
+import { chosenAddOnIds } from "@/lib/commerce/cart";
 
 /**
  * The x402 agent checkout — one shot: challenge, pay, present the hash.
@@ -58,7 +59,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     return NextResponse.json({ error: "purchases are disabled on this store" }, { status: 403 });
   }
 
-  const { productId, productSlug, variantId, quantity } = checkoutSchema.parse(input);
+  const { productId, productSlug, variantId, quantity, addOnIds } = checkoutSchema.parse(input);
   if (productId == null && !productSlug) throw badRequest("productId or productSlug is required");
   const product = data.prods.find(
     (p) => (productId != null ? p.id === productId : p.slug === productSlug) && p.enabled,
@@ -174,15 +175,35 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
    * Mandatory add-ons are part of the item (§18.4): `priceCart` adds every one
    * whether or not the shopper asked, so this rail does too — it used to leave
    * them out, so an agent paid less than a shopper and its order lacked them.
-   * Priced and filtered exactly as `priceCart` does (`requiredAddOnsFor`), in
-   * the store's own names, as an order records them.
+   * Priced and filtered exactly as `priceCart` does (`addOnsFor`), in the
+   * store's own names, as an order records them.
+   *
+   * Optional ones are bought by naming them in `addOnIds`, as a shopper ticks
+   * them on the product page. One that is not on offer is refused before the
+   * challenge with the list that is — never dropped silently, which would
+   * charge an agent for less than it asked for and let it believe otherwise.
    */
-  const addOns = (await requiredAddOnsFor(site.id, product)).map((a) => ({
-    productId: a.productId,
-    name: a.name,
-    unitPriceMinor: a.priceMinor,
-    mandatory: true,
-  }));
+  const offered = await addOnsFor(site.id, product);
+  const unknownAddOns = (addOnIds ?? []).filter(
+    (id) => !offered.optional.some((a) => a.productId === id) && !offered.required.some((a) => a.productId === id),
+  );
+  if (unknownAddOns.length) {
+    return NextResponse.json(
+      {
+        error: `add-on ${unknownAddOns.join(", ")} is not offered with this product`,
+        addOns: [
+          ...offered.required.map((a) => ({ productId: a.productId, name: a.name, priceMinor: a.priceMinor, required: true })),
+          ...offered.optional.map((a) => ({ productId: a.productId, name: a.name, priceMinor: a.priceMinor, required: false })),
+        ],
+      },
+      { status: 409 },
+    );
+  }
+  const chosenIds = chosenAddOnIds(product.addOns, addOnIds).filter((id) => offered.optional.some((a) => a.productId === id));
+  const addOns = [
+    ...offered.required.map((a) => ({ ...a, mandatory: true })),
+    ...offered.optional.filter((a) => chosenIds.includes(a.productId)).map((a) => ({ ...a, mandatory: false })),
+  ].map((a) => ({ productId: a.productId, name: a.name, unitPriceMinor: a.priceMinor, mandatory: a.mandatory }));
   const perUnitMinor = unitPriceMinor + addOns.reduce((s, a) => s + a.unitPriceMinor, 0);
 
   const amountCents = perUnitMinor * quantity;
@@ -194,7 +215,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     currency: product.currency,
     quantity,
     unitPriceMinor,
-    addOns: addOns.map(({ productId, name, unitPriceMinor }) => ({ productId, name, unitPriceMinor, required: true })),
+    addOns: addOns.map(({ productId, name, unitPriceMinor, mandatory }) => ({ productId, name, unitPriceMinor, required: mandatory })),
     totalMinor: amountCents,
   };
   const challenge = () => ({
@@ -287,7 +308,8 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
       variantId: defaultVariant?.id ?? null,
       quantity,
       unitPriceMinorAtAdd: unitPriceMinor,
-      addOnIds: addOns.map((a) => a.productId),
+      // Only the chosen optional ones — a line stores those; `priceCart` adds the required ones itself.
+      addOnIds: chosenIds,
     });
     await tx.insert(checkoutSessions).values({
       id: sessionId,

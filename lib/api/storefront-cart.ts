@@ -201,6 +201,8 @@ export function createCart(body?: {
   productId?: number;
   variantId?: number | null;
   quantity?: number;
+  /** Optional add-ons chosen (`optionalAddOns` on the product). Required ones are added by the cart itself. */
+  addOnIds?: number[];
 }) {
   return sfFetch<StorefrontCart>("/api/cart", {
     method: "POST",
@@ -215,7 +217,7 @@ export function getCart(token: string) {
 export function patchCart(
   token: string,
   body: {
-    add?: { productId: number; variantId?: number | null; quantity?: number };
+    add?: { productId: number; variantId?: number | null; quantity?: number; addOnIds?: number[] };
     setQuantity?: { lineId: number; quantity: number };
     email?: string;
     shippingAddress?: Record<string, string>;
@@ -335,6 +337,7 @@ export async function ensureCart(seed?: {
   productId: number;
   variantId?: number | null;
   quantity?: number;
+  addOnIds?: number[];
 }): Promise<StorefrontCart> {
   const existing = readCartToken();
   if (existing && !seed) {
@@ -351,6 +354,7 @@ export async function ensureCart(seed?: {
           productId: seed.productId,
           variantId: seed.variantId,
           quantity: seed.quantity ?? 1,
+          addOnIds: seed.addOnIds,
         },
       });
       writeCartToken(cart.token);

@@ -196,7 +196,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
    * choice (the storefront's button has none), so a required add-on was looked
    * up, not found, and dropped: no cart ever charged one, while the product
    * page, its JSON-LD and the agent checkout all said it was required. Read
-   * from this store only, as `requiredAddOnsFor` reads them.
+   * from this store only, as `addOnsFor` reads them.
    */
   const requiredIds = [
     ...new Set(prods.flatMap((p) => p.addOns.filter((a) => a.mandatory).map((a) => a.productId))),

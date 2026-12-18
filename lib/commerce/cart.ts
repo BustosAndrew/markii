@@ -164,8 +164,13 @@ export async function addLine(
   }
 
   const unitPriceMinorAtAdd = unitPriceOf(product, variant);
+  const addOnIds = chosenAddOnIds(product.addOns, input.addOnIds);
+  // The same item with the same add-ons is one line; a different choice is another (migration 0059).
   const match = existingLines.find(
-    (l) => l.productId === product.id && l.variantId === (input.variantId ?? null),
+    (l) =>
+      l.productId === product.id &&
+      l.variantId === (input.variantId ?? null) &&
+      sameIds(chosenAddOnIds(product.addOns, l.addOnIds), addOnIds),
   );
 
   if (match) {
@@ -179,11 +184,26 @@ export async function addLine(
       productId: product.id,
       variantId: input.variantId ?? null,
       quantity: input.quantity,
-      addOnIds: input.addOnIds ?? [],
+      addOnIds,
       unitPriceMinorAtAdd,
     });
   }
   return touch(cart.id);
+}
+
+/**
+ * The optional add-ons a shopper chose, as a line stores them: only ids the
+ * product lists as optional (a required one rides on every line anyway, and an
+ * unlisted id was never on offer), unique and sorted — the line's identity
+ * includes them, so `[3, 2]` and `[2, 3]` must be the same line.
+ */
+export function chosenAddOnIds(listed: { productId: number; mandatory: boolean }[], chosen: number[] | undefined): number[] {
+  const optional = new Set(listed.filter((a) => !a.mandatory).map((a) => a.productId));
+  return [...new Set((chosen ?? []).filter((id) => optional.has(id)))].sort((a, b) => a - b);
+}
+
+function sameIds(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
 /** Sets a line's quantity; zero removes it. */

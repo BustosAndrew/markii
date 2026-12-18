@@ -544,8 +544,14 @@ island lists each line's add-ons under its title, and `CartLine` (`lib/api/store
 
 **Dashboard (2026-12-14):** the product form's Add-ons editor writes `addOns[] { productId, mandatory }`
 through `PATCH /api/products/:id`. Required is the default; the hint beside it is *"Charged with every
-unit and shown on the product page."* Optional add-ons are not added to the cart unless a buying
-agent names them.
+unit and shown on the product page."* (Copy updated 2026-12-17 to say what optional ones now do.)
+
+**Optional add-ons (2026-12-17, migration 0059):** the product page's Add to cart island draws a
+checkbox per optional add-on ("Add {name} (+{price})", label `product.optionalAddOn`) and sends the
+ticked ids as `addOnIds`; `createCart`, `patchCart`'s `add` and `ensureCart` in
+`lib/api/storefront-cart.ts` take them. The same item with a different choice is **a separate cart
+line**. The read API's product detail gains `optionalAddOns`, which the Next.js export's buy form
+draws as checkboxes. Nothing else for the dashboard.
 
 ### 🟢 New 2026-12-12 — live stock on Product — screens done
 

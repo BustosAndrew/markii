@@ -1516,7 +1516,12 @@ export const cartLines = pgTable(
       .references(() => products.id, { onDelete: "cascade" }),
     variantId: integer("variant_id").references(() => variants.id, { onDelete: "cascade" }),
     quantity: integer("quantity").notNull().default(1),
-    /** Product ids of chosen add-ons, matching `products.addOns[].productId`. */
+    /**
+     * Product ids of the **optional** add-ons chosen, matching
+     * `products.addOns[].productId` — sorted and unique (`addLine`), because the
+     * line's identity includes them. Required add-ons are never stored here:
+     * `priceCart` adds them to every line whatever this holds.
+     */
     addOnIds: jsonb("add_on_ids").$type<number[]>().notNull().default([]),
     /**
      * What the item cost when it went in the cart. **Never used to charge** —
@@ -1529,9 +1534,12 @@ export const cartLines = pgTable(
   },
   (t) => [
     index("cart_lines_cart_idx").on(t.cartId),
-    // One line per product/variant pair — adding the same item twice raises the
-    // quantity instead of growing a second line the shopper has to notice.
-    uniqueIndex("cart_lines_cart_item_uq").on(t.cartId, t.productId, t.variantId),
+    // One line per product, variant and choice of add-ons — adding the same item
+    // twice raises the quantity instead of growing a second line the shopper has
+    // to notice, while the same shirt with and without gift wrap stays two lines
+    // (migration 0059; it used to be product/variant only, so the second add
+    // merged into the first and lost its add-on).
+    uniqueIndex("cart_lines_cart_item_uq").on(t.cartId, t.productId, t.variantId, t.addOnIds),
   ],
 );
 

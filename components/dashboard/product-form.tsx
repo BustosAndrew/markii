@@ -527,8 +527,8 @@ export function ProductForm({
           <h2 className="text-base font-medium text-foreground">Add-ons</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             Other products sold with this one. A required add-on is charged with every unit and shown
-            on the product page. Optional ones are not added to the cart unless a buying agent names
-            them.
+            on the product page. An optional one is a checkbox beside Add to cart, charged only when
+            ticked.
           </p>
         </div>
 

@@ -6,7 +6,7 @@ import { db, membershipTiers, productOptions, variants } from "@/lib/db";
 import { productJson, READ_API_HEADERS, type StorefrontProductDetailJson } from "@/lib/storefront/read-api";
 import { loadReadableSite } from "@/lib/storefront/read-api-server";
 import { contentLanguage } from "@/lib/storefront";
-import { requiredAddOnsFor } from "@/lib/storefront/add-ons";
+import { addOnsFor } from "@/lib/storefront/add-ons";
 import { translatedVariantTitle, translateOptions } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
 
@@ -42,6 +42,8 @@ export const GET = handler(async (_req, { params }) => {
     options.map((o) => ({ name: o.name, position: o.position, values: o.values })),
     fields,
   );
+  // What the cart charges with it, named as `data.prods` is — in the request's language.
+  const addOns = await addOnsFor(data.site.id, product, data.prods);
   const body: StorefrontProductDetailJson = {
     ...productJson(data, product),
     requiresTier: tier ?? null,
@@ -54,8 +56,8 @@ export const GET = handler(async (_req, { params }) => {
       available: (levels.get(v.id) ?? []).reduce((sum, row) => sum + row.available, 0),
       continueSelling: v.inventoryPolicy === "continue",
     })),
-    // What the cart charges with it, named as `data.prods` is — in the request's language.
-    requiredAddOns: await requiredAddOnsFor(data.site.id, product, data.prods),
+    requiredAddOns: addOns.required,
+    optionalAddOns: addOns.optional,
   };
   return NextResponse.json(body, { headers: READ_API_HEADERS });
 });

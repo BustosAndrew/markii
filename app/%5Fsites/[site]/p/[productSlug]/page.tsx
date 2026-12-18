@@ -16,7 +16,7 @@ import { x402SettlesCurrency } from "@/lib/x402";
 import { productView } from "@markii/renderer/views";
 import { stockLine } from "@markii/renderer/stock";
 import { contentLanguage, documentFor, loadSite, storefrontHalted } from "@/lib/storefront";
-import { requiredAddOnsFor } from "@/lib/storefront/add-ons";
+import { addOnsFor } from "@/lib/storefront/add-ons";
 import { RequiredAddOns, type RequiredAddOn } from "@markii/renderer/add-ons";
 import { translateOptions } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
@@ -90,12 +90,15 @@ export default async function ProductPage({ params }: Props) {
    * beside the button, and the JSON-LD prices them in — without them both
    * quoted less than checkout charges. Named in the shopper's language.
    */
-  const requiredAddOns: RequiredAddOn[] = (await requiredAddOnsFor(site.id, dbProduct, prods)).map((a) => ({
+  const addOns = await addOnsFor(site.id, dbProduct, prods);
+  const requiredAddOns: RequiredAddOn[] = addOns.required.map((a) => ({
     productId: a.productId,
     name: a.name,
     priceMinor: a.priceMinor,
     href: `${baseUrl}/p/${a.slug}`,
   }));
+  /** Ticked in the island, sent as `addOnIds`; the JSON-LD lists them as `addOn` offers. */
+  const optionalAddOns = addOns.optional.map((a) => ({ productId: a.productId, name: a.name, priceMinor: a.priceMinor }));
   // Each variant at its own price — what the cart and the agent checkout charge.
   const jsonLd = productJsonLd(
     bundle,
@@ -110,6 +113,7 @@ export default async function ProductPage({ params }: Props) {
       continueSelling: v.inventoryPolicy === "continue",
     })),
     requiredAddOns,
+    optionalAddOns,
   );
 
   const gate = dbProduct.requiresTierId
@@ -137,6 +141,7 @@ export default async function ProductPage({ params }: Props) {
     // Only what the island reads — its props are serialised into the page.
     labels: addToCartLabels(data.labels.product),
     locale: data.locale,
+    optionalAddOns,
     options: shownOptions,
     variants: variantRows.map((v) => ({
       id: v.id,

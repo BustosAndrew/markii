@@ -98,6 +98,18 @@ describe("productStructuredData required add-ons", () => {
     expect(each[1].priceSpecification.priceComponent[0].name).toBe("Tee — L");
   });
 
+  it("lists optional add-ons as addOn offers with the id checkout takes, and leaves them out of the price", () => {
+    const { offers } = productStructuredData(
+      { ...base, optionalAddOns: [{ productId: 42, name: "Gift wrap", priceMinor: 500 }] },
+      "Shop",
+      "https://s.test",
+    );
+    expect(offers).toMatchObject({
+      price: "14.00",
+      addOn: [{ "@type": "Offer", name: "Gift wrap", price: "5.00", priceCurrency: "USD", itemOffered: { productID: "42" } }],
+    });
+  });
+
   it("carries no price specification without them", () => {
     const { offers } = productStructuredData(base, "Shop", "https://s.test");
     expect(JSON.parse(JSON.stringify(offers))).not.toHaveProperty("priceSpecification");

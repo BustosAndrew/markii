@@ -167,6 +167,84 @@ describe("agent checkout with variants", () => {
     }
   });
 
+  it("sells an optional add-on only when it is chosen — on the page, in the cart and to an agent", async () => {
+    // Product Two ($19) required, Product Three ($38) optional: shoppers could not choose one at all before.
+    await sql`update products set add_ons = ${sql.json([
+      { productId: products[1].id, mandatory: true },
+      { productId: products[2].id, mandatory: false },
+    ])} where id = ${products[0].id}`;
+    const [required, optional] = [products[1], products[2]];
+    try {
+      const page = await shopper.getRaw(`/_sites/${slug}/p/${products[0].slug}`);
+      expect(page.status).toBe(200);
+      const text = page.text.replace(/<!-- -->/g, "");
+      expect(text).toContain(`Add ${optional.name} (+$38.00)`);
+      expect(page.text).toContain(`"addOn":[{"@type":"Offer","name":"${optional.name}","price":"38.00"`);
+      expect(page.text).toContain(`"productID":"${optional.id}"`);
+      // Offered, not charged: the offers' prices carry the required add-on only.
+      expect(page.text).toContain(`"lowPrice":"33.00","highPrice":"37.00"`);
+
+      const read = await shopper.get(`/_sites/${slug}/api/products/${products[0].slug}`);
+      expect(read.status, JSON.stringify(read.json)).toBe(200);
+      expect(read.json.optionalAddOns).toEqual([{ productId: optional.id, slug: optional.slug, name: optional.name, priceMinor: 3800 }]);
+
+      // Without it, with it, and with it again — naming the required one and an id never offered, which change nothing.
+      const created = await shopper.post(`/_sites/${slug}/api/cart`, { productId: products[0].id, variantId: largeId, quantity: 1 });
+      expect(created.status, JSON.stringify(created.json)).toBe(201);
+      await trackCart(cleanup, created.json.token);
+      const add = (addOnIds: number[]) =>
+        shopper.patch(`/_sites/${slug}/api/cart/${created.json.token}`, { add: { productId: products[0].id, variantId: largeId, quantity: 1, addOnIds } });
+      expect((await add([optional.id])).status).toBe(200);
+      const cart = await add([required.id, optional.id, 999_999]);
+      expect(cart.status, JSON.stringify(cart.json)).toBe(200);
+      const lines = [...cart.json.lines]
+        .sort((a: any, b: any) => a.quantity - b.quantity)
+        .map((l: any) => [l.quantity, l.lineTotalMinor, l.addOns.map((a: any) => a.productId).sort()]);
+      expect(lines).toEqual([
+        [1, 1800 + 1900, [required.id]],
+        [2, 2 * (1800 + 1900 + 3800), [required.id, optional.id].sort()],
+      ]);
+
+      // An agent names it the same way, and is refused one the product does not offer — before paying.
+      const refused = await checkout({ productId: products[0].id, variantId: largeId, quantity: 1, addOnIds: [999_999] });
+      expect(refused.status, JSON.stringify(refused.json)).toBe(409);
+      expect(refused.json.addOns.map((a: any) => [a.productId, a.required])).toEqual([
+        [required.id, true],
+        [optional.id, false],
+      ]);
+      expect(JSON.stringify(refused.json)).not.toContain("accepts");
+
+      const body = { productId: products[0].id, variantId: largeId, quantity: 1, addOnIds: [optional.id] };
+      const quote = await checkout(body);
+      expect(quote.status, JSON.stringify(quote.json)).toBe(402);
+      expect(quote.json.quote).toMatchObject({
+        totalMinor: 1800 + 1900 + 3800,
+        addOns: [
+          { productId: required.id, required: true },
+          { productId: optional.id, required: false },
+        ],
+      });
+
+      const { BASE_URL } = await import("./setup");
+      const paid = await fetch(`${BASE_URL}/_sites/${slug}/api/checkout`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-payment": Buffer.from(JSON.stringify({ txHash: `0xoptional${Date.now().toString(16)}`, from: "0xagent" })).toString("base64"),
+        },
+        body: JSON.stringify(body),
+      }).then((r) => r.json());
+      expect(paid.success, JSON.stringify(paid)).toBe(true);
+      await trackOrderCascade(cleanup, paid.order.id);
+      expect(paid.order.amountCents).toBe(7500);
+      const [line] = await sql`select subtotal_minor, add_ons from order_lines where order_id = ${paid.order.id}`;
+      expect(line.subtotal_minor).toBe(7500);
+      expect(line.add_ons.map((a: any) => a.productId).sort()).toEqual([required.id, optional.id].sort());
+    } finally {
+      await sql`update products set add_ons = '[]'::jsonb where id = ${products[0].id}`;
+    }
+  });
+
   it("publishes each variant's price and id in the product page's JSON-LD, and an example that names one", async () => {
     const page = await shopper.getRaw(`/_sites/${slug}/p/${products[0].slug}`);
     expect(page.status).toBe(200);

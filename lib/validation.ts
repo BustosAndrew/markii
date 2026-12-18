@@ -301,4 +301,6 @@ export const checkoutSchema = z.object({
   /** Which variant — required when the product has more than one (the x402 checkout will not guess). */
   variantId: z.number().int().positive().optional(),
   quantity: z.number().int().positive().max(1000).default(1),
+  /** Optional add-ons to buy with it — product ids the product lists. Required ones are always included. */
+  addOnIds: z.array(z.number().int().positive()).max(20).optional(),
 });

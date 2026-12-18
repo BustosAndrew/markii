@@ -46,7 +46,7 @@ describe("variant picker labels", () => {
     fireEvent.change(select, { target: { value: "Red" } });
     expect(screen.getByText("$25.00")).toBeTruthy();
     fireEvent.click(screen.getByRole("button"));
-    await waitFor(() => expect(ensureCart).toHaveBeenCalledWith({ productId: 1, variantId: 12, quantity: 1 }));
+    await waitFor(() => expect(ensureCart).toHaveBeenCalledWith({ productId: 1, variantId: 12, quantity: 1, addOnIds: [] }));
   });
 
   it("prints the price in the page's language, as the product page does", () => {
@@ -103,7 +103,7 @@ describe("variant stock", () => {
     const button = screen.getByRole("button", { name: "Add to cart" }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
-    await waitFor(() => expect(ensureCart).toHaveBeenCalledWith({ productId: 1, variantId: 11, quantity: 1 }));
+    await waitFor(() => expect(ensureCart).toHaveBeenCalledWith({ productId: 1, variantId: 11, quantity: 1, addOnIds: [] }));
   });
 
   it("still counts real stock on such a variant", () => {
@@ -130,5 +130,44 @@ describe("variant stock", () => {
       />,
     );
     expect(screen.getByRole("link", { name: "Voir le panier" })).toBeTruthy();
+  });
+});
+
+describe("optional add-ons", () => {
+  const addOns = [
+    { productId: 40, name: "Gift wrap", priceMinor: 500 },
+    { productId: 41, name: "Card", priceMinor: 300 },
+  ];
+
+  it("offers each with its price, and sends only the ticked ones", async () => {
+    render(
+      <AddToCart productId={1} currency="USD" basePriceMinor={2000} cartHref="/cart" options={[]} variants={[]} optionalAddOns={addOns} />,
+    );
+    const wrap = screen.getByLabelText("Add Gift wrap (+$5.00)") as HTMLInputElement;
+    expect(wrap.checked).toBe(false);
+    expect(screen.getByLabelText("Add Card (+$3.00)")).toBeTruthy();
+
+    fireEvent.click(wrap);
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    await waitFor(() =>
+      expect(ensureCart).toHaveBeenCalledWith({ productId: 1, variantId: null, quantity: 1, addOnIds: [40] }),
+    );
+  });
+
+  it("words the choice in the page's language", () => {
+    render(
+      <AddToCart
+        productId={1}
+        currency="EUR"
+        basePriceMinor={2000}
+        cartHref="/fr/cart"
+        locale="fr"
+        options={[]}
+        variants={[]}
+        optionalAddOns={[{ productId: 40, name: "Papier cadeau", priceMinor: 500 }]}
+        labels={{ ...labelsFor("fr").product }}
+      />,
+    );
+    expect(screen.getByText(/Ajouter Papier cadeau/)).toBeTruthy();
   });
 });

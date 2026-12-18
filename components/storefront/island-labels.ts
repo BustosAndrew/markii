@@ -17,6 +17,7 @@ export const ADD_TO_CART_LABELS = [
   "addFailed",
   "checkout",
   "inStock",
+  "optionalAddOn",
   "outOfStock",
   "quantity",
   "unavailable",

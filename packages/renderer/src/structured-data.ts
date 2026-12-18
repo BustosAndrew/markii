@@ -49,6 +49,13 @@ export function productStructuredData(
      * `CompoundPriceSpecification` names the parts.
      */
     requiredAddOns?: { name: string; priceMinor: number }[];
+    /**
+     * Add-ons a buyer may choose, listed as Schema.org `addOn` offers ("can
+     * only be obtained in combination with the first base offer"), each naming
+     * its product id as `itemOffered.productID` — what checkout's `addOnIds`
+     * takes. Not in any offer's price: nobody is charged one unasked.
+     */
+    optionalAddOns?: { productId: number; name: string; priceMinor: number }[];
   },
   storeName: string,
   baseUrl: string,
@@ -116,6 +123,14 @@ export function productStructuredData(
             seller,
             offers: variants.map(offerFor),
           };
+  const optional = (product.optionalAddOns ?? []).map((a) => ({
+    "@type": "Offer" as const,
+    name: a.name,
+    price: money(a.priceMinor),
+    priceCurrency: product.currency,
+    itemOffered: { "@type": "Product" as const, name: a.name, productID: String(a.productId) },
+  }));
+  if (optional.length) Object.assign(offers, { addOn: optional });
   return {
     "@context": "https://schema.org" as const,
     "@type": "Product" as const,

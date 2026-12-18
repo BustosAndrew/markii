@@ -27,7 +27,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ lang: s
   const variantId = variantRaw ? Number(variantRaw) : undefined;
   const quantity = Math.min(Math.max(Number(form.get("quantity") ?? 1) || 1, 1), 99);
   const slug = String(form.get("slug") ?? "");
-  const line = { productId, variantId, quantity };
+  // Ticked optional add-ons; Markii keeps only ids the product offers, and adds the required ones itself.
+  const addOnIds = form
+    .getAll("addOnIds")
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && id > 0)
+    .slice(0, 20);
+  const line = { productId, variantId, quantity, addOnIds };
   if (!Number.isInteger(productId) || productId <= 0) return NextResponse.json({ error: "productId is required" }, { status: 400 });
 
   const jar = await cookies();

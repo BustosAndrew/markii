@@ -1,4 +1,5 @@
-import type { StoreLabels } from "@markii/renderer/i18n";
+import { formatPrice } from "@markii/renderer/format";
+import { fill, type StoreLabels } from "@markii/renderer/i18n";
 import { languagePrefix } from "../lib/language";
 import type { ProductDetailJson } from "../lib/markii";
 
@@ -17,12 +18,15 @@ export function BuyForm({
   labels,
   locked,
   error,
+  locale,
 }: {
   product: ProductDetailJson;
   lang: string;
   labels: StoreLabels;
   locked: boolean;
   error?: string;
+  /** The page language's `Intl` locale, for the add-on prices. */
+  locale?: string;
 }) {
   // A variant the merchant sells past zero can be bought at any stock level — the cart accepts it.
   const canSell = (v: ProductDetailJson["variants"][number]) => v.available > 0 || v.continueSelling === true;
@@ -49,6 +53,13 @@ export function BuyForm({
       ) : sellable?.[0] ? (
         <input type="hidden" name="variantId" value={sellable[0].id} />
       ) : null}
+      {/* Ticked ones post as repeated `addOnIds`; the cart charges them per unit. */}
+      {(product.optionalAddOns ?? []).map((a) => (
+        <label key={a.productId}>
+          <input type="checkbox" name="addOnIds" value={a.productId} />{" "}
+          {fill(labels.product.optionalAddOn, { name: a.name, price: formatPrice(a.priceMinor, product.currency, locale) })}
+        </label>
+      ))}
       <label>
         {labels.product.quantity} <input type="number" name="quantity" min={1} max={99} defaultValue={1} />
       </label>

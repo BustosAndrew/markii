@@ -132,6 +132,12 @@ export type StorefrontProductDetailJson = StorefrontProductJson & {
    * `name` is in the request's language; `slug` is the add-on's own product.
    */
   requiredAddOns: { productId: number; slug: string; name: string; priceMinor: number }[];
+  /**
+   * Add-ons a buyer may choose, each at `priceMinor` per unit — send the chosen
+   * `productId`s as `addOnIds` when adding to a cart (`POST /api/cart`, or
+   * `PATCH /api/cart/{token}` `add`). Members-only products are never offered here.
+   */
+  optionalAddOns: { productId: number; slug: string; name: string; priceMinor: number }[];
 };
 
 export type StorefrontStoreJson = {

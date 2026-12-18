@@ -102,6 +102,8 @@ export type ProductDetailJson = ProductJson & {
    * Absent from a Markii that predates it, which still charged them.
    */
   requiredAddOns?: { productId: number; slug: string; name: string; priceMinor: number }[];
+  /** On offer: the buy form ticks them and posts their ids as `addOnIds`. Absent from a Markii that predates it. */
+  optionalAddOns?: { productId: number; slug: string; name: string; priceMinor: number }[];
 };
 
 /** The API's product as the renderer draws it — the one place the two shapes meet. */

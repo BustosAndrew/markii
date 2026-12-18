@@ -30,6 +30,14 @@
   padding: 0.55rem 0.7rem;
   font: inherit;
 }
+/* An optional add-on: a checkbox beside its words, not a full-width field. */
+.sf-addon-choice label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
 .sf-field-row {
   display: flex;
   gap: 0.5rem;
