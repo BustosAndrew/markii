@@ -3,6 +3,7 @@ import { Logo } from "@/components/logo";
 
 const footerLinks = [
   { href: "/overview", label: "Overview" },
+  { href: "/features", label: "Features" },
   { href: "/pricing", label: "Pricing" },
   { href: "/contact", label: "Contact" },
   { href: "/sign-in", label: "Sign in" },
@@ -18,9 +19,8 @@ export function MarketingFooter() {
             <Logo size={24} />
             <span className="font-medium">markii</span>
           </div>
-          <p className="mt-3 text-sm leading-6 text-muted">
-            Commerce for humans and AI agents — with no Markii fee until you
-            cross your plan threshold.
+          <p className="mt-3 text-sm leading-6 text-foreground/70">
+            Build an online store for shoppers and AI agents. Sell products, downloads and memberships.
           </p>
           <a
             href="mailto:support@markii.shop"
@@ -31,7 +31,7 @@ export function MarketingFooter() {
         </div>
 
         <nav aria-label="Footer">
-          <ul className="flex flex-wrap gap-x-6 gap-y-3 text-sm text-muted sm:justify-end">
+          <ul className="flex flex-wrap gap-x-6 gap-y-3 text-sm text-foreground/70 sm:justify-end">
             {footerLinks.map((link) => (
               <li key={link.href}>
                 <Link

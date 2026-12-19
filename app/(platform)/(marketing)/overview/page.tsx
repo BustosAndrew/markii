@@ -1,253 +1,93 @@
 import type { Metadata } from "next";
-import {
-  Bot,
-  Boxes,
-  CreditCard,
-  Gauge,
-  Layers,
-  ShoppingCart,
-  Users,
-} from "lucide-react";
-import { Logo } from "@/components/logo";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { NextStep } from "@/components/marketing/next-step";
+import { StoreExample } from "@/components/marketing/store-example";
 import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Overview — Markii",
-  description:
-    "Markii is a commerce platform with agent-readable storefronts and fair pricing.",
+  title: "Product overview — Markii",
+  description: "See how to design a storefront, publish a catalog that AI agents can read, take payments and manage orders with Markii.",
 };
 
-const pillars = [
+const tour = [
   {
-    icon: ShoppingCart,
-    title: "Sell to people",
-    body: "Cart, checkout, customers, discounts, tax, and shipping rates.",
+    title: "Give each option its own price and stock",
+    body: "Import a catalog or add products yourself. If the cherry lamp sells out, you can keep selling the olive one. Set each variant to stop at zero or keep taking orders.",
+    detail: "Offer extras like gift wrap in the cart. If an add-on is required, shoppers see it on the product page and pay for it with every unit.",
+    link: "Products and checkout",
+    href: "/features#selling",
   },
   {
-    icon: Bot,
-    title: "Sell to agents",
-    body: "Clean HTML, JSON-LD, llms.txt, and agent.md so AI can find and buy from you.",
+    title: "Show AI agents what’s for sale",
+    body: "A shopper sees photos, finishes and prices. An AI shopping agent can read the same product’s options, prices and availability as structured data on the page.",
+    detail: "Enable agent discovery to publish guides to your store. The readiness report flags issues like missing descriptions and unavailable products. It doesn’t guarantee a recommendation.",
+    link: "AI and developer tools",
+    href: "/features#agents",
   },
   {
-    icon: CreditCard,
-    title: "Keep your processor",
-    body: "0% Markii fee on Stripe, PayPal, card, or x402. We never hold your money.",
+    title: "Take payment directly",
+    body: "Connect Stripe to accept cards in your own account. You can also enable USDC payments through x402 for compatible agents buying eligible products priced in USD.",
+    detail: "Markii never holds your funds or charges extra for your choice of provider. Processing costs are separate from your subscription and any fees on sales above your plan’s thresholds.",
+    link: "View pricing",
+    href: "/pricing",
   },
   {
-    icon: Gauge,
-    title: "Fees after you grow",
-    body: "No Markii cut until you pass your plan threshold, and only on sales above it.",
-  },
-];
-
-const themes = [
-  { id: "studio", name: "Studio", note: "Editorial", bg: "#FAFAF8", fg: "#1A1A18" },
-  { id: "atlas", name: "Atlas", note: "Dense catalog", bg: "#F4F5F7", fg: "#111827" },
-  { id: "noir", name: "Noir", note: "Dark portfolio", bg: "#0C0C0E", fg: "#F4F4F5" },
-  { id: "bloom", name: "Bloom", note: "Warm shop", bg: "#FFF8F3", fg: "#2C1810" },
-] as const;
-
-const stack = [
-  {
-    icon: Boxes,
-    title: "Catalog",
-    body: "Products, variants, collections, inventory, and CSV / Shopify / Woo import.",
-  },
-  {
-    icon: Users,
-    title: "Team",
-    body: "Orgs, invites, and roles so staff and agents share the same permissions.",
-  },
-  {
-    icon: Layers,
-    title: "Storefronts",
-    body: "Four launch themes that stay crawlable. A full builder comes later.",
+    title: "Follow each order after checkout",
+    body: "See what sold, what was paid and what still needs shipping. Record tracking details and send updates. You arrange shipping and buy labels outside Markii.",
+    detail: "Selling digital goods instead? Attach a file or supply license keys. After payment, the buyer can receive a private download link or an assigned key.",
+    link: "Explore all features",
+    href: "/features",
   },
 ];
 
 export default function OverviewPage() {
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 pt-14 pb-20">
-      <section className="grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+    <>
+      <section className="mx-auto grid max-w-5xl items-center gap-10 px-6 pt-14 pb-16 md:grid-cols-2 md:py-20 lg:gap-16">
         <div>
-          <p className="text-sm font-medium text-brand">Overview</p>
-          <h1 className="mt-2 text-4xl font-semibold tracking-[-0.04em] text-balance text-foreground sm:text-5xl">
-            Your store, ready for shoppers and AI
+          <p className="mb-4 text-sm font-medium text-foreground/70">Product overview</p>
+          <h1 className="text-4xl leading-[1.06] font-semibold tracking-[-0.04em] text-balance sm:text-5xl lg:text-6xl">
+            Build a store that feels like yours.
           </h1>
-          <p className="mt-4 max-w-xl text-lg leading-8 text-muted">
-            Markii is a full commerce platform. Catalog, checkout, and teams on
-            one side. Storefronts AI agents can actually read on the other. And
-            pricing that waits until you are doing real volume.
+          <p className="mt-5 max-w-lg text-lg leading-8 text-pretty text-foreground/75">
+            Start with a theme. Arrange blocks, add your products and preview the result on different screens. You decide when to publish.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <ButtonLink href="/sign-up">Start selling</ButtonLink>
-            <ButtonLink href="/pricing" variant="secondary">
-              See pricing
-            </ButtonLink>
+          <p className="mt-4 leading-7 text-foreground/75">
+            Want a hand? The brand agent can edit your draft while you watch the preview. It’s in beta and has usage limits.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <ButtonLink href="/sign-up" className="py-3">Start free <ArrowRight size={16} /></ButtonLink>
+            <ButtonLink href="/pricing" variant="secondary" className="py-3">See pricing</ButtonLink>
           </div>
         </div>
-
-        <div className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-[var(--shadow-md)]">
-          <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-            <Logo size={22} />
-            <span className="text-sm font-medium text-foreground">aurora.markii.shop</span>
-            <span className="ml-auto flex items-center gap-1.5 font-mono text-[11px] text-muted">
-              <span className="size-1.5 rounded-full bg-success-text" />
-              live
-            </span>
-          </div>
-          <div className="grid grid-cols-2 divide-x divide-border">
-            <div className="p-5">
-              <p className="font-mono text-[10px] tracking-wide text-muted-soft uppercase">
-                Shopper
-              </p>
-              <p className="mt-3 text-sm font-semibold text-foreground">
-                Aurora Sneakers
-              </p>
-              <p className="mt-1 text-lg tabular-nums text-foreground">$145</p>
-              <span className="mt-4 inline-block rounded-[var(--radius-control)] bg-brand px-3 py-1.5 text-xs font-medium text-on-brand">
-                Add to cart
-              </span>
-            </div>
-            <div className="bg-surface-elevated p-5">
-              <p className="font-mono text-[10px] tracking-wide text-muted-soft uppercase">
-                Agent
-              </p>
-              <pre className="mt-3 overflow-x-auto font-mono text-[10px] leading-4 text-muted">
-                {`{
-  "@type": "Product",
-  "price": "145.00"
-}`}
-              </pre>
-            </div>
-          </div>
-        </div>
+        <StoreExample themes />
       </section>
-
-      <section className="mt-20 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-        {pillars.map((item) => (
-          <article key={item.title}>
-            <item.icon className="size-5 text-brand" strokeWidth={1.75} />
-            <h2 className="mt-3 text-base font-semibold tracking-tight text-foreground">
-              {item.title}
-            </h2>
-            <p className="mt-1.5 text-sm leading-6 text-muted">{item.body}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="mt-20">
-        <h2 className="text-2xl font-semibold tracking-[-0.03em] text-foreground">
-          Themes that stay readable
-        </h2>
-        <p className="mt-2 max-w-lg text-sm leading-6 text-muted">
-          Pick a look for launch. Every theme still ships clean markup agents
-          can parse.
-        </p>
-        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {themes.map((theme) => (
-            <div
-              key={theme.id}
-              className="overflow-hidden rounded-[var(--radius-card)] border border-border"
-              style={{ background: theme.bg, color: theme.fg }}
-            >
-              <div className="border-b px-4 py-3" style={{ borderColor: `${theme.fg}22` }}>
-                <p className="text-sm font-semibold">{theme.name}</p>
-                <p className="text-xs opacity-70">{theme.note}</p>
-              </div>
-              <div className="space-y-2 p-4">
-                <div
-                  className="h-2 w-2/3 rounded-full opacity-30"
-                  style={{ background: theme.fg }}
-                />
-                <div
-                  className="h-2 w-1/2 rounded-full opacity-20"
-                  style={{ background: theme.fg }}
-                />
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  <div
-                    className="aspect-[4/3] rounded-md opacity-15"
-                    style={{ background: theme.fg }}
-                  />
-                  <div
-                    className="aspect-[4/3] rounded-md opacity-10"
-                    style={{ background: theme.fg }}
-                  />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="mt-20 grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:items-center">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-[-0.03em] text-foreground">
-            The rest of the store
+      <section className="border-y border-border-nav bg-surface">
+        <div className="mx-auto max-w-5xl px-6 py-14 sm:py-20">
+          <h2 className="max-w-xl text-3xl leading-tight font-semibold tracking-[-0.035em] text-balance sm:text-4xl">
+            Follow a product from listing to delivery.
           </h2>
-          <p className="mt-2 text-sm leading-6 text-muted">
-            Familiar commerce tools, without the usual lock-in story.
-          </p>
-          <ul className="mt-8 space-y-6">
-            {stack.map((item) => (
-              <li key={item.title} className="flex gap-3">
-                <item.icon className="mt-0.5 size-5 shrink-0 text-brand" />
-                <div>
-                  <p className="font-medium text-foreground">{item.title}</p>
-                  <p className="mt-1 text-sm leading-6 text-muted">{item.body}</p>
+          <ol className="mt-10 divide-y divide-border border-t border-border">
+            {tour.map(({ title, body, detail, link, href }, index) => (
+              <li key={title} className="grid gap-4 pt-8 pb-10 last:pb-0 md:grid-cols-[2fr_3fr] md:gap-14">
+                <h3 className="flex gap-4 text-xl leading-snug font-semibold tracking-tight sm:text-2xl">
+                  <span className="text-foreground/60">{index + 1}.</span>
+                  {title}
+                </h3>
+                <div className="space-y-3 leading-7 text-foreground/75">
+                  <p>{body}</p>
+                  <p>{detail}</p>
+                  <Link className="inline-flex items-center gap-2 font-medium text-brand hover:text-brand-hover" href={href}>
+                    {link} <ArrowRight size={16} />
+                  </Link>
                 </div>
               </li>
             ))}
-          </ul>
-        </div>
-
-        <div className="rounded-[var(--radius-card)] border border-border bg-surface p-6 shadow-[var(--shadow-sm)]">
-          <p className="font-mono text-[11px] text-muted-soft">threshold meter</p>
-          <p className="mt-4 text-sm text-muted">Trailing 12-month sales</p>
-          <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums text-foreground">
-            $482k
-            <span className="text-base font-normal text-muted"> / $750k</span>
-          </p>
-          <div className="mt-4 h-2 overflow-hidden rounded-full bg-hover">
-            <div className="h-full w-[64%] rounded-full bg-brand" />
-          </div>
-          <p className="mt-3 text-sm text-muted">
-            Still below Growth threshold. No Markii fee this period.
-          </p>
-          <div className="mt-6 grid grid-cols-3 gap-3 border-t border-border pt-5 text-center">
-            {[
-              { label: "Stores", value: "3" },
-              { label: "Seats", value: "∞" },
-              { label: "Digital fee", value: "1.5%" },
-            ].map((stat) => (
-              <div key={stat.label}>
-                <p className="text-lg font-semibold tabular-nums text-foreground">
-                  {stat.value}
-                </p>
-                <p className="text-xs text-muted">{stat.label}</p>
-              </div>
-            ))}
-          </div>
+          </ol>
         </div>
       </section>
-
-      <section className="mt-20 border-t border-border-nav pt-14">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          What we skip on purpose
-        </h2>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
-          No warehouses, shipping labels, or POS. No holding your payouts. No
-          chargeback insurance. You get dispute visibility for free, and
-          optional help responding. For email campaigns, plug in Klaviyo or a
-          similar tool.
-        </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <ButtonLink href="/pricing">View pricing</ButtonLink>
-          <ButtonLink href="/contact" variant="secondary">
-            Talk to us
-          </ButtonLink>
-        </div>
-      </section>
-    </div>
+      <NextStep />
+    </>
   );
 }
