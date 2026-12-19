@@ -113,7 +113,7 @@ function stripeOperational(facts: StripeTaxFacts): { ok: true } | { ok: false; r
       ok: false,
       reason:
         "Stripe Tax is selected but this store is not connected to Stripe. Stripe Tax runs on " +
-        "your own account, with your own registrations — connect it in Settings → Payments.",
+        "your Stripe account, with your own registrations — set one up in Settings → Payments.",
     };
   }
   if (facts.status === "unavailable") {
@@ -130,7 +130,8 @@ function stripeOperational(facts: StripeTaxFacts): { ok: true } | { ok: false; r
       reason:
         "Stripe Tax is not active on your Stripe account yet" +
         (facts.missing.length ? ` — Stripe still needs: ${facts.missing.join(", ")}.` : ".") +
-        " Activate it in your own Stripe dashboard; every checkout is refused until then.",
+        " Activate it in your Stripe dashboard, or in Settings → Payments if you use Markii " +
+        "Payments; every checkout is refused until then.",
     };
   }
 
@@ -146,7 +147,8 @@ function stripeOperational(facts: StripeTaxFacts): { ok: true } | { ok: false; r
       ok: false,
       reason:
         "Stripe Tax is active but your account has no registrations, so it will calculate zero " +
-        "tax everywhere. Add the jurisdictions you are registered in from your Stripe dashboard.",
+        "tax everywhere. Add the jurisdictions you are registered in from your Stripe dashboard, or in " +
+        "Settings → Payments if you use Markii Payments.",
     };
   }
 

@@ -231,8 +231,8 @@ async function stripeTax(input: {
   if (!accountId) {
     return stripeNotConfigured(
       settings.pricesIncludeTax,
-      "Stripe Tax is selected but this store is not connected to Stripe. Connect your Stripe " +
-        "account in Settings → Payments — Stripe Tax runs on your own account, with your own " +
+      "Stripe Tax is selected but this store is not connected to Stripe. Set up card " +
+        "payments in Settings → Payments — Stripe Tax runs on your Stripe account, with your own " +
         "registrations.",
       // The shopper sees this too; their wording leaves out the merchant's instructions.
       words("taxNotConnected"),

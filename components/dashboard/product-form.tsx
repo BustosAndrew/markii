@@ -476,7 +476,7 @@ export function ProductForm({
             </div>
           ) : (
             <div className="rounded-[var(--radius-control)] border border-border bg-surface-elevated px-3 py-3 text-sm text-muted">
-              Recurring memberships renew through Stripe on the merchant&apos;s account, so
+              Recurring memberships renew through your Stripe account, so
               access length follows the billing interval rather than a fixed day count.
             </div>
           )}

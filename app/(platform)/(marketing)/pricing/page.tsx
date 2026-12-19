@@ -106,7 +106,7 @@ export default function PricingPage() {
               Sell lamps and downloadable plans to build them? The lamps count toward physical sales. The plans count toward digital sales, along with memberships.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              This fee appears on your Markii invoice, alongside your subscription. Stripe charges its usual processing fees separately, and Markii adds nothing to them.
+              This fee appears on your Markii invoice, alongside your subscription. It’s the same whether you use your own Stripe account or Markii Payments. Stripe charges its usual processing fees separately, and Markii adds nothing to them.
             </p>
           </div>
           <FeeExample />

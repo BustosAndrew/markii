@@ -38,7 +38,7 @@ export function helpTopics(context: { rootDomain: string }): HelpTopic[] {
 
 1. Create a store — from scratch, or by importing an existing catalog (Shopify, WooCommerce, or a sitemap).
 2. Add products.
-3. Set up payments — card through your own Stripe account, and/or x402 (USDC).
+3. Set up payments — card through your own Stripe account or Markii Payments, and/or x402 (USDC).
 4. Shipping zones and rates, if you sell anything that ships.
 5. Decide on tax — none, your own rates, or Stripe Tax.
 6. Put the store live.
@@ -53,14 +53,16 @@ Recommended after that: fill catalog gaps (the Catalog agent can propose fixes),
     {
       id: "payments",
       title: "Payments",
-      summary: "Card via your own Stripe account, x402/USDC, what Markii takes, and connecting a rail.",
+      summary: "Card via your own Stripe account or Markii Payments, x402/USDC, what Markii takes, and connecting a rail.",
       body: `Payment methods are peers — pick any combination per store.
 
-- Card, through Stripe Connect. You connect your own Stripe account; charges are made on it, payouts go straight to you, and your rates and dashboard are Stripe's. Markii takes no cut of the charge and never holds your funds. Stripe's processing fee is Stripe's. Stripe may ask for verification documents before it enables charges — until it does, card payments are not offered at checkout.
+- Card, with your own Stripe account. You connect it; charges are made on it, payouts go straight to you, and your rates and dashboard are Stripe's.
+- Card, with Markii Payments, if you have no Stripe account or do not want to use it. Markii opens a Stripe account for you: you verify your details and manage payouts, disputes and tax registrations on the Payments page. Stripe charges its standard fee. You can move to your own account later; earlier orders are still refunded on the account they were paid on.
+- Either way, Markii takes nothing out of the charge and never holds your funds. Markii's own fee is the same for both: it starts only above your plan's sales threshold and is billed on your Markii invoice. Stripe's processing fee is Stripe's. Stripe may ask for verification documents before it enables charges — until it does, card payments are not offered at checkout.
 - x402 (USDC). Payment goes to a wallet address you set, on the store or as your organization's default. USDC is tied to the US dollar, so x402 is only offered for products priced in USD; for other currencies shoppers pay by card. Members-only products and recurring memberships are not sold over x402 — a buying agent has no shopper account to check or renew. For a product with variants, the agent chooses one and pays that variant's own price.
 - PayPal is not available yet.
 
-Markii charges no platform fee for using your own payment provider, on any plan.
+Markii charges no extra fee for using your own Stripe account, on any plan.
 
 Connecting or changing a payment method moves where money goes, so it needs the owner or an administrator (billing permission) and a fresh MFA code from the last 15 minutes.`,
       links: [{ label: "Payments", href: "/dashboard/payments" }],
@@ -79,7 +81,7 @@ Markii's own fee applies only to sales above your plan's threshold:
 - Charged only on the slice above the threshold, not on everything.
 - It appears as its own named line on your Markii subscription invoice, showing its arithmetic.
 
-There is no platform fee for using your own payment provider. Processor fees (Stripe's) are separate and never marked up.`,
+The fee is the same whether you use your own Stripe account, Markii Payments or x402, and nothing is added for bringing your own. Processor fees (Stripe's) are separate and never marked up.`,
       links: [{ label: "Billing", href: "/dashboard/billing" }],
     },
     {
@@ -193,7 +195,7 @@ Licence keys are loaded on the product's page, under Licence keys, one per line.
 
 A members-only post or page shows everyone else its title, cover and your excerpt, with links to the products that grant the tier — never its content. Give a members-only post an excerpt, because it is all non-members see. A page's access is set under Who can read this on the Pages tab of the design editor and goes live when you publish; a post's is set on the post under Who can read this and is live when saved. A tier that still gates a post or page cannot be deleted.
 
-A membership product can renew monthly or yearly. Renewals are a subscription on your own Stripe account, so the shopper pays you directly; shoppers must sign in to buy one, and can cancel their own renewal (access runs to the end of what they paid for). Recurring memberships require Stripe Tax on the store.`,
+A membership product can renew monthly or yearly. Renewals are a subscription on your Stripe account, so the shopper pays you directly; shoppers must sign in to buy one, and can cancel their own renewal (access runs to the end of what they paid for). Recurring memberships require Stripe Tax on the store.`,
       links: [{ label: "Memberships", href: "/dashboard/memberships" }],
     },
     {
@@ -250,7 +252,7 @@ Browse themes other stores have listed. A free theme, one of your own listings, 
 
 A paid theme is licensed by number of stores: the designer offers the options (for example one store, a few, or all of your stores) and sets each price. Each store you install it on takes one place in your licence; when the licence is full, buy another to add more stores. Deleting a store frees its place. You may customise the theme freely on your licensed stores but may not resell or share it. The designer keeps ownership — Markii does not own marketplace themes and does not train AI on them. You pay the designer through their own Stripe account and Markii takes nothing; purchases are final unless the designer refunds, and a refund ends the licence. After Stripe checkout, the theme page checks the payment with Stripe; landing back on the page is not itself proof of purchase.
 
-To sell: open the Sell tab, pick a store whose published design you want to list, choose free or set up to four paid licence options, and submit it for review. Preview images must be your own uploads. A price needs Stripe connected (Payments). Markii reviews a listing before buyers see it. Changing prices affects new purchases only. Withdrawing takes it off the marketplace; organizations that already bought it can still reinstall what they paid for.`,
+To sell: open the Sell tab, pick a store whose published design you want to list, choose free or set up to four paid licence options, and submit it for review. Preview images must be your own uploads. A price needs card payments set up (Payments): your own Stripe account or Markii Payments. Markii reviews a listing before buyers see it. Changing prices affects new purchases only. Withdrawing takes it off the marketplace; organizations that already bought it can still reinstall what they paid for.`,
       links: [
         { label: "Marketplace", href: "/dashboard/marketplace" },
         { label: "Payments", href: "/dashboard/payments" },

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Cleanup, Client, signUpMerchant, sql } from "./helpers";
 import { BASE_URL } from "./setup";
 
@@ -64,6 +64,8 @@ describe("MCP protocol conformance", () => {
     expect(created.status).toBeLessThan(300);
     token = created.json.token;
   }, 180_000);
+
+  afterAll(() => cleanup.run(), 60_000);
 
   /**
    * The full opening exchange, in order, as a client performs it. Run as one

@@ -31,7 +31,7 @@ export default async function PaymentsPage({
     <div>
       <PageHeader
         title="Payments"
-        description="Where money is paid — Stripe and x402. Catalog feeds live under Integrations."
+        description="Where money is paid — cards through your own Stripe account or Markii Payments, and x402. Catalog feeds live under Integrations."
       />
 
       {error || !data ? (

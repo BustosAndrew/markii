@@ -88,9 +88,9 @@ function assertOwnImages(urls: string[], orgId: string) {
 async function assertCanSell(orgId: string, options: LicenceOption[]) {
   if (isFree(options)) return;
   if (!(await sellerAccount(orgId))) {
-    throw new ApiError("CONFLICT", 409, "Connect your Stripe account before setting a price — buyers pay you directly, through it.", {
+    throw new ApiError("CONFLICT", 409, "Set up card payments before setting a price — buyers pay your Stripe account directly.", {
       reason: "seller_not_connected",
-      resolution: "Connect Stripe in Settings → Payments, or list the theme free.",
+      resolution: "Connect your Stripe account or set up Markii Payments in Settings → Payments, or list the theme free.",
     });
   }
 }

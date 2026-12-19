@@ -1,3 +1,4 @@
+import { invokeAction } from "./actions";
 import { apiDelete, apiGet, apiPut } from "./client";
 
 /**
@@ -41,7 +42,25 @@ export type RailStatus = {
   chargesEnabled?: boolean;
   payoutsEnabled?: boolean;
   requirementsDue?: string[];
+  /** Stripe only. `managed`: the account in use is the one Markii opened (D56). */
+  mode?: "connect_standard" | "managed";
+  /**
+   * Stripe only: the account Markii opened, in use or not. Still present after
+   * a disconnect or a move to the merchant's own account, because their balance
+   * may be in it — keep its screens reachable whenever this is set.
+   */
+  managed?: ManagedAccount | null;
   message?: string;
+};
+
+export type ManagedAccount = {
+  accountId: string;
+  country: string | null;
+  /** True when new card payments go to this account. */
+  active: boolean;
+  chargesEnabled: boolean;
+  payoutsEnabled: boolean;
+  requirementsDue: string[];
 };
 
 export type PaymentsResponse = {
@@ -56,8 +75,8 @@ export type PaymentsResponse = {
   }[];
   /**
    * **Always null, and that is the answer rather than a gap.** Markii never
-   * holds merchant funds (D4) and uses Connect Standard, so balances and payouts
-   * belong to the merchant's own Stripe dashboard — restating them here would
+   * holds merchant funds (D4), so balances and payouts belong to the
+   * merchant's Stripe account — restating them here would
    * publish a number Markii does not own and cannot keep in step. x402 has no
    * balance at all; it settles on-chain to their wallet.
    *
@@ -92,3 +111,33 @@ export function connectRail(
 export function disconnectRail(rail: PaymentRail, init?: RequestInit) {
   return apiDelete<RailStatus>(`/api/integrations/${rail}`, init);
 }
+
+/**
+ * Markii Payments (D56) — the Stripe account Markii opens for a merchant who
+ * does not bring one. All three **require step-up MFA**.
+ *
+ * Opening is safe to repeat: with an account already open it re-reads Stripe, so
+ * call it again when the merchant leaves the onboarding screen.
+ */
+export function openManagedAccount(country: string): Promise<StripeRail> {
+  return resultOf<StripeRail>("payments.openManagedAccount", { country });
+}
+
+/** Moves new card payments to it. `409` until Stripe has enabled charges there. */
+export function switchToManagedAccount(): Promise<StripeRail> {
+  return resultOf<StripeRail>("payments.useManagedAccount", {});
+}
+
+/** A short-lived secret for Stripe's embedded screens. Never store it. */
+export function openManagedSession() {
+  return resultOf<{ clientSecret: string; publishableKey: string }>("payments.openManagedSession", {});
+}
+
+async function resultOf<T>(actionId: string, input: unknown): Promise<T> {
+  const { result } = await invokeAction<T>(actionId, input);
+  if (result == null) throw new Error(`${actionId} returned nothing`);
+  return result;
+}
+
+/** A rail's status as an action returns it: without `rail` and `canAcceptPayments`. */
+export type StripeRail = Omit<RailStatus, "rail" | "canAcceptPayments">;

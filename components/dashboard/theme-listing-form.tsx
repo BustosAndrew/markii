@@ -138,7 +138,7 @@ export function ThemeListingForm({
       return true;
     } catch (err) {
       if (conflictReason(err) === "seller_not_connected") {
-        setError("Connect Stripe in Settings → Payments before setting a price, or list the theme free.");
+        setError("Set up card payments in Settings → Payments before setting a price, or list the theme free.");
         return false;
       }
       setError(validationIssueMessage(err) ?? (err instanceof ApiClientError ? err.message : publicErrorMessage(err, "Save failed.")));
@@ -175,7 +175,7 @@ export function ThemeListingForm({
               : "Re-upload images that are hosted elsewhere.",
         );
       } else if (reason === "seller_not_connected") {
-        setError("Connect Stripe in Settings → Payments before setting a price, or list the theme free.");
+        setError("Set up card payments in Settings → Payments before setting a price, or list the theme free.");
       } else if (reason === "nothing_published") {
         setError("Publish that store first — a listing sells the published design.");
       } else {

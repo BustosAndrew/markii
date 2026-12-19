@@ -185,8 +185,9 @@ export function TaxSettingsForm({
             <option value="stripe">Stripe Tax</option>
           </Select>
           <p className="mt-1.5 text-xs text-muted">
-            Stripe Tax runs on your own Stripe account, using your own registrations — activate it
-            there first. Markii never decides what you owe.
+            Stripe Tax runs on your Stripe account, using your own registrations. Activate it first,
+            in your Stripe dashboard, or on the Payments page if you use Markii Payments. Markii never
+            decides what you owe.
           </p>
           {provider === "stripe" && !settings.stripeTax ? (
             <p className="mt-1.5 text-xs text-muted">
@@ -358,7 +359,7 @@ function StripeTaxFactsPanel({ facts }: { facts: StripeTaxFacts }) {
           <span className="text-muted">
             {facts.connected
               ? STRIPE_STATUS_COPY[facts.status]
-              : "not connected — link Stripe in Payments, then activate Tax there"}
+              : "not connected — set up card payments in Payments, then activate Stripe Tax"}
           </span>
         </p>
         {facts.missing.length > 0 ? (

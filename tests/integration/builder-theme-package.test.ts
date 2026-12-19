@@ -203,7 +203,7 @@ describe("site builder — theme packages (D53)", () => {
       names.push(zipped.subarray(p + 46, p + 46 + len).toString("utf8"));
       p += 46 + len;
     }
-    expect(names).toEqual(expect.arrayContaining(["package.json", "LICENSE", "lib/shopper.ts", "renderer/src/render.tsx", "app/p/[slug]/page.tsx"]));
+    expect(names).toEqual(expect.arrayContaining(["package.json", "LICENSE", "lib/shopper.ts", "renderer/src/render.tsx", "app/[lang]/p/[slug]/page.tsx"]));
     expect(names.some((n) => n.endsWith(".test.ts"))).toBe(false);
     expect(res.json.files).toBe(names.length);
 

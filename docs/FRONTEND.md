@@ -169,14 +169,23 @@ connected, and whether *this storefront* has it switched on (`stores[].enabled`)
 refusing cards is usually the second one.
 
 **`balances` is always `null`, and that is the answer rather than a missing feature.** Render
-`balancesNote` and link out to Stripe. Markii never holds merchant funds and uses Connect Standard,
-so their own Stripe dashboard is the source of truth for balance, payouts, and processor fees;
+`balancesNote` and link out to Stripe. Markii never holds merchant funds, so their Stripe account is
+the source of truth for balance, payouts, and processor fees;
 restating those here would publish numbers Markii does not own and cannot keep in step. x402 has no
 balance at all — it settles on-chain to their wallet, so a combined figure would have to invent one.
 
 **What Markii *is* the source of truth for, and should show:** orders, net sales, and refunds
 **across every rail** (Stripe cannot see x402 sales), plus the threshold meter. That lives under
 Orders → Settlements and `getBillingUsage()`. The short version: **volume yes, balance no.**
+
+**Markii Payments (2026-12-18, D56, migration 0060).** A merchant with no Stripe account can have
+Markii open one. `RailStatus` for Stripe gained `mode` (`connect_standard` | `managed`) and `managed`
+(the account Markii opened, or `null`). `lib/api/payments.ts` has `openManagedAccount(country)`,
+`switchToManagedAccount()` and `openManagedSession()`; all need step-up. Built:
+`components/dashboard/managed-payments.tsx`, and `managed-stripe-screens.tsx` for Stripe's embedded
+screens. Three rules: show it **whenever `managed` is set**, even unused, because it may hold money;
+never send a managed merchant to `dashboard.stripe.com` (theirs is
+`connect.stripe.com/express_login`); and price both choices identically in copy.
 
 ### §17 billing changed shape — screens built against the old refusals need revisiting
 

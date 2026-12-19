@@ -421,6 +421,13 @@
       "when": 1797567331693,
       "tag": "0059_cart_line_add_ons",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797653336992,
+      "tag": "0060_payment_accounts",
+      "breakpoints": true
     }
   ]
 }

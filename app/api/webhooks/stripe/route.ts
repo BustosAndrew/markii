@@ -31,6 +31,8 @@ import {
 } from "@/lib/commerce/membership-billing";
 import { retrieveSubscription, toSnapshot } from "@/lib/billing/stripe-billing";
 import { upsertIntegration } from "@/lib/integrations";
+import { withAccountState } from "@/lib/payments/accounts";
+import { readAccount, type StripeAccountBody } from "@/lib/payments/connect";
 import { isFullRefund, markPurchasePaid } from "@/lib/marketplace/purchases";
 import {
   diagnoseSignatureFailure,
@@ -161,12 +163,7 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
    * window fails the shopper at the moment they enter their card.
    */
   "account.updated": async (event) => {
-    const account = event.data.object as {
-      id?: string;
-      charges_enabled?: boolean;
-      payouts_enabled?: boolean;
-      requirements?: { currently_due?: string[] };
-    };
+    const account = event.data.object as StripeAccountBody;
     const accountId = event.account ?? account.id;
     if (!accountId) {
       return { changed: false, detail: "Event carried no account id; nothing to update." };
@@ -184,21 +181,13 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
       return { changed: false, detail: `No connected account ${accountId} in this deployment.` };
     }
 
-    await upsertIntegration(
-      row.orgId,
-      "stripe",
-      "connected",
-      {
-        ...row.config,
-        accountId,
-        chargesEnabled: String(Boolean(account.charges_enabled)),
-        payoutsEnabled: String(Boolean(account.payouts_enabled)),
-        requirementsDue: (account.requirements?.currently_due ?? []).join(","),
-      },
-      account.charges_enabled
-        ? null
-        : "Stripe has not enabled charges on this account yet — card checkout stays off until it does.",
-    );
+    /**
+     * An org may hold a second, inactive account (D56). News about that one is
+     * recorded without touching whether the store can take cards.
+     */
+    const next = withAccountState(row, readAccount(account, accountId));
+    if (!next) return { changed: false, detail: `${accountId} is not in use by org ${row.orgId}.` };
+    await upsertIntegration(row.orgId, "stripe", next.status, next.config, next.message);
     return {
       detail: `charges_enabled=${Boolean(account.charges_enabled)} payouts_enabled=${Boolean(
         account.payouts_enabled,
@@ -606,6 +595,9 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
     if (!row) {
       return { changed: false, detail: `No connected account ${accountId} in this deployment.` };
     }
+    if (row.config.accountId !== accountId) {
+      return { changed: false, detail: `${accountId} is not the account org ${row.orgId} uses.` };
+    }
 
     /**
      * The account id is kept rather than cleared. It is not a credential, and a
@@ -955,6 +947,7 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
         customerId: owner.customerId,
         productId: owner.productId,
         subscriptionId,
+        stripeAccountId: event.account,
         days,
         invoiceId: invoice.id,
       });
@@ -1076,7 +1069,7 @@ async function integrationForAccount(accountId: string) {
     .where(
       and(
         eq(integrations.provider, "stripe"),
-        sql`${integrations.config} ->> 'accountId' = ${accountId}`,
+        sql`(${integrations.config} ->> 'accountId' = ${accountId} or ${integrations.config} ->> 'managedAccountId' = ${accountId})`,
       ),
     )
     .limit(1);

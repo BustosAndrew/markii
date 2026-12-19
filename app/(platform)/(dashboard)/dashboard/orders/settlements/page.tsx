@@ -26,7 +26,7 @@ export default async function SettlementsPage({
     <div>
       <PageHeader
         title="Settlements"
-        description="Sales volume across sites and payment rails. Processor balances live in your Stripe dashboard."
+        description="Sales volume across sites and payment rails. Card balances and payouts are in your Stripe account."
       />
       <OrdersSubnav />
 

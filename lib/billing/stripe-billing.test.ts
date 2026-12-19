@@ -306,6 +306,10 @@ describe("billing action registration", () => {
       "orders.refund",
       "payments.connectRail",
       "payments.disconnectRail",
+      // The account Markii opens (D56): its screens can change the bank account payouts go to.
+      "payments.openManagedAccount",
+      "payments.openManagedSession",
+      "payments.useManagedAccount",
       // Markii taking a theme away from every org that bought it (D54): a rights take-down.
       "platform.delistListing",
       // Access moves in the other direction: Markii removing a store (G12).

@@ -147,7 +147,7 @@ const EN = {
   taxNoCredentials: "Stripe Tax is selected but this platform has no Stripe credentials.",
   taxNeedAddressStripe: "A shipping address is required before Stripe Tax can be calculated.",
   taxNothing: "There is nothing to calculate tax on yet.",
-  taxNotConnected: "Stripe Tax is selected but this store is not connected to Stripe. Connect your Stripe account in Settings → Payments — Stripe Tax runs on your own account, with your own registrations.",
+  taxNotConnected: "Stripe Tax is selected but this store is not connected to Stripe. Set up card payments in Settings → Payments — Stripe Tax runs on your Stripe account, with your own registrations.",
   taxCouldNotCalculate: "Stripe Tax could not calculate: {reason}",
   taxTemporarilyUnavailable: "Stripe Tax is temporarily unavailable: {reason}",
   taxNeedCurrency: "Stripe Tax needs a currency and line detail to calculate.",

@@ -83,7 +83,7 @@ export const connectIntegration = defineAction({
       throw badRequest("serviceAccountJson is not valid JSON");
     }
 
-    const existing = await getIntegration(orgId, input.provider);
+    const existing = await getIntegration(orgId, input.provider, ctx.db);
     ctx.recordDiff({
       entity: "catalogFeed",
       entityId: `${orgId}:${input.provider}`,
@@ -92,10 +92,14 @@ export const connectIntegration = defineAction({
       after: "connected",
     });
 
-    const row = await upsertIntegration(orgId, input.provider, "connected", {
-      ...existing?.config,
-      ...config,
-    });
+    const row = await upsertIntegration(
+      orgId,
+      input.provider,
+      "connected",
+      { ...existing?.config, ...config },
+      null,
+      ctx.db,
+    );
     return integrationStatus(input.provider, row);
   },
 });
@@ -113,7 +117,7 @@ export const disconnectIntegration = defineAction({
     if (!ctx.actor.orgId) throw notFound("Organization");
     const orgId = ctx.actor.orgId;
 
-    const existing = await getIntegration(orgId, input.provider);
+    const existing = await getIntegration(orgId, input.provider, ctx.db);
     ctx.recordDiff({
       entity: "catalogFeed",
       entityId: `${orgId}:${input.provider}`,
@@ -123,7 +127,7 @@ export const disconnectIntegration = defineAction({
     });
 
     /** Clears the stored credential rather than leaving it dormant on the row. */
-    const row = await upsertIntegration(orgId, input.provider, "not_connected", {});
+    const row = await upsertIntegration(orgId, input.provider, "not_connected", {}, null, ctx.db);
     return integrationStatus(input.provider, row);
   },
 });

@@ -247,6 +247,8 @@ export const POST = handler(async (req, { params }) => {
        */
       taxCalculationId: priced.taxCalculationId,
       paymentReference: paymentIntentId,
+      stripeAccountId:
+        typeof payment.instructions.accountId === "string" ? payment.instructions.accountId : null,
       expiresAt,
     });
     await releaseReplaced(tx, replaced);

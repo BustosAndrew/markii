@@ -390,6 +390,13 @@ export const orders = pgTable(
      * order — the merchant's financial record — could not say what was charged.
      */
     paymentReference: text("payment_reference"),
+    /**
+     * The connected account `paymentReference` is on (D56). An org can move
+     * between its own Stripe account and one Markii opened, and a charge can
+     * only be refunded on the account that took it. Null for x402, and for card
+     * orders whose org had no account connected when 0060 backfilled them.
+     */
+    stripeAccountId: text("stripe_account_id"),
     agentUserAgent: text("agent_user_agent").notNull().default(""),
     agentName: text("agent_name").notNull().default("Other"),
     agentWalletAddress: text("agent_wallet_address"),
@@ -966,6 +973,8 @@ export const customerMemberships = pgTable(
      * rather than staying "active" because a subscription row said so.
      */
     stripeSubscriptionId: text("stripe_subscription_id"),
+    /** The connected account that subscription is on — it keeps renewing there after a move (D56). */
+    stripeAccountId: text("stripe_account_id"),
     /**
      * When the shopper (or merchant) stopped the renewal. Access continues to
      * `ends_at` — they paid for the period, and cutting it short would delete
@@ -1620,6 +1629,8 @@ export const checkoutSessions = pgTable(
     taxCalculationId: text("tax_calculation_id"),
     /** Stripe PaymentIntent id, or the x402 transaction hash. */
     paymentReference: text("payment_reference"),
+    /** The connected account the PaymentIntent is on — see `orders.stripeAccountId`. */
+    stripeAccountId: text("stripe_account_id"),
     /** Set on completion. The session is the only thing that may create it. */
     orderId: integer("order_id").references(() => orders.id, { onDelete: "set null" }),
     failureReason: text("failure_reason"),

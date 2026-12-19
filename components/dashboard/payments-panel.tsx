@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/payments";
 import { ORG_WIDE_REACH_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
+import { ManagedPayments } from "@/components/dashboard/managed-payments";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -52,6 +53,9 @@ export function PaymentsPanel({
     status: "not_connected" as const,
     canAcceptPayments: false,
   };
+
+  /** The card account in use is the one Markii opened (D56). */
+  const managedInUse = stripe.managed?.active === true;
 
   async function refresh() {
     router.refresh();
@@ -153,7 +157,7 @@ export function PaymentsPanel({
 
       <RailCard
         title="Stripe"
-        description="Card payments through Connect Standard. You keep your own Stripe account, rates, dashboard, and payouts."
+        description="Card payments. Connect your own Stripe account, or have Markii open one for you. Same price either way."
         icon={CreditCard}
         rail={stripe}
       >
@@ -178,11 +182,13 @@ export function PaymentsPanel({
         ) : (
           <>
             <p className="mb-3 text-sm leading-6 text-muted">
-              You will be sent to Stripe to authorise. Markii never asks for your secret key.
+              Already use Stripe? You will be sent there to authorise. Markii never asks for your
+              secret key.
             </p>
             {canEdit ? (
             <Button
               type="button"
+              variant="secondary"
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
@@ -203,6 +209,27 @@ export function PaymentsPanel({
             )}
           </>
         )}
+        {canEdit ? (
+          <div className="mt-5 border-t border-border pt-5">
+            <ManagedPayments
+              stripe={stripe}
+              onChange={(next) => {
+                setRails((prev) =>
+                  prev.map((r) =>
+                    r.rail === "stripe"
+                      ? {
+                          ...next,
+                          rail: "stripe",
+                          canAcceptPayments: next.status === "connected" && next.chargesEnabled === true,
+                        }
+                      : r,
+                  ),
+                );
+                void refresh();
+              }}
+            />
+          </div>
+        ) : null}
       </RailCard>
 
       {initial.stores.length > 0 ? (
@@ -262,7 +289,11 @@ export function PaymentsPanel({
       <ConfirmDialog
         open={disconnectTarget !== null}
         title="Disconnect payment rail?"
-        description="Storefronts that rely on this rail will stop accepting payment that way until you reconnect."
+        description={
+          disconnectTarget === "stripe" && managedInUse
+            ? "Your stores stop taking cards. Any balance stays yours, and you can still manage payouts from this page."
+            : "Storefronts that rely on this rail will stop accepting payment that way until you reconnect."
+        }
         confirmLabel="Disconnect"
         danger
         busy={busy}
@@ -272,7 +303,7 @@ export function PaymentsPanel({
           setBusy(true);
           setError(null);
           try {
-            await disconnectRail(disconnectTarget);
+            const next = await disconnectRail(disconnectTarget);
             setRails((prev) =>
               prev.map((r) =>
                 r.rail === disconnectTarget
@@ -285,6 +316,7 @@ export function PaymentsPanel({
                       chargesEnabled: false,
                       payoutsEnabled: false,
                       requirementsDue: [],
+                      managed: next.managed ?? null,
                     }
                   : r,
               ),
@@ -316,6 +348,7 @@ function StripeConnectedBody({
   onDisconnect: () => void;
 }) {
   const ready = stripe.canAcceptPayments;
+  const managed = stripe.managed?.active === true;
   return (
     <div className="space-y-4">
       <div
@@ -344,7 +377,8 @@ function StripeConnectedBody({
             ? "Checkout can take cards. Money settles to your Stripe account — Markii never holds it."
             : "Card checkout stays off on every storefront until Stripe enables charges on this account."}
         </p>
-        {stripe.requirementsDue && stripe.requirementsDue.length > 0 ? (
+        {/* Stripe's own field names. On a Markii-opened account its form asks for each one instead. */}
+        {!managed && stripe.requirementsDue && stripe.requirementsDue.length > 0 ? (
           <p className="mt-2 text-sm leading-6 text-warning-text">
             Outstanding: {stripe.requirementsDue.join(", ")}.
           </p>
@@ -373,19 +407,21 @@ function StripeConnectedBody({
       </dl>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ButtonLink
-          href="https://dashboard.stripe.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          variant="secondary"
-        >
-          Open Stripe dashboard
-          <ExternalLink className="size-3.5" strokeWidth={1.75} />
-        </ButtonLink>
+        {managed ? null : (
+          <ButtonLink
+            href="https://dashboard.stripe.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="secondary"
+          >
+            Open Stripe dashboard
+            <ExternalLink className="size-3.5" strokeWidth={1.75} />
+          </ButtonLink>
+        )}
         {canEdit ? (
           <>
             <Button type="button" variant="secondary" disabled={busy} onClick={onReconnect}>
-              Reconnect
+              {managed ? "Use my own Stripe account" : "Reconnect"}
             </Button>
             <Button
               type="button"

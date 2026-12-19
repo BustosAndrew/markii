@@ -83,7 +83,7 @@ export default async function BillingPage() {
             currency={plans.data.currency}
             pricingNote={
               sanitizePublicCopy(plans.data.note) ||
-              "Markii charges no transaction fee below your plan threshold, on any payment provider."
+              "Markii charges no transaction fee below your plan threshold, whether you use your own Stripe account, Markii Payments or x402."
             }
             subscription={subscription.data}
           />

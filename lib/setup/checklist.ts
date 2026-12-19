@@ -199,11 +199,12 @@ function paymentsStep(facts: SetupFacts, s: SetupFacts["stores"][number]): Setup
       "Your Stripe account is connected but Stripe has not enabled charges yet" +
       (facts.stripe.requirementsDue.length
         ? ` — it is waiting on: ${facts.stripe.requirementsDue.join(", ")}.`
-        : ". Finish verification in your Stripe dashboard.");
+        : ". Finish verification on the Payments page.");
   } else if (s.paymentProviders.stripe && !s.stripeConfigured) {
     detail = "Card payments are switched on, but they are not available on this platform yet.";
   } else if (s.paymentProviders.stripe && !s.stripeConnected) {
-    detail = "Card payments are switched on, but no Stripe account is connected.";
+    detail =
+      "Card payments are switched on, but no Stripe account is connected. Connect your own, or set up Markii Payments.";
   } else if (s.paymentProviders.x402) {
     detail = "x402 is switched on, but there is no receiving wallet address.";
   }
@@ -279,7 +280,7 @@ function storeSteps(facts: SetupFacts, s: SetupFacts["stores"][number]): SetupSt
     taxDetail = "Tax is set to manual rates but none are configured, so every checkout is refused.";
   } else if (s.taxConfigured && s.taxProvider === "stripe" && !s.stripeConnected) {
     taxDone = false;
-    taxDetail = "Tax is set to Stripe Tax, which needs a connected Stripe account.";
+    taxDetail = "Tax is set to Stripe Tax, which needs your own Stripe account or Markii Payments.";
   } else if (s.taxConfigured) {
     taxDetail =
       s.taxProvider === "none"

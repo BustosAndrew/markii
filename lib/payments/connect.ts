@@ -130,10 +130,34 @@ export async function exchangeCode(code: string): Promise<ConnectExchange> {
 
 export type ConnectAccount = {
   accountId: string;
+  country: string | null;
+  /** The merchant finished Stripe's form at least once. */
+  detailsSubmitted: boolean;
   chargesEnabled: boolean;
   payoutsEnabled: boolean;
   requirementsDue: string[];
 };
+
+/** The parts of a Stripe account object Markii reads, from the API or an event. */
+export type StripeAccountBody = {
+  id?: string;
+  country?: string;
+  details_submitted?: boolean;
+  charges_enabled?: boolean;
+  payouts_enabled?: boolean;
+  requirements?: { currently_due?: string[] };
+};
+
+export function readAccount(body: StripeAccountBody, accountId: string): ConnectAccount {
+  return {
+    accountId,
+    country: body.country ?? null,
+    detailsSubmitted: Boolean(body.details_submitted),
+    chargesEnabled: Boolean(body.charges_enabled),
+    payoutsEnabled: Boolean(body.payouts_enabled),
+    requirementsDue: body.requirements?.currently_due ?? [],
+  };
+}
 
 /**
  * Reads an account's current capabilities.
@@ -152,18 +176,8 @@ export async function fetchAccount(accountId: string): Promise<ConnectAccount | 
       headers: { authorization: `Bearer ${secret}` },
     });
     if (!res.ok) return null;
-    const body = (await res.json()) as {
-      id?: string;
-      charges_enabled?: boolean;
-      payouts_enabled?: boolean;
-      requirements?: { currently_due?: string[] };
-    };
-    return {
-      accountId: body.id ?? accountId,
-      chargesEnabled: Boolean(body.charges_enabled),
-      payoutsEnabled: Boolean(body.payouts_enabled),
-      requirementsDue: body.requirements?.currently_due ?? [],
-    };
+    const body = (await res.json()) as StripeAccountBody;
+    return readAccount(body, body.id ?? accountId);
   } catch {
     return null;
   }

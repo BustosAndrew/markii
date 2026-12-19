@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { shopperConflict } from "../api";
 import { checkoutSessions, db, type Cart, type Site } from "../db";
 import { getIntegration } from "../integrations";
+import { accountForPayment } from "../payments/accounts";
 import { cancelPaymentIntent } from "../payments/stripe-charges";
 import { releaseForSession } from "./reservations";
 
@@ -39,6 +40,7 @@ export async function callOffEarlierCheckouts(site: Site, cart: Cart): Promise<R
       id: checkoutSessions.id,
       provider: checkoutSessions.provider,
       paymentReference: checkoutSessions.paymentReference,
+      stripeAccountId: checkoutSessions.stripeAccountId,
     })
     .from(checkoutSessions)
     .where(
@@ -66,13 +68,13 @@ export async function callOffEarlierCheckouts(site: Site, cart: Cart): Promise<R
   const connection = earlier.some((s) => s.provider === "stripe")
     ? await getIntegration(site.orgId, "stripe")
     : null;
-  const accountId = connection?.status === "connected" ? connection.config.accountId : null;
 
   for (const session of earlier) {
     if (session.provider !== "stripe") {
       out.release.push(session.id);
       continue;
     }
+    const accountId = accountForPayment(connection, session.stripeAccountId);
     if (!accountId || !session.paymentReference) continue;
     const outcome = await cancelPaymentIntent(accountId, session.paymentReference);
     if (outcome === "paid") throw shopperConflict("cartCheckedOut");

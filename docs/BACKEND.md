@@ -61,7 +61,7 @@ returns the keys. Storage and egress are metered against G5's quotas and reporte
 `advisoryOnly`, since those numbers are not signed off and blocking a merchant's customers on an
 unagreed figure is worse than not gating yet.
 
-**The card rail is now built** (Stripe Connect Standard, direct charges), and with it
+**The card rail is now built** (Stripe Connect, direct charges, on the merchant's own account or one Markii opens — D56), and with it
 **processor-executed refunds**: `orders.refund` with `method: "processor"` creates the refund on the
 merchant's own account out of their own balance. `method: "manual"` still records a refund the
 merchant issued themselves and is the only option on x402, whose settlement is irreversible.
@@ -485,7 +485,7 @@ gets quietly reversed later.
 >   the merchant is undercharged and every surface still reads as settled.
 
 Contract `docs/API.md` §17 and §25; the fee engine is specified in `docs/PRICING.md` §4. Stripe
-Billing for subscriptions, **Connect Standard** for merchant payments (D4).
+Billing for subscriptions, **Stripe Connect** for merchant payments (D4; Markii Payments, D56).
 
 **Build the metering ledger before commerce launches, not after.** Retrofitting a fee ledger over
 historical orders is lossy and painful.

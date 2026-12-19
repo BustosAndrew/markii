@@ -360,7 +360,7 @@ describe("assistant and setup checklist", () => {
 
     // The tools ran against the real store: the stream carries their output.
     expect(res.text).toContain("create_store");
-    expect(res.text).toContain("Stripe Connect");
+    expect(res.text).toContain("Markii Payments");
     expect(res.text).toContain("$19.00");
 
     const proposals = await sql`select id from agent_proposals where org_id = ${orgId}`;

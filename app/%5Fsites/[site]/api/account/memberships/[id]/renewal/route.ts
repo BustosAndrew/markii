@@ -7,7 +7,7 @@ import { cancelMembershipRenewal } from "@/lib/commerce/membership-billing";
 import { customerMemberships, customers, db, membershipTiers } from "@/lib/db";
 import { shopperLanguage } from "@/lib/i18n/cart";
 import { shopperDate, shopperWords } from "@/lib/i18n/error-language";
-import { getIntegration } from "@/lib/integrations";
+import { paymentAccount } from "@/lib/payments/accounts";
 import { storefrontUrl } from "@/lib/queries";
 
 /**
@@ -35,6 +35,7 @@ async function cancelRenewal(slug: string, id: string) {
       tierName: membershipTiers.name,
       endsAt: customerMemberships.endsAt,
       subscriptionId: customerMemberships.stripeSubscriptionId,
+      stripeAccountId: customerMemberships.stripeAccountId,
       renewalCanceledAt: customerMemberships.renewalCanceledAt,
     })
     .from(customerMemberships)
@@ -65,8 +66,8 @@ async function cancelRenewal(slug: string, id: string) {
     };
   }
 
-  const connection = await getIntegration(site.orgId, "stripe");
-  if (connection?.status !== "connected" || !connection.config.accountId) {
+  const accountId = await paymentAccount(site.orgId, membership.stripeAccountId);
+  if (!accountId) {
     return NextResponse.json(
       {
         error: {
@@ -81,10 +82,7 @@ async function cancelRenewal(slug: string, id: string) {
     );
   }
 
-  const stopped = await cancelMembershipRenewal(
-    connection.config.accountId,
-    membership.subscriptionId,
-  );
+  const stopped = await cancelMembershipRenewal(accountId, membership.subscriptionId);
   if (!stopped.ok) {
     return NextResponse.json(
       {

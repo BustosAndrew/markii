@@ -16,7 +16,7 @@ import {
   type CheckoutSession,
   type DbHandle,
 } from "../db";
-import { getIntegration } from "../integrations";
+import { paymentAccount } from "../payments/accounts";
 import { createTaxTransaction } from "../payments/stripe-tax";
 import { allocate } from "./allocation";
 import { deliverableItems, issueDelivery } from "./delivery";
@@ -229,6 +229,7 @@ export type CompletionResult = {
  */
 async function recordTaxTransaction(input: {
   orgId: string;
+  stripeAccountId: string | null;
   orderId: number;
   calculationId: string | null;
 }): Promise<void> {
@@ -237,8 +238,7 @@ async function recordTaxTransaction(input: {
   if (!input.calculationId) return;
 
   try {
-    const connection = await getIntegration(input.orgId, "stripe");
-    const accountId = connection?.status === "connected" ? connection.config.accountId : null;
+    const accountId = await paymentAccount(input.orgId, input.stripeAccountId);
     if (!accountId) return;
 
     const created = await createTaxTransaction({
@@ -336,6 +336,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
          * the merchant's financial record unable to say what was charged.
          */
         paymentReference: input.paymentReference,
+        stripeAccountId: current.stripeAccountId,
         agentUserAgent: input.userAgent ?? "",
         agentName: input.agentName ?? "Other",
         agentWalletAddress: input.payerReference ?? null,
@@ -608,6 +609,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
   if (!result.alreadyCompleted && result.orgId) {
     await recordTaxTransaction({
       orgId: result.orgId,
+      stripeAccountId: input.session.stripeAccountId,
       orderId: result.orderId,
       calculationId: result.taxCalculationId,
     });

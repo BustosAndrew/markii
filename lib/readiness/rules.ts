@@ -336,7 +336,7 @@ export function storeFindings(s: StoreFacts): RuleFinding[] {
       evidence: [
         { field: "paymentProviders.stripe", current: "enabled", expected: "a connected account" },
       ],
-      recommendation: "Connect a Stripe account, or turn card payments off until you have one.",
+      recommendation: "Connect your Stripe account or set up Markii Payments, or turn card payments off for now.",
       expectedImpact:
         "A shopper choosing card is refused at the last step. Markii never holds your funds; " +
         "Stripe's fee is Stripe's.",
@@ -439,7 +439,7 @@ export function storeFindings(s: StoreFacts): RuleFinding[] {
         { field: "integrations.stripe", current: "not connected", expected: "connected" },
       ],
       recommendation:
-        "Connect your Stripe account in Settings → Payments, then activate Stripe Tax there. " +
+        "Connect your Stripe account or set up Markii Payments in Settings → Payments, then activate Stripe Tax. " +
         "It calculates from your own registrations — Markii never decides what you owe.",
       expectedImpact: "Every checkout is refused for having no calculable tax.",
       scope,

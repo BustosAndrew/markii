@@ -1,8 +1,8 @@
 # Markii
 
 **A commerce platform that doesn't tax your growth.** Build a store with drag-and-drop, sell to real
-shoppers, and **bring your own payment provider with no platform fee** — Shopify and BigCommerce
-charge up to 2% for exactly that, and Squarespace takes 5% of digital sales until you're paying
+shoppers, and **bring your own payment provider with no penalty, or let Markii set one up** — Shopify and BigCommerce
+charge up to 2% for bringing your own, and Squarespace takes 5% of digital sales until you're paying
 $99/mo ([verified](docs/COMPETITORS.md)). No Markii transaction fee at all until you cross an annual
 sales threshold, then only on the portion above it, with no forced plan upgrade.
 
@@ -52,7 +52,7 @@ legend at the top of [docs/API.md](docs/API.md) before calling any endpoint.
 - **Tailwind CSS 4** + [motion](https://motion.dev) · lucide-react icons
 - **Supabase** — Postgres, auth, file storage · **Drizzle ORM** · zod · schema-dts for JSON-LD
 - **AWS SES** — merchant-facing email · **Resend** — Markii's own platform mail *(planned)*
-- **Stripe** — subscriptions, Connect Standard, hosted checkout *(planned)*
+- **Stripe** — subscriptions, and card payments through Connect: the merchant's own account or Markii Payments
 - **@x402/core + viem** — agent payments on Base Sepolia
 - **cheerio** — catalog import fallback · **@vercel/sdk** — custom domains
 - **googleapis** — Google Merchant Center

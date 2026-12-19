@@ -27,7 +27,7 @@ const tour = [
   },
   {
     title: "Take payment directly",
-    body: "Connect Stripe to accept cards in your own account. You can also enable USDC payments through x402 for compatible agents buying eligible products priced in USD.",
+    body: "Connect your Stripe account to accept cards, or set up Markii Payments if you don’t have one. You can also enable USDC payments through x402 for compatible agents buying eligible products priced in USD.",
     detail: "Markii never holds your money. Stripe charges its usual processing fees. Markii charges your subscription, plus a fee only on sales above your plan’s thresholds.",
     link: "View pricing",
     href: "/pricing",

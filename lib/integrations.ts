@@ -3,6 +3,9 @@ import { newId } from "@/lib/auth/provisioning";
 import { db, integrations, type Integration } from "@/lib/db";
 import type { OrgId } from "@/lib/tenancy";
 
+/** The pool, or the transaction an action runs in. */
+type Handle = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 export type Provider = "x402" | "google" | "stripe";
 export const PROVIDERS: Provider[] = ["x402", "google", "stripe"];
 
@@ -41,8 +44,9 @@ export function isPaymentRail(provider: Provider): provider is PaymentRail {
 export async function getIntegration(
   orgId: OrgId,
   provider: Provider,
+  handle: Handle = db,
 ): Promise<Integration | null> {
-  const [row] = await db
+  const [row] = await handle
     .select()
     .from(integrations)
     .where(and(eq(integrations.orgId, orgId), eq(integrations.provider, provider)))
@@ -50,14 +54,21 @@ export async function getIntegration(
   return row ?? null;
 }
 
+/**
+ * **An action must pass `ctx.db`.** Without it the write commits on its own
+ * connection, outside the action's transaction — so a dry run, which skips
+ * step-up and human approval because it changes nothing, changed the payout
+ * wallet for real (found and fixed 2026-12-18).
+ */
 export async function upsertIntegration(
   orgId: OrgId,
   provider: Provider,
   status: Integration["status"],
   config: Record<string, string>,
   message: string | null = null,
+  handle: Handle = db,
 ): Promise<Integration> {
-  const [row] = await db
+  const [row] = await handle
     .insert(integrations)
     .values({ id: newId("int"), orgId, provider, status, config, message, updatedAt: new Date() })
     .onConflictDoUpdate({
@@ -68,6 +79,11 @@ export async function upsertIntegration(
     })
     .returning();
   return row;
+}
+
+/** True when the account taking payments is the one Markii opened (D56). */
+export function isManaged(config: Record<string, string> | undefined): boolean {
+  return Boolean(config?.accountId && config.accountId === config.managedAccountId);
 }
 
 /** Public (secret-free) status object per provider, as the contract specifies. */
@@ -98,7 +114,8 @@ export function integrationStatus(provider: Provider, row: Integration | null) {
        */
       return {
         ...base,
-        mode: "connect_standard" as const,
+        /** `managed`: the active account is the one Markii opened (D56). */
+        mode: isManaged(row?.config) ? ("managed" as const) : ("connect_standard" as const),
         accountId: row?.config.accountId ?? null,
         chargesEnabled: row?.config.chargesEnabled === "true",
         payoutsEnabled: row?.config.payoutsEnabled === "true",
@@ -107,6 +124,21 @@ export function integrationStatus(provider: Provider, row: Integration | null) {
         requirementsDue: row?.config.requirementsDue
           ? row.config.requirementsDue.split(",").filter(Boolean)
           : [],
+        /**
+         * The account Markii opened, whether or not it is the active one. It is
+         * kept after a disconnect or a move, because the merchant's balance may
+         * still be in it.
+         */
+        managed: row?.config.managedAccountId
+          ? {
+              accountId: row.config.managedAccountId,
+              country: row.config.managedCountry ?? null,
+              active: row.status === "connected" && isManaged(row.config),
+              chargesEnabled: row.config.managedChargesEnabled === "true",
+              payoutsEnabled: row.config.managedPayoutsEnabled === "true",
+              requirementsDue: (row.config.managedRequirementsDue ?? "").split(",").filter(Boolean),
+            }
+          : null,
       };
   }
 }

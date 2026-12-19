@@ -81,7 +81,7 @@ do exist:
   published standard rate carries no premium-card surcharge. On a rewards-card-heavy customer base
   that is a persistent ~0.3% drag that no amount of plan upgrading removes.
 
-And the structural point: on Markii the merchant holds the Stripe account, so **at volume they can
+And the structural point: on Markii a merchant who brings their own Stripe account holds it, so **at volume they can
 negotiate rates directly with Stripe** — impossible when the platform owns the processor
 relationship.
 
@@ -190,7 +190,9 @@ and every one of them attaches a catch at it.
   a digital rate above them, so the Starter line is crossed by almost every real merchant.*
 - "Unlimited staff seats on every plan. Shopify Basic includes none; Wix Core includes five."
 - "API and MCP access on every plan. Squarespace Basic has no API integrations at all."
-- "Your Stripe account, your rates — negotiate directly at volume." (Structural fact, not a number.)
+- "Your Stripe account, your rates — negotiate directly at volume." (Structural fact, not a number.) **Only
+  for merchants who bring their own account** — under Markii Payments (D56) they pay Stripe's standard
+  rate. Keep it off any copy about Markii Payments.
 - "The full commerce feature set on every plan" — provided Markii actually does this and does not
   later gate features by tier.
 

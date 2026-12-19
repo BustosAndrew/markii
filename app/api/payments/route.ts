@@ -17,8 +17,8 @@ import { eq } from "drizzle-orm";
  * through `payments.connectRail` with step-up.
  *
  * **This deliberately reports no balance and no payout figures.** Markii never
- * holds merchant funds (D4) and uses Connect Standard, so the merchant's own
- * Stripe dashboard is the source of truth for their balance — restating it here
+ * holds merchant funds (D4): they sit in the merchant's Stripe account, their
+ * own or the one Markii opened (D56), and Stripe is the source of truth for it — restating it here
  * would mean publishing a number Markii does not own, which goes stale between
  * the two systems and is then trusted by whoever read it last. x402 has no
  * balance concept at all: it settles on-chain to the merchant's wallet, so a
@@ -84,8 +84,8 @@ export const GET = orgHandler(
        */
       balances: null,
       balancesNote:
-        "Markii never holds your funds. Balances, payouts, and processor fees live in your own " +
-        "Stripe dashboard; x402 settles on-chain directly to your wallet.",
+        "Markii never holds your funds. Card balances, payouts, and processor fees live in your " +
+        "Stripe account; x402 settles on-chain directly to your wallet.",
     });
   },
   { permission: "billing.read" },

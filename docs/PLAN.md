@@ -108,7 +108,7 @@ foreclosing it.
   came off this line on 2026-12-03 — built as content translations under `/{lang}/` paths, D55.)
 - **The EU at launch** — deferred by weeks, not quarters. US, Canada, UK, and Australia first, with
   UK acting as a single-jurisdiction rehearsal for the same VAT mechanics. The EU is easier than it
-  looks: the **merchant is the seller of record** under Connect Standard, so Markii is not the
+  looks: the **merchant is the seller of record** on their own Stripe account or under Markii Payments, so Markii is not the
   taxpayer, and Stripe Tax already handles rates, location evidence, VAT ID validation, reverse
   charge, and OSS threshold monitoring. The real gates are support load and a legal check on
   deemed-supplier status (`docs/DECISIONS.md` §G2).
@@ -147,6 +147,8 @@ production use.
 **Payments & PCI.** Stripe-hosted elements/Checkout so card data never touches Markii servers
 (SAQ-A scope). Merchants connect via **Connect Standard** (D4): they keep their own Stripe account,
 rates, dashboard, and payouts, and Markii stores a revocable token rather than a secret key.
+A merchant who does not want to bring an account can have Markii open one (**Markii Payments**, D56):
+still their money on their account, with Stripe setting the fee and carrying losses.
 Markii takes **no `application_fee_amount`** — subscription and threshold fees bill on Markii's own
 invoice, never skimmed from the payment flow.
 
@@ -351,7 +353,7 @@ agent-native model exists to avoid.
 Tracked in **`docs/DECISIONS.md`** — that file is the register; this is the summary.
 
 **Blocking (nothing meaningful starts without these):** price points and thresholds (D1) and the
-margin check behind them (D2) · auth provider (D3) · **Stripe Connect account type** (D4 — Standard
+margin check behind them (D2) · auth provider (D3) · **Stripe Connect account type** (D4, extended by D56 — Standard
 is required for the "your own Stripe account, your own rates" claim to be true) · beachhead segment
 (D5) · data architecture for global distribution (D6).
 

@@ -915,8 +915,8 @@ Columns: `id,date,product,quantity,amount,currency,provider,status,tx_hash,agent
 > people learn to click through, and that habit carries to the prompt guarding a payout address.
 >
 > **`GET /api/payments` reports no balance or payout figures, deliberately.** Markii never holds
-> merchant funds (D4) and uses Connect Standard, so the merchant's own Stripe dashboard is the source
-> of truth — restating it would publish a number Markii does not own and cannot keep in step. x402
+> merchant funds (D4): they sit in the merchant's Stripe account, their own or the one Markii opened
+> (D56), and Stripe is the source of truth — restating it would publish a number Markii does not own and cannot keep in step. x402
 > has no balance concept at all. `balances` is `null` with a note; what Markii *is* authoritative for
 > (orders, net sales, refunds across every rail, the threshold meter) is §13 and §17.
 
@@ -960,8 +960,8 @@ Both are ✅ LIVE (§17).
 Markii takes **no `application_fee_amount`, ever**: platform fees are billed on Markii's own
 subscription invoice (§17) and never skimmed from the merchant's payment flow. Credentials are
 write-only — never echoed by `GET /api/integrations`, never logged, never placed in a prompt.
-Status returns `{ status, mode: "connect_standard", accountId, chargesEnabled, payoutsEnabled,
-connectedAt, requirementsDue[] }`. **`chargesEnabled` is the gate for offering the card rail** —
+Status returns `{ status, mode: "connect_standard" | "managed", accountId, chargesEnabled,
+payoutsEnabled, connectedAt, requirementsDue[], managed }` (`managed`: see Markii Payments below). **`chargesEnabled` is the gate for offering the card rail** —
 connected is not the same as able to take money, and a storefront that offers card checkout while
 Stripe is still verifying fails the shopper after stock was already held for them.
 
@@ -990,8 +990,39 @@ use so a replayed callback cannot re-attach.
 platform key plus `Stripe-Account`; the token has no additional use here, and an unused stored
 credential is pure liability.
 
+### Markii Payments — the account Markii opens (D56)
+
+Built 2026-12-18; migration 0060 is applied. Run against Stripe in test mode
+(`tests/integration/managed-payments.test.ts`): opening the account, its embedded screens, and a
+refund on the original account after a move. **Not yet seen:** an account that has finished Stripe's
+verification, or a payment taken on one.
+
+For a merchant who does not want to bring a Stripe account. Markii opens one through Connect with
+`controller` set so that Stripe bills its own fee to the merchant and **Stripe carries negative
+balances**. Payments run through the same direct-charge code as an OAuth account, still with no
+`application_fee_amount`. All three actions are `billing.write`, `high`, step-up and org-wide.
+
+| Action (`POST /api/actions/:id`) | Does |
+|---|---|
+| `payments.openManagedAccount` `{ country }` | Opens the account, or re-reads the one already open. Becomes the active account **only if no Stripe account is connected**. → the Stripe status object |
+| `payments.useManagedAccount` `{}` | Moves new payments to it. `409` with `requirementsDue` until Stripe enables charges |
+| `payments.openManagedSession` `{}` | → `{ clientSecret, publishableKey }` for Stripe's embedded screens. The secret is redacted from the audit row |
+
+`managed` on the Stripe status is `{ accountId, country, active, chargesEnabled, payoutsEnabled,
+requirementsDue[] }`, or `null` if none was ever opened. It **survives a disconnect and a move to the
+merchant's own account**, because their balance may be in it. To move back to their own account,
+start OAuth as usual.
+
+**Each payment remembers its account** (`stripe_account_id` on `checkout_sessions`, `orders` and
+`customer_memberships`). Refunds, tax records and renewals use that account, not whichever is
+connected now. Changing accounts clears the recurring Price ids and shopper Customer ids, which exist
+only on the account being left.
+
+Refunds are switched off in Stripe's embedded screens: one issued there would skip stock, memberships
+and the sales meter. Disputes are answered there.
+
 ### `DELETE /api/integrations/:provider`
-Disconnect. → `{ "status": "not_connected" }`
+Disconnect. → `{ "status": "not_connected" }`. The account Markii opened stays listed under `managed`.
 
 ---
 

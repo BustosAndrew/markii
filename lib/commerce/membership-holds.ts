@@ -4,6 +4,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { siteHalted } from "../billing/standing-guard";
 import { customerMemberships, customers, db, sites } from "../db";
 import { getIntegration } from "../integrations";
+import { accountForPayment } from "../payments/accounts";
 import {
   pauseMembershipCollection,
   resumeMembershipCollection,
@@ -51,7 +52,7 @@ export type CollectionSyncResult = {
   truncated: boolean;
 };
 
-type Row = { subscriptionId: string; siteId: number };
+type Row = { subscriptionId: string; stripeAccountId: string | null; siteId: number };
 
 /**
  * Reconcile every live membership subscription in an org against its store's
@@ -80,12 +81,12 @@ export async function syncMembershipCollection(orgId: string): Promise<Collectio
    * connected Stripe cannot have sold a recurring membership.
    */
   const connection = await getIntegration(orgId, "stripe");
-  const accountId = connection?.config?.accountId;
-  if (connection?.status !== "connected" || !accountId) return result;
+  if (!connection) return result;
 
   const rows: Row[] = await db
     .select({
       subscriptionId: customerMemberships.stripeSubscriptionId,
+      stripeAccountId: customerMemberships.stripeAccountId,
       siteId: customers.siteId,
     })
     .from(customerMemberships)
@@ -113,6 +114,13 @@ export async function syncMembershipCollection(orgId: string): Promise<Collectio
 
   for (const row of rows) {
     const shouldPause = haltBySite.get(row.siteId) === true;
+    /** The account this one renews on, not the one in use now (D56). */
+    const accountId = accountForPayment(connection, row.stripeAccountId);
+    if (!accountId) {
+      result.failed += 1;
+      result.problems.push(`${row.subscriptionId}: its Stripe account is no longer connected.`);
+      continue;
+    }
     try {
       if (shouldPause) {
         const res = await pauseMembershipCollection(accountId, row.subscriptionId);

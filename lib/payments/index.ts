@@ -1,4 +1,4 @@
-import { defaultWallet, getIntegration } from "../integrations";
+import { defaultWallet, getIntegration, isManaged } from "../integrations";
 import { createPaymentIntent } from "./stripe-charges";
 import { X402_CURRENCY_MESSAGE, x402SettlesCurrency } from "../x402";
 
@@ -86,9 +86,9 @@ async function startStripe(
       code: "configuration_required",
       message: "Card payments are not available on this store yet.",
       resolution:
-        "Connect your Stripe account in Settings → Payments. You keep your own account, rates, " +
-        "dashboard, and payouts — Markii never holds funds, never marks up processor fees, and " +
-        "takes no cut of your payments.",
+        "Connect your own Stripe account in Settings → Payments, or set up Markii Payments there. " +
+        "Either way the money is yours — Markii never holds funds, never marks up processor fees, " +
+        "and takes nothing out of a payment.",
     };
   }
 
@@ -100,15 +100,16 @@ async function startStripe(
    */
   if (connection.config.chargesEnabled !== "true") {
     const due = connection.config.requirementsDue?.split(",").filter(Boolean) ?? [];
+    const where = isManaged(connection.config) ? "in Settings → Payments" : "in your own Stripe dashboard";
     return {
       ok: false,
       rail: "stripe",
       code: "configuration_required",
       message: "Stripe has not enabled charges on your account yet.",
       resolution: due.length
-        ? `Stripe still needs: ${due.join(", ")}. Complete these in your own Stripe dashboard; ` +
+        ? `Stripe still needs: ${due.join(", ")}. Complete these ${where}; ` +
           "Markii is told when it is done."
-        : "Finish verification in your own Stripe dashboard. Markii is told when it is done.",
+        : `Finish verification ${where}. Markii is told when it is done.`,
     };
   }
 

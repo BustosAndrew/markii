@@ -21,8 +21,8 @@ Status: **partly settled.**
    differentiator: Shopify charges up to 2% and BigCommerce up to 2% for exactly this, from the
    first sale.
 3. **No Markii transaction fee below the threshold.** Below it the only per-sale cost is the
-   merchant's own processor. **Physical and digital meter separately, each against its own
-   threshold** (D37) — a merchant under the line on both pays nothing, even if their combined
+   processor's fee, at cost. The same holds on the merchant's own account and on Markii Payments.
+   **Physical and digital meter separately, each against its own threshold** (D37) — a merchant under the line on both pays nothing, even if their combined
    sales exceed it.
 4. **Never mark up processor fees.** Stripe's cut is Stripe's, passed through at cost. Markii's cut
    is separate, named, and visible.
@@ -221,7 +221,7 @@ excludes: taxes, shipping charges, gift-card purchases (counted on redemption),
 
 - **Currency:** normalize to the org's billing currency at the settlement-date rate; store both the
   original amount and the converted amount with the rate used.
-- **All rails count** — Stripe, PayPal, card, x402/USDC. The threshold is about merchant size, not
+- **All rails count** — the merchant's own Stripe account, Markii Payments, PayPal, x402/USDC. The threshold is about merchant size, not
   which rail they chose. Charging differently by rail would contradict rail neutrality.
 - **Test/sandbox orders never count.** Enforced at write time, not filtered at read time.
 
@@ -300,7 +300,8 @@ that month, every month, with no threshold at all. That contrast is the product.
 
 ## 5. Subscription billing
 
-- **Processor:** Stripe Billing for subscriptions and invoices; Stripe Connect for merchant payouts.
+- **Processor:** Stripe Billing for subscriptions and invoices; Stripe Connect for merchant payments,
+  on the merchant's own account or one Markii opens (Markii Payments, D56).
   Markii never holds merchant funds (see `docs/PLAN.md` §3 — money transmission).
 - **Threshold fees** bill as metered/invoice-item lines on the merchant's Markii subscription
   invoice — not deducted from their payouts. Deducting from settlement would make Markii a party to

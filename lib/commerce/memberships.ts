@@ -401,6 +401,8 @@ export async function grantSubscriptionMembership(
     customerId: number;
     productId: number;
     subscriptionId: string;
+    /** The connected account the subscription is on. */
+    stripeAccountId: string;
     days: number;
     invoiceId: string;
   },
@@ -459,6 +461,7 @@ export async function grantSubscriptionMembership(
       endsAt,
       source: "purchase",
       stripeSubscriptionId: input.subscriptionId,
+      stripeAccountId: input.stripeAccountId,
       lastRenewalInvoiceId: input.invoiceId,
     })
     .onConflictDoUpdate({
@@ -472,6 +475,7 @@ export async function grantSubscriptionMembership(
         endsAt,
         revokedAt: null,
         stripeSubscriptionId: input.subscriptionId,
+        stripeAccountId: input.stripeAccountId,
         lastRenewalInvoiceId: input.invoiceId,
         updatedAt: now,
       },

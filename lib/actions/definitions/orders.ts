@@ -37,7 +37,7 @@ import {
   type RenderedEmail,
   type TemplateId,
 } from "../../email/templates";
-import { getIntegration } from "../../integrations";
+import { paymentAccount } from "../../payments/accounts";
 import { stripeConfigured } from "../../payments";
 import { createStripeRefund, refundIdempotencyKey } from "../../payments/stripe-refunds";
 import { createTaxReversal } from "../../payments/stripe-tax";
@@ -190,8 +190,9 @@ async function executeProcessorRefund(
     );
   }
 
-  const connection = await getIntegration(order.orgId, "stripe");
-  if (connection?.status !== "connected" || !connection.config.accountId) {
+  /** The account that took the payment, which may no longer be the one in use (D56). */
+  const accountId = await paymentAccount(order.orgId, order.stripeAccountId);
+  if (!accountId) {
     /**
      * Under Connect Standard a merchant can revoke Markii's access at any time
      * from their own dashboard — the deauthorization webhook is how we find
@@ -200,7 +201,7 @@ async function executeProcessorRefund(
      */
     throw conflict(
       "Markii is not connected to a Stripe account for this store, so it cannot issue the " +
-        "refund. Reconnect Stripe in Settings → Payments, or refund in your Stripe dashboard " +
+        "refund. Reconnect the Stripe account that took the payment in Settings → Payments, or refund in your Stripe dashboard " +
         'and record it here with method: "manual".',
     );
   }
@@ -213,7 +214,7 @@ async function executeProcessorRefund(
   if (ctx.dryRun) return { refundId: null, status: "not_executed_dry_run" };
 
   const result = await createStripeRefund({
-    accountId: connection.config.accountId,
+    accountId,
     paymentIntentId: order.paymentReference,
     amountMinor: input.amountMinor,
     currency: order.currency,
@@ -625,11 +626,11 @@ export const refundOrder = defineAction({
       const isFull = refundedMinor >= order.amountCents;
       const refundId = refund.id;
       const orgId = order.orgId;
+      const recordedAccount = order.stripeAccountId;
       const amountMinor = computed.amountMinor;
 
       ctx.effect(`reverse Stripe Tax for refund ${refundId}`, async () => {
-        const connection = await getIntegration(orgId, "stripe");
-        const accountId = connection?.status === "connected" ? connection.config.accountId : null;
+        const accountId = await paymentAccount(orgId, recordedAccount);
         if (!accountId) return;
 
         const reversal = await createTaxReversal({

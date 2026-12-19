@@ -9,7 +9,7 @@ import { planPricing } from "@/lib/plans";
 
 export const metadata: Metadata = {
   title: "Markii — Build an online store for shoppers and AI agents",
-  description: "Sell physical goods, downloads and memberships. Design your storefront, manage orders and take payments through your own Stripe account.",
+  description: "Sell physical goods, downloads and memberships. Design your storefront, manage orders and take payments through your own Stripe account or Markii Payments.",
 };
 
 const examples = [
@@ -99,10 +99,10 @@ export default function Home() {
         <div className="mx-auto grid max-w-5xl gap-8 px-6 py-14 md:grid-cols-2 md:py-20">
           <div>
             <h2 className="text-3xl leading-tight font-semibold tracking-[-0.035em] text-balance sm:text-4xl">
-              Keep your Stripe account.
+              Bring your Stripe account, or let us open one.
             </h2>
             <p className="mt-4 max-w-sm leading-7 text-foreground/75">
-              Card payments go straight to your Stripe account, at Stripe’s usual rates. Markii never holds your money or adds to Stripe’s fees.
+              No Stripe account? Set up Markii Payments from your dashboard. Either way, Stripe pays you directly and charges its usual fees. Markii never holds your money, and our price is the same.
             </p>
           </div>
           <div>

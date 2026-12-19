@@ -20,7 +20,7 @@ export const features = [
     items: [
       ["Catalog and inventory", "Import from CSV, Shopify or WooCommerce. Set prices and stock by variant, group products into collections and offer required or optional add-ons."],
       ["Downloads and memberships", "Deliver files through private download links, assign license keys from your own supply and sell one-time or recurring access to members-only content."],
-      ["Payments and orders", "Take cards through your own Stripe account. Set discounts, taxes and shipping rates, then manage orders, tracking and refunds in the dashboard."],
+      ["Payments and orders", "Take cards through your own Stripe account, or through Markii Payments if you don’t have one. Set discounts, taxes and shipping rates, then manage orders, tracking and refunds in the dashboard."],
     ],
   },
   {

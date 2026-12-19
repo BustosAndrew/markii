@@ -61,7 +61,7 @@ export const GET = orgHandler(
       mode: "connect_standard",
       note:
         "You keep your own Stripe account, rates, dashboard, and payouts. Markii never sees your " +
-        "secret key, takes no cut of your payments, and never holds your funds.",
+        "secret key, takes nothing out of your payments, and never holds your funds.",
     });
   },
   { permission: "org.write" },

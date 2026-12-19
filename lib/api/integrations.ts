@@ -18,9 +18,9 @@ export type GoogleIntegration = {
 
 export type StripeIntegration = {
   status: IntegrationStatus;
-  /** Connect Standard (D4) — the merchant keeps their own account. */
-  mode: "connect_standard";
-  /** The merchant's own `acct_…`. Never a key; Markii is never given one. */
+  /** Their own account (D4), or the one Markii opened for them (D56). */
+  mode: "connect_standard" | "managed";
+  /** The merchant's `acct_…`. Never a key; Markii is never given one. */
   accountId: string | null;
   /**
    * **The gate for offering the card rail.** Connected is not the same as able

@@ -76,7 +76,8 @@ export const POST = handler(async (req, { params }) => {
       throw shopperConflict("noPaymentAttached");
     }
     const connection = await getIntegration(site.orgId, "stripe");
-    const accountId = connection?.config.accountId;
+    /** The account the intent was opened on; the store may have moved since (D56). */
+    const accountId = session.stripeAccountId ?? connection?.config.accountId;
     if (!accountId) {
       throw shopperConflict("stripeDisconnected");
     }

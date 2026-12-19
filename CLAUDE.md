@@ -82,6 +82,18 @@ the merchant's own account** (`lib/payments/stripe-charges.ts`), server-side ver
 `refund_application_fee` — it is never in the funds flow (D4). `orders.paymentReference` is the
 rail-neutral link back to the charge; `txHash` stays x402-only.
 
+**Markii Payments is built as of 2026-12-18 (D56, `docs/API.md` §8) — migration 0060 is applied.**
+Opening the account, its embedded screens and a refund after a move have run against Stripe in test
+mode; **a completed verification and a payment on such an account have not** (Stripe collects the
+details in its own form, so no test can). For a merchant with no Stripe account, Markii
+opens one (`lib/payments/managed.ts`) with Stripe setting the fee and **Stripe carrying losses**; it is
+still direct charges, no application fee, never pooled funds. Never change those `controller` values
+without the owner: `losses.payments: application` makes Markii liable for every merchant's chargebacks.
+**An org can now change Stripe accounts, so anything touching a past payment uses
+`paymentAccount(orgId, row.stripeAccountId)`** (`lib/payments/accounts.ts`), never the connected account.
+**An action that writes an integration passes `ctx.db`** to `upsertIntegration`: without it the write
+escapes the transaction, which let a *dry run* of `payments.connectRail` change the payout wallet.
+
 **Phase B is built — subscription billing and threshold-fee invoicing both** (this heading said
 invoicing was not until 2026-11-26, two paragraphs above the one describing it). The threshold fee engine,
 meter, plan catalog, entitlements, and period-close assessments are live (`lib/billing/`), as is the
@@ -1078,8 +1090,8 @@ beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
 ## Infrastructure (decided — `docs/DECISIONS.md`)
 
 **Supabase** for database, auth, and file storage (replaces Neon; migrate before Phase A, schema
-unchanged). **Stripe Connect Standard** — merchants keep their own account; Markii never takes an
-`application_fee_amount`. **FSL-1.1-ALv2** licence: public source, self-hostable, no
+unchanged). **Stripe Connect** — merchants bring their own account (Standard) or have Markii open one
+(D56); Markii never takes an `application_fee_amount`. **FSL-1.1-ALv2** licence: public source, self-hostable, no
 resale-as-a-service — **except the builder's renderer package, which is Apache 2.0** now that it is split
 out of `lib/builder/` (D53), because a store's Next.js export ships it. Only drawing code goes in it. Authorization lives in the action registry, **never** Postgres RLS — but
 enable RLS deny-by-default anyway, and never expose the service-role key to the browser.

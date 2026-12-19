@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { orgHandler } from "@/lib/auth/handler";
 import { getIntegration, upsertIntegration } from "@/lib/integrations";
+import { forgetAccountObjects } from "@/lib/payments/accounts";
 import { exchangeCode, fetchAccount } from "@/lib/payments/connect";
+import { db } from "@/lib/db";
 
 /** How long a started OAuth flow stays valid. Long enough to read Stripe's forms. */
 const STATE_TTL_MS = 30 * 60 * 1000;
@@ -72,6 +74,9 @@ export const GET = orgHandler(
     const rest = { ...(existing?.config ?? {}) };
     delete rest.oauthState;
     delete rest.oauthStateAt;
+
+    /** A different account than before: its Prices and Customers do not exist there (D56). */
+    if (rest.accountId !== exchanged.accountId) await forgetAccountObjects(db, orgId);
 
     await upsertIntegration(
       orgId,

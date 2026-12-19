@@ -14,7 +14,7 @@ The target merchant is one who finds Shopify or Squarespace too expensive for th
 
 ## Product Purpose
 
-Markii is a **commerce platform** in the Shopify/Squarespace category: a merchant builds a store with a drag-and-drop site builder, manages catalog and inventory, sells to human shoppers through a real checkout, and gets paid through their own payment provider.
+Markii is a **commerce platform** in the Shopify/Squarespace category: a merchant builds a store with a drag-and-drop site builder, manages catalog and inventory, sells to human shoppers through a real checkout, and gets paid through their own payment provider or Markii Payments.
 
 Two things separate it from the incumbents:
 
@@ -36,7 +36,7 @@ A commerce platform, not an AI product and not a crypto storefront builder. The 
 
 - Merchants work in a Next.js admin dashboard (`/dashboard/*`); shoppers and AI agents hit multi-tenant storefronts on subdomains or custom domains.
 - Catalog entry via CSV upload, URL scrape (Shopify / WooCommerce / fallback), or manual forms.
-- Payments settle through the merchant's own provider (Stripe Connect and peers). Markii never holds merchant funds and never marks up processor fees.
+- Payments settle to the merchant through their own provider (Stripe Connect and peers), or through Markii Payments, a Stripe account Markii opens for them (D56). Markii never holds merchant funds and never marks up processor fees.
 - **Today:** no auth, single-tenant, agent-only checkout. Phase A adds organizations/staff/roles and re-scopes every route; Phase C adds human cart and checkout. Both are prerequisites for real merchants.
 
 ## Capabilities and Constraints
