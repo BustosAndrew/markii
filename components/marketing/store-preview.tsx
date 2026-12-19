@@ -4,9 +4,9 @@ import { useState } from "react";
 import { Bot, ShoppingBag } from "lucide-react";
 import { THEMES, type ThemeTokens } from "@markii/renderer/themes";
 import { cn } from "@/lib/utils";
-import { Lamp } from "./lamp";
+import { Lamp, type LampFinish } from "./lamp";
 
-type Variant = { finish: string; color: string; displayPrice: string; excerpt: string };
+type Variant = { finish: LampFinish; color: string; displayPrice: string; excerpt: string };
 
 const choice = "flex min-h-10 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-3";
 
@@ -27,8 +27,8 @@ export function ProductPreview({ name, variants }: { name: string; variants: Var
         </div>
       </figcaption>
       <div className="grid items-center bg-foreground">
-        <div className={cn("col-start-1 row-start-1 self-stretch [&>svg]:h-full", agent && "invisible")}>
-          <Lamp color={variant.color} finish={variant.finish} />
+        <div className={cn("col-start-1 row-start-1 min-w-0 self-stretch", agent && "invisible")}>
+          <Lamp finish={variant.finish} />
         </div>
         <div className={cn("col-start-1 row-start-1 min-w-0 p-3 text-sm text-white lg:p-6", !agent && "invisible")}>
           <p className="mb-2 font-medium">Variant data · JSON-LD excerpt</p>
@@ -87,8 +87,8 @@ export function ThemePreview({ name, variant }: { name: string; variant: Variant
           Milo
         </div>
         <div className={cn("grid items-center", split && "grid-cols-[55%_1fr] gap-3 px-4 pb-5")}>
-          <div style={{ borderRadius: theme.radius }} className={cn("overflow-hidden", split && "grid aspect-[3/4] place-items-center [&>svg]:w-[200%]")}>
-            <Lamp color={variant.color} finish={variant.finish} />
+          <div style={{ borderRadius: theme.radius }} className={cn("overflow-hidden", split && "aspect-[5/6]")}>
+            <Lamp finish={variant.finish} />
           </div>
           <div className={cn("py-4", !split && "flex flex-wrap items-baseline justify-between gap-1 px-5")}>
             <p className="text-xl font-medium" style={{ fontFamily: theme.fontDisplay }}>{name}</p>

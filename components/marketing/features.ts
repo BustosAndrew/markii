@@ -1,7 +1,7 @@
 import { Boxes, ChartNoAxesCombined, FlaskConical, PanelsTopLeft, Store, Workflow } from "lucide-react";
 
-// The navigation and the public feature directory share availability and anchors.
-export const currentFeatures = [
+// Keep the menu and directory in the same order, with the same deep links.
+export const features = [
   {
     id: "storefront",
     title: "Store builder",
@@ -23,6 +23,14 @@ export const currentFeatures = [
     ],
   },
   {
+    id: "channels",
+    title: "Channel management",
+    icon: Boxes,
+    items: [
+      ["Product listings", "We plan to bring channel listings and connection status together so you can see where each product appears and which connections need attention."],
+    ],
+  },
+  {
     id: "agents",
     title: "AI and developer tools",
     icon: Workflow,
@@ -32,25 +40,20 @@ export const currentFeatures = [
       ["API and MCP", "Connect developer tools using scoped tokens. Set staff permissions by role and store, and review action history in the audit log."],
     ],
   },
-];
-
-export const plannedFeatures = [
-  {
-    id: "channels",
-    title: "Channel management",
-    icon: Boxes,
-    description: "A central place to manage where your products appear and see which connections need attention.",
-  },
   {
     id: "test-lab",
     title: "Agent Test Lab",
     icon: FlaskConical,
-    description: "A way to test how a shopping agent finds a product, understands its options and gets to checkout.",
+    items: [
+      ["Shopping simulations", "We plan to let you test how an AI shopping agent finds a product, understands its options and gets to checkout."],
+    ],
   },
   {
     id: "funnel",
     title: "Conversion analytics",
     icon: ChartNoAxesCombined,
-    description: "A view of the steps between discovery and purchase, including where shoppers and agents drop off.",
+    items: [
+      ["Purchase journey", "We plan to show the steps between discovery and purchase so you can see where shoppers and agents drop off."],
+    ],
   },
 ];

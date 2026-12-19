@@ -1,222 +1,135 @@
 import type { Metadata } from "next";
-import { Check } from "lucide-react";
-import { ButtonLink } from "@/components/ui/button";
+import Link from "next/link";
+import { ArrowRight, Check } from "lucide-react";
+import { formatMinor } from "@markii/renderer/money";
+import { Lamp } from "@/components/marketing/lamp";
+import { NextStep } from "@/components/marketing/next-step";
+import { PlanComparison } from "@/components/marketing/plan-comparison";
+import { exampleLamp } from "@/components/marketing/store-example";
+import { computeThresholdFee } from "@/lib/billing/fees";
+import { planCatalog } from "@/lib/plans";
 
 export const metadata: Metadata = {
   title: "Pricing — Markii",
-  description:
-    "Markii plans from $15/mo. Bring your own payment provider with 0% platform fee. Threshold fees only after you grow.",
+  description: "Compare monthly and yearly plans, storefront limits and fees on physical and digital sales. Try Markii for one month without a credit card.",
 };
-
-const plans = [
-  {
-    id: "starter",
-    name: "Starter",
-    annual: 15,
-    monthly: 19,
-    stores: "1 storefront",
-    threshold: "$1k",
-    physical: "1.5%",
-    digital: "3%",
-    highlight: false,
-  },
-  {
-    id: "growth",
-    name: "Growth",
-    annual: 39,
-    monthly: 49,
-    stores: "3 storefronts",
-    threshold: "$50k",
-    physical: "0.5%",
-    digital: "1.5%",
-    highlight: true,
-  },
-  {
-    id: "scale",
-    name: "Scale",
-    annual: 99,
-    monthly: 129,
-    stores: "10 storefronts",
-    threshold: "$100k",
-    physical: "0.25%",
-    digital: "0.5%",
-    highlight: false,
-  },
-] as const;
 
 const included = [
   "Unlimited staff seats",
-  "0% Markii fee on any payment provider — every plan, forever",
-  "Physical and digital metered separately, each against its own threshold",
-  "Agent-legible storefronts (HTML, JSON-LD, llms.txt, agent.md)",
-  "API + MCP access",
-  "Dispute inbox",
-  "Threshold meter on every plan",
+  "Store builder with live preview",
+  "Product data AI shopping agents can read",
+  "Digital delivery and memberships",
+  "API and MCP access",
+  "Separate sales meters for physical and digital goods",
 ];
 
-const addOns = [
-  {
-    name: "Agent Ops",
-    price: "Unavailable",
-    note: "Not for purchase — the product does not exist yet.",
-  },
-  {
-    name: "Chargeback Assist",
-    price: "Unavailable",
-    note: "Included on Scale when it ships; purchase is refused until then.",
-  },
-  { name: "Extra storefront", price: "$9/mo", note: "Beyond plan limit" },
-];
+function FeeExample() {
+  const starter = planCatalog().find((plan) => plan.planId === "starter")!;
+  const lamp = exampleLamp.variants[0];
+  const money = (minor: number) => formatMinor(minor, exampleLamp.currency);
+  // First month of sales: the period and the trailing 12 months are identical.
+  const quantity = 12;
+  const sales = lamp.priceMinor * quantity;
+  const { billableMinor, feeMinor } = computeThresholdFee({
+    periodNetSalesMinor: sales,
+    t12NetSalesMinor: sales,
+    thresholdMinor: starter.gmvThresholdMinor,
+    overageRateBps: starter.overageRateBps.physical,
+  });
+
+  return (
+    <figure className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-md sm:p-7">
+      <figcaption className="text-sm font-medium text-foreground/75">Example · First month on Starter</figcaption>
+      <div className="my-5 flex items-center gap-4">
+        <div aria-hidden="true" className="w-24 shrink-0 overflow-hidden rounded-[var(--radius-control)]">
+          <Lamp finish={lamp.title} thumbnail />
+        </div>
+        <div>
+          <p className="font-semibold tracking-tight">{exampleLamp.name}</p>
+          <p className="text-sm text-foreground/75">{quantity} sold at {money(lamp.priceMinor)} each</p>
+        </div>
+      </div>
+      <dl className="space-y-3 text-sm tabular-nums">
+        {([
+          ["Physical sales", sales],
+          ["Physical threshold", starter.gmvThresholdMinor],
+          ["Sales above threshold", billableMinor],
+        ] as const).map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-3">
+            <dt className="text-foreground/75">{label}</dt>
+            <dd>{money(value)}</dd>
+          </div>
+        ))}
+        <div className="flex items-baseline justify-between gap-3 border-t border-dashed border-border pt-4 font-semibold">
+          <dt>Markii sales fee ({starter.overageRateBps.physical / 100}%)</dt>
+          <dd className="text-xl tracking-tight">{money(feeMinor)}</dd>
+        </div>
+      </dl>
+    </figure>
+  );
+}
 
 export default function PricingPage() {
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 pt-14 pb-20">
-      <p className="text-sm font-medium text-brand">Pricing</p>
-      <h1 className="mt-2 max-w-2xl text-4xl font-semibold tracking-[-0.04em] text-balance text-foreground sm:text-5xl">
-        Grow first. Pay fees later.
-      </h1>
-      <p className="mt-4 max-w-2xl text-lg leading-8 text-muted">
-        Lower monthly than the $29 market cluster. Bring your own processor with
-        no platform penalty — ever, on any plan. Markii&apos;s own fee starts
-        only after you pass your plan&apos;s annual threshold, and then applies
-        only to the sales above it. Physical and digital are metered separately,
-        each against its own threshold.
-      </p>
-      <p className="mt-3 text-xs text-muted-soft">
-        Current Markii pricing. Competitor sources last verified 2026-07-29.
-      </p>
+    <>
+      <section className="mx-auto max-w-5xl px-6 pt-14 pb-16 sm:pt-20">
+        <div className="mx-auto max-w-2xl text-center">
+          <h1 className="text-4xl leading-[1.08] font-semibold tracking-[-0.04em] text-balance sm:text-6xl">
+            Start with a{" "}
+            <span className="relative inline-block whitespace-nowrap">
+              free month.
+              <svg aria-hidden="true" viewBox="0 0 310 14" className="absolute inset-x-0 -bottom-[0.2em] w-full fill-brand">
+                <path d="M2 10Q130 -8 307 8Q311 9 308 12Q145 3 4 14Q0 14 2 10Z" />
+              </svg>
+            </span>
+          </h1>
+          <p className="mx-auto mt-7 max-w-xl text-lg leading-8 text-pretty text-foreground/75">
+            No credit card required. Choose a plan based on how many stores you run and how much you sell.
+          </p>
+        </div>
+        <PlanComparison />
+        <p className="mx-auto mt-5 max-w-2xl text-center text-sm leading-6 text-pretty text-foreground/75">
+          Prices in USD, before applicable taxes. Physical and digital net sales each have their own threshold, measured over the last 12 months.
+        </p>
+      </section>
 
-      <div className="mt-12 grid gap-4 lg:grid-cols-3">
-        {plans.map((plan) => (
-          <article
-            key={plan.id}
-            className={`flex flex-col rounded-[var(--radius-card)] border bg-surface p-6 ${
-              plan.highlight
-                ? "border-brand shadow-[var(--shadow-md)]"
-                : "border-border"
-            }`}
-          >
-            {plan.highlight ? (
-              <p className="text-xs font-medium tracking-wide text-brand uppercase">
-                Most teams
-              </p>
-            ) : (
-              <p className="text-xs font-medium tracking-wide text-muted-soft uppercase">
-                Plan
-              </p>
-            )}
-            <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
-              {plan.name}
+      <section className="border-y border-border-nav bg-surface">
+        <div className="mx-auto grid max-w-5xl items-center gap-8 px-6 py-14 md:grid-cols-2 md:py-20 lg:gap-20">
+          <div>
+            <h2 className="text-3xl leading-tight font-semibold tracking-[-0.035em] text-balance sm:text-4xl">
+              What happens when you cross a threshold?
             </h2>
-            <p className="mt-4">
-              <span className="text-4xl font-semibold tracking-tight text-foreground">
-                ${plan.annual}
-              </span>
-              <span className="text-sm text-muted">/mo</span>
+            <p className="mt-5 leading-7 text-foreground/75">
+              Markii charges a fee only on the part of that month’s sales above the threshold. You keep your plan, and there’s no fee on earlier sales.
             </p>
-            <p className="mt-1 text-sm text-muted">
-              billed yearly · ${plan.monthly}/mo monthly
+            <p className="mt-4 leading-7 text-foreground/75">
+              Sell lamps and downloadable plans to build them? The lamps count toward physical sales. The plans count toward digital sales, along with memberships.
             </p>
-            <ul className="mt-6 space-y-2 text-sm text-muted">
-              <li className="text-foreground">{plan.stores}</li>
-              <li>
-                Fee threshold{" "}
-                <span className="text-foreground">{plan.threshold}</span> T12,
-                counted separately for physical and digital
-              </li>
-              <li>
-                Above it:{" "}
-                <span className="text-foreground">{plan.physical}</span>{" "}
-                physical ·{" "}
-                <span className="text-foreground">{plan.digital}</span> digital
-              </li>
-            </ul>
-            <ButtonLink
-              href="/sign-up"
-              variant={plan.highlight ? "primary" : "secondary"}
-              className="mt-8 w-full"
-            >
-              Get started
-            </ButtonLink>
-          </article>
-        ))}
-      </div>
+            <p className="mt-4 leading-7 text-foreground/75">
+              Your subscription and payment processing fees are separate. Markii never adds a surcharge for using your own payment provider.
+            </p>
+          </div>
+          <FeeExample />
+        </div>
+      </section>
 
-      <section className="mt-16">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          On every plan
-        </h2>
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+      <section className="mx-auto grid max-w-5xl gap-7 border-b border-border px-6 py-14 sm:py-20 md:grid-cols-[2fr_3fr]">
+        <div>
+          <h2 className="text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">On every plan</h2>
+          <Link href="/features" className="mt-4 inline-flex items-center gap-2 font-medium text-brand hover:text-brand-hover">
+            Explore all features <ArrowRight size={16} />
+          </Link>
+        </div>
+        <ul className="grid gap-4 sm:grid-cols-2">
           {included.map((item) => (
-            <li
-              key={item}
-              className="flex items-start gap-2.5 text-sm leading-6 text-muted"
-            >
-              <Check className="mt-0.5 size-4 shrink-0 text-brand" />
-              <span>{item}</span>
+            <li key={item} className="flex items-start gap-2.5 leading-6 text-foreground/75">
+              <Check size={17} aria-hidden="true" className="mt-1 shrink-0 text-brand" />
+              {item}
             </li>
           ))}
         </ul>
       </section>
-
-      <section className="mt-16">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          Add-ons
-        </h2>
-        <ul className="mt-6 divide-y divide-border rounded-[var(--radius-card)] border border-border bg-surface">
-          {addOns.map((addon) => (
-            <li
-              key={addon.name}
-              className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-4"
-            >
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  {addon.name}
-                </p>
-                <p className="text-sm text-muted">{addon.note}</p>
-              </div>
-              <p className="font-mono text-sm tabular-nums text-foreground">
-                {addon.price}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="mt-16 max-w-2xl">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          How we compare — honestly
-        </h2>
-        <p className="mt-3 text-sm leading-6 text-muted">
-          Squarespace already offers 0% store fees from $29/mo Core — so
-          &ldquo;no transaction fees&rdquo; alone is parity, not advantage. The
-          gaps that matter: Shopify and BigCommerce charge up to{" "}
-          <strong className="font-medium text-foreground">2%</strong> for using
-          your own processor from the first sale; Squarespace takes up to{" "}
-          <strong className="font-medium text-foreground">5%</strong> on digital
-          goods until Advanced.
-        </p>
-        <p className="mt-3 text-sm leading-6 text-muted">
-          Markii charges{" "}
-          <strong className="font-medium text-foreground">0%</strong> for
-          bringing your own processor, on every plan, forever — that is the gap
-          we are built around, and the one nobody else closes. On digital goods
-          we charge{" "}
-          <strong className="font-medium text-foreground">3%</strong> above your
-          threshold at Starter, against Squarespace&apos;s 5% from the very
-          first sale. On physical goods Squarespace charges 0% from Core, so on
-          the platform fee alone they are cheaper than us there — what you get
-          back is the freedom to keep your own processor and its rates.
-          Competitor figures verified 2026-07-29 from first-party pricing pages.
-        </p>
-      </section>
-
-      <div className="mt-14 flex flex-wrap gap-3">
-        <ButtonLink href="/sign-up">Start selling</ButtonLink>
-        <ButtonLink href="/contact" variant="secondary">
-          Talk to us
-        </ButtonLink>
-      </div>
-    </div>
+      <NextStep />
+    </>
   );
 }

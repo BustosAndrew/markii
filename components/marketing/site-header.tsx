@@ -9,7 +9,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { getMe } from "@/lib/api/org";
 import { ApiClientError } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
-import { currentFeatures, plannedFeatures } from "./features";
+import { features } from "./features";
 
 const navLinks = [
   { href: "/pricing", label: "Pricing" },
@@ -132,23 +132,15 @@ function Navigation({ pathname }: { pathname: string }) {
             hidden={!featuresOpen}
             className="rounded-[var(--radius-card)] border border-border bg-surface p-3 sm:absolute sm:top-[calc(100%+8px)] sm:left-1/2 sm:max-h-[calc(100dvh-7rem)] sm:w-[min(36rem,95%)] sm:-translate-x-1/2 sm:overflow-y-auto sm:shadow-md"
           >
-            <div className="grid gap-4 sm:grid-cols-2">
-              {[
-                { label: "Current features", id: "current", links: currentFeatures },
-                { label: "Planned features", id: "planned", links: plannedFeatures },
-              ].map(({ label, id, links }) => (
-                <div key={id}>
-                  <Link href={`/features#${id}`} onClick={close} className="flex items-center gap-2 px-2 py-2 font-semibold text-foreground hover:text-brand">
-                    {label} <ArrowRight size={14} />
+            <ul className="grid sm:grid-cols-2 sm:gap-x-3">
+              {features.map(({ id, title, icon: Icon }) => (
+                <li key={id}>
+                  <Link href={`/features#${id}`} onClick={close} className="flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-2 hover:bg-hover-soft hover:text-foreground">
+                    <Icon size={16} aria-hidden="true" /> {title}
                   </Link>
-                  {links.map(({ id, title, icon: Icon }) => (
-                    <Link key={id} href={`/features#${id}`} onClick={close} className="flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-2 hover:bg-hover-soft hover:text-foreground">
-                      <Icon size={16} /> {title}
-                    </Link>
-                  ))}
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
             <Link href="/features" onClick={close} className="mt-2 flex items-center justify-between border-t border-border px-2 pt-3 pb-1 font-medium text-brand hover:text-brand-hover">
               Explore all features <ArrowRight size={16} />
             </Link>
