@@ -21,14 +21,14 @@ const tour = [
   {
     title: "Show AI agents what’s for sale",
     body: "A shopper sees photos, finishes and prices. An AI shopping agent can read the same product’s options, prices and availability as structured data on the page.",
-    detail: "Enable agent discovery to publish guides to your store. The readiness report flags issues like missing descriptions and unavailable products. It doesn’t guarantee a recommendation.",
+    detail: "Agent discovery is on by default and publishes guides to your store. The readiness report flags issues like missing descriptions and unavailable products. It doesn’t guarantee a recommendation.",
     link: "AI and developer tools",
     href: "/features#agents",
   },
   {
     title: "Take payment directly",
     body: "Connect Stripe to accept cards in your own account. You can also enable USDC payments through x402 for compatible agents buying eligible products priced in USD.",
-    detail: "Markii never holds your funds or charges extra for your choice of provider. Processing costs are separate from your subscription and any fees on sales above your plan’s thresholds.",
+    detail: "Markii never holds your money. Stripe charges its usual processing fees. Markii charges your subscription, plus a fee only on sales above your plan’s thresholds.",
     link: "View pricing",
     href: "/pricing",
   },

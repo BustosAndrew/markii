@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, Menu, X } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { getMe } from "@/lib/api/org";
 import { ApiClientError } from "@/lib/api/types";
@@ -130,13 +131,14 @@ function Navigation({ pathname }: { pathname: string }) {
           <div
             id="feature-links"
             hidden={!featuresOpen}
-            className="rounded-[var(--radius-card)] border border-border bg-surface p-3 sm:absolute sm:top-[calc(100%+8px)] sm:left-1/2 sm:max-h-[calc(100dvh-7rem)] sm:w-[min(36rem,95%)] sm:-translate-x-1/2 sm:overflow-y-auto sm:shadow-md"
+            className="rounded-[var(--radius-card)] border border-border bg-surface p-3 sm:absolute sm:top-[calc(100%+8px)] sm:left-1/2 sm:max-h-[calc(100dvh-7rem)] sm:w-[min(38rem,95%)] sm:-translate-x-1/2 sm:overflow-y-auto sm:shadow-md"
           >
             <ul className="grid sm:grid-cols-2 sm:gap-x-3">
-              {features.map(({ id, title, icon: Icon }) => (
+              {features.map(({ id, title, icon: Icon, comingSoon }) => (
                 <li key={id}>
                   <Link href={`/features#${id}`} onClick={close} className="flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-2 hover:bg-hover-soft hover:text-foreground">
                     <Icon size={16} aria-hidden="true" /> {title}
+                    {comingSoon && <Badge className="ml-auto shrink-0 px-2 text-[11px] text-foreground/70">Coming soon</Badge>}
                   </Link>
                 </li>
               ))}

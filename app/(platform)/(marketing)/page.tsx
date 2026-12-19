@@ -102,7 +102,7 @@ export default function Home() {
               Keep your Stripe account.
             </h2>
             <p className="mt-4 max-w-sm leading-7 text-foreground/75">
-              Card payments go directly to you. Stripe’s processing fees apply. Markii adds no surcharge for using your own provider.
+              Card payments go straight to your Stripe account, at Stripe’s usual rates. Markii never holds your money or adds to Stripe’s fees.
             </p>
           </div>
           <div>

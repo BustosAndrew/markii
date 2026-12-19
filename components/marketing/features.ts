@@ -1,6 +1,7 @@
 import { Boxes, ChartNoAxesCombined, FlaskConical, PanelsTopLeft, Store, Workflow } from "lucide-react";
 
 // Keep the menu and directory in the same order, with the same deep links.
+// `comingSoon` labels an area in both places. Remove it when the area ships.
 export const features = [
   {
     id: "storefront",
@@ -26,6 +27,7 @@ export const features = [
     id: "channels",
     title: "Channel management",
     icon: Boxes,
+    comingSoon: true,
     items: [
       ["Product listings", "We plan to bring channel listings and connection status together so you can see where each product appears and which connections need attention."],
     ],
@@ -35,7 +37,7 @@ export const features = [
     title: "AI and developer tools",
     icon: Workflow,
     items: [
-      ["Shopping agents", "Product pages include structured prices and availability. Turn on agent discovery to publish store guides, and optionally accept USDC through x402 for eligible USD purchases."],
+      ["Shopping agents", "Product pages include structured prices and availability. Agent discovery is on by default and publishes guides to your store. You can also accept USDC through x402 for eligible USD purchases."],
       ["Merchant assistants (beta)", "Ask setup questions, review catalog edits before they’re applied or have the brand agent edit a draft. You decide when to publish. Usage limits apply."],
       ["API and MCP", "Connect developer tools using scoped tokens. Set staff permissions by role and store, and review action history in the audit log."],
     ],
@@ -44,6 +46,7 @@ export const features = [
     id: "test-lab",
     title: "Agent Test Lab",
     icon: FlaskConical,
+    comingSoon: true,
     items: [
       ["Shopping simulations", "We plan to let you test how an AI shopping agent finds a product, understands its options and gets to checkout."],
     ],
@@ -52,6 +55,7 @@ export const features = [
     id: "funnel",
     title: "Conversion analytics",
     icon: ChartNoAxesCombined,
+    comingSoon: true,
     items: [
       ["Purchase journey", "We plan to show the steps between discovery and purchase so you can see where shoppers and agents drop off."],
     ],

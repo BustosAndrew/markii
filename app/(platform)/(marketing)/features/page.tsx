@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
 import { features } from "@/components/marketing/features";
 import { NextStep } from "@/components/marketing/next-step";
+import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = {
@@ -25,11 +26,14 @@ export default function FeaturesPage() {
         </div>
 
         <div className="mt-12">
-          {features.map(({ id, title, icon: Icon, items }) => (
+          {features.map(({ id, title, icon: Icon, items, comingSoon }) => (
             <section key={id} id={id} className="grid scroll-mt-28 gap-6 border-t border-border py-9 last:pb-0 md:grid-cols-[1fr_2fr] md:gap-12">
-              <h2 className="flex items-start gap-3 text-xl font-semibold tracking-tight">
-                <Icon aria-hidden="true" className="mt-1 shrink-0" size={21} /> {title}
-              </h2>
+              <div>
+                <h2 className="flex items-start gap-3 text-xl font-semibold tracking-tight">
+                  <Icon aria-hidden="true" className="mt-1 shrink-0" size={21} /> {title}
+                </h2>
+                {comingSoon && <Badge className="mt-2 ml-8 text-foreground/70">Coming soon</Badge>}
+              </div>
               <dl className="space-y-6">
                 {items.map(([name, description]) => (
                   <div key={name}>

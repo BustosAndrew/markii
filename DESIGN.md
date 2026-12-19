@@ -110,7 +110,7 @@ Geist Sans / Geist Mono (existing Next font setup) for Operate clarity. Hierarch
 
 - Dashboard: fixed sidebar (`#FFFFFF`) + top bar (`#FAFAFA`, bottom border `#ECECEC`, no shadow). Content max-width comfortable for tables; generous page padding.
 - Active nav: left (or bottom) border accent `#C9184A` — not a filled pill.
-- Landing hero: huge whitespace; logo dominant; one sentence; primary + secondary CTA; almost no color beyond logo and primary button.
+- Marketing: one `max-w-5xl` column with 24px side padding; full-width bands alternate canvas and white, split by `#ECECEC` rules. See *Marketing pages* below.
 - Cards 16px radius; avoid card-for-decoration — use cards for interactive/data containers in Operate mode.
 
 ## Elevation & Depth
@@ -144,6 +144,39 @@ No glow, no multi-layer dramatic shadows.
 - **Diff card:** use before/after or proposed-change comparisons without implying the change is already applied.
 - **Coming soon:** use the honest planned-state empty for any contracted API surface that is not live yet.
 - **Preview panes:** sandboxed iframe for storefront HTML; monospace panes for `llms.txt` / `agent.md`.
+
+## Marketing pages
+
+Home, overview, features, pricing, and contact. Same tokens as the dashboard, with larger type and
+more space. Shared pieces live in `components/marketing/`.
+
+- **Hero:** the product leads, not the logo. Home and overview pair the headline with an interactive
+  example store; pricing centers the headline over the plans; contact sits beside its form; features
+  opens on the headline alone. Where there is a CTA pair, it is one primary and one secondary.
+- **Type:** headlines are Geist semibold at `-0.04em`, roughly 36–68px by page and viewport; section
+  headings are 30–36px at `-0.035em`. Body copy is `foreground` at 75% and small print at 70%, not
+  `text-muted`, so it stays readable at length.
+- **Brush underline:** a hand-drawn `brand-primary` stroke under one phrase of the headline, on home
+  and pricing only. It is the one decorative use of the accent; never more than one per page.
+- **Links:** standalone text links are `brand-primary`, medium weight, with a trailing arrow.
+- **Example product:** every demo uses the same Milo table lamp (Cherry, Olive, Ink), defined once in
+  `store-example.tsx` and always labeled as an example. The agent view shows output from the real
+  structured-data serializer, and the theme switcher reads the real storefront themes. Photography
+  is warm, sunlit, and neutral so the product carries the color.
+- **Plan comparison:** one bordered card split into three columns, not three floating cards, with a
+  Monthly / Yearly toggle. Yearly always shows the actual annual charge beside the monthly
+  equivalent. Prices, thresholds, and fees are read from `lib/plans.ts` and the fee engine, never
+  typed into a page.
+- **Directory and tour rows:** heading on the left, detail on the right, divided by rules. No card
+  grid.
+- **Unbuilt features:** a neutral `Badge` reading “Coming soon”, in the header menu and on the
+  features page alike, driven by `comingSoon` in `features.ts`. Never list one without the label.
+- **Header:** a floating white pill with a Features disclosure menu, collapsing to a menu button
+  below 640px. Escape closes it and returns focus to the button that opened it.
+- **Closing section:** every page except contact ends with `NextStep` — small logo, one question,
+  primary and secondary CTA.
+- **Motion:** color transitions, the logo's blink, and the slow background drift. No entrance
+  animations.
 
 ## AI-layer patterns (readiness, channels, test lab)
 
