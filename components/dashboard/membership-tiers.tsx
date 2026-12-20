@@ -8,6 +8,7 @@ import {
   deleteMembershipTier,
   grantMembership,
   revokeMembership,
+  updateMembershipTier,
   type MembershipTier,
 } from "@/lib/api/memberships";
 import { ApiClientError } from "@/lib/api/types";
@@ -46,6 +47,9 @@ export function MembershipTiers({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<MembershipTier | null>(null);
+  const [editing, setEditing] = useState<{ id: number; name: string; description: string } | null>(
+    null,
+  );
 
   const [name, setName] = useState("");
   const [siteId, setSiteId] = useState<number | null>(selectedSiteId ?? sites[0]?.id ?? null);
@@ -121,7 +125,17 @@ export function MembershipTiers({
                         <Badge variant="neutral">Manual only</Badge>
                       )}
                     </td>
-                    <td className="py-3 text-right">
+                    <td className="whitespace-nowrap py-3 text-right">
+                      <Button
+                        variant="ghost"
+                        disabled={busy !== null}
+                        aria-label={`Edit ${t.name}`}
+                        onClick={() =>
+                          setEditing({ id: t.id, name: t.name, description: t.description ?? "" })
+                        }
+                      >
+                        Edit
+                      </Button>
                       <Button
                         variant="secondary"
                         disabled={busy !== null}
@@ -136,6 +150,54 @@ export function MembershipTiers({
             </table>
           </div>
         )}
+
+        {editing ? (
+          <form
+            className="mt-5 flex flex-wrap items-end gap-2 border-t border-border pt-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = editing.name.trim();
+              if (!value) return;
+              void run("edit", async () => {
+                await updateMembershipTier({
+                  tierId: editing.id,
+                  name: value,
+                  description: editing.description.trim() || null,
+                });
+                setEditing(null);
+              });
+            }}
+          >
+            <div>
+              <Label htmlFor="tier-edit-name">Tier name</Label>
+              <Input
+                id="tier-edit-name"
+                value={editing.name}
+                maxLength={120}
+                disabled={busy !== null}
+                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                className="mt-1.5 w-56"
+              />
+            </div>
+            <div>
+              <Label htmlFor="tier-edit-description">Description (optional)</Label>
+              <Input
+                id="tier-edit-description"
+                value={editing.description}
+                maxLength={2000}
+                disabled={busy !== null}
+                onChange={(e) => setEditing({ ...editing, description: e.target.value })}
+                className="mt-1.5 w-80"
+              />
+            </div>
+            <Button type="submit" disabled={busy !== null || !editing.name.trim()}>
+              {busy === "edit" ? "Saving…" : "Save tier"}
+            </Button>
+            <Button variant="ghost" disabled={busy !== null} onClick={() => setEditing(null)}>
+              Cancel
+            </Button>
+          </form>
+        ) : null}
 
         <form
           className="mt-5 flex flex-wrap items-end gap-2 border-t border-border pt-5"
@@ -200,7 +262,7 @@ export function MembershipTiers({
           removing
             ? `This removes ${removing.activeMemberCount} active membership${
                 removing.activeMemberCount === 1 ? "" : "s"
-              }` +
+              } and cancels any that renew, with no refund` +
               (removing.gatedProductCount > 0
                 ? `, and ${removing.gatedProductCount} product${
                     removing.gatedProductCount === 1 ? "" : "s"
@@ -239,6 +301,7 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<Customer | null>(null);
 
   async function act(key: string, fn: () => Promise<unknown>, done: string) {
     setBusy(key);
@@ -362,13 +425,7 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
                     <Button
                       variant="secondary"
                       disabled={busy !== null || !tierId}
-                      onClick={() =>
-                        void act(
-                          `revoke-${c.id}`,
-                          () => revokeMembership({ customerId: c.id, tierId }),
-                          `Revoked for ${c.email}.`,
-                        )
-                      }
+                      onClick={() => setRevoking(c)}
                     >
                       {busy === `revoke-${c.id}` ? "Revoking…" : "Revoke"}
                     </Button>
@@ -382,6 +439,32 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
 
       {notice ? <p className="mt-3 text-sm text-success-text">{notice}</p> : null}
       {error ? <FieldError>{error}</FieldError> : null}
+
+      <ConfirmDialog
+        open={revoking !== null}
+        danger
+        title="Revoke this membership?"
+        description={
+          revoking
+            ? `${revoking.email} loses ${tiers.find((t) => t.id === tierId)?.name ?? "this tier"} now. ` +
+              "If it renews, the subscription is cancelled so they are not charged again. Nothing already " +
+              "paid is refunded, and granting it back does not restart the subscription."
+            : ""
+        }
+        confirmLabel="Revoke"
+        onClose={() => setRevoking(null)}
+        onConfirm={() => {
+          const target = revoking;
+          setRevoking(null);
+          if (target) {
+            void act(
+              `revoke-${target.id}`,
+              () => revokeMembership({ customerId: target.id, tierId }),
+              `Revoked for ${target.email}.`,
+            );
+          }
+        }}
+      />
     </section>
   );
 }

@@ -451,6 +451,9 @@ by Postgres when a second row tries to verify the same host.
 Cascades: deletes the site's categories, products, and traffic; orders are kept (site
 reference nulled) for financial history. → `{ "deleted": true, "id": 1 }`
 
+**Recurring memberships are cancelled at Stripe first**, and the delete is refused (`409`,
+`renewal_not_stopped`) if Stripe cannot confirm (§18.9).
+
 **Also detaches a verified custom domain from the hosting platform.** The row that named the
 hostname is gone after this, so nothing later could ever release it — it would stay bound to
 Markii's Vercel project, consuming its allowance and blocking the merchant from using that hostname
@@ -3063,7 +3066,24 @@ intended.
 | `memberships.updateTier` | `commerce.write` | low | Name and description only |
 | `memberships.deleteTier` | `commerce.write` | **high** | `products.requires_tier_id` is `on delete set null`, so this **ungates every product behind it** — paid-for content silently becomes public. The result reports `productsUngated` so a confirmation can say it beforehand. **Refused with `409 tier_gates_content` `{ posts, pages }`** while a members-only post or page names the tier (2026-11-26) |
 | `memberships.grant` | `commerce.write` | medium | Grants or extends. Refuses a tier from a different store than the customer |
-| `memberships.revoke` | `commerce.write` | medium | Access stops immediately; the record survives so history still shows they held it |
+| `memberships.revoke` | `commerce.write` | medium | Access stops immediately; the record survives so history still shows they held it. A recurring one is cancelled at Stripe first (below) |
+
+### Taking away a recurring membership ends its subscription (2026-12-19)
+
+`memberships.revoke`, `memberships.deleteTier`, `customers.delete` and `DELETE /api/sites/:idOrSlug`
+each cancel the Stripe subscriptions behind the memberships they remove, **before** removing anything
+(`endRenewals`, `lib/commerce/membership-renewals.ts`). They used to change Markii's row only: the
+shopper kept being charged, and after a revoke the next `invoice.paid` gave the access back. The first
+three answer `renewalsEnded`; a dry run counts them and calls nothing.
+
+**Cancelled now, not at period end**, unlike a member stopping their own renewal: the access is going,
+and a payment Stripe is already retrying must not succeed and reinstate it. **Nothing already paid is
+refunded.** If Stripe cannot confirm, `409` with `details.reason: "renewal_not_stopped"` and nothing is
+removed; subscriptions that did end stay ended, so a retry finishes the rest. **Anything new that deletes
+a `customer_memberships` row, or a parent of one, must call it too.**
+
+Subscribing again clears `renewalCanceledAt`, which belonged to the old subscription. Left set, the
+member was told the new one did not renew and could not stop it.
 
 ### Refunds
 

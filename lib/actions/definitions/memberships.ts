@@ -9,6 +9,7 @@ import {
   sites,
 } from "../../db";
 import { contentGatedByTier, extendedEndsAt, membershipStatus } from "../../commerce/memberships";
+import { endRenewals } from "../../commerce/membership-renewals";
 import { ownSites, siteScope } from "../../tenancy";
 import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
@@ -206,6 +207,9 @@ export const deleteTier = defineAction({
       .from(customerMemberships)
       .where(eq(customerMemberships.tierId, tier.id));
 
+    /** Before the delete: the cascade takes the subscription ids with it. */
+    const { renewalsEnded } = await endRenewals(ctx.actor.orgId!, { tierId: tier.id }, ctx);
+
     await ctx.db.delete(membershipTiers).where(eq(membershipTiers.id, tier.id));
 
     ctx.recordDiff({
@@ -222,6 +226,7 @@ export const deleteTier = defineAction({
       /** Stated so the caller can warn rather than discover it afterwards. */
       productsUngated: gated.length,
       membershipsRemoved: members.length,
+      renewalsEnded,
     };
   },
 });
@@ -354,8 +359,9 @@ export const grantMembership = defineAction({
 export const revokeMembership = defineAction({
   id: "memberships.revoke",
   description:
-    "End a customer's membership now. Their access stops immediately; the record is kept so the " +
-    "history still shows they held it.",
+    "End a customer's membership now. Their access stops immediately and a recurring membership is " +
+    "cancelled at Stripe, so they are not charged again; nothing already paid is refunded. The " +
+    "record is kept so the history still shows they held it.",
   input: z
     .object({
       customerId: z.number().int().positive(),
@@ -366,6 +372,7 @@ export const revokeMembership = defineAction({
   /**
    * Medium rather than high: it takes access away from one person and a grant
    * puts it straight back, unlike `deleteTier`, which ungates a whole catalog.
+   * A grant does not restart a subscription this ended; the shopper buys again.
    */
   riskTier: "medium",
   /**
@@ -394,7 +401,23 @@ export const revokeMembership = defineAction({
       .limit(1);
     if (!current) throw notFound("Membership");
 
+    /**
+     * Ahead of the already-revoked answer below, so revoking again also repairs
+     * a membership revoked before this existed and still being charged for.
+     */
+    const { renewalsEnded } = await endRenewals(ctx.actor.orgId!, { membershipId: current.id }, ctx);
+
     const now = new Date();
+    if (renewalsEnded > 0) {
+      current.renewalCanceledAt = now;
+      ctx.recordDiff({
+        entity: "customer_membership",
+        entityId: String(current.id),
+        path: "renewalCanceledAt",
+        before: null,
+        after: now.toISOString(),
+      });
+    }
     const serialize = (
       row: typeof current,
       alreadyRevoked: boolean,
@@ -427,7 +450,7 @@ export const revokeMembership = defineAction({
 
     const [row] = await ctx.db
       .update(customerMemberships)
-      .set({ revokedAt: now, updatedAt: now })
+      .set({ revokedAt: now, renewalCanceledAt: current.renewalCanceledAt, updatedAt: now })
       .where(eq(customerMemberships.id, current.id))
       .returning();
 

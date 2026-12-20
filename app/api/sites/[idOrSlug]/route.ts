@@ -3,6 +3,7 @@ import { after, NextResponse } from "next/server";
 import { conflict } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { assertGrowthAllowed } from "@/lib/billing/standing-guard";
+import { endRenewals } from "@/lib/commerce/membership-renewals";
 import { syncMembershipCollection } from "@/lib/commerce/membership-holds";
 import { db, sites } from "@/lib/db";
 import { invalidateCustomDomain } from "@/lib/domains";
@@ -141,6 +142,11 @@ export const DELETE = orgHandler(
   async (_req, { params, orgId }) => {
     const { idOrSlug } = await params;
     const site = await resolveSite(idOrSlug, orgId);
+    /**
+     * Customers and their memberships cascade too, so recurring ones are ended
+     * at Stripe first. Refuses, leaving the store alone, if Stripe cannot confirm.
+     */
+    await endRenewals(orgId, { siteId: site.id });
     // categories/products/traffic cascade; orders keep a nulled site reference
     await db.delete(sites).where(eq(sites.id, site.id));
     invalidateCustomDomain(site.customDomain);

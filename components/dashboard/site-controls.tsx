@@ -229,7 +229,7 @@ export function SiteControls({ site }: { site: Site }) {
       <ConfirmDialog
         open={deleteOpen}
         title="Delete this website?"
-        description="Categories, products, and traffic for this site will be deleted. Order history is kept."
+        description="Categories, products, and traffic for this site will be deleted, and recurring memberships are cancelled so members are not charged again. Order history is kept."
         confirmLabel="Delete"
         danger
         busy={busy}

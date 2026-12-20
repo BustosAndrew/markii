@@ -469,6 +469,11 @@ export async function grantSubscriptionMembership(
        * A shopper who already holds this tier from a one-off purchase and then
        * subscribes keeps their remaining time — `extendedEndsAt` builds on it —
        * and the row gains the subscription that will now renew it.
+       *
+       * `renewalCanceledAt` belonged to the *previous* subscription. Left set,
+       * this one would read as already cancelled, and the member could never
+       * stop it. `orderId` goes for the same reason: refunding that older order
+       * must not revoke access this subscription pays for.
        */
       target: [customerMemberships.customerId, customerMemberships.tierId],
       set: {
@@ -477,6 +482,8 @@ export async function grantSubscriptionMembership(
         stripeSubscriptionId: input.subscriptionId,
         stripeAccountId: input.stripeAccountId,
         lastRenewalInvoiceId: input.invoiceId,
+        renewalCanceledAt: null,
+        orderId: null,
         updatedAt: now,
       },
     })

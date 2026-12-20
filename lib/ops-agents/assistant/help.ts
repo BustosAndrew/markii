@@ -193,7 +193,7 @@ Licence keys are loaded on the product's page, under Licence keys, one per line.
       id: "memberships",
       title: "Memberships",
       summary: "Gating products, blog posts and pages behind tiers, and recurring memberships.",
-      body: `Membership tiers gate products, blog posts and website pages. Buying a product that grants a tier gives the shopper that membership; a refund revokes it.
+      body: `Membership tiers gate products, blog posts and website pages. Buying a product that grants a tier gives the shopper that membership; a refund revokes it. Revoking a membership, or deleting its tier, customer or store, also cancels a recurring one so the shopper is not charged again; payments already made are not refunded automatically.
 
 A members-only post or page shows everyone else its title, cover and your excerpt, with links to the products that grant the tier — never its content. Give a members-only post an excerpt, because it is all non-members see. A page's access is set under Who can read this on the Pages tab of the design editor and goes live when you publish; a post's is set on the post under Who can read this and is live when saved. A tier that still gates a post or page cannot be deleted.
 

@@ -1,6 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, conflict, notFound } from "../../api";
+import { endRenewals } from "../../commerce/membership-renewals";
 import { customerAddresses, customers, sites } from "../../db";
 import { ownSites, siteScope } from "../../tenancy";
 import { defineAction } from "../registry";
@@ -134,7 +135,22 @@ export const updateCustomer = defineAction({
     const changes: Record<string, unknown> = Object.fromEntries(
       Object.entries(patch).filter(([, v]) => v !== undefined),
     );
-    if (typeof changes.email === "string") changes.email = changes.email.toLowerCase();
+    if (typeof changes.email === "string") {
+      const email = changes.email.toLowerCase();
+      changes.email = email;
+      const [taken] = await ctx.db
+        .select({ id: customers.id })
+        .from(customers)
+        .where(
+          and(
+            eq(customers.siteId, existing.siteId),
+            eq(customers.email, email),
+            ne(customers.id, customerId),
+          ),
+        )
+        .limit(1);
+      if (taken) throw conflict("A customer with that email already exists on this store");
+    }
 
     if (patch.acceptsMarketing !== undefined) {
       /**
@@ -230,7 +246,7 @@ export const deleteCustomer = defineAction({
   description:
     "Erase a customer record and their addresses — the deletion half of the §18.3 PII duty. " +
     "Their orders are kept with the customer link nulled: erasing a person must not destroy the " +
-    "merchant's financial and tax records.",
+    "merchant's financial and tax records. Recurring memberships are cancelled at Stripe first.",
   input: z.object({ customerId: z.number().int().positive() }),
   permission: "commerce.write",
   /** Irreversible and privacy-affecting: a human should see it before it runs. */
@@ -238,6 +254,8 @@ export const deleteCustomer = defineAction({
   undoable: false,
   async run(input, ctx) {
     const customer = await ownedCustomer(ctx, input.customerId);
+    /** Before the delete: memberships cascade, and the subscription ids with them. */
+    const { renewalsEnded } = await endRenewals(ctx.actor.orgId!, { customerId: customer.id }, ctx);
     // `orders.customerId` is ON DELETE SET NULL, so order history survives.
     await ctx.db.delete(customers).where(eq(customers.id, customer.id));
 
@@ -248,6 +266,6 @@ export const deleteCustomer = defineAction({
       before: true,
       after: null,
     });
-    return { deleted: true, id: customer.id };
+    return { deleted: true, id: customer.id, renewalsEnded };
   },
 });

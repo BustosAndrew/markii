@@ -5,46 +5,37 @@ import { useState } from "react";
 import {
   createShippingRate,
   createShippingZone,
+  deleteShippingRate,
   deleteShippingZone,
+  updateShippingRate,
+  updateShippingZone,
+  type ShippingRate,
   type ShippingZone,
 } from "@/lib/api/tax-shipping";
-import { currencyExponent, formatMinor } from "@markii/renderer/money";
 import { ApiClientError } from "@/lib/api/types";
+import { RateForm, ZoneForm } from "./shipping-forms";
+import { ratePatch, rateSummary } from "./shipping-rate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FieldError, Input, Label, Select } from "@/components/ui/field";
+import { FieldError, Label, Select } from "@/components/ui/field";
 
 type SiteOption = { id: number; name: string };
+type Removing =
+  | { kind: "zone"; zone: ShippingZone }
+  | { kind: "rate"; zone: ShippingZone; rate: ShippingRate };
 
-function parseCountries(text: string): string[] {
-  return text
-    .split(/[,\n]/)
-    .map((c) => c.trim().toUpperCase())
-    .filter(Boolean);
-}
+const CARD =
+  "rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]";
 
-function parseDecimalToMinor(value: string, currency: string): number | null {
-  const trimmed = value.trim().replace(/,/g, "");
-  if (!trimmed) return null;
-  const exponent = currencyExponent(currency);
-  if (exponent === 0) {
-    const n = Number(trimmed);
-    return Number.isFinite(n) && n >= 0 && Number.isInteger(n) ? n : null;
-  }
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
-  const [whole, frac = ""] = trimmed.split(".");
-  if (frac.length > exponent) return null;
-  const minor = Number(whole) * 10 ** exponent + Number(frac.padEnd(exponent, "0").slice(0, exponent));
-  return Number.isFinite(minor) && minor >= 0 ? minor : null;
-}
+const activeRates = (zone: ShippingZone) => (zone.rates ?? []).filter((r) => r.enabled);
 
 export function ShippingSettings({
   sites,
   siteId,
   currency,
-  zones: initialZones,
+  zones,
 }: {
   sites: SiteOption[];
   siteId: number;
@@ -53,31 +44,43 @@ export function ShippingSettings({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const zones = initialZones;
-  const [zoneName, setZoneName] = useState("");
-  const [zoneCountries, setZoneCountries] = useState("");
-  const [rateNames, setRateNames] = useState<Record<number, string>>({});
-  const [ratePrices, setRatePrices] = useState<Record<number, string>>({});
-  const [removing, setRemoving] = useState<ShippingZone | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  /** One form open at a time: `zone-3`, `rate-7`, or `new-3` for a rate being added to zone 3. */
+  const [open, setOpen] = useState<string | null>(null);
+  /** Remounts the create form, which is what empties it. */
+  const [created, setCreated] = useState(0);
+  const [removing, setRemoving] = useState<Removing | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(key: string, fn: () => Promise<void>) {
-    setBusy(key);
+  /** Returns what went wrong, so a form can show it beside the fields it is about. */
+  async function attempt(fn: () => Promise<unknown>): Promise<string | null> {
+    setBusy(true);
     setError(null);
     try {
       await fn();
+      setOpen(null);
       router.refresh();
+      return null;
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "That did not work.");
+      return err instanceof ApiClientError ? err.message : "That did not work.";
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
+  }
+
+  async function remove(target: Removing) {
+    setError(
+      await attempt(() =>
+        target.kind === "zone"
+          ? deleteShippingZone({ zoneId: target.zone.id })
+          : deleteShippingRate({ rateId: target.rate.id }),
+      ),
+    );
   }
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+      <section className={CARD}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-medium text-foreground">Store</h2>
@@ -92,7 +95,7 @@ export function ShippingSettings({
                 id="shipping-site"
                 className="mt-1.5"
                 value={siteId}
-                disabled={busy !== null}
+                disabled={busy}
                 onChange={(e) => router.push(`${pathname}?siteId=${e.target.value}`)}
               >
                 {sites.map((s) => (
@@ -106,200 +109,203 @@ export function ShippingSettings({
         </div>
       </section>
 
-      <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+      <section className={CARD}>
         <h2 className="text-base font-medium text-foreground">Create zone</h2>
         <p className="mt-1 text-sm leading-6 text-muted">
-          A zone matches shopper addresses by country code. Add at least one flat rate so checkout
-          can quote shipping.
+          A zone is the places a group of rates covers. Add at least one rate to it so checkout can
+          quote shipping there.
         </p>
-        <form
-          className="mt-4 flex flex-wrap items-end gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const name = zoneName.trim();
-            const countries = parseCountries(zoneCountries);
-            if (!name || countries.length === 0) {
-              setError("Zone name and at least one country are required.");
-              return;
-            }
-            void run("create-zone", async () => {
-              await createShippingZone({ siteId, name, countries });
-              setZoneName("");
-              setZoneCountries("");
-            });
-          }}
-        >
-          <div>
-            <Label htmlFor="zone-name">Zone name</Label>
-            <Input
-              id="zone-name"
-              value={zoneName}
-              placeholder="Domestic"
-              disabled={busy !== null}
-              onChange={(e) => setZoneName(e.target.value)}
-              className="mt-1.5 w-48"
-            />
-          </div>
-          <div>
-            <Label htmlFor="zone-countries">Countries</Label>
-            <Input
-              id="zone-countries"
-              value={zoneCountries}
-              placeholder="US, CA"
-              disabled={busy !== null}
-              onChange={(e) => setZoneCountries(e.target.value)}
-              className="mt-1.5 w-56"
-            />
-          </div>
-          <Button type="submit" disabled={busy !== null}>
-            {busy === "create-zone" ? "Creating…" : "Create zone"}
-          </Button>
-        </form>
+        <div className="mt-4">
+          <ZoneForm
+            key={created}
+            submitLabel="Create zone"
+            busy={busy}
+            onSubmit={async (zone) => {
+              const failed = await attempt(() => createShippingZone({ siteId, ...zone }));
+              if (!failed) setCreated((n) => n + 1);
+              return failed;
+            }}
+          />
+        </div>
       </section>
 
-      <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+      <section className={CARD}>
         <h2 className="text-base font-medium text-foreground">Zones and rates</h2>
 
         {zones.length === 0 ? (
           <EmptyState
             className="mt-4"
             title="No shipping zones yet"
-            description="Create a zone above, then add a flat rate so shoppers can choose shipping at checkout."
+            description="Create a zone above, then add a rate so shoppers can choose shipping at checkout."
           />
         ) : (
           <div className="mt-4 space-y-4">
             {zones.map((zone) => {
-              const rateCount = zone.rates?.length ?? zone.rateCount ?? 0;
-              const hasWarning = rateCount === 0 || Boolean(zone.warning);
+              const active = activeRates(zone).length;
               return (
                 <article
                   key={zone.id}
+                  aria-label={zone.name}
                   className="rounded-[var(--radius-control)] border border-border p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h3 className="font-medium text-foreground">{zone.name}</h3>
                       <p className="mt-1 text-sm text-muted">
-                        {zone.countries.join(", ") || "No countries"}
+                        {zone.countries.length
+                          ? zone.countries.join(", ")
+                          : "Everywhere not in another zone"}
+                        {zone.provinces.length ? ` · only ${zone.provinces.join(", ")}` : ""}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {hasWarning ? (
-                        <Badge variant="warning">
-                          {zone.warning ?? "No rates — checkout will refuse this destination"}
-                        </Badge>
+                      {active === 0 ? (
+                        <Badge variant="warning">No active rates — checkout refuses orders here</Badge>
                       ) : (
                         <Badge variant="success">
-                          {rateCount} rate{rateCount === 1 ? "" : "s"}
+                          {active} active rate{active === 1 ? "" : "s"}
                         </Badge>
                       )}
                       <Button
                         variant="secondary"
-                        disabled={busy !== null}
-                        onClick={() => setRemoving(zone)}
+                        disabled={busy}
+                        onClick={() => setOpen(`zone-${zone.id}`)}
+                      >
+                        Edit zone
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => setRemoving({ kind: "zone", zone })}
                       >
                         Delete zone
                       </Button>
                     </div>
                   </div>
 
-                  {zone.rates && zone.rates.length > 0 ? (
+                  {open === `zone-${zone.id}` ? (
+                    <div className="mt-4 border-t border-border pt-4">
+                      <ZoneForm
+                        zone={zone}
+                        submitLabel="Save zone"
+                        busy={busy}
+                        onCancel={() => setOpen(null)}
+                        onSubmit={(next) =>
+                          attempt(() => updateShippingZone({ zoneId: zone.id, ...next }))
+                        }
+                      />
+                    </div>
+                  ) : null}
+
+                  {zone.rates?.length ? (
                     <ul className="mt-3 divide-y divide-border text-sm">
                       {zone.rates.map((rate) => (
-                        <li key={rate.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                          <span className="text-foreground">{rate.name}</span>
-                          <span className="text-muted">
-                            Flat · {formatMinor(rate.priceMinor, currency)}
-                          </span>
+                        <li key={rate.id} className="py-2">
+                          {open === `rate-${rate.id}` ? (
+                            <RateForm
+                              rate={rate}
+                              currency={currency}
+                              submitLabel="Save rate"
+                              busy={busy}
+                              onCancel={() => setOpen(null)}
+                              onSubmit={async (next) => {
+                                const patch = ratePatch(rate, next);
+                                if (Object.keys(patch).length === 0) {
+                                  setOpen(null);
+                                  return null;
+                                }
+                                return attempt(() =>
+                                  updateShippingRate({ rateId: rate.id, ...patch }),
+                                );
+                              }}
+                            />
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <span className="text-foreground">{rate.name}</span>{" "}
+                                {rate.enabled ? null : <Badge variant="neutral">Off</Badge>}
+                                <p className="text-muted">{rateSummary(rate, currency)}</p>
+                              </div>
+                              <div className="flex gap-2">
+                                <Button
+                                  variant="ghost"
+                                  disabled={busy}
+                                  aria-label={`Edit ${rate.name}`}
+                                  onClick={() => setOpen(`rate-${rate.id}`)}
+                                >
+                                  Edit
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  disabled={busy}
+                                  aria-label={`Delete ${rate.name}`}
+                                  onClick={() => setRemoving({ kind: "rate", zone, rate })}
+                                >
+                                  Delete
+                                </Button>
+                              </div>
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ul>
                   ) : null}
 
-                  <form
-                    className="mt-4 flex flex-wrap items-end gap-3 border-t border-border pt-4"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const name = (rateNames[zone.id] ?? "").trim();
-                      const priceMinor = parseDecimalToMinor(ratePrices[zone.id] ?? "", currency);
-                      if (!name || priceMinor === null) {
-                        setError("Rate name and a valid flat price are required.");
-                        return;
-                      }
-                      void run(`rate-${zone.id}`, async () => {
-                        await createShippingRate({
-                          zoneId: zone.id,
-                          name,
-                          type: "flat",
-                          priceMinor,
-                        });
-                        setRateNames((prev) => ({ ...prev, [zone.id]: "" }));
-                        setRatePrices((prev) => ({ ...prev, [zone.id]: "" }));
-                      });
-                    }}
-                  >
-                    <div>
-                      <Label htmlFor={`rate-name-${zone.id}`}>Flat rate name</Label>
-                      <Input
-                        id={`rate-name-${zone.id}`}
-                        value={rateNames[zone.id] ?? ""}
-                        placeholder="Standard"
-                        disabled={busy !== null}
-                        onChange={(e) =>
-                          setRateNames((prev) => ({ ...prev, [zone.id]: e.target.value }))
+                  <div className="mt-4 border-t border-border pt-4">
+                    {open === `new-${zone.id}` ? (
+                      <RateForm
+                        rate={null}
+                        currency={currency}
+                        submitLabel="Add rate"
+                        busy={busy}
+                        onCancel={() => setOpen(null)}
+                        onSubmit={(next) =>
+                          attempt(() => createShippingRate({ zoneId: zone.id, ...next }))
                         }
-                        className="mt-1.5 w-40"
                       />
-                    </div>
-                    <div>
-                      <Label htmlFor={`rate-price-${zone.id}`}>Price ({currency})</Label>
-                      <Input
-                        id={`rate-price-${zone.id}`}
-                        value={ratePrices[zone.id] ?? ""}
-                        inputMode="decimal"
-                        placeholder={currencyExponent(currency) === 0 ? "500" : "5.99"}
-                        disabled={busy !== null}
-                        onChange={(e) =>
-                          setRatePrices((prev) => ({ ...prev, [zone.id]: e.target.value }))
-                        }
-                        className="mt-1.5 w-32 tabular-nums"
-                      />
-                    </div>
-                    <Button type="submit" disabled={busy !== null}>
-                      {busy === `rate-${zone.id}` ? "Adding…" : "Add flat rate"}
-                    </Button>
-                  </form>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => setOpen(`new-${zone.id}`)}
+                      >
+                        Add a rate
+                      </Button>
+                    )}
+                  </div>
                 </article>
               );
             })}
           </div>
         )}
 
-        {error ? <FieldError>{error}</FieldError> : null}
+        <FieldError>{error}</FieldError>
       </section>
 
       <ConfirmDialog
         open={removing !== null}
         danger
-        busy={busy?.startsWith("delete-") ?? false}
-        title={`Delete ${removing?.name ?? "zone"}?`}
-        description={
-          removing
-            ? "This removes the zone and all of its shipping rates. Checkout will no longer offer those options."
-            : ""
-        }
-        confirmLabel="Delete zone"
+        busy={busy}
+        title={`Delete ${removing ? (removing.kind === "zone" ? removing.zone : removing.rate).name : ""}?`}
+        description={removing ? removalWarning(removing) : ""}
+        confirmLabel={removing?.kind === "rate" ? "Delete rate" : "Delete zone"}
         onClose={() => setRemoving(null)}
         onConfirm={() => {
           const target = removing;
           setRemoving(null);
-          if (target) {
-            void run(`delete-${target.id}`, async () => {
-              await deleteShippingZone({ zoneId: target.id });
-            });
-          }
+          if (target) void remove(target);
         }}
       />
     </div>
   );
+}
+
+function removalWarning(target: Removing): string {
+  if (target.kind === "zone") {
+    return "This removes the zone and all of its shipping rates. Checkout will no longer offer those options.";
+  }
+  const left = activeRates(target.zone).filter((r) => r.id !== target.rate.id).length;
+  return left === 0
+    ? `${target.zone.name} will have no active rates, so checkout will refuse orders there until you add one.`
+    : "Shoppers who already chose it will be asked to pick another option.";
 }

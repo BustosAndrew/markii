@@ -40,7 +40,7 @@ export type MembershipBillingFailure = {
 async function call<T>(
   accountId: string,
   path: string,
-  init: { method: "GET" | "POST"; body?: URLSearchParams; idempotencyKey?: string },
+  init: { method: "GET" | "POST" | "DELETE"; body?: URLSearchParams; idempotencyKey?: string },
 ): Promise<{ ok: true; data: T } | MembershipBillingFailure> {
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) {
@@ -356,6 +356,33 @@ export async function cancelMembershipRenewal(
         ? new Date(periodEnd * 1000)
         : null,
   };
+}
+
+/**
+ * Ends a subscription **now**, for when the membership behind it is being taken
+ * away rather than left to run out.
+ *
+ * Not `cancel_at_period_end`: that leaves a payment Stripe is already retrying
+ * alive, and one that went through would charge the shopper and reinstate the
+ * access that was just removed.
+ *
+ * Stripe answers 404 to cancelling a subscription twice, so a refusal is checked
+ * against the subscription itself — one already over is the outcome wanted. One
+ * Stripe cannot find at all is **not**: subscriptions never disappear, so that
+ * means the wrong account or the wrong mode, and it may still be charging.
+ */
+export async function endMembershipSubscription(
+  accountId: string,
+  subscriptionId: string,
+): Promise<{ ok: true } | MembershipBillingFailure> {
+  const path = `/subscriptions/${encodeURIComponent(subscriptionId)}`;
+  const res = await call<{ status?: string }>(accountId, path, { method: "DELETE" });
+  if (res.ok) return { ok: true };
+  const now = await call<{ status?: string }>(accountId, path, { method: "GET" });
+  if (now.ok && (now.data.status === "canceled" || now.data.status === "incomplete_expired")) {
+    return { ok: true };
+  }
+  return res;
 }
 
 /**

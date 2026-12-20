@@ -162,6 +162,11 @@ extend, records why, and does **not** meter — Markii will not count revenue to
 access it refused. **This requires `invoice.created` on the Connect webhook endpoint**; without it
 the pre-charge stop never fires and only the fallback runs.
 
+**Taking a recurring membership away cancels it at Stripe first** (2026-12-19, §18.9). Anything that
+deletes a `customer_memberships` row or a parent of one (tier, customer, store), or revokes one, calls
+`endRenewals` (`lib/commerce/membership-renewals.ts`) before touching the row, and refuses if Stripe
+cannot confirm: the row holds the only copy of the subscription id, so afterwards nothing could stop the charges.
+
 **A third job is scheduled: trial reminders** (`0 9 * * *`). It mails merchants whose month ends
 within three days and who hold no subscription that *grants* a plan — an `incomplete` one sets
 `stripeSubscriptionId` while granting nothing, so the narrower test would skip exactly the merchant

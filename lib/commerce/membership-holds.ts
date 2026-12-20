@@ -96,7 +96,7 @@ export async function syncMembershipCollection(orgId: string): Promise<Collectio
       and(
         eq(sites.orgId, orgId),
         isNotNull(customerMemberships.stripeSubscriptionId),
-        /** A revoked membership is already over; its billing was stopped then. */
+        /** A revoked membership is already over; `endRenewals` stopped its billing then. */
         isNull(customerMemberships.revokedAt),
       ),
     )

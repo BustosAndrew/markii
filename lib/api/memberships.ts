@@ -97,6 +97,8 @@ export function deleteMembershipTier(body: { tierId: number }, init?: RequestIni
     id: number;
     productsUngated: number;
     membershipsRemoved: number;
+    /** Recurring subscriptions cancelled at Stripe before the tier went. */
+    renewalsEnded: number;
   }>("memberships.deleteTier", body, init);
 }
 

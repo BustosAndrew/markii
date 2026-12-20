@@ -67,7 +67,6 @@ export type ShippingRate = {
   maxWeightGrams?: number | null;
   minSubtotalMinor?: number | null;
   maxSubtotalMinor?: number | null;
-  freeOverMinor?: number | null;
   enabled: boolean;
   position: number;
 };
@@ -163,7 +162,6 @@ export function createShippingRate(
     maxWeightGrams?: number | null;
     minSubtotalMinor?: number | null;
     maxSubtotalMinor?: number | null;
-    freeOverMinor?: number | null;
     enabled?: boolean;
     position?: number;
   },

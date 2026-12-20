@@ -9,6 +9,7 @@ import {
 import { loadOrError } from "@/lib/api/load";
 import { formatCents, formatMinor } from "@markii/renderer/money";
 import type { MembershipStatus } from "@/lib/api/memberships";
+import { CustomerDetails } from "@/components/dashboard/customer-details";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -71,6 +72,8 @@ export default async function CustomerDetailPage({
           <Stat label="Total spent" value={formatMinor(c.totalSpentMinor, currency)} />
           <Stat label="First seen" value={new Date(c.createdAt).toLocaleDateString()} />
         </section>
+
+        <CustomerDetails customer={c} />
 
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
           <div className="flex flex-wrap items-start justify-between gap-3">
