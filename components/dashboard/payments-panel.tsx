@@ -12,10 +12,8 @@ import {
   type PaymentsResponse,
   type RailStatus,
 } from "@/lib/api/payments";
-import { ORG_WIDE_REACH_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
-import { describeRequirements } from "@/lib/payments/requirements";
-import { ManagedPayments } from "@/components/dashboard/managed-payments";
+import { ManagedPayments, StripeRequirements } from "@/components/dashboard/managed-payments";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -29,20 +27,22 @@ export function PaymentsPanel({
   initial,
   flash,
   flashReason,
-  canEdit = true,
+  canEdit,
+  canOpenAccount,
+  readOnlyReason,
 }: {
   initial: PaymentsResponse;
   flash?: "connected" | "cancelled" | "error" | null;
   flashReason?: string | null;
-  canEdit?: boolean;
+  canEdit: boolean;
+  canOpenAccount: boolean;
+  readOnlyReason: string;
 }) {
   const router = useRouter();
   const [rails, setRails] = useState(initial.rails);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [disconnectTarget, setDisconnectTarget] = useState<"x402" | "stripe" | null>(
-    null,
-  );
+  const [disconnectTarget, setDisconnectTarget] = useState<"x402" | "stripe" | null>(null);
 
   const x402 = railById(rails, "x402") ?? {
     rail: "x402" as const,
@@ -66,7 +66,8 @@ export function PaymentsPanel({
     <div className="space-y-6">
       {flash === "connected" ? (
         <p className="rounded-[var(--radius-control)] bg-success-bg px-4 py-3 text-sm text-success-text">
-          Stripe is connected. Card checkout turns on once Stripe enables charges on your account.
+          Stripe is connected. Check the account and storefront settings below to see where cards
+          are enabled.
         </p>
       ) : null}
       {flash === "cancelled" ? (
@@ -82,10 +83,14 @@ export function PaymentsPanel({
       ) : null}
 
       <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+        {!canEdit ? <p className="mb-3 text-sm text-muted">{readOnlyReason}</p> : null}
         <p className="text-sm leading-6 text-muted">{initial.balancesNote}</p>
         <p className="mt-3 text-sm text-muted">
           For sales volume across every rail, see{" "}
-          <Link href="/dashboard/orders/settlements" className="font-medium text-brand hover:text-brand-hover">
+          <Link
+            href="/dashboard/orders/settlements"
+            className="font-medium text-brand hover:text-brand-hover"
+          >
             Orders → Settlements
           </Link>
           .
@@ -99,9 +104,7 @@ export function PaymentsPanel({
         rail={x402}
       >
         {x402.status === "connected" && x402.walletAddress ? (
-          <p className="mb-3 break-all font-mono text-xs text-muted">
-            {x402.walletAddress}
-          </p>
+          <p className="mb-3 break-all font-mono text-xs text-muted">{x402.walletAddress}</p>
         ) : null}
         <p className="mb-3 text-sm text-muted">
           {x402.canAcceptPayments
@@ -109,51 +112,49 @@ export function PaymentsPanel({
             : "Connect a wallet before storefronts can take x402 payments."}
         </p>
         {canEdit ? (
-        <>
-        <X402Form
-          busy={busy}
-          onSave={async (walletAddress) => {
-            setBusy(true);
-            setError(null);
-            try {
-              const next = await connectRail("x402", { walletAddress });
-              setRails((prev) =>
-                prev.map((r) =>
-                  r.rail === "x402"
-                    ? {
-                        rail: "x402",
-                        status: next.status,
-                        canAcceptPayments:
-                          next.status === "connected" && Boolean(next.walletAddress),
-                        walletAddress: next.walletAddress ?? walletAddress,
-                        message: next.message,
-                      }
-                    : r,
-                ),
-              );
-              await refresh();
-            } catch (err) {
-              setError(publicErrorMessage(err, "Could not save wallet."));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-        {x402.status === "connected" ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="mt-3 text-error-text"
-            disabled={busy}
-            onClick={() => setDisconnectTarget("x402")}
-          >
-            Disconnect
-          </Button>
+          <>
+            <X402Form
+              busy={busy}
+              onSave={async (walletAddress) => {
+                setBusy(true);
+                setError(null);
+                try {
+                  const next = await connectRail("x402", { walletAddress });
+                  setRails((prev) =>
+                    prev.map((r) =>
+                      r.rail === "x402"
+                        ? {
+                            rail: "x402",
+                            status: next.status,
+                            canAcceptPayments:
+                              next.status === "connected" && Boolean(next.walletAddress),
+                            walletAddress: next.walletAddress ?? walletAddress,
+                            message: next.message,
+                          }
+                        : r,
+                    ),
+                  );
+                  await refresh();
+                } catch (err) {
+                  setError(publicErrorMessage(err, "Could not save wallet."));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+            {x402.status === "connected" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="mt-3 text-error-text"
+                disabled={busy}
+                onClick={() => setDisconnectTarget("x402")}
+              >
+                Disconnect
+              </Button>
+            ) : null}
+          </>
         ) : null}
-        </>
-        ) : (
-          <p className="text-sm text-muted">{ORG_WIDE_REACH_COPY}</p>
-        )}
       </RailCard>
 
       <RailCard
@@ -180,13 +181,12 @@ export function PaymentsPanel({
             }}
             onDisconnect={() => setDisconnectTarget("stripe")}
           />
-        ) : (
+        ) : canEdit ? (
           <>
             <p className="mb-3 text-sm leading-6 text-muted">
               Already use Stripe? You will be sent there to authorise. Markii never asks for your
               secret key.
             </p>
-            {canEdit ? (
             <Button
               type="button"
               variant="secondary"
@@ -205,15 +205,14 @@ export function PaymentsPanel({
             >
               Connect with Stripe
             </Button>
-            ) : (
-              <p className="text-sm text-muted">{ORG_WIDE_REACH_COPY}</p>
-            )}
           </>
-        )}
-        {canEdit ? (
+        ) : null}
+        {canEdit || stripe.managed ? (
           <div className="mt-5 border-t border-border pt-5">
             <ManagedPayments
               stripe={stripe}
+              canEdit={canEdit}
+              canOpenAccount={canOpenAccount}
               onChange={(next) => {
                 setRails((prev) =>
                   prev.map((r) =>
@@ -221,7 +220,8 @@ export function PaymentsPanel({
                       ? {
                           ...next,
                           rail: "stripe",
-                          canAcceptPayments: next.status === "connected" && next.chargesEnabled === true,
+                          canAcceptPayments:
+                            next.status === "connected" && next.chargesEnabled === true,
                         }
                       : r,
                   ),
@@ -235,9 +235,7 @@ export function PaymentsPanel({
 
       {initial.stores.length > 0 ? (
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
-          <h2 className="text-base font-semibold tracking-tight text-foreground">
-            Per storefront
-          </h2>
+          <h2 className="text-base font-semibold tracking-tight text-foreground">Per storefront</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             A rail can be connected here and still switched off on an individual site. Toggle rails
             on each website&rsquo;s settings.
@@ -259,16 +257,16 @@ export function PaymentsPanel({
                     {[
                       store.enabled.x402 ? "x402 on" : "x402 off",
                       store.enabled.stripe ? "Stripe on" : "Stripe off",
-                      store.walletAddressOverride
-                        ? "custom wallet"
-                        : null,
+                      store.walletAddressOverride ? "custom wallet" : null,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Badge variant={store.enabled.x402 && x402.canAcceptPayments ? "success" : "neutral"}>
+                  <Badge
+                    variant={store.enabled.x402 && x402.canAcceptPayments ? "success" : "neutral"}
+                  >
                     x402
                   </Badge>
                   <Badge
@@ -288,7 +286,7 @@ export function PaymentsPanel({
       <FieldError>{error}</FieldError>
 
       <ConfirmDialog
-        open={disconnectTarget !== null}
+        open={canEdit && disconnectTarget !== null}
         title="Disconnect payment rail?"
         description={
           disconnectTarget === "stripe" && managedInUse
@@ -325,6 +323,7 @@ export function PaymentsPanel({
             setDisconnectTarget(null);
             await refresh();
           } catch (err) {
+            setDisconnectTarget(null);
             setError(publicErrorMessage(err, "Disconnect failed."));
           } finally {
             setBusy(false);
@@ -358,15 +357,8 @@ function StripeConnectedBody({
           ready ? "bg-success-bg" : "bg-warning-bg",
         )}
       >
-        <p
-          className={cn(
-            "text-sm font-medium",
-            ready ? "text-success-text" : "text-warning-text",
-          )}
-        >
-          {ready
-            ? "Card payments are live"
-            : "Connected — charges are not enabled yet"}
+        <p className={cn("text-sm font-medium", ready ? "text-success-text" : "text-warning-text")}>
+          {ready ? "Stripe has enabled charges" : "Connected — charges are not enabled yet"}
         </p>
         <p
           className={cn(
@@ -375,20 +367,10 @@ function StripeConnectedBody({
           )}
         >
           {ready
-            ? "Checkout can take cards. Money settles to your Stripe account — Markii never holds it."
+            ? "Enable cards on each live storefront that should accept them. Money settles to your Stripe account."
             : "Card checkout stays off on every storefront until Stripe enables charges on this account."}
         </p>
-        {/* On a Markii-opened account, Stripe's form further down asks for each of these. */}
-        {!managed && stripe.requirementsDue && stripe.requirementsDue.length > 0 ? (
-          <div className="mt-2 text-sm leading-6 text-warning-text">
-            <p>Stripe still needs:</p>
-            <ul className="list-disc pl-5">
-              {describeRequirements(stripe.requirementsDue).map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+        {!managed ? <StripeRequirements codes={stripe.requirementsDue} /> : null}
       </div>
 
       <dl className="grid gap-3 sm:grid-cols-3">
@@ -406,7 +388,10 @@ function StripeConnectedBody({
         </div>
         <div className="rounded-[var(--radius-control)] border border-border bg-surface-elevated px-3 py-2.5">
           <dt className="text-xs text-muted">Account</dt>
-          <dd className="mt-0.5 truncate font-mono text-xs text-foreground" title={stripe.accountId ?? undefined}>
+          <dd
+            className="mt-0.5 truncate font-mono text-xs text-foreground"
+            title={stripe.accountId ?? undefined}
+          >
             {stripe.accountId ?? "—"}
           </dd>
         </div>
@@ -439,9 +424,7 @@ function StripeConnectedBody({
               Disconnect
             </Button>
           </>
-        ) : (
-          <p className="text-sm text-muted">{ORG_WIDE_REACH_COPY}</p>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -480,9 +463,7 @@ function RailCard({
             <Icon className="size-5" strokeWidth={1.75} />
           </span>
           <div className="min-w-0">
-            <h2 className="text-base font-semibold tracking-tight text-foreground">
-              {title}
-            </h2>
+            <h2 className="text-base font-semibold tracking-tight text-foreground">{title}</h2>
             <p className="mt-1 text-sm text-muted">{description}</p>
             {rail.status === "error" && rail.message ? (
               <p className="mt-2 text-sm text-error-text">{rail.message}</p>
@@ -490,7 +471,15 @@ function RailCard({
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Badge variant={rail.status === "connected" ? "success" : rail.status === "error" ? "error" : "neutral"}>
+          <Badge
+            variant={
+              rail.status === "connected"
+                ? "success"
+                : rail.status === "error"
+                  ? "error"
+                  : "neutral"
+            }
+          >
             {rail.status === "connected"
               ? "Connected"
               : rail.status === "error"

@@ -36,11 +36,13 @@ export function ShippingSettings({
   siteId,
   currency,
   zones,
+  canEdit,
 }: {
   sites: SiteOption[];
   siteId: number;
   currency: string;
   zones: ShippingZone[];
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -109,25 +111,27 @@ export function ShippingSettings({
         </div>
       </section>
 
-      <section className={CARD}>
-        <h2 className="text-base font-medium text-foreground">Create zone</h2>
-        <p className="mt-1 text-sm leading-6 text-muted">
-          A zone is the places a group of rates covers. Add at least one rate to it so checkout can
-          quote shipping there.
-        </p>
-        <div className="mt-4">
-          <ZoneForm
-            key={created}
-            submitLabel="Create zone"
-            busy={busy}
-            onSubmit={async (zone) => {
-              const failed = await attempt(() => createShippingZone({ siteId, ...zone }));
-              if (!failed) setCreated((n) => n + 1);
-              return failed;
-            }}
-          />
-        </div>
-      </section>
+      {canEdit ? (
+        <section className={CARD}>
+          <h2 className="text-base font-medium text-foreground">Create zone</h2>
+          <p className="mt-1 text-sm leading-6 text-muted">
+            A zone is the places a group of rates covers. Add at least one rate to it so checkout
+            can quote shipping there.
+          </p>
+          <div className="mt-4">
+            <ZoneForm
+              key={created}
+              submitLabel="Create zone"
+              busy={busy}
+              onSubmit={async (zone) => {
+                const failed = await attempt(() => createShippingZone({ siteId, ...zone }));
+                if (!failed) setCreated((n) => n + 1);
+                return failed;
+              }}
+            />
+          </div>
+        </section>
+      ) : null}
 
       <section className={CARD}>
         <h2 className="text-base font-medium text-foreground">Zones and rates</h2>
@@ -136,7 +140,11 @@ export function ShippingSettings({
           <EmptyState
             className="mt-4"
             title="No shipping zones yet"
-            description="Create a zone above, then add a rate so shoppers can choose shipping at checkout."
+            description={
+              canEdit
+                ? "Create a zone above, then add a rate so shoppers can choose shipping at checkout."
+                : "No shipping rates are configured for this store."
+            }
           />
         ) : (
           <div className="mt-4 space-y-4">
@@ -160,30 +168,36 @@ export function ShippingSettings({
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {active === 0 ? (
-                        <Badge variant="warning">No active rates — checkout refuses orders here</Badge>
+                        <Badge variant="warning">
+                          No active rates — checkout refuses orders here
+                        </Badge>
                       ) : (
                         <Badge variant="success">
                           {active} active rate{active === 1 ? "" : "s"}
                         </Badge>
                       )}
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => setOpen(`zone-${zone.id}`)}
-                      >
-                        Edit zone
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => setRemoving({ kind: "zone", zone })}
-                      >
-                        Delete zone
-                      </Button>
+                      {canEdit ? (
+                        <>
+                          <Button
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => setOpen(`zone-${zone.id}`)}
+                          >
+                            Edit zone
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => setRemoving({ kind: "zone", zone })}
+                          >
+                            Delete zone
+                          </Button>
+                        </>
+                      ) : null}
                     </div>
                   </div>
 
-                  {open === `zone-${zone.id}` ? (
+                  {canEdit && open === `zone-${zone.id}` ? (
                     <div className="mt-4 border-t border-border pt-4">
                       <ZoneForm
                         zone={zone}
@@ -201,7 +215,7 @@ export function ShippingSettings({
                     <ul className="mt-3 divide-y divide-border text-sm">
                       {zone.rates.map((rate) => (
                         <li key={rate.id} className="py-2">
-                          {open === `rate-${rate.id}` ? (
+                          {canEdit && open === `rate-${rate.id}` ? (
                             <RateForm
                               rate={rate}
                               currency={currency}
@@ -226,24 +240,26 @@ export function ShippingSettings({
                                 {rate.enabled ? null : <Badge variant="neutral">Off</Badge>}
                                 <p className="text-muted">{rateSummary(rate, currency)}</p>
                               </div>
-                              <div className="flex gap-2">
-                                <Button
-                                  variant="ghost"
-                                  disabled={busy}
-                                  aria-label={`Edit ${rate.name}`}
-                                  onClick={() => setOpen(`rate-${rate.id}`)}
-                                >
-                                  Edit
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  disabled={busy}
-                                  aria-label={`Delete ${rate.name}`}
-                                  onClick={() => setRemoving({ kind: "rate", zone, rate })}
-                                >
-                                  Delete
-                                </Button>
-                              </div>
+                              {canEdit ? (
+                                <div className="flex gap-2">
+                                  <Button
+                                    variant="ghost"
+                                    disabled={busy}
+                                    aria-label={`Edit ${rate.name}`}
+                                    onClick={() => setOpen(`rate-${rate.id}`)}
+                                  >
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    disabled={busy}
+                                    aria-label={`Delete ${rate.name}`}
+                                    onClick={() => setRemoving({ kind: "rate", zone, rate })}
+                                  >
+                                    Delete
+                                  </Button>
+                                </div>
+                              ) : null}
                             </div>
                           )}
                         </li>
@@ -251,28 +267,30 @@ export function ShippingSettings({
                     </ul>
                   ) : null}
 
-                  <div className="mt-4 border-t border-border pt-4">
-                    {open === `new-${zone.id}` ? (
-                      <RateForm
-                        rate={null}
-                        currency={currency}
-                        submitLabel="Add rate"
-                        busy={busy}
-                        onCancel={() => setOpen(null)}
-                        onSubmit={(next) =>
-                          attempt(() => createShippingRate({ zoneId: zone.id, ...next }))
-                        }
-                      />
-                    ) : (
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => setOpen(`new-${zone.id}`)}
-                      >
-                        Add a rate
-                      </Button>
-                    )}
-                  </div>
+                  {canEdit ? (
+                    <div className="mt-4 border-t border-border pt-4">
+                      {open === `new-${zone.id}` ? (
+                        <RateForm
+                          rate={null}
+                          currency={currency}
+                          submitLabel="Add rate"
+                          busy={busy}
+                          onCancel={() => setOpen(null)}
+                          onSubmit={(next) =>
+                            attempt(() => createShippingRate({ zoneId: zone.id, ...next }))
+                          }
+                        />
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => setOpen(`new-${zone.id}`)}
+                        >
+                          Add a rate
+                        </Button>
+                      )}
+                    </div>
+                  ) : null}
                 </article>
               );
             })}
@@ -283,7 +301,7 @@ export function ShippingSettings({
       </section>
 
       <ConfirmDialog
-        open={removing !== null}
+        open={canEdit && removing !== null}
         danger
         busy={busy}
         title={`Delete ${removing ? (removing.kind === "zone" ? removing.zone : removing.rate).name : ""}?`}

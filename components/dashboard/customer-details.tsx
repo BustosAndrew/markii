@@ -2,9 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { updateCustomer, type Customer, type CustomerInput } from "@/lib/api/commerce";
+import {
+  deleteCustomer,
+  previewCustomerDeletion,
+  updateCustomer,
+  type Customer,
+  type CustomerInput,
+} from "@/lib/api/commerce";
+import { removalError } from "@/lib/api/memberships";
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
 
 type Editable = Pick<
@@ -26,7 +34,7 @@ type Editable = Pick<
  * The email is shown and not editable: it is the key a sign-in and a later order
  * find this record by, so changing it here would split one person in two.
  */
-export function CustomerDetails({ customer }: { customer: Editable }) {
+export function CustomerDetails({ customer, canEdit }: { customer: Editable; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
   const consent = customer.marketingConsentAt
     ? ` on ${new Date(customer.marketingConsentAt).toLocaleDateString()}`
@@ -43,13 +51,13 @@ export function CustomerDetails({ customer }: { customer: Editable }) {
     <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 className="text-base font-medium text-foreground">Details</h2>
-        {editing ? null : (
+        {editing || !canEdit ? null : (
           <Button variant="secondary" onClick={() => setEditing(true)}>
             Edit details
           </Button>
         )}
       </div>
-      {editing ? (
+      {editing && canEdit ? (
         <DetailsForm customer={customer} onClose={() => setEditing(false)} />
       ) : (
         <dl className="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -61,6 +69,65 @@ export function CustomerDetails({ customer }: { customer: Editable }) {
           ))}
         </dl>
       )}
+    </section>
+  );
+}
+
+export function DeleteCustomer({ customer }: { customer: Pick<Customer, "id" | "email"> }) {
+  const router = useRouter();
+  const [renewals, setRenewals] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function review() {
+    setBusy(true);
+    setError(null);
+    try {
+      const { ok, dryRun, result } = await previewCustomerDeletion(customer.id);
+      if (!ok || !dryRun || result?.id !== customer.id || !Number.isInteger(result.renewalsEnded)) {
+        throw new Error("Missing deletion preview");
+      }
+      setRenewals(result.renewalsEnded);
+    } catch (err) {
+      setError(removalError(err, "Could not check this customer’s subscriptions. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    try {
+      const { ok, dryRun, result } = await deleteCustomer(customer.id);
+      if (!ok || dryRun || !result?.deleted || result.id !== customer.id) {
+        throw new Error("Missing deletion confirmation");
+      }
+      router.replace("/dashboard/customers");
+      router.refresh();
+    } catch (err) {
+      setRenewals(null);
+      setError(removalError(err, "Could not confirm deletion. Reload to check the customer record."));
+      setBusy(false);
+      router.refresh();
+    }
+  }
+
+  return (
+    <section className="border-t border-border pt-4 wrap-anywhere">
+      <Button variant="ghost" className="text-error-text" disabled={busy} onClick={review}>
+        {busy && renewals === null ? "Checking subscriptions…" : "Delete customer"}
+      </Button>
+      <FieldError>{error}</FieldError>
+      <ConfirmDialog
+        open={renewals !== null}
+        title="Delete this customer?"
+        description={`This permanently deletes the record, addresses and memberships for ${customer.email} from this store. Order history stays. Stripe subscriptions to cancel immediately: ${renewals}. Past payments are not refunded.`}
+        confirmLabel="Delete customer"
+        danger
+        busy={busy}
+        onClose={() => setRenewals(null)}
+        onConfirm={remove}
+      />
     </section>
   );
 }

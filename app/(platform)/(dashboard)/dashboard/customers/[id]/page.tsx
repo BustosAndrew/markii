@@ -9,7 +9,8 @@ import {
 import { loadOrError } from "@/lib/api/load";
 import { formatCents, formatMinor } from "@markii/renderer/money";
 import type { MembershipStatus } from "@/lib/api/memberships";
-import { CustomerDetails } from "@/components/dashboard/customer-details";
+import { canEditCommerce } from "@/lib/api/org";
+import { CustomerDetails, DeleteCustomer } from "@/components/dashboard/customer-details";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -56,7 +57,8 @@ export default async function CustomerDetailPage({
   }
 
   const c = customer.data;
-  const currency = me.data?.org.currency ?? "USD";
+  const canEdit = canEditCommerce(me.data);
+  const currency = me.data?.org.currency;
   const name = [c.firstName, c.lastName].filter(Boolean).join(" ");
 
   return (
@@ -69,21 +71,23 @@ export default async function CustomerDetailPage({
       <div className="space-y-6">
         <section className="grid gap-4 sm:grid-cols-3">
           <Stat label="Orders" value={String(c.ordersCount)} />
-          <Stat label="Total spent" value={formatMinor(c.totalSpentMinor, currency)} />
+          <Stat label="Total spent" value={currency ? formatMinor(c.totalSpentMinor, currency) : "Unavailable"} />
           <Stat label="First seen" value={new Date(c.createdAt).toLocaleDateString()} />
         </section>
 
-        <CustomerDetails customer={c} />
+        <CustomerDetails key={c.id} customer={c} canEdit={canEdit} />
 
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h2 className="text-base font-medium text-foreground">Memberships</h2>
-            <Link
-              href="/dashboard/memberships"
-              className="text-sm text-brand hover:underline"
-            >
-              Grant or revoke
-            </Link>
+            {canEdit ? (
+              <Link
+                href={`/dashboard/memberships?siteId=${c.siteId}`}
+                className="text-sm text-brand hover:underline"
+              >
+                Grant or revoke
+              </Link>
+            ) : null}
           </div>
 
           {!memberships.data ? (
@@ -110,14 +114,11 @@ export default async function CustomerDetailPage({
                       <p className="text-sm font-medium text-foreground">{m.tier.name}</p>
                       <p className="mt-0.5 text-xs text-muted">
                         Access: {m.status}
-                        {accessEnds
-                          ? ` · ${m.status === "expired" ? "ended" : "through"} ${new Date(
-                              accessEnds,
-                            ).toLocaleDateString()}`
-                          : " · no expiry"}
-                        {m.revokedAt
-                          ? ` · revoked ${new Date(m.revokedAt).toLocaleDateString()}`
-                          : ""}
+                        {m.status === "revoked"
+                          ? m.revokedAt && ` on ${new Date(m.revokedAt).toLocaleDateString()}`
+                          : accessEnds
+                            ? ` · ${m.status === "expired" ? "ended" : "through"} ${new Date(accessEnds).toLocaleDateString()}`
+                            : " · no expiry"}
                       </p>
                       <p className="mt-0.5 text-xs text-muted">
                         Billing: {billingLabel}
@@ -220,6 +221,7 @@ export default async function CustomerDetailPage({
             </ul>
           </section>
         ) : null}
+        {canEdit ? <DeleteCustomer key={`delete-${c.id}`} customer={c} /> : null}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { getMe, listShippingZones, listSites } from "@/lib/api/server";
 import { firstParam, loadOrError } from "@/lib/api/load";
+import { canEditCommerce } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { SettingsShell } from "@/components/dashboard/settings-shell";
 import { ShippingSettings } from "@/components/dashboard/shipping-settings";
@@ -19,7 +20,14 @@ export default async function SettingsShippingPage({
   ]);
 
   const sites = (sitesResult.data?.items ?? []).map((s) => ({ id: s.id, name: s.name }));
-  const currency = meResult.data?.org.currency ?? "USD";
+  if (!meResult.data) {
+    return (
+      <SettingsShell title="Shipping" description={DESCRIPTION}>
+        <FetchError message={meResult.error ?? "Could not load the store currency."} />
+      </SettingsShell>
+    );
+  }
+  const currency = meResult.data.org.currency;
 
   if (sites.length === 0) {
     return (
@@ -41,6 +49,7 @@ export default async function SettingsShippingPage({
         <ShippingSettings
           key={`ship-${siteId}-${zonesResult.data.items.map((z) => z.id).join("-")}-${zonesResult.data.total}`}
           sites={sites}
+          canEdit={canEditCommerce(meResult.data)}
           siteId={siteId}
           currency={currency}
           zones={zonesResult.data.items}

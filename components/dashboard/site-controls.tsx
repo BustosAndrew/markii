@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { deleteSite, deploySite, updateSite } from "@/lib/api/sites";
+import { removalError } from "@/lib/api/memberships";
 import {
   ApiClientError,
   THEME_IDS,
@@ -216,7 +217,7 @@ export function SiteControls({ site }: { site: Site }) {
       <ConfirmDialog
         open={pauseOpen}
         title="Pause this website?"
-        description="Agents will no longer be able to discover or purchase until you resume."
+        description="The storefront goes offline. Checkout, downloads and membership renewals pause until you resume. Subscriptions are not cancelled."
         confirmLabel="Pause"
         busy={busy}
         onClose={() => setPauseOpen(false)}
@@ -229,7 +230,7 @@ export function SiteControls({ site }: { site: Site }) {
       <ConfirmDialog
         open={deleteOpen}
         title="Delete this website?"
-        description="Categories, products, and traffic for this site will be deleted, and recurring memberships are cancelled so members are not charged again. Order history is kept."
+        description={`Deleting ${current.name} permanently removes its categories, products, traffic and memberships. Recurring subscriptions are cancelled immediately without refunding past payments. Order history is kept.`}
         confirmLabel="Delete"
         danger
         busy={busy}
@@ -242,9 +243,7 @@ export function SiteControls({ site }: { site: Site }) {
             router.push("/dashboard/websites");
             router.refresh();
           } catch (err) {
-            setError(
-              err instanceof ApiClientError ? err.message : "Delete failed.",
-            );
+            setError(removalError(err, "Delete failed."));
             setBusy(false);
             setDeleteOpen(false);
           }

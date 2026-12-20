@@ -45,12 +45,13 @@ const rate = (over: Partial<ShippingRate> = {}): ShippingRate => ({
   ...over,
 });
 
-const show = (rates: ShippingRate[], zone: Partial<ShippingZone> = {}, currency = "USD") =>
+const show = (rates: ShippingRate[], zone: Partial<ShippingZone> = {}, currency = "USD", canEdit = true) =>
   render(
     <ShippingSettings
       sites={[{ id: 1, name: "Shop" }]}
       siteId={1}
       currency={currency}
+      canEdit={canEdit}
       zones={[{ id: 3, siteId: 1, name: "Domestic", countries: ["US"], provinces: [], rates, ...zone }]}
     />,
   );
@@ -60,6 +61,12 @@ const type = (label: string | RegExp, value: string) =>
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("shipping rates", () => {
+  it("keeps rates visible without offering edits to read-only staff", () => {
+    show([rate()], {}, "USD", false);
+    expect(screen.getByText("Standard")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("sends only the corrected price, in the currency's own minor unit", async () => {
     show([rate()]);
     click("Edit Standard");

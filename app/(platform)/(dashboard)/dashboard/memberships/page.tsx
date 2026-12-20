@@ -1,4 +1,5 @@
-import { listMembershipTiers, listSites } from "@/lib/api/server";
+import { getMe, listMembershipTiers, listSites } from "@/lib/api/server";
+import { canEditCommerce } from "@/lib/api/org";
 import { firstParam, loadOrError } from "@/lib/api/load";
 import { MembershipTiers } from "@/components/dashboard/membership-tiers";
 import { FetchError } from "@/components/dashboard/fetch-error";
@@ -24,20 +25,23 @@ export default async function MembershipsPage({
   const siteIdRaw = firstParam(sp.siteId);
   const siteId = siteIdRaw ? Number(siteIdRaw) : undefined;
 
-  const [tiers, sites] = await Promise.all([
+  const [tiers, sites, me] = await Promise.all([
     loadOrError(() => listMembershipTiers(siteId ? { siteId } : undefined)),
     loadOrError(() => listSites({ limit: 100 })),
+    loadOrError(() => getMe()),
   ]);
 
   return (
     <div>
       <PageHeader
         title="Memberships"
-        description="Tiers that gate products, and who currently holds them. A membership can stay active after renewal is cancelled — access and billing are separate."
+        description="When members stop renewing, they keep access through their paid term. Revoking a membership ends access and cancels its subscription immediately."
       />
 
       {tiers.data ? (
         <MembershipTiers
+          key={siteId ?? "all"}
+          canEdit={canEditCommerce(me.data)}
           tiers={tiers.data.items}
           sites={(sites.data?.items ?? []).map((s) => ({ id: s.id, name: s.name }))}
           selectedSiteId={siteId ?? null}

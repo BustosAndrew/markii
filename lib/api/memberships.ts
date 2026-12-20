@@ -1,6 +1,7 @@
-import { invokeAction } from "./actions";
+import { dryRunAction, invokeAction } from "./actions";
 import { apiGet } from "./client";
 import { callWhenLive } from "./planned";
+import { ApiClientError } from "./types";
 
 const MEMBERSHIPS_SECTION = "API §18.9";
 
@@ -85,21 +86,31 @@ export function updateMembershipTier(
   return invokeAction<MembershipTier>("memberships.updateTier", body, init);
 }
 
-/**
- * **High risk, and not for the reason it looks.** `products.requires_tier_id` is
- * `on delete set null`, so deleting a tier ungates every product behind it —
- * paid-for content silently becomes public. The result reports how many, so a
- * confirmation can say it before the click rather than after.
- */
+export type TierDeletion = {
+  deleted: true;
+  id: number;
+  productsUngated: number;
+  membershipsRemoved: number;
+  renewalsEnded: number;
+};
+
+/** Counts affected subscriptions without calling Stripe. */
+export function previewTierDeletion(tierId: number) {
+  return dryRunAction<TierDeletion>("memberships.deleteTier", { tierId });
+}
+
 export function deleteMembershipTier(body: { tierId: number }, init?: RequestInit) {
-  return invokeAction<{
-    deleted: true;
-    id: number;
-    productsUngated: number;
-    membershipsRemoved: number;
-    /** Recurring subscriptions cancelled at Stripe before the tier went. */
-    renewalsEnded: number;
-  }>("memberships.deleteTier", body, init);
+  return invokeAction<TierDeletion>("memberships.deleteTier", body, init);
+}
+
+/** Stripe cancellations survive a failed bulk removal. A retry skips those already stopped. */
+export function removalError(error: unknown, fallback: string): string {
+  if (!(error instanceof ApiClientError)) return fallback;
+  const details = error.details as { reason?: string; renewalsEnded?: number; renewalsLeft?: number } | null;
+  if (error.status !== 409 || details?.reason !== "renewal_not_stopped") return error.message;
+  const { renewalsEnded, renewalsLeft } = details;
+  if (!renewalsEnded || !renewalsLeft) return error.message;
+  return `${error.message} Already cancelled: ${renewalsEnded}. Still to stop: ${renewalsLeft}. Retrying will only attempt the remaining subscriptions.`;
 }
 
 /**

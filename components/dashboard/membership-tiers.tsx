@@ -7,9 +7,12 @@ import {
   createMembershipTier,
   deleteMembershipTier,
   grantMembership,
+  previewTierDeletion,
+  removalError,
   revokeMembership,
   updateMembershipTier,
   type MembershipTier,
+  type TierDeletion,
 } from "@/lib/api/memberships";
 import { ApiClientError } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
@@ -20,11 +23,16 @@ import { FieldError, Input, Label, Select } from "@/components/ui/field";
 
 type SiteOption = { id: number; name: string };
 
+function storeName(sites: SiteOption[], siteId: number) {
+  return sites.find((site) => site.id === siteId)?.name ?? `Store ${siteId}`;
+}
+
 function tierGatesContentMessage(err: unknown, name: string): string {
   if (!(err instanceof ApiClientError)) return "That did not work.";
   const details = err.details;
   if (!details || typeof details !== "object" || Array.isArray(details)) return err.message;
-  if ((details as { reason?: string }).reason !== "tier_gates_content") return err.message;
+  if ((details as { reason?: string }).reason !== "tier_gates_content")
+    return removalError(err, err.message);
   const posts = Number((details as { posts?: unknown }).posts) || 0;
   const pages = Number((details as { pages?: unknown }).pages) || 0;
   const bits: string[] = [];
@@ -38,21 +46,39 @@ export function MembershipTiers({
   tiers,
   sites,
   selectedSiteId,
+  canEdit,
 }: {
   tiers: MembershipTier[];
   sites: SiteOption[];
   selectedSiteId: number | null;
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<MembershipTier | null>(null);
+  const [removing, setRemoving] = useState<(TierDeletion & { name: string; siteId: number }) | null>(null);
   const [editing, setEditing] = useState<{ id: number; name: string; description: string } | null>(
     null,
   );
 
   const [name, setName] = useState("");
   const [siteId, setSiteId] = useState<number | null>(selectedSiteId ?? sites[0]?.id ?? null);
+
+  async function reviewDeletion(tier: MembershipTier) {
+    setBusy(`review-${tier.id}`);
+    setError(null);
+    try {
+      const { ok, dryRun, result } = await previewTierDeletion(tier.id);
+      if (!ok || !dryRun || result?.id !== tier.id || !Number.isInteger(result.renewalsEnded)) {
+        throw new Error("Missing tier preview");
+      }
+      setRemoving({ ...result, name: tier.name, siteId: tier.siteId });
+    } catch (err) {
+      setError(tierGatesContentMessage(err, tier.name));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function run(key: string, fn: () => Promise<unknown>, fail?: (err: unknown) => string) {
     setBusy(key);
@@ -61,7 +87,9 @@ export function MembershipTiers({
       await fn();
       router.refresh();
     } catch (err) {
-      setError(fail ? fail(err) : err instanceof ApiClientError ? err.message : "That did not work.");
+      setError(
+        fail ? fail(err) : err instanceof ApiClientError ? err.message : "That did not work.",
+      );
     } finally {
       setBusy(null);
     }
@@ -72,16 +100,20 @@ export function MembershipTiers({
       <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
         <h2 className="text-base font-medium text-foreground">Tiers</h2>
         <p className="mt-1 text-sm leading-6 text-muted">
-          A product can require a tier (only members may buy it) and a product can grant one
-          (buying it confers membership). Blog posts and pages can require a tier too. Counts
-          are current as of this page load — a membership lapses by its own expiry date.
+          A product can require a tier (only members may buy it) and a product can grant one (buying
+          it confers membership). Blog posts and pages can require a tier too. Counts are current as
+          of this page load — a membership lapses by its own expiry date.
         </p>
 
         {tiers.length === 0 ? (
           <EmptyState
             className="mt-4"
             title="No membership tiers yet"
-            description="Create a tier, then set a product to require it or to grant it."
+            description={
+              canEdit
+                ? "Create a tier, then set a product to require it or to grant it."
+                : "This store has no membership tiers."
+            }
           />
         ) : (
           <div className="mt-4 overflow-x-auto">
@@ -93,7 +125,7 @@ export function MembershipTiers({
                   <th className="py-2 pr-4 font-medium">Ever held</th>
                   <th className="py-2 pr-4 font-medium">Gated products</th>
                   <th className="py-2 pr-4 font-medium">Sold by</th>
-                  <th className="py-2 font-medium" />
+                  {canEdit ? <th className="py-2 font-medium" /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -101,7 +133,9 @@ export function MembershipTiers({
                   <tr key={t.id} className="border-b border-border last:border-0">
                     <td className="py-3 pr-4">
                       <div className="font-medium text-foreground">{t.name}</div>
-                      <div className="text-xs text-muted">{t.handle}</div>
+                      <div className="text-xs text-muted">
+                        {storeName(sites, t.siteId)} · {t.handle}
+                      </div>
                     </td>
                     <td className="py-3 pr-4 tabular-nums text-foreground">
                       {t.activeMemberCount}
@@ -125,25 +159,27 @@ export function MembershipTiers({
                         <Badge variant="neutral">Manual only</Badge>
                       )}
                     </td>
-                    <td className="whitespace-nowrap py-3 text-right">
-                      <Button
-                        variant="ghost"
-                        disabled={busy !== null}
-                        aria-label={`Edit ${t.name}`}
-                        onClick={() =>
-                          setEditing({ id: t.id, name: t.name, description: t.description ?? "" })
-                        }
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busy !== null}
-                        onClick={() => setRemoving(t)}
-                      >
-                        Delete
-                      </Button>
-                    </td>
+                    {canEdit ? (
+                      <td className="whitespace-nowrap py-3 text-right">
+                        <Button
+                          variant="ghost"
+                          disabled={busy !== null}
+                          aria-label={`Edit ${t.name}`}
+                          onClick={() =>
+                            setEditing({ id: t.id, name: t.name, description: t.description ?? "" })
+                          }
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          disabled={busy !== null}
+                          onClick={() => void reviewDeletion(t)}
+                        >
+                          {busy === `review-${t.id}` ? "Checking…" : "Delete"}
+                        </Button>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -151,7 +187,7 @@ export function MembershipTiers({
           </div>
         )}
 
-        {editing ? (
+        {canEdit && editing ? (
           <form
             className="mt-5 flex flex-wrap items-end gap-2 border-t border-border pt-5"
             onSubmit={(e) => {
@@ -179,7 +215,7 @@ export function MembershipTiers({
                 className="mt-1.5 w-56"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <Label htmlFor="tier-edit-description">Description (optional)</Label>
               <Input
                 id="tier-edit-description"
@@ -187,7 +223,7 @@ export function MembershipTiers({
                 maxLength={2000}
                 disabled={busy !== null}
                 onChange={(e) => setEditing({ ...editing, description: e.target.value })}
-                className="mt-1.5 w-80"
+                className="mt-1.5 w-80 max-w-full"
               />
             </div>
             <Button type="submit" disabled={busy !== null || !editing.name.trim()}>
@@ -199,60 +235,69 @@ export function MembershipTiers({
           </form>
         ) : null}
 
-        <form
-          className="mt-5 flex flex-wrap items-end gap-2 border-t border-border pt-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const value = name.trim();
-            if (!value || siteId === null) return;
-            void run("create", async () => {
-              await createMembershipTier({ siteId, name: value });
-              setName("");
-            });
-          }}
-        >
-          <div>
-            <Label htmlFor="tier-name">New tier</Label>
-            <Input
-              id="tier-name"
-              value={name}
-              placeholder="Gold"
-              disabled={busy !== null}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1.5 w-56"
-            />
-          </div>
-          <div>
-            <Label htmlFor="tier-site">Store</Label>
-            <Select
-              id="tier-site"
-              className="mt-1.5 w-56"
-              value={siteId ?? ""}
-              disabled={busy !== null}
-              onChange={(e) => setSiteId(Number(e.target.value))}
-            >
-              {sites.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <Button type="submit" disabled={busy !== null || !name.trim() || siteId === null}>
-            {busy === "create" ? "Creating…" : "Create tier"}
-          </Button>
-        </form>
+        {canEdit ? (
+          <form
+            className="mt-5 flex flex-wrap items-end gap-2 border-t border-border pt-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = name.trim();
+              if (!value || siteId === null) return;
+              void run("create", async () => {
+                await createMembershipTier({ siteId, name: value });
+                setName("");
+              });
+            }}
+          >
+            <div>
+              <Label htmlFor="tier-name">New tier</Label>
+              <Input
+                id="tier-name"
+                value={name}
+                placeholder="Gold"
+                disabled={busy !== null}
+                onChange={(e) => setName(e.target.value)}
+                className="mt-1.5 w-56"
+              />
+            </div>
+            <div>
+              <Label htmlFor="tier-site">Store</Label>
+              <Select
+                id="tier-site"
+                className="mt-1.5 w-56"
+                value={siteId ?? ""}
+                disabled={busy !== null}
+                onChange={(e) => setSiteId(Number(e.target.value))}
+              >
+                {sites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <Button type="submit" disabled={busy !== null || !name.trim() || siteId === null}>
+              {busy === "create" ? "Creating…" : "Create tier"}
+            </Button>
+          </form>
+        ) : null}
 
         {error ? <FieldError>{error}</FieldError> : null}
       </section>
 
-      {tiers.length > 0 ? <GrantPanel tiers={tiers} onDone={() => router.refresh()} /> : null}
+      {canEdit && tiers.length > 0 ? (
+        <GrantPanel
+          key={tiers.map((t) => t.id).join(",")}
+          tiers={tiers}
+          sites={sites}
+          onDone={() => router.refresh()}
+        />
+      ) : null}
 
       <ConfirmDialog
-        open={removing !== null}
+        open={canEdit && removing !== null}
         danger
         busy={busy?.startsWith("delete-") ?? false}
-        title={`Delete ${removing?.name ?? ""}?`}
+        title={removing ? `Delete ${removing.name} from ${storeName(sites, removing.siteId)}?` : ""}
         /*
           The consequence people do not expect: `requires_tier_id` is
           `on delete set null`, so deleting a tier makes every product behind it
@@ -260,15 +305,10 @@ export function MembershipTiers({
         */
         description={
           removing
-            ? `This removes ${removing.activeMemberCount} active membership${
-                removing.activeMemberCount === 1 ? "" : "s"
-              } and cancels any that renew, with no refund` +
-              (removing.gatedProductCount > 0
-                ? `, and ${removing.gatedProductCount} product${
-                    removing.gatedProductCount === 1 ? "" : "s"
-                  } behind this tier will become visible to everyone`
-                : ". No products are gated by it") +
-              ". Posts and pages that still require this tier stay members-only — make them public or move them first, or the delete is refused."
+            ? `Membership records to remove: ${removing.membershipsRemoved}. Stripe subscriptions to cancel immediately: ${removing.renewalsEnded}. Past payments are not refunded. ` +
+              (removing.productsUngated > 0
+                ? `${removing.productsUngated} product${removing.productsUngated === 1 ? "" : "s"} will no longer require membership to buy.`
+                : "No products require this tier.")
             : ""
         }
         confirmLabel="Delete tier"
@@ -279,7 +319,10 @@ export function MembershipTiers({
           if (target) {
             void run(
               `delete-${target.id}`,
-              () => deleteMembershipTier({ tierId: target.id }),
+              async () => {
+                await deleteMembershipTier({ tierId: target.id });
+                if (editing?.id === target.id) setEditing(null);
+              },
               (err) => tierGatesContentMessage(err, target.name),
             );
           }
@@ -293,7 +336,15 @@ export function MembershipTiers({
  * Grant or revoke by hand — comping a member, fixing a guest checkout that could
  * not receive the membership it paid for, or ending one early.
  */
-function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => void }) {
+function GrantPanel({
+  tiers,
+  sites,
+  onDone,
+}: {
+  tiers: MembershipTier[];
+  sites: SiteOption[];
+  onDone: () => void;
+}) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Customer[] | null>(null);
   const [tierId, setTierId] = useState<number>(tiers[0]?.id ?? 0);
@@ -302,17 +353,24 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<Customer | null>(null);
+  const tier = tiers.find((item) => item.id === tierId) ?? tiers[0];
+  // A non-number becomes null in JSON, which would grant access without expiry.
+  const durationDays = days.trim() === "" ? null : Number(days);
+  const invalidDays =
+    durationDays !== null && (!/^\d+$/.test(days.trim()) || durationDays < 1 || durationDays > 3650);
 
-  async function act(key: string, fn: () => Promise<unknown>, done: string) {
+  async function act(key: string, fn: () => Promise<string | void>) {
     setBusy(key);
     setError(null);
     setNotice(null);
     try {
-      await fn();
-      setNotice(done);
-      onDone();
+      const done = await fn();
+      if (done) {
+        setNotice(done);
+        onDone();
+      }
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "That did not work.");
+      setError(removalError(err, "That did not work."));
     } finally {
       setBusy(null);
     }
@@ -322,7 +380,7 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
     <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
       <h2 className="text-base font-medium text-foreground">Grant or revoke</h2>
       <p className="mt-1 text-sm leading-6 text-muted">
-        Find a customer, then give them a tier or end it. Extending starts from their current
+        Choose a tier, then search its store for a customer. Extending starts from their current
         expiry, so renewing early never costs them unused time. Leave the duration empty for a
         membership that does not expire.
       </p>
@@ -331,17 +389,39 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
         className="mt-4 flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void act(
-            "search",
-            async () => {
-              const res = await listCustomers({ q: query.trim() || undefined, limit: 10 });
-              setResults(res.items);
-            },
-            "",
-          );
+          void act("search", async () => {
+            setResults(null);
+            const res = await listCustomers({
+              siteId: tier.siteId,
+              q: query.trim() || undefined,
+              limit: 10,
+            });
+            setResults(res.items.filter((c) => c.siteId === tier.siteId));
+          });
         }}
       >
-        <div>
+        <div className="min-w-0">
+          <Label htmlFor="grant-tier">Tier and store</Label>
+          <Select
+            id="grant-tier"
+            className="mt-1.5 w-64 max-w-full"
+            value={tier.id}
+            disabled={busy !== null}
+            onChange={(e) => {
+              setTierId(Number(e.target.value));
+              setResults(null);
+              setNotice(null);
+              setError(null);
+            }}
+          >
+            {tiers.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} · {storeName(sites, t.siteId)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="min-w-0">
           <Label htmlFor="cust-q">Customer email</Label>
           <Input
             id="cust-q"
@@ -349,7 +429,7 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
             placeholder="buyer@example.com"
             disabled={busy !== null}
             onChange={(e) => setQuery(e.target.value)}
-            className="mt-1.5 w-64"
+            className="mt-1.5 w-64 max-w-full"
           />
         </div>
         <Button type="submit" variant="secondary" disabled={busy !== null}>
@@ -367,31 +447,22 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
           <div className="mt-4 space-y-3">
             <div className="flex flex-wrap items-end gap-2">
               <div>
-                <Label htmlFor="grant-tier">Tier</Label>
-                <Select
-                  id="grant-tier"
-                  className="mt-1.5 w-48"
-                  value={tierId}
-                  disabled={busy !== null}
-                  onChange={(e) => setTierId(Number(e.target.value))}
-                >
-                  {tiers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
                 <Label htmlFor="grant-days">Days (blank = no expiry)</Label>
                 <Input
                   id="grant-days"
                   value={days}
                   inputMode="numeric"
+                  aria-invalid={invalidDays}
+                  aria-describedby={invalidDays ? "grant-days-error" : undefined}
                   disabled={busy !== null}
                   onChange={(e) => setDays(e.target.value)}
                   className="mt-1.5 w-40"
                 />
+                {invalidDays ? (
+                  <FieldError>
+                    <span id="grant-days-error">Enter a whole number from 1 to 3,650 or leave blank.</span>
+                  </FieldError>
+                ) : null}
               </div>
             </div>
 
@@ -406,25 +477,23 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
                   </div>
                   <div className="flex gap-2">
                     <Button
-                      disabled={busy !== null || !tierId}
+                      disabled={busy !== null || invalidDays}
                       onClick={() =>
-                        void act(
-                          `grant-${c.id}`,
-                          () =>
-                            grantMembership({
-                              customerId: c.id,
-                              tierId,
-                              durationDays: days.trim() === "" ? null : Number(days),
-                            }),
-                          `Granted to ${c.email}.`,
-                        )
+                        void act(`grant-${c.id}`, async () => {
+                          await grantMembership({
+                            customerId: c.id,
+                            tierId: tier.id,
+                            durationDays,
+                          });
+                          return `Granted to ${c.email}.`;
+                        })
                       }
                     >
                       {busy === `grant-${c.id}` ? "Granting…" : "Grant"}
                     </Button>
                     <Button
                       variant="secondary"
-                      disabled={busy !== null || !tierId}
+                      disabled={busy !== null}
                       onClick={() => setRevoking(c)}
                     >
                       {busy === `revoke-${c.id}` ? "Revoking…" : "Revoke"}
@@ -446,7 +515,7 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
         title="Revoke this membership?"
         description={
           revoking
-            ? `${revoking.email} loses ${tiers.find((t) => t.id === tierId)?.name ?? "this tier"} now. ` +
+            ? `${revoking.email} loses ${tier.name} now. ` +
               "If it renews, the subscription is cancelled so they are not charged again. Nothing already " +
               "paid is refunded, and granting it back does not restart the subscription."
             : ""
@@ -457,11 +526,14 @@ function GrantPanel({ tiers, onDone }: { tiers: MembershipTier[]; onDone: () => 
           const target = revoking;
           setRevoking(null);
           if (target) {
-            void act(
-              `revoke-${target.id}`,
-              () => revokeMembership({ customerId: target.id, tierId }),
-              `Revoked for ${target.email}.`,
-            );
+            void act(`revoke-${target.id}`, async () => {
+              const { result } = await revokeMembership({ customerId: target.id, tierId: tier.id });
+              if (!result) throw new Error("Missing membership result");
+              const access = result.alreadyRevoked
+                ? "Access was already revoked"
+                : "Access revoked";
+              return `${access} for ${target.email}.${result.renewalCanceledAt ? " This subscription will not renew." : ""}`;
+            });
           }
         }}
       />

@@ -89,6 +89,17 @@ export function canWriteCommerce(role: StaffRole | null | undefined): boolean {
   return role === "owner" || role === "administrator" || role === "commerce_manager";
 }
 
+/** A billing hold blocks ordinary edits, but not opening an existing Stripe account. */
+export function billingHoldsWrites(standing: AccountStanding): boolean {
+  return standing.state === "expired" ||
+    (standing.state === "past_due" && standing.dunning.holds.writes);
+}
+
+export function canEditCommerce(me: Pick<MeResponse, "role" | "standing"> | null): boolean {
+  return !!me && canWriteCommerce(me.role) && me.standing.state !== "suspended" &&
+    !billingHoldsWrites(me.standing);
+}
+
 /**
  * Org-wide writes (D52): billing, payouts, integrations, sending domains, the
  * org profile, a new store. `storeIds === "all"` is the only reach that may.

@@ -1,4 +1,4 @@
-import { invokeAction } from "./actions";
+import { dryRunAction, invokeAction } from "./actions";
 import { apiGet, apiPost } from "./client";
 import { callWhenLive } from "./planned";
 import type { Paginated } from "./types";
@@ -93,7 +93,7 @@ export type Collection = {
 
 export type Customer = {
   id: number;
-  storeId: number;
+  siteId: number;
   email: string;
   firstName: string | null;
   lastName: string | null;
@@ -345,6 +345,16 @@ export function updateCustomer(
   init?: RequestInit,
 ) {
   return invokeAction<Customer>("customers.update", body, init);
+}
+
+type CustomerDeletion = { deleted: true; id: number; renewalsEnded: number };
+
+export function previewCustomerDeletion(customerId: number) {
+  return dryRunAction<CustomerDeletion>("customers.delete", { customerId });
+}
+
+export function deleteCustomer(customerId: number) {
+  return invokeAction<CustomerDeletion>("customers.delete", { customerId });
 }
 
 export function createDiscount(
