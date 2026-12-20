@@ -1,4 +1,5 @@
 import { defaultWallet, getIntegration, isManaged } from "../integrations";
+import { describeRequirements } from "./requirements";
 import { createPaymentIntent } from "./stripe-charges";
 import { X402_CURRENCY_MESSAGE, x402SettlesCurrency } from "../x402";
 
@@ -107,7 +108,7 @@ async function startStripe(
       code: "configuration_required",
       message: "Stripe has not enabled charges on your account yet.",
       resolution: due.length
-        ? `Stripe still needs: ${due.join(", ")}. Complete these ${where}; ` +
+        ? `Stripe still needs: ${describeRequirements(due).join("; ")}. Complete these ${where}; ` +
           "Markii is told when it is done."
         : `Finish verification ${where}. Markii is told when it is done.`,
     };

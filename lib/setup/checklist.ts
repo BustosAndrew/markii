@@ -1,5 +1,6 @@
 import type { Permission } from "../auth/permissions";
 import type { AccountStanding } from "../billing/standing";
+import { describeRequirements } from "../payments/requirements";
 import type { StoreFacts } from "../readiness/rules";
 
 /**
@@ -198,7 +199,7 @@ function paymentsStep(facts: SetupFacts, s: SetupFacts["stores"][number]): Setup
     detail =
       "Your Stripe account is connected but Stripe has not enabled charges yet" +
       (facts.stripe.requirementsDue.length
-        ? ` — it is waiting on: ${facts.stripe.requirementsDue.join(", ")}.`
+        ? ` — it is waiting on: ${describeRequirements(facts.stripe.requirementsDue).join("; ")}.`
         : ". Finish verification on the Payments page.");
   } else if (s.paymentProviders.stripe && !s.stripeConfigured) {
     detail = "Card payments are switched on, but they are not available on this platform yet.";

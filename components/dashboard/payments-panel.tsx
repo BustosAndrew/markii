@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/payments";
 import { ORG_WIDE_REACH_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
+import { describeRequirements } from "@/lib/payments/requirements";
 import { ManagedPayments } from "@/components/dashboard/managed-payments";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -377,11 +378,16 @@ function StripeConnectedBody({
             ? "Checkout can take cards. Money settles to your Stripe account — Markii never holds it."
             : "Card checkout stays off on every storefront until Stripe enables charges on this account."}
         </p>
-        {/* Stripe's own field names. On a Markii-opened account its form asks for each one instead. */}
+        {/* On a Markii-opened account, Stripe's form further down asks for each of these. */}
         {!managed && stripe.requirementsDue && stripe.requirementsDue.length > 0 ? (
-          <p className="mt-2 text-sm leading-6 text-warning-text">
-            Outstanding: {stripe.requirementsDue.join(", ")}.
-          </p>
+          <div className="mt-2 text-sm leading-6 text-warning-text">
+            <p>Stripe still needs:</p>
+            <ul className="list-disc pl-5">
+              {describeRequirements(stripe.requirementsDue).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </div>
 

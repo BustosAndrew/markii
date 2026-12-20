@@ -97,7 +97,8 @@ describe("payments", () => {
     });
     const s = stepOf(f, "payments");
     expect(s.status).toBe("todo");
-    expect(s.detail).toContain("individual.verification.document");
+    expect(s.detail).toContain("the account representative's photo ID");
+    expect(s.detail).not.toContain("individual.verification.document");
   });
 
   it("is done by card once Stripe enables charges", () => {

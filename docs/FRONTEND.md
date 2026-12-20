@@ -185,7 +185,8 @@ Markii open one. `RailStatus` for Stripe gained `mode` (`connect_standard` | `ma
 `components/dashboard/managed-payments.tsx`, and `managed-stripe-screens.tsx` for Stripe's embedded
 screens. Three rules: show it **whenever `managed` is set**, even unused, because it may hold money;
 never send a managed merchant to `dashboard.stripe.com` (theirs is
-`connect.stripe.com/express_login`); and price both choices identically in copy.
+`connect.stripe.com/express_login`); and price both choices identically in copy. `requirementsDue`
+holds Stripe's raw codes: show them through `describeRequirements` (`lib/payments/requirements.ts`).
 
 ### §17 billing changed shape — screens built against the old refusals need revisiting
 
