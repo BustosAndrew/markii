@@ -3082,6 +3082,24 @@ refunded.** If Stripe cannot confirm, `409` with `details.reason: "renewal_not_s
 removed; subscriptions that did end stay ended, so a retry finishes the rest. **Anything new that deletes
 a `customer_memberships` row, or a parent of one, must call it too.**
 
+### One renewing subscription per tier (2026-12-20)
+
+`POST /_sites/:site/api/checkout/subscription` looks at what the shopper already has **on Stripe** before
+opening anything (`prepareSubscription`, `lib/commerce/membership-checkout.ts`). Buying again used to open a
+second subscription, charge both every period, and overwrite the only record of the first.
+
+| What they have for this tier, on any plan | Answer |
+|---|---|
+| One that renews | `409`, `details.reason: "already_subscribed"`, worded for the shopper |
+| One paid up and set to stop | Sold. The new period is added after the time left |
+| An unpaid checkout, same price and tax | That same checkout again |
+| Any other unpaid checkout, or one whose card keeps failing | Ended first, so an old tab or a retry cannot charge as well |
+| Cancelled or expired | Sold |
+
+**The `customer_memberships` row cannot answer this**: nothing tells Markii when Stripe gives up on a card or
+the merchant cancels in their own dashboard, so the row can say "renews" for ever. Where the subscription sits
+on a disconnected account and cannot be read, the purchase is refused only while paid access is still running.
+
 Subscribing again clears `renewalCanceledAt`, which belonged to the old subscription. Left set, the
 member was told the new one did not renew and could not stop it.
 

@@ -72,6 +72,7 @@ const EN = {
 
   noRecurringMembership: "This cart has no recurring membership in it. Use /api/checkout/session for a one-off order.",
   renewalsNeedStripeTax: "This store cannot sell auto-renewing memberships yet.",
+  alreadySubscribed: "You already have “{product}” and it renews on its own. You can manage it from your account.",
   signInForMembership: "Sign in to buy a membership — it renews, so it needs an account to belong to.",
   customerNotFound: "Customer not found",
   membershipsUnavailable: "Memberships are not available on this store yet.",
@@ -234,6 +235,7 @@ const ES: ErrorStrings = {
 
   noRecurringMembership: "Este carrito no contiene ninguna membresía recurrente. Usa /api/checkout/session para un pedido único.",
   renewalsNeedStripeTax: "Esta tienda todavía no puede vender membresías con renovación automática.",
+  alreadySubscribed: "Ya tienes «{product}» y se renueva automáticamente. Puedes gestionarla desde tu cuenta.",
   signInForMembership: "Inicia sesión para comprar una membresía: se renueva, así que necesita una cuenta a la que pertenecer.",
   customerNotFound: "No se encontró el cliente",
   membershipsUnavailable: "Las membresías aún no están disponibles en esta tienda.",
@@ -399,6 +401,7 @@ const FR: ErrorStrings = {
   noRecurringMembership:
     "Ce panier ne contient aucune adhésion récurrente. Utilisez /api/checkout/session pour une commande ponctuelle.",
   renewalsNeedStripeTax: "Cette boutique ne peut pas encore vendre d’adhésions à renouvellement automatique.",
+  alreadySubscribed: "Vous avez déjà « {product} », qui se renouvelle automatiquement. Vous pouvez la gérer depuis votre compte.",
   signInForMembership: "Connectez-vous pour acheter une adhésion — elle se renouvelle, elle doit donc être rattachée à un compte.",
   customerNotFound: "Client introuvable",
   membershipsUnavailable: "Les adhésions ne sont pas encore disponibles sur cette boutique.",
@@ -561,6 +564,7 @@ const DE: ErrorStrings = {
   noRecurringMembership:
     "Dieser Warenkorb enthält keine wiederkehrende Mitgliedschaft. Nutze /api/checkout/session für eine einmalige Bestellung.",
   renewalsNeedStripeTax: "Dieser Shop kann noch keine sich automatisch verlängernden Mitgliedschaften verkaufen.",
+  alreadySubscribed: "Du hast „{product}“ bereits; die Mitgliedschaft verlängert sich automatisch. Du kannst sie in deinem Konto verwalten.",
   signInForMembership: "Melde dich an, um eine Mitgliedschaft zu kaufen – sie verlängert sich und braucht daher ein Konto.",
   customerNotFound: "Kunde nicht gefunden",
   membershipsUnavailable: "Mitgliedschaften sind in diesem Shop noch nicht verfügbar.",
@@ -721,6 +725,7 @@ const IT: ErrorStrings = {
   noRecurringMembership:
     "Questo carrello non contiene un’iscrizione ricorrente. Usa /api/checkout/session per un ordine singolo.",
   renewalsNeedStripeTax: "Questo negozio non può ancora vendere iscrizioni a rinnovo automatico.",
+  alreadySubscribed: "Hai già “{product}” e si rinnova automaticamente. Puoi gestirla dal tuo account.",
   signInForMembership: "Accedi per acquistare un’iscrizione: si rinnova, quindi deve essere legata a un account.",
   customerNotFound: "Cliente non trovato",
   membershipsUnavailable: "Le iscrizioni non sono ancora disponibili in questo negozio.",
@@ -882,6 +887,7 @@ const PT: ErrorStrings = {
   noRecurringMembership:
     "Este carrinho não contém nenhuma assinatura recorrente. Use /api/checkout/session para um pedido avulso.",
   renewalsNeedStripeTax: "Esta loja ainda não pode vender assinaturas com renovação automática.",
+  alreadySubscribed: "Você já tem “{product}”, com renovação automática. Você pode gerenciá-la na sua conta.",
   signInForMembership: "Entre para comprar uma assinatura — ela renova, por isso precisa de uma conta à qual pertencer.",
   customerNotFound: "Cliente não encontrado",
   membershipsUnavailable: "As assinaturas ainda não estão disponíveis nesta loja.",
@@ -1040,6 +1046,7 @@ const JA: ErrorStrings = {
 
   noRecurringMembership: "このカートには定期更新の会員資格が含まれていません。単発の注文には /api/checkout/session をご利用ください。",
   renewalsNeedStripeTax: "このストアはまだ自動更新の会員資格を販売できません。",
+  alreadySubscribed: "「{product}」はすでにご利用中で、自動更新されます。アカウントから管理できます。",
   signInForMembership: "会員資格を購入するにはログインしてください。自動更新されるため、アカウントへの紐付けが必要です。",
   customerNotFound: "お客様情報が見つかりません",
   membershipsUnavailable: "このストアではまだ会員資格をご利用いただけません。",

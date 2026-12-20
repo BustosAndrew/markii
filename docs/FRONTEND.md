@@ -1695,7 +1695,9 @@ responses rather than the shapes they were first written to:
 - **Search** — `/search?q=` (page) and `GET /_sites/{slug}/api/search?q=` (JSON), built
   2026-09-13. Server-rendered; the header form is the whole interaction. Not something to build,
   something to keep when restyling the header.
-- **Recurring membership purchase** — `POST /_sites/{slug}/api/checkout/subscription`. Requires a
+- **Recurring membership purchase** — `POST /_sites/{slug}/api/checkout/subscription`. Since 2026-12-20 it answers
+  `409` with `details.reason: "already_subscribed"` to a member whose membership renews; the message is
+  already in the shopper's language and the cart shows it as it stands. Requires a
   signed-in shopper, cannot share a cart, quantity is capped at 1. The one-off route returns `409`
   with `useEndpoint` pointing here.
 - **Shopper account area** — `GET /_sites/{slug}/api/account/memberships` and the cancel-renewal

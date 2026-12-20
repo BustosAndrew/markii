@@ -11,6 +11,7 @@ import {
   ensureShopperCustomer,
   type MembershipBillingFailure,
 } from "@/lib/commerce/membership-billing";
+import { prepareSubscription } from "@/lib/commerce/membership-checkout";
 import { recurringMembershipInCart } from "@/lib/commerce/memberships";
 import { priceCart } from "@/lib/commerce/pricing";
 import { taxSettingsFor } from "@/lib/commerce/tax";
@@ -311,15 +312,41 @@ export const POST = handler(async (req, { params }) => {
       .where(eq(customers.id, customer.id));
   }
 
-  const subscription = await createMembershipSubscription({
+  /** The store's own choice, carried to the only party that can act on it. */
+  const automaticTax = tax.provider === "stripe";
+
+  /**
+   * **One renewing subscription per tier.** Without this a member who bought
+   * again was charged for both every period, and Markii kept only the newer id,
+   * so neither they nor the merchant could stop the older one from here.
+   */
+  const prepared = await prepareSubscription({
+    orgId: site.orgId,
+    siteId: site.id,
     accountId,
     stripeCustomerId: shopper.stripeCustomerId,
-    priceId,
     customerId: customer.id,
-    productId: recurring.productId,
-    /** The store's own choice, carried to the only party that can act on it. */
-    automaticTax: tax.provider === "stripe",
+    tierId: recurring.tierId,
+    priceId,
+    automaticTax,
   });
+  if (!prepared.ok) return refuse(prepared, site);
+  if (prepared.refuse) {
+    /** A client acts on `reason`, never on the wording. */
+    throw shopperConflict("alreadySubscribed", { product: recurring.name }, { reason: "already_subscribed" });
+  }
+
+  const subscription = prepared.reuse
+    ? { ok: true as const, subscription: { ...prepared.reuse, subscriptionId: prepared.reuse.id } }
+    : await createMembershipSubscription({
+        accountId,
+        stripeCustomerId: shopper.stripeCustomerId,
+        priceId,
+        customerId: customer.id,
+        productId: recurring.productId,
+        automaticTax,
+        after: prepared.after,
+      });
   if (!subscription.ok) return refuse(subscription, site);
 
   if (!subscription.subscription.clientSecret) {

@@ -37,10 +37,15 @@ export type MembershipBillingFailure = {
   resolution?: string;
 };
 
+/** A subscription takes Stripe a second or two to create; this waits about five. */
+const IN_USE_RETRIES = 10;
+const IN_USE_WAIT_MS = 500;
+
 async function call<T>(
   accountId: string,
   path: string,
   init: { method: "GET" | "POST" | "DELETE"; body?: URLSearchParams; idempotencyKey?: string },
+  retries = IN_USE_RETRIES,
 ): Promise<{ ok: true; data: T } | MembershipBillingFailure> {
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) {
@@ -75,7 +80,18 @@ async function call<T>(
     };
   }
 
-  const json = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } };
+  const json = (await res.json().catch(() => ({}))) as T & {
+    error?: { message?: string; code?: string };
+  };
+  /**
+   * A double click: the other request holds this key and has not finished. Asking
+   * again once it has returns the same object, so both get the one checkout
+   * instead of one of them getting Stripe's note about idempotent keys.
+   */
+  if (json.error?.code === "idempotency_key_in_use" && retries > 0) {
+    await new Promise((resolve) => setTimeout(resolve, IN_USE_WAIT_MS));
+    return call(accountId, path, init, retries - 1);
+  }
   if (!res.ok) {
     return {
       ok: false,
@@ -245,6 +261,8 @@ export async function createMembershipSubscription(input: {
   productId: number;
   /** True only when the store's tax provider is `stripe`. */
   automaticTax: boolean;
+  /** The shopper's latest subscription here, from `prepareSubscription`; null for their first. */
+  after: string | null;
 }): Promise<{ ok: true; subscription: MembershipSubscription } | MembershipBillingFailure> {
   const body = new URLSearchParams({
     customer: input.stripeCustomerId,
@@ -266,11 +284,16 @@ export async function createMembershipSubscription(input: {
     method: "POST",
     body,
     /**
-     * One subscription per shopper per product. A retried checkout reuses it
-     * rather than opening a second — two subscriptions is a shopper charged
-     * twice a month for one membership.
+     * Two requests at once open one subscription, not two. Stripe replays a key
+     * for about a day, so it names what came before: keyed on the shopper and
+     * product alone, someone who cancelled and bought again the same day was
+     * handed back the subscription they had just ended.
+     *
+     * It cannot stop a second purchase tomorrow — `prepareSubscription` does.
      */
-    idempotencyKey: `markii_memsub_${input.customerId}_${input.productId}`,
+    idempotencyKey:
+      `markii_memsub_${input.stripeCustomerId}_${input.priceId}_${input.automaticTax ? "tax" : "notax"}` +
+      `_${input.after ?? "first"}`,
   });
   if (!res.ok) return res;
   if (!res.data.id) {
@@ -291,6 +314,82 @@ export async function createMembershipSubscription(input: {
       clientSecret: res.data.latest_invoice?.confirmation_secret?.client_secret ?? null,
     },
   };
+}
+
+/** A subscription the shopper already has, as far as buying another is concerned. */
+export type ExistingSubscription = {
+  id: string;
+  status: string;
+  /** Which Markii product it was sold as; null for one the merchant made themselves. */
+  productId: number | null;
+  priceId: string | null;
+  automaticTax: boolean;
+  /** Set to stop when the period already paid for runs out. */
+  ending: boolean;
+  currentPeriodEnd: Date | null;
+  clientSecret: string | null;
+};
+
+type RawSubscription = {
+  id: string;
+  status: string;
+  cancel_at_period_end?: boolean;
+  cancel_at?: number | null;
+  automatic_tax?: { enabled?: boolean };
+  metadata?: Record<string, string>;
+  items?: { data?: { current_period_end?: number | null; price?: { id?: string } }[] };
+  latest_invoice?: { confirmation_secret?: { client_secret?: string } | null } | string | null;
+};
+
+function existingSubscription(raw: RawSubscription): ExistingSubscription {
+  const item = raw.items?.data?.[0];
+  const periodEnd = item?.current_period_end ?? null;
+  const productId = Number(raw.metadata?.markii_product_id);
+  const invoice = typeof raw.latest_invoice === "object" ? raw.latest_invoice : null;
+  return {
+    id: raw.id,
+    status: raw.status,
+    productId: Number.isInteger(productId) && productId > 0 ? productId : null,
+    priceId: item?.price?.id ?? null,
+    automaticTax: raw.automatic_tax?.enabled === true,
+    /** A `cancel_at` after this period still bills until then. */
+    ending:
+      raw.cancel_at_period_end === true ||
+      (raw.cancel_at != null && periodEnd !== null && raw.cancel_at <= periodEnd),
+    currentPeriodEnd: periodEnd === null ? null : new Date(periodEnd * 1000),
+    clientSecret: invoice?.confirmation_secret?.client_secret ?? null,
+  };
+}
+
+/** Everything the shopper has ever subscribed to on this account, newest first. */
+export async function shopperSubscriptions(
+  accountId: string,
+  stripeCustomerId: string,
+): Promise<{ ok: true; subscriptions: ExistingSubscription[] } | MembershipBillingFailure> {
+  const query = new URLSearchParams({
+    customer: stripeCustomerId,
+    status: "all",
+    limit: "100",
+    "expand[]": "data.latest_invoice.confirmation_secret",
+  });
+  const res = await call<{ data?: RawSubscription[] }>(accountId, `/subscriptions?${query}`, {
+    method: "GET",
+  });
+  if (!res.ok) return res;
+  return { ok: true, subscriptions: (res.data.data ?? []).map(existingSubscription) };
+}
+
+export async function readMembershipSubscription(
+  accountId: string,
+  subscriptionId: string,
+): Promise<{ ok: true; subscription: ExistingSubscription } | MembershipBillingFailure> {
+  const res = await call<RawSubscription>(
+    accountId,
+    `/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    { method: "GET" },
+  );
+  if (!res.ok) return res;
+  return { ok: true, subscription: existingSubscription(res.data) };
 }
 
 /**

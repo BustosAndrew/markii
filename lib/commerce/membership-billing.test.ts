@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { endMembershipSubscription } from "./membership-billing";
+import { createRecurringPrice, endMembershipSubscription } from "./membership-billing";
 
 /** Answers each request in turn, and records how it was asked. */
 function stripeAnswers(...answers: { status: number; body: unknown }[]) {
@@ -25,6 +25,25 @@ const missing = { status: 404, body: { error: { message: "No such subscription: 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe("a double click at checkout", () => {
+  it("waits for the first request instead of failing the second", async () => {
+    const calls = stripeAnswers(
+      { status: 409, body: { error: { code: "idempotency_key_in_use", message: "in progress" } } },
+      { status: 200, body: { id: "price_1" } },
+    );
+    const made = await createRecurringPrice({
+      accountId: "acct_shop",
+      productId: 1,
+      productName: "Club",
+      amountMinor: 900,
+      currency: "USD",
+      interval: "month",
+    });
+    expect(made).toEqual({ ok: true, priceId: "price_1" });
+    expect(calls).toHaveLength(2);
+  });
 });
 
 describe("ending a member's subscription", () => {
