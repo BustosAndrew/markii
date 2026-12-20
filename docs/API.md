@@ -1006,7 +1006,7 @@ balances**. Payments run through the same direct-charge code as an OAuth account
 |---|---|
 | `payments.openManagedAccount` `{ country }` | Opens the account, or re-reads the one already open. Becomes the active account **only if no Stripe account is connected**. → the Stripe status object |
 | `payments.useManagedAccount` `{}` | Moves new payments to it. `409` with `requirementsDue` until Stripe enables charges |
-| `payments.openManagedSession` `{}` | → `{ clientSecret, publishableKey }` for Stripe's embedded screens. The secret is redacted from the audit row |
+| `payments.openManagedSession` `{}` | → `{ clientSecret, publishableKey }` for Stripe's embedded screens. The secret is redacted from the audit row. **Works while the account is held over a Markii bill** (`openOnBillingHold`), so payouts and disputes stay reachable; a suspended account is still refused |
 
 `managed` on the Stripe status is `{ accountId, country, active, chargesEnabled, payoutsEnabled,
 requirementsDue[] }`, or `null` if none was ever opened. It **survives a disconnect and a move to the
@@ -2079,7 +2079,7 @@ go**, a month after the card failed; what restricts first is growth on the unpai
 |---|---|---|
 | 0 | `grace` | Nothing. Banner on every dashboard page + email |
 | 7 | `restricted_growth` | `POST /api/sites`, going live (`PATCH` status → `live`, `/deploy`), `POST /api/org/tokens` |
-| 14 | `restricted_writes` | Every mutation except `billing.*` — REST and registry alike, the trial-hold shape |
+| 14 | `restricted_writes` | Every mutation except `billing.*` and `payments.openManagedSession` (§8) — REST and registry alike, the trial-hold shape |
 | 30 | `suspended` | The storefront stops serving and selling; membership renewals and downloads halt with it |
 
 **Derived, never stored.** `organizations.past_due_since` is written once by the subscription

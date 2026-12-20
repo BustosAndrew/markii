@@ -141,7 +141,8 @@ no card, so there is nothing for Stripe to schedule.
 
 **Enforcement is one check in `invokeAction`** — §22 rule 1 makes it the only mutation path, so it
 covers UI, HTTP API, agents and MCP at once. It answers **402 `TRIAL_ENDED`**, never 403: the
-caller's permissions are fine and a second factor cannot help. **`billing.*` is exempt** or the
+caller's permissions are fine and a second factor cannot help. **`billing.*` is exempt** (and `payments.openManagedSession`, via
+`openOnBillingHold`: a seller's payouts and disputes do not wait for Markii's bill) or the
 merchant is locked out of the only door, and **reads are never gated** — holding a store is a
 commercial measure, not grounds for holding their data. Storefronts halt through
 `storefrontHalted()`, which merges the billing hold with the merchant's own `paused` status at the

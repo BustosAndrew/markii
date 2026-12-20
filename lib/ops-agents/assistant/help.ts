@@ -92,6 +92,8 @@ The fee is the same whether you use your own Stripe account, Markii Payments or 
 
 If a renewal payment fails, nothing stops at once. Creating storefronts and API tokens is held from day 7, changes from day 14, and the storefront from day 30. Updating your card lets Stripe retry, and everything is reinstated as soon as it is paid.
 
+With Markii Payments, the account screens for payouts, disputes and bank details stay open during either hold.
+
 A store that is halted also stops membership renewals (paused, never cancelled) and digital downloads.`,
       links: [{ label: "Billing", href: "/dashboard/billing" }],
     },

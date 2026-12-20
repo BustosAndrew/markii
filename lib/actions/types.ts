@@ -183,6 +183,13 @@ export type ActionDefinition<TInput = unknown, TResult = unknown> = {
    */
   requiresStepUp?: boolean;
   /**
+   * Stays available while the account is held for **not paying Markii** (a lapsed
+   * trial, a failing renewal). For a merchant reaching their own money: a payout
+   * or a dispute deadline does not wait for Markii's invoice. A suspension still
+   * refuses it. `billing.*` needs no flag; it is always open.
+   */
+  openOnBillingHold?: boolean;
+  /**
    * The action changes the **whole organization**, not one store — billing,
    * payout rails, integrations, sending domains (D52). `invokeAction` refuses
    * it (`403 STORE_SCOPED`) for a caller whose `storeIds` is not `"all"`,

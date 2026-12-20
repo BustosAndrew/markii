@@ -128,6 +128,36 @@ describe("rails", () => {
   });
 });
 
+async function hold(kind: "trial" | "suspended" | null) {
+  await sql`update organizations set
+    free_trial_ends_at = now() + ${kind === "trial" ? "-1 day" : "20 days"}::interval,
+    suspended_at = ${kind === "suspended" ? new Date() : null}
+    where id = ${orgId}`;
+}
+
+/** A seller's payouts and dispute deadlines do not wait for Markii's bill. */
+describe("an account on hold", () => {
+  afterAll(() => hold(null));
+
+  it("still reaches Stripe's screens when the hold is an unpaid plan, and nothing else in payments", async () => {
+    await hold("trial");
+    const screens = await merchant.invoke("payments.openManagedSession", {});
+    // Past the gate: it refuses for having no account (409), or no Stripe keys (503).
+    expect([409, 503]).toContain(screens.status);
+
+    const change = await merchant.invoke("payments.useManagedAccount", {});
+    expect(change.status).toBe(402);
+    expect(change.json.error.code).toBe("TRIAL_ENDED");
+  });
+
+  it("does not when Markii suspended it", async () => {
+    await hold("suspended");
+    const screens = await merchant.invoke("payments.openManagedSession", {});
+    expect(screens.status).toBe(403);
+    expect(screens.json.error.code).toBe("ACCOUNT_SUSPENDED");
+  });
+});
+
 describe.skipIf(!STRIPE_ON)("against real Stripe (test mode)", () => {
   const opened: string[] = [];
 
@@ -185,8 +215,10 @@ describe.skipIf(!STRIPE_ON)("against real Stripe (test mode)", () => {
     expect(again.json.result.managed.accountId).toBe(id);
   });
 
-  it("opens Stripe's screens, and keeps the secret out of the audit log", async () => {
+  it("opens Stripe's screens, even after the trial ends, and keeps the secret out of the audit log", async () => {
+    await hold("trial");
     const res = await merchant.invoke("payments.openManagedSession", {});
+    await hold(null);
     expect(res.json.error ?? null).toBeNull();
     expect(res.json.result.clientSecret).toMatch(/^accs_secret_/);
     const [audit] = await sql`select result from action_invocations

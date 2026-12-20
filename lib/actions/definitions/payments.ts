@@ -338,6 +338,8 @@ export const openManagedSession = defineAction({
   permission: "billing.write",
   riskTier: "high",
   requiresStepUp: true,
+  /** Their balance and their dispute deadlines, whatever they owe Markii. */
+  openOnBillingHold: true,
   /** The audit row stores results, and this one is a credential. */
   redactResult: () => ({ clientSecret: "[redacted]" }),
   async run(_input, ctx) {

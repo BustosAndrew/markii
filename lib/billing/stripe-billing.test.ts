@@ -323,6 +323,11 @@ describe("billing action registration", () => {
     ]);
   });
 
+  /** Every other change waits for the bill. Adding one here lets an unpaid account keep changing things. */
+  it("keeps only the managed Stripe account's own screens open on a billing hold", () => {
+    expect(allActions().filter((a) => a.openOnBillingHold).map((a) => a.id)).toEqual(["payments.openManagedSession"]);
+  });
+
   /**
    * §22 rule 3: pricing is `high`, which the registry reports as
    * `requiresHumanApproval` and which can never be configured to auto-run. An

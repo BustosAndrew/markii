@@ -157,7 +157,11 @@ function pastDueRefusal(standing: Extract<AccountStanding, { state: "past_due" }
  * honest answer is to let the action's own `notFound` say so rather than tell a
  * merchant their trial ended.
  */
-export async function assertAccountStanding(orgId: string, actionId: string): Promise<void> {
+export async function assertAccountStanding(
+  orgId: string,
+  actionId: string,
+  options: { openOnBillingHold?: boolean } = {},
+): Promise<void> {
   const standing = await standingFor(orgId);
   if (!standing) return;
   /**
@@ -181,6 +185,7 @@ export async function assertAccountStanding(orgId: string, actionId: string): Pr
       },
     );
   }
+  if (options.openOnBillingHold) return;
   if (standing.state === "past_due") {
     if (writesHeld(standing)) throw pastDueRefusal(standing, actionId);
     return;
