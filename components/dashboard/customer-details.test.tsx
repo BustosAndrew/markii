@@ -11,7 +11,21 @@ const { updateCustomer } = api;
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/lib/api/commerce", () => api);
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/api/server", () => ({
+  getMe: async () => ({ role: "viewer", org: { currency: "USD" } }),
+  getCustomer: async () => ({ ...customer, addresses: [], ordersCount: 0, totalSpentMinor: 0 }),
+  getCustomerOrders: async () => ({ items: [] }),
+  getCustomerMemberships: async () => ({
+    items: [
+      { id: 1, tier: { name: "Club" }, status: "expired", source: "purchase", renews: true,
+        accessEndsAt: "2026-01-10T00:00:00Z", renewalCanceledAt: null },
+      { id: 2, tier: { name: "Studio" }, status: "active", source: "purchase", renews: false,
+        accessEndsAt: "2027-01-10T00:00:00Z", renewalCanceledAt: "2026-12-10T00:00:00Z" },
+    ],
+  }),
+}));
 
+import CustomerDetailPage from "@/app/(platform)/(dashboard)/dashboard/customers/[id]/page";
 import { CustomerDetails, DeleteCustomer } from "./customer-details";
 
 afterEach(cleanup);
@@ -38,6 +52,18 @@ const customer = {
 };
 
 describe("customer details", () => {
+  it("distinguishes membership access from Stripe’s live renewal status", async () => {
+    render(await CustomerDetailPage({ params: Promise.resolve({ id: "4" }) }));
+    const club = within(screen.getByText("Club").closest("li")!);
+    expect(club.getByText("expired")).toBeTruthy();
+    expect(club.getByText(/Check Stripe for current billing status/)).toBeTruthy();
+    expect(club.queryByText(/renews/i)).toBeNull();
+    const studio = within(screen.getByText("Studio").closest("li")!);
+    expect(studio.getByText("active")).toBeTruthy();
+    expect(studio.getByText(/Renewal stopped on/)).toBeTruthy();
+    expect(studio.queryByText(/Check Stripe/)).toBeNull();
+  });
+
   /** Sending an untouched consent box would log, and could date, a consent nobody gave. */
   it("sends only what changed", async () => {
     render(<CustomerDetails customer={customer} canEdit />);

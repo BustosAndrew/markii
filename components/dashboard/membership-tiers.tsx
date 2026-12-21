@@ -100,10 +100,19 @@ export function MembershipTiers({
       <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
         <h2 className="text-base font-medium text-foreground">Tiers</h2>
         <p className="mt-1 text-sm leading-6 text-muted">
-          A product can require a tier (only members may buy it) and a product can grant one (buying
-          it confers membership). Blog posts and pages can require a tier too. Counts are current as
-          of this page load — a membership lapses by its own expiry date.
+          A tier can unlock products, posts and pages. Sell access through a product or grant it
+          manually. Active members include people with paid time left, even if they’ve stopped renewing.
         </p>
+        <details className="mt-2 text-sm leading-6 text-muted">
+          <summary className="cursor-pointer font-medium text-foreground">
+            What if a member subscribes again?
+          </summary>
+          <p className="mt-2 max-w-prose">
+            Checkout checks Stripe before starting another subscription for the same tier.
+            If the current one still renews, checkout blocks a second subscription. If it’s
+            set to end, a new purchase adds access after the remaining paid time.
+          </p>
+        </details>
 
         {tiers.length === 0 ? (
           <EmptyState

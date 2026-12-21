@@ -1,13 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
-import { formatMinor } from "@markii/renderer/money";
-import { Lamp } from "@/components/marketing/lamp";
 import { NextStep } from "@/components/marketing/next-step";
 import { PlanComparison } from "@/components/marketing/plan-comparison";
-import { exampleLamp } from "@/components/marketing/store-example";
-import { computeThresholdFee } from "@/lib/billing/fees";
-import { planCatalog } from "@/lib/plans";
+import { LampSales } from "@/components/marketing/store-example";
 
 export const metadata: Metadata = {
   title: "Pricing — Markii",
@@ -22,52 +18,6 @@ const included = [
   "API and MCP access",
   "Separate sales meters for physical and digital goods",
 ];
-
-function FeeExample() {
-  const starter = planCatalog().find((plan) => plan.planId === "starter")!;
-  const lamp = exampleLamp.variants[0];
-  const money = (minor: number) => formatMinor(minor, exampleLamp.currency);
-  // First month of sales: the period and the trailing 12 months are identical.
-  const quantity = 12;
-  const sales = lamp.priceMinor * quantity;
-  const { billableMinor, feeMinor } = computeThresholdFee({
-    periodNetSalesMinor: sales,
-    t12NetSalesMinor: sales,
-    thresholdMinor: starter.gmvThresholdMinor,
-    overageRateBps: starter.overageRateBps.physical,
-  });
-
-  return (
-    <figure className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-md sm:p-7">
-      <figcaption className="text-sm font-medium text-foreground/75">Example · First month on Starter</figcaption>
-      <div className="my-5 flex items-center gap-4">
-        <div aria-hidden="true" className="w-24 shrink-0 overflow-hidden rounded-[var(--radius-control)]">
-          <Lamp finish={lamp.title} thumbnail />
-        </div>
-        <div>
-          <p className="font-semibold tracking-tight">{exampleLamp.name}</p>
-          <p className="text-sm text-foreground/75">{quantity} sold at {money(lamp.priceMinor)} each</p>
-        </div>
-      </div>
-      <dl className="space-y-3 text-sm tabular-nums">
-        {([
-          ["Physical sales", sales],
-          ["Physical threshold", starter.gmvThresholdMinor],
-          ["Sales above threshold", billableMinor],
-        ] as const).map(([label, value]) => (
-          <div key={label} className="flex justify-between gap-3">
-            <dt className="text-foreground/75">{label}</dt>
-            <dd>{money(value)}</dd>
-          </div>
-        ))}
-        <div className="flex items-baseline justify-between gap-3 border-t border-dashed border-border pt-4 font-semibold">
-          <dt>Markii sales fee ({starter.overageRateBps.physical / 100}%)</dt>
-          <dd className="text-xl tracking-tight">{money(feeMinor)}</dd>
-        </div>
-      </dl>
-    </figure>
-  );
-}
 
 export default function PricingPage() {
   return (
@@ -84,32 +34,37 @@ export default function PricingPage() {
             </span>
           </h1>
           <p className="mx-auto mt-7 max-w-xl text-lg leading-8 text-pretty text-foreground/75">
-            No credit card required. Choose a plan based on how many stores you run and how much you sell.
+            No card required. After the trial, choose a paid plan to keep your store online. Compare store limits, storage and sales fees below.
           </p>
         </div>
         <PlanComparison />
         <p className="mx-auto mt-5 max-w-2xl text-center text-sm leading-6 text-pretty text-foreground/75">
-          Prices in USD, before applicable taxes. Physical and digital net sales each have their own threshold, measured over the last 12 months.
+          Prices in USD before tax. Stripe processing fees are separate. Markii charges no extra fee for connecting your own Stripe account.
         </p>
+        <div className="mt-3 text-center">
+          <Link href="#sales-fee" className="inline-flex items-center gap-2 font-medium text-brand hover:text-brand-hover">
+            Try the sales fee example <ArrowRight size={16} />
+          </Link>
+        </div>
       </section>
 
-      <section className="border-y border-border-nav bg-surface">
+      <section id="sales-fee" className="scroll-mt-24 border-y border-border-nav bg-surface">
         <div className="mx-auto grid max-w-5xl items-center gap-8 px-6 py-14 md:grid-cols-2 md:py-20 lg:gap-20">
           <div>
             <h2 className="text-3xl leading-tight font-semibold tracking-[-0.035em] text-balance sm:text-4xl">
-              What happens when you cross a threshold?
+              When does Markii charge a sales fee?
             </h2>
             <p className="mt-5 leading-7 text-foreground/75">
-              Markii charges a fee only on the part of that month’s sales above the threshold. You keep your plan, and there’s no fee on earlier sales.
+              Your plan has two separate thresholds for the last 12 months of net sales. Lamps count toward the physical threshold. Downloads and memberships count toward the digital one.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              Sell lamps and downloadable plans to build them? The lamps count toward physical sales. The plans count toward digital sales, along with memberships.
+              Each month, Markii charges only on the portion of that month’s sales above the relevant threshold. The fee goes on your Markii invoice. You keep your plan.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              This fee appears on your Markii invoice, alongside your subscription. It’s the same whether you use your own Stripe account or Markii Payments. Stripe charges its usual processing fees separately, and Markii adds nothing to them.
+              Compare 10 lamps with 12 to see how crossing Starter’s threshold changes the fee.
             </p>
           </div>
-          <FeeExample />
+          <LampSales initialQuantity={12} />
         </div>
       </section>
 

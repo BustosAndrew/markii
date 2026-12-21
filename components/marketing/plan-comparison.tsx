@@ -50,16 +50,19 @@ export function PlanComparison() {
                 </p>
               </div>
               <div className="my-6 flex-1 border-t border-border pt-5 text-sm leading-6">
-                <p className="text-foreground/75">12-month sales threshold</p>
-                <p className="text-lg font-semibold tracking-tight">{formatMinor(plan.gmvThresholdMinor, "USD")}</p>
-                <p className="mt-4 text-foreground/75">Fee on sales above it</p>
+                <p className="text-foreground/75">12-month sales thresholds</p>
+                <p className="text-lg font-semibold tracking-tight">
+                  <span>{formatMinor(plan.gmvThresholdMinor, "USD")}</span> each
+                </p>
+                <p className="text-foreground/75">Physical and digital sales count separately.</p>
+                <p className="mt-4 font-medium">Fee above each threshold</p>
                 <dl className="mt-1 space-y-1">
                   <div className="flex justify-between gap-2">
                     <dt>Physical goods</dt>
                     <dd className="font-medium">{percent.format(overageRateBps.physical / 10_000)}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <dt>Digital &amp; memberships</dt>
+                    <dt>Digital, incl. memberships</dt>
                     <dd className="font-medium">{percent.format(overageRateBps.digital / 10_000)}</dd>
                   </div>
                 </dl>

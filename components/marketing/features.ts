@@ -1,35 +1,53 @@
-import { Boxes, ChartNoAxesCombined, FlaskConical, PanelsTopLeft, Store, Workflow } from "lucide-react";
+import { CreditCard, Download, Package, PanelsTopLeft, Store, Workflow } from "lucide-react";
 
 // Keep the menu and directory in the same order, with the same deep links.
-// `comingSoon` labels an area in both places. Remove it when the area ships.
+// Only list features merchants can use today.
 export const features = [
   {
     id: "storefront",
     title: "Store builder",
     icon: PanelsTopLeft,
     items: [
-      ["Design and preview", "Start with a theme, arrange blocks and preview your changes at different screen sizes. Publish when you’re ready or restore a previous version."],
-      ["Content and languages", "Publish blog posts, add forms and connect a custom domain. Write translations for up to six additional languages. Markii translates the standard storefront labels."],
+      ["Design and preview", "Choose a theme, arrange blocks and preview your store on different screens. Publish your draft or restore an earlier design."],
+      ["Pages and languages", "Connect your domain, publish blog posts and collect form submissions. Add your own translations in up to six more languages."],
       ["Themes and code", "Browse the theme marketplace, add custom CSS or export a Next.js storefront to host yourself."],
     ],
   },
   {
     id: "selling",
-    title: "Products and checkout",
+    title: "Products and inventory",
     icon: Store,
     items: [
-      ["Catalog and inventory", "Import from CSV, Shopify or WooCommerce. Set prices and stock by variant, group products into collections and offer required or optional add-ons."],
-      ["Downloads and memberships", "Deliver files through private download links, assign license keys from your own supply and sell one-time or recurring access to members-only content."],
-      ["Payments and orders", "Take cards through your own Stripe account, or through Markii Payments if you don’t have one. Set discounts, taxes and shipping rates, then manage orders, tracking and refunds in the dashboard."],
+      ["Product listings", "Add products by hand or import from CSV, Shopify or WooCommerce. Group related items into collections."],
+      ["Variants and extras", "Set a price and stock level for each size or finish. Offer optional extras like gift wrap or include a required add-on in the cart."],
     ],
   },
   {
-    id: "channels",
-    title: "Channel management",
-    icon: Boxes,
-    comingSoon: true,
+    id: "digital",
+    title: "Downloads and memberships",
+    icon: Download,
     items: [
-      ["Product listings", "We plan to bring channel listings and connection status together so you can see where each product appears and which connections need attention."],
+      ["Digital delivery", "Deliver files through private links after payment. Set download limits or assign license keys from your own supply."],
+      ["Members-only access", "Restrict products, pages or posts to a membership tier. Sell access once or offer monthly or yearly subscriptions through Stripe."],
+    ],
+  },
+  {
+    id: "checkout",
+    title: "Checkout and payments",
+    icon: CreditCard,
+    items: [
+      ["Card payments", "Connect your own Stripe account or open one through Markii Payments. Stripe processes payments and pays you directly."],
+      ["Cart and checkout", "Set shipping rates by zone, configure taxes and create discount codes. You can also enable USDC payments through x402 for eligible USD purchases."],
+    ],
+  },
+  {
+    id: "orders",
+    title: "Orders and sales",
+    icon: Package,
+    items: [
+      ["Shipping and refunds", "Check payment and shipping status separately. Arrange shipping outside Markii, then add tracking details, send updates or manage refunds in the dashboard."],
+      ["Sales records", "Review paid orders, gross sales, refunds and net sales by currency. Filter orders and download a CSV."],
+      ["Customers", "Look up a customer’s order history and membership access. Grant a tier manually or revoke access and stop its subscription."],
     ],
   },
   {
@@ -37,27 +55,9 @@ export const features = [
     title: "AI and developer tools",
     icon: Workflow,
     items: [
-      ["Shopping agents", "Product pages include structured prices and availability. Agent discovery is on by default and publishes guides to your store. You can also accept USDC through x402 for eligible USD purchases."],
-      ["Merchant assistants (beta)", "Ask setup questions, review catalog edits before they’re applied or have the brand agent edit a draft. You decide when to publish. Usage limits apply."],
-      ["API and MCP", "Connect developer tools using scoped tokens. Set staff permissions by role and store, and review action history in the audit log."],
-    ],
-  },
-  {
-    id: "test-lab",
-    title: "Agent Test Lab",
-    icon: FlaskConical,
-    comingSoon: true,
-    items: [
-      ["Shopping simulations", "We plan to let you test how an AI shopping agent finds a product, understands its options and gets to checkout."],
-    ],
-  },
-  {
-    id: "funnel",
-    title: "Conversion analytics",
-    icon: ChartNoAxesCombined,
-    comingSoon: true,
-    items: [
-      ["Purchase journey", "We plan to show the steps between discovery and purchase so you can see where shoppers and agents drop off."],
+      ["Shopping agents", "Product pages include machine-readable prices and availability. Check the readiness report for missing details. These tools don’t guarantee a recommendation."],
+      ["Merchant assistants (beta)", "Ask setup questions, approve suggested catalog edits or let the brand agent edit a draft. You decide when to publish. Usage limits apply."],
+      ["API and MCP", "Connect tools to your store with scoped tokens. Limit staff access by role and store, and review changes in the audit log."],
     ],
   },
 ];

@@ -100,11 +100,12 @@ export default async function CustomerDetailPage({
             <ul className="mt-3 divide-y divide-border">
               {memberships.data.items.map((m) => {
                 const accessEnds = m.accessEndsAt ?? m.endsAt;
-                const billingLabel = m.renews
-                  ? "renews"
-                  : m.renewalCanceledAt
-                    ? "will not renew"
-                    : "one-off — does not renew";
+                // This read has the local subscription link, not Stripe's current status.
+                const billingLabel = m.renewalCanceledAt
+                  ? `Renewal stopped on ${new Date(m.renewalCanceledAt).toLocaleDateString()}`
+                  : m.renews
+                    ? "Stripe subscription on file"
+                    : "No subscription on file";
                 return (
                   <li
                     key={m.id}
@@ -121,17 +122,15 @@ export default async function CustomerDetailPage({
                             : " · no expiry"}
                       </p>
                       <p className="mt-0.5 text-xs text-muted">
-                        Billing: {billingLabel}
-                        {" · "}
-                        {m.source === "purchase" ? "Bought" : "Granted by staff"}
+                        {m.source === "purchase" ? "Purchased" : "Granted by staff"} · {billingLabel}
                       </p>
+                      {m.renews && !m.renewalCanceledAt ? (
+                        <p className="mt-1 text-xs text-muted">
+                          Check Stripe for current billing status. This record doesn’t confirm the next charge.
+                        </p>
+                      ) : null}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={STATUS_VARIANT[m.status]}>{m.status}</Badge>
-                      <Badge variant={m.renews ? "info" : "neutral"}>
-                        {m.renews ? "renews" : "no renewal"}
-                      </Badge>
-                    </div>
+                    <Badge variant={STATUS_VARIANT[m.status]}>{m.status}</Badge>
                   </li>
                 );
               })}
@@ -150,7 +149,7 @@ export default async function CustomerDetailPage({
             <EmptyState
               className="mt-3"
               title="No orders yet"
-              description="This record exists because an account was created, not because anything was bought."
+              description="No orders are recorded for this customer. Recurring memberships are billed separately through Stripe."
             />
           ) : (
             <div className="mt-3 overflow-x-auto">

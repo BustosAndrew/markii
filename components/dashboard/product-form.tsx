@@ -440,10 +440,11 @@ export function ProductForm({
               <option value="month">Monthly renewal</option>
               <option value="year">Yearly renewal</option>
             </Select>
-            <p className="mt-1.5 text-xs leading-5 text-muted">
-              Renewal interval requires a granting tier. Recurring purchases use the
-              storefront subscription checkout.
-            </p>
+            {!effectiveGrantsTierId ? (
+              <p className="mt-1.5 text-xs leading-5 text-muted">
+                Choose a tier under Grants tier to set how often members pay.
+              </p>
+            ) : null}
             {recurringBlockedByManualTax ? (
               <p className="mt-2 rounded-[var(--radius-control)] bg-warning-bg px-3 py-2 text-xs leading-5 text-warning-text">
                 Recurring memberships are taxed by Stripe or not sold. This store uses manual
@@ -476,8 +477,9 @@ export function ProductForm({
             </div>
           ) : (
             <div className="rounded-[var(--radius-control)] border border-border bg-surface-elevated px-3 py-3 text-sm text-muted">
-              Recurring memberships renew through your Stripe account, so
-              access length follows the billing interval rather than a fixed day count.
+              Shoppers sign in and buy this subscription separately. Checkout checks Stripe
+              for an existing renewal and blocks a second one for the same tier, even if
+              another product offers a different billing interval.
             </div>
           )}
         </div>

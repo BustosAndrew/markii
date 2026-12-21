@@ -45,8 +45,9 @@ export type CustomerMembership = {
   orderId: number | null;
   createdAt: string;
   /**
-   * Whether Stripe will charge again. Independent of `status` — a membership
-   * can be active and not renew (cancelled at period end, or a one-off).
+   * A Stripe subscription is recorded without a local cancellation. This is
+   * not a live billing check: only subscription checkout queries Stripe (§18.9).
+   * Access status is independent of billing.
    */
   renews: boolean;
   renewalCanceledAt: string | null;

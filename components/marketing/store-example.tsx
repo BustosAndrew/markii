@@ -1,5 +1,6 @@
 import { productStructuredData } from "@markii/renderer/structured-data";
 import { formatMinor } from "@markii/renderer/money";
+import { SalesExample } from "./sales-example";
 import { ProductPreview, ThemePreview } from "./store-preview";
 
 // Keep the example out of the page's own structured metadata. The agent view
@@ -17,6 +18,19 @@ export const exampleLamp = {
     { id: 3, title: "Ink" as const, color: "#252d41", priceMinor: 9500, available: 1, continueSelling: false },
   ],
 };
+
+export function LampSales({ initialQuantity }: { initialQuantity: number }) {
+  const { title, priceMinor } = exampleLamp.variants[0];
+  return (
+    <SalesExample
+      name={exampleLamp.name}
+      finish={title}
+      priceMinor={priceMinor}
+      currency={exampleLamp.currency}
+      initialQuantity={initialQuantity}
+    />
+  );
+}
 
 export function StoreExample({ themes = false }: { themes?: boolean }) {
   const product = exampleLamp;
