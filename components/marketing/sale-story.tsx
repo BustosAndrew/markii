@@ -1,70 +1,65 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
-import { Bot, Check, MousePointer2, Pause, Play, Search, Upload } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Check, Pause, Play, ShoppingBag, Sparkles, Store } from "lucide-react";
 import { formatMinor } from "@markii/renderer/money";
-import { Lamp, type LampFinish } from "./lamp";
+import { StoreAnimation } from "./store-animation";
+import { chapters, storyFrame } from "./story-timeline";
 import styles from "./sale-story.module.css";
 
-const chapters = [
-  { label: "Upload", start: 0, end: 4.417, poster: "/marketing/milo-scene-0.webp" },
-  { label: "Discovery", start: 4.417, end: 8.25, poster: "/marketing/milo-scene-1.webp" },
-  { label: "Sales", start: 8.25, end: 13.38, poster: "/marketing/milo-scene-2.webp" },
-];
+type Finish = { title: "Cherry" | "Olive"; priceMinor: number };
 
-type Finish = { title: LampFinish; priceMinor: number };
-
-function chapterForTime(time: number) {
-  const index = chapters.findIndex(({ end }) => time < end);
-  return index === -1 ? chapters.length - 1 : index;
-}
-
-function chapterProgress(time: number, index: number) {
-  const { start, end } = chapters[index];
-  if (end <= start) return 0;
-  return Math.min(1, Math.max(0, (time - start) / (end - start)));
+function Thumbnail({ finish }: { finish: Finish["title"] }) {
+  return (
+    <svg aria-hidden="true" className={styles.photo} viewBox="-46 -39 92 78">
+      <use href={finish === "Cherry" ? "#milo-cherry" : "#milo-olive"} />
+    </svg>
+  );
 }
 
 export function SaleStory({ name, currency, finishes }: {
   name: string;
   currency: string;
-  finishes: Finish[];
+  finishes: [Finish, Finish];
 }) {
   const frame = useRef<HTMLElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const animation = useRef<SVGSVGElement>(null);
   const [step, setStep] = useState(0);
-  const [progress, setProgress] = useState(0);
+  const [cue, setCue] = useState(0);
   const [visible, setVisible] = useState(false);
   const [playback, setPlayback] = useState<"manual" | "playing" | "paused">("manual");
   const playing = playback === "playing";
+  const manual = playback === "manual";
+  const [cherry, olive] = finishes;
   const money = (amount: number) => formatMinor(amount, currency);
-  const total = finishes.reduce((sum, finish) => sum + finish.priceMinor, 0);
+  const total = cherry.priceMinor + olive.priceMinor;
 
-  const syncTime = (time: number) => {
-    const next = chapterForTime(time);
-    setStep(next);
-    setProgress(chapterProgress(time, next));
-  };
+  function syncTime(time: number) {
+    const current = storyFrame(time);
+    setStep(current.step);
+    setCue(current.cue);
+    frame.current?.style.setProperty("--progress", String(current.progress));
+  }
 
-  const jumpTo = (index: number) => {
-    const target = chapters[index].start + 0.05;
-    setStep(index);
-    setProgress(0);
+  function seek(time: number) {
+    animation.current?.setCurrentTime?.(time);
+    syncTime(time);
+  }
+
+  function jumpTo(index: number) {
+    animation.current?.pauseAnimations?.();
     setPlayback("manual");
-    const video = videoRef.current;
-    if (!video) return;
-    video.pause();
-    try {
-      video.currentTime = target;
-    } catch {
-      // Video metadata has not loaded yet; the poster still shows the chosen scene.
-    }
-  };
+    seek(chapters[index].still);
+  }
+
+  const setMotion = useEffectEvent((reduce: boolean) => {
+    if (reduce) jumpTo(0);
+    else setPlayback("playing");
+  });
 
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const syncMotion = () => setPlayback(motion.matches ? "manual" : "playing");
+    const syncMotion = () => setMotion(motion.matches);
     syncMotion();
     motion.addEventListener("change", syncMotion);
     let inView = false;
@@ -85,96 +80,81 @@ export function SaleStory({ name, currency, finishes }: {
   }, []);
 
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (playing && visible) {
-      const attempt = video.play();
-      if (attempt && typeof attempt.catch === "function") {
-        attempt.catch(() => {
-          setPlayback("paused");
-        });
-      }
-    } else {
-      video.pause();
+    const svg = animation.current;
+    if (!svg) return;
+    if (!playing || !visible) {
+      svg.pauseAnimations?.();
+      return;
     }
+    svg.unpauseAnimations();
+    let id: number;
+    const update = () => {
+      syncTime(svg.getCurrentTime());
+      id = requestAnimationFrame(update);
+    };
+    update();
+    return () => {
+      cancelAnimationFrame(id);
+      svg.pauseAnimations();
+    };
   }, [playing, visible]);
 
+  const product = step === 2 ? olive : cherry;
+  const result = ["Live", "Paid", cue === 1 ? "In stock" : "Paid"][step];
+
   return (
-    <figure
-      ref={frame}
-      aria-label="Example: from listing to sale"
-      className={styles.story}
-      data-running={playing && visible}
-      data-manual={playback === "manual"}
-    >
-      <figcaption className="absolute top-3 left-3 z-10 rounded-full bg-surface px-3 py-1.5 text-xs font-medium">
-        Example store
-        <span className="sr-only">: A maker uploads the {name}. A shopper and an AI shopping agent find different finishes. Two customers pay by card, totaling {money(total)}.</span>
+    <figure ref={frame} aria-label="Example: from listing to sale" className={styles.story}>
+      <figcaption className="sr-only">
+        Example store. A maker publishes the {name} at Milo Studio. A shopper buys the Cherry lamp from the storefront.
+        An AI agent buys the Olive lamp for a customer with a $100 budget. The two paid orders total {money(total)}.
       </figcaption>
       <div aria-hidden="true">
-        <div className={styles.stage}>
-          <video
-            ref={videoRef}
-            className={styles.video}
-            width={848}
-            height={480}
-            muted
-            loop
-            playsInline
-            preload="metadata"
-            poster={chapters[step].poster}
-            onTimeUpdate={(event) => syncTime(event.currentTarget.currentTime)}
-          >
-            <source src="/marketing/milo-store-story.mp4" type="video/mp4" />
-            <track kind="descriptions" src="/marketing/milo-store-story.vtt" srcLang="en" label="Scene descriptions" />
-          </video>
-          {playback === "manual" && (
-            <Image
-              src={chapters[step].poster}
-              alt=""
-              width={848}
-              height={480}
-              className={styles.still}
-            />
-          )}
+        <div className={styles.diagram}>
+          <StoreAnimation ref={animation} />
+          <span key={step} className={styles.callout} data-step={step}>
+            {chapters[step].label}
+          </span>
         </div>
         <div className={styles.sheet} key={step}>
-          {step === 0 && (
+          {step < 3 ? (
             <>
-              <div className="flex items-center gap-2 font-semibold">
-                <Upload size={17} /> Add a product
-                <span className="ml-auto text-xs font-normal text-foreground/70">Milo Studio</span>
+              <div className={styles.heading}>
+                {step === 0 && <><Store size={17} /> Milo Studio <small>Example store</small></>}
+                {step === 1 && <><ShoppingBag size={17} /> Shopper checkout <small>Milo Studio</small></>}
+                {step === 2 && <><Sparkles size={17} /> “Buy an olive desk lamp under $100”</>}
               </div>
-              <div className="mt-3 flex items-center gap-3">
-                <div className={styles.photo}><Lamp finish={finishes[0].title} thumbnail /></div>
-                <div className="flex-1">
-                  <p className="font-medium">{name}</p>
-                  <p className="text-xs text-foreground/75">From {money(finishes[0].priceMinor)}</p>
-                  <div className={styles.upload} />
+              {step === 2 && cue === 0 ? (
+                <p className={styles.search}>Checking prices and stock…</p>
+              ) : (
+                <div className={styles.product}>
+                  <Thumbnail finish={product.title} />
+                  <div>
+                    <p className="font-medium">{name}</p>
+                    <p className={styles.detail}>{step !== 0 && product.title + " · "}{money(product.priceMinor)}</p>
+                  </div>
+                  {cue > 0 ? (
+                    <span className={styles.success}>
+                      <Check size={15} /> {result}
+                    </span>
+                  ) : (
+                    <span className={styles.pending}>
+                      {step === 0 ? "Publish" : "Buy now"}
+                    </span>
+                  )}
                 </div>
-                <div className={styles.publish}>
-                  <span>Publish</span>
-                  <span><Check size={15} /> Live</span>
-                  <MousePointer2 className={styles.pointer} size={24} fill="currentColor" stroke="white" />
-                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className={styles.heading}>
+                {cue === 2 ? "2 paid orders" : cue === 1 ? "1 paid order" : "Incoming orders"}
+                <span className="ml-auto">{cue === 2 ? money(total) : cue === 1 && money(cherry.priceMinor)}</span>
               </div>
-            </>
-          )}
-          {step === 1 && (
-            <>
-              <p className="font-semibold">How shoppers found the lamp</p>
-              <div className={styles.row}><Search size={17} /> Shopper search<span>“Cherry table lamp”</span></div>
-              <div className={styles.row}><Bot size={18} /> AI agent<span>“Olive lamp in stock”</span></div>
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <p className="flex justify-between font-semibold">2 paid orders <span>{money(total)}</span></p>
-              {finishes.map(({ title, priceMinor }) => (
-                <div className={styles.row} key={title}>
-                  <div className="h-7 w-9 overflow-hidden rounded"><Lamp finish={title} thumbnail /></div>
-                  {title} · Card
-                  <span><Check size={15} className="text-success-text" /> Paid {money(priceMinor)}</span>
+              {finishes.slice(0, cue).map(({ title, priceMinor }, index) => (
+                <div className={styles.order} key={title}>
+                  <Thumbnail finish={title} />
+                  {title} · {chapters[index + 1].label}
+                  <span><Check size={15} /> Paid {money(priceMinor)}</span>
                 </div>
               ))}
             </>
@@ -194,7 +174,7 @@ export function SaleStory({ name, currency, finishes }: {
               <span
                 aria-hidden="true"
                 className={styles.timer}
-                style={{ transform: `scaleX(${playback === "manual" ? 1 : progress})` }}
+                style={{ transform: manual ? "scaleX(1)" : "scaleX(var(--progress, 0))" }}
               />
             )}
           </button>
@@ -207,10 +187,7 @@ export function SaleStory({ name, currency, finishes }: {
               setPlayback("paused");
               return;
             }
-            const video = videoRef.current;
-            if (video && playback === "manual") {
-              try { video.currentTime = chapters[step].start + 0.05; } catch {}
-            }
+            if (manual) seek(chapters[step].start);
             setPlayback("playing");
           }}
         >

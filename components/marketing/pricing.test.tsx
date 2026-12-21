@@ -3,6 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import { formatMinor } from "@markii/renderer/money";
 import { expectedUnitAmountMinor } from "@/lib/billing/price-catalog";
 import { planCatalog } from "@/lib/plans";
+import { storyFrame } from "./story-timeline";
 import Home from "@/app/(platform)/(marketing)/page";
 import FeaturesPage from "@/app/(platform)/(marketing)/features/page";
 import OverviewPage from "@/app/(platform)/(marketing)/overview/page";
@@ -30,25 +31,53 @@ it("shows each stage of the example sale without requiring autoplay", () => {
   render(<Home />);
   const figure = screen.getByRole("figure", { name: "Example: from listing to sale" });
   const story = within(figure);
-  const video = figure.querySelector("video")!;
-  expect(story.getByText("Add a product")).toBeTruthy();
-  fireEvent.click(story.getByRole("button", { name: "Discovery" }));
-  expect(story.getByText("Shopper search")).toBeTruthy();
-  expect(story.getByText("AI agent")).toBeTruthy();
-  expect(video.currentTime).toBeGreaterThanOrEqual(4.4);
-  fireEvent.click(story.getByRole("button", { name: "Sales" }));
+  expect(figure.querySelector("video")).toBeNull();
+  expect(figure.querySelector("animateTransform")).toBeTruthy();
+  const choose = (name: string) => {
+    fireEvent.click(story.getByRole("button", { name }));
+    const callouts = figure.querySelectorAll("[data-step]");
+    expect(callouts).toHaveLength(1);
+    expect(callouts[0].textContent).toBe(name);
+  };
+
+  choose("Human buyer");
+  expect(story.getByText("Paid")).toBeTruthy();
+  expect(story.getByText("Cherry · $89.00")).toBeTruthy();
+  choose("AI buyer");
+  expect(story.getByText(/Buy an olive desk lamp under \$100/)).toBeTruthy();
+  expect(story.getByText("Olive · $89.00")).toBeTruthy();
+  expect(story.getByText("Paid")).toBeTruthy();
+  choose("Orders");
   expect(story.getByText("2 paid orders")).toBeTruthy();
+  expect(story.getByText("Cherry · Human buyer")).toBeTruthy();
+  expect(story.getByText("Olive · AI buyer")).toBeTruthy();
   expect(story.getByText("$178.00")).toBeTruthy();
-  expect(video.currentTime).toBeGreaterThanOrEqual(7.8);
+
+  expect(story.getByRole("button", { name: "Orders" }).getAttribute("aria-pressed")).toBe("true");
+  choose("Publish");
+  expect(story.getByText("Live")).toBeTruthy();
+});
+
+it("replays the selected vector chapter from its start and can pause", () => {
+  render(<Home />);
+  const story = within(screen.getByRole("figure", { name: "Example: from listing to sale" }));
+  fireEvent.click(story.getByRole("button", { name: "AI buyer" }));
+  expect(story.getByText("Paid")).toBeTruthy();
   fireEvent.click(story.getByRole("button", { name: "Play example" }));
+  expect(story.getByText(/Checking prices and stock/)).toBeTruthy();
+  expect(story.queryByText("Olive · $89.00")).toBeNull();
   fireEvent.click(story.getByRole("button", { name: "Pause example" }));
-  expect(story.getByRole("button", { name: "Sales" }).getAttribute("aria-pressed")).toBe("true");
-  video.currentTime = 5;
-  fireEvent.timeUpdate(video);
-  expect(story.getByRole("button", { name: "Discovery" }).getAttribute("aria-pressed")).toBe("true");
-  video.currentTime = 0.2;
-  fireEvent.timeUpdate(video);
-  expect(story.getByRole("button", { name: "Upload" }).getAttribute("aria-pressed")).toBe("true");
+  expect(story.getByRole("button", { name: "Play example" })).toBeTruthy();
+});
+
+it("keeps the panel on the SVG timeline through the two payments and loop boundary", () => {
+  expect(storyFrame(1.15)).toMatchObject({ step: 0, cue: 1 });
+  expect(storyFrame(4.1)).toMatchObject({ step: 1, cue: 1 });
+  expect(storyFrame(6.5)).toMatchObject({ step: 2, cue: 1 });
+  expect(storyFrame(7.85)).toMatchObject({ step: 2, cue: 2 });
+  expect(storyFrame(8.6)).toMatchObject({ step: 3, cue: 1 });
+  expect(storyFrame(8.9)).toMatchObject({ step: 3, cue: 2 });
+  expect(storyFrame(12)).toEqual({ step: 0, cue: 0, progress: 0 });
 });
 
 it("estimates the two sales fees independently and withholds a total for invalid amounts", () => {

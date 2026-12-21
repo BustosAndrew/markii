@@ -83,7 +83,9 @@ function listingVariants(product: {
 }
 
 export function LampStory() {
-  return <SaleStory name={exampleLamp.name} currency={exampleLamp.currency} finishes={exampleLamp.variants.slice(0, 2)} />;
+  const cherry = exampleLamp.variants.find((variant) => variant.title === "Cherry")!;
+  const olive = exampleLamp.variants.find((variant) => variant.title === "Olive")!;
+  return <SaleStory name={exampleLamp.name} currency={exampleLamp.currency} finishes={[cherry, olive]} />;
 }
 
 export function LampSales({ initialQuantity }: { initialQuantity: number }) {
