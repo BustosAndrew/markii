@@ -8,9 +8,11 @@ export const features = [
     title: "Store builder",
     icon: PanelsTopLeft,
     items: [
-      ["Design and preview", "Choose a theme, arrange blocks and preview your store on different screens. Publish your draft or restore an earlier design."],
-      ["Pages and languages", "Connect your domain, publish blog posts and collect form submissions. Add your own translations in up to six more languages."],
-      ["Themes and code", "Browse the theme marketplace, add custom CSS or export a Next.js storefront to host yourself."],
+      ["Design without code", "Start with a theme or browse the theme marketplace. Drag blocks into place and preview phone, tablet and desktop layouts. Save a block to reuse it or make a template for all your product pages."],
+      ["Optional AI builder (beta)", "Ask Markii’s brand agent to customize a template or build from scratch. It uses your catalog and photos to draft pages. Ask for changes in chat or edit by hand. You decide when to publish. Monthly usage limits apply."],
+      ["Publish on your terms", "Edit a draft while customers shop the live version. Compare changes before publishing, restore an earlier design or copy a design to another store."],
+      ["Your domain and content", "Connect a custom domain, redirect old links, schedule blog posts and collect inquiries through forms. Add your own translations in up to six more languages."],
+      ["Custom storefronts", "Add CSS, HTML or scripts to your design. Developers can export a Next.js storefront, host it themselves and keep using Markii for the catalog and hosted checkout."],
     ],
   },
   {
@@ -18,8 +20,9 @@ export const features = [
     title: "Products and inventory",
     icon: Store,
     items: [
-      ["Product listings", "Add products by hand or import from CSV, Shopify or WooCommerce. Group related items into collections."],
-      ["Variants and extras", "Set a price and stock level for each size or finish. Offer optional extras like gift wrap or include a required add-on in the cart."],
+      ["Move an existing catalog", "Review a CSV or import listings from a Shopify or WooCommerce URL. Check prices and stock before saving. You can also add products one at a time."],
+      ["Variants and stock", "Set a price for each size, color or finish. Track stock by location and decide whether customers can keep ordering a variant after it sells out."],
+      ["Collections and extras", "Curate a collection by hand or use rules to keep it current. Offer optional extras like gift wrap or include a required add-on in the cart."],
     ],
   },
   {
@@ -29,6 +32,7 @@ export const features = [
     items: [
       ["Digital delivery", "Deliver files through private links after payment. Set download limits or assign license keys from your own supply."],
       ["Members-only access", "Restrict products, pages or posts to a membership tier. Sell access once or offer monthly or yearly subscriptions through Stripe."],
+      ["Renewals and cancellations", "Members can cancel renewals from their account and keep access through the paid period. A recurring membership needs its own checkout, separate from one-time purchases."],
     ],
   },
   {
@@ -36,8 +40,10 @@ export const features = [
     title: "Checkout and payments",
     icon: CreditCard,
     items: [
-      ["Card payments", "Connect your own Stripe account or open one through Markii Payments. Stripe processes payments and pays you directly."],
-      ["Cart and checkout", "Set shipping rates by zone, configure taxes and create discount codes. You can also enable USDC payments through x402 for eligible USD purchases."],
+      ["Card payments", "Use your own Stripe account without a Markii surcharge, or open one through Markii Payments. Stripe handles processing and payouts. Its fees are separate from your Markii invoice."],
+      ["Shipping and tax", "Set your own shipping rates by zone. Use manual tax rates for one-time sales or connect Stripe Tax to calculate tax based on your registrations."],
+      ["Discounts and cart reminders", "Offer a percentage off, a fixed discount or free shipping. Turn on one reminder email per abandoned cart for the stores where you want it."],
+      ["USDC payments", "Optionally enable x402 for eligible purchases priced in USD. On-chain payments are irreversible."],
     ],
   },
   {
@@ -55,9 +61,10 @@ export const features = [
     title: "AI and developer tools",
     icon: Workflow,
     items: [
-      ["Shopping agents", "Product pages include machine-readable prices and availability. Check the readiness report for missing details. These tools don’t guarantee a recommendation."],
-      ["Merchant assistants (beta)", "Ask setup questions, approve suggested catalog edits or let the brand agent edit a draft. You decide when to publish. Usage limits apply."],
-      ["API and MCP", "Connect tools to your store with scoped tokens. Limit staff access by role and store, and review changes in the audit log."],
+      ["AI shopping agents", "Product pages include structured data for each variant’s price and availability. Turn on agent discovery to publish guides (llms.txt and agent.md) that point shopping tools to your catalog and search."],
+      ["Store readiness", "Find missing product details and checkout issues in your readiness report. Fixing them helps agents understand your store, but doesn’t guarantee a recommendation."],
+      ["Your AI assistants (beta)", "Ask the setup assistant what to do next. Review and approve edits from the catalog agent, or have the brand agent change your design draft while you watch. You decide when to publish. Usage limits apply."],
+      ["Staff, API and MCP access", "Give a teammate access to just one store, or connect a developer’s tools with a scoped API token. Review changes in the audit log and undo supported edits."],
     ],
   },
-];
+] as const;

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { formatMinor } from "@markii/renderer/money";
+import { FeeEstimate } from "@/components/marketing/fee-estimate";
 import { NextStep } from "@/components/marketing/next-step";
 import { PlanComparison } from "@/components/marketing/plan-comparison";
-import { LampSales } from "@/components/marketing/store-example";
 
 export const metadata: Metadata = {
   title: "Pricing — Markii",
@@ -12,14 +13,23 @@ export const metadata: Metadata = {
 
 const included = [
   "Unlimited staff seats",
-  "Store builder with live preview",
-  "Product data AI shopping agents can read",
-  "Digital delivery and memberships",
   "API and MCP access",
+  "Digital delivery and memberships",
+  "Product listings AI agents can read",
   "Separate sales meters for physical and digital goods",
+  "Drag-and-drop builder with optional AI (beta, monthly usage limits)",
+];
+
+const questions = [
+  ["What happens when my free month ends?", "You won’t be charged automatically if you haven’t subscribed. Your storefront stops taking orders and goes offline. You can still sign in, read your data and choose a plan to reopen it."],
+  ["Do I pay more to use my own Stripe account?", "No. Stripe charges its processing fees whether you connect your own account or open one through Markii Payments. Markii bills your subscription and any sales fee separately, without taking a cut out of the card payment."],
+  ["What counts toward each threshold?", "Use product sales after discounts and refunds, excluding shipping and taxes. Downloads, memberships and membership renewals count as digital sales. Stores on the same account share the two thresholds."],
+  ["Does crossing a threshold change my plan?", "No. Each month Markii checks the past 12 months of sales. Only the part of that month’s sales above the relevant threshold carries a fee. Older sales drop out of the calculation as the window moves."],
 ];
 
 export default function PricingPage() {
+  const physicalMinor = 106_800;
+  const digitalMinor = 50_000;
   return (
     <>
       <section className="mx-auto max-w-5xl px-6 pt-14 pb-16 sm:pt-20">
@@ -34,7 +44,7 @@ export default function PricingPage() {
             </span>
           </h1>
           <p className="mx-auto mt-7 max-w-xl text-lg leading-8 text-pretty text-foreground/75">
-            No card required. After the trial, choose a paid plan to keep your store online. Compare store limits, storage and sales fees below.
+            No card required. Choose a paid plan to stay online after your trial. Every plan includes unlimited staff and separate sales thresholds for physical and digital products.
           </p>
         </div>
         <PlanComparison />
@@ -43,7 +53,7 @@ export default function PricingPage() {
         </p>
         <div className="mt-3 text-center">
           <Link href="#sales-fee" className="inline-flex items-center gap-2 font-medium text-brand hover:text-brand-hover">
-            Try the sales fee example <ArrowRight size={16} />
+            Estimate your sales fee <ArrowRight size={16} />
           </Link>
         </div>
       </section>
@@ -55,27 +65,27 @@ export default function PricingPage() {
               When does Markii charge a sales fee?
             </h2>
             <p className="mt-5 leading-7 text-foreground/75">
-              Your plan has two separate thresholds for the last 12 months of net sales. Lamps count toward the physical threshold. Downloads and memberships count toward the digital one.
+              Imagine an artist earns {formatMinor(physicalMinor, "USD")} from framed prints and {formatMinor(digitalMinor, "USD")} from digital artwork in their first month. Only the prints cross Starter’s physical sales threshold. The downloads carry no Markii sales fee.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              Each month, Markii charges only on the portion of that month’s sales above the relevant threshold. The fee goes on your Markii invoice. You keep your plan.
+              Markii counts physical and digital net sales separately over the past 12 months. Each month, the fee applies only to new sales above each threshold and appears on your Markii invoice.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              Compare 10 lamps with 12 to see how crossing Starter’s threshold changes the fee.
+              Try your own monthly sales after discounts and refunds, excluding tax and shipping. Switch plans to compare the fees.
             </p>
           </div>
-          <LampSales initialQuantity={12} />
+          <FeeEstimate physicalMinor={physicalMinor} digitalMinor={digitalMinor} />
         </div>
       </section>
 
-      <section className="mx-auto grid max-w-5xl gap-7 border-b border-border px-6 py-14 sm:py-20 md:grid-cols-[2fr_3fr]">
+      <section className="mx-auto grid max-w-5xl gap-7 border-b border-border px-6 py-14 sm:py-20 lg:grid-cols-[1fr_2fr]">
         <div>
           <h2 className="text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">On every plan</h2>
           <Link href="/features" className="mt-4 inline-flex items-center gap-2 font-medium text-brand hover:text-brand-hover">
             Explore all features <ArrowRight size={16} />
           </Link>
         </div>
-        <ul className="grid gap-4 sm:grid-cols-2">
+        <ul className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:pt-1.5">
           {included.map((item) => (
             <li key={item} className="flex items-start gap-2.5 leading-6 text-foreground/75">
               <Check size={17} aria-hidden="true" className="mt-1 shrink-0 text-brand" />
@@ -83,6 +93,20 @@ export default function PricingPage() {
             </li>
           ))}
         </ul>
+      </section>
+      <section className="mx-auto grid max-w-5xl gap-7 border-b border-border px-6 py-14 sm:py-20 md:grid-cols-[2fr_3fr]">
+        <h2 className="text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">Pricing questions</h2>
+        <div className="divide-y divide-border">
+          {questions.map(([question, answer]) => (
+            <details key={question} className="group">
+              <summary className="flex items-center justify-between gap-3 py-4 font-medium hover:text-brand">
+                {question}
+                <ChevronDown size={18} className="shrink-0 group-open:rotate-180 motion-safe:transition-transform" />
+              </summary>
+              <p className="pb-5 leading-7 text-foreground/75">{answer}</p>
+            </details>
+          ))}
+        </div>
       </section>
       <NextStep />
     </>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { formatMinor } from "@markii/renderer/money";
 import { computeThresholdFee } from "@/lib/billing/fees";
 import { planCatalog } from "@/lib/plans";
@@ -11,13 +11,15 @@ const rate = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionD
   .format(starter.overageRateBps.physical / 10_000);
 
 export function SalesExample({
-  name, finish, priceMinor, currency, initialQuantity,
+  name, option, priceMinor, currency, initialQuantity, photo, quantityLabel,
 }: {
   name: string;
-  finish: LampFinish;
+  option: string;
   priceMinor: number;
   currency: string;
   initialQuantity: number;
+  photo?: ReactNode;
+  quantityLabel: string;
 }) {
   const [quantity, setQuantity] = useState(initialQuantity);
   const money = (minor: number) => formatMinor(minor, currency);
@@ -37,15 +39,15 @@ export function SalesExample({
       </figcaption>
       <div className="my-5 flex items-center gap-4">
         <div className="w-20 shrink-0 overflow-hidden rounded-[var(--radius-control)] sm:w-24">
-          <Lamp finish={finish} thumbnail />
+          {photo ?? <Lamp finish={option as LampFinish} thumbnail />}
         </div>
         <div>
           <p className="font-semibold tracking-tight">{name}</p>
-          <p className="text-sm text-foreground/75">{finish} · {money(priceMinor)} each</p>
+          <p className="text-sm text-foreground/75">{option} · {money(priceMinor)} each</p>
         </div>
       </div>
       <fieldset className="min-w-0">
-        <legend className="text-sm font-medium">Lamps sold this month</legend>
+        <legend className="text-sm font-medium">{quantityLabel}</legend>
         <div className="mt-2 grid grid-cols-4 rounded-[var(--radius-control)] bg-hover p-1">
           {[1, 10, 12, 25].map((count) => (
             <button

@@ -2,118 +2,137 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { formatMinor } from "@markii/renderer/money";
+import { BuilderExample } from "@/components/marketing/builder-example";
 import { NextStep } from "@/components/marketing/next-step";
-import { LampSales, StoreExample } from "@/components/marketing/store-example";
+import { CoffeeExample, LampStory, PrintSales } from "@/components/marketing/store-example";
+import { WaysToSell } from "@/components/marketing/ways-to-sell";
 import { ButtonLink } from "@/components/ui/button";
 import { expectedUnitAmountMinor } from "@/lib/billing/price-catalog";
-import { planPricing } from "@/lib/plans";
+import { planCatalog } from "@/lib/plans";
 
 export const metadata: Metadata = {
-  title: "Markii — Build an online store and sell directly to customers",
-  description: "Sell physical goods, downloads and memberships from your own online store. Take card payments through Stripe and manage orders in Markii.",
+  title: "Markii — Build an online store for people and AI agents",
+  description: "Build an online store and sell physical goods, downloads and memberships. Shoppers and AI agents can search one catalog for products, prices and availability.",
 };
 
+const section = "mx-auto grid max-w-5xl items-center gap-9 px-6 py-14 md:grid-cols-2 md:gap-10 md:py-20 lg:gap-16";
+const heading = "text-3xl leading-tight font-semibold tracking-[-0.035em] text-balance sm:text-4xl";
+const link = "mt-5 inline-flex items-center gap-2 font-medium text-brand hover:text-brand-hover";
+const usd = (minor: number) => formatMinor(minor, "USD");
+
 export default function Home() {
-  const starter = planPricing("starter");
+  const starter = planCatalog().find((plan) => plan.planId === "starter")!;
   return (
     <>
-      <section className="mx-auto grid max-w-5xl items-center gap-8 px-6 pt-12 pb-16 md:grid-cols-2 md:gap-7 md:py-20 lg:gap-14 lg:py-24">
+      <section className="mx-auto grid max-w-5xl items-center gap-8 px-6 pt-12 pb-14 md:grid-cols-2 md:gap-7 md:py-20 lg:gap-12 lg:py-24">
         <div className="max-md:mx-auto max-md:max-w-xl max-md:text-center">
-          <h1 className="text-[clamp(2.25rem,9vw,2.65rem)] leading-[1.04] font-semibold tracking-[-0.04em] text-balance md:text-[clamp(2.65rem,6.15vw,4.25rem)]">
-            Build your own{" "}
+          <h1 className="text-[clamp(2rem,10vw,3.25rem)] leading-[1.06] font-semibold tracking-[-0.04em] text-balance md:text-[clamp(2.625rem,5.6vw,3.75rem)]">
+            <span className="block">Build your store.</span>{" "}
+            Sell to people and{" "}
             <span className="relative inline-block whitespace-nowrap">
-              online store.
+              AI agents.
               <svg aria-hidden="true" viewBox="0 0 285 14" className="absolute inset-x-0 -bottom-[0.21em] w-full fill-brand">
                 <path d="M2 10Q120 -8 282 8Q286 9 283 12Q133 3 4 14Q0 14 2 10Z" />
               </svg>
             </span>
           </h1>
           <p className="mt-7 max-w-md text-base leading-7 text-pretty text-foreground/75 max-md:mx-auto sm:text-lg sm:leading-8">
-            Sell physical goods, downloads and memberships. With Markii, you can design your site, accept cards through Stripe and manage orders in one dashboard.
+            Markii helps independent brands and creators sell physical goods, downloads and memberships. Customers can shop your site directly or ask an AI agent to find products, compare prices and check stock.
           </p>
           <div className="mt-7 flex flex-wrap gap-3 max-md:justify-center">
             <ButtonLink href="/sign-up" className="px-5 py-3">Start free <ArrowRight size={16} /></ButtonLink>
-            <ButtonLink href="#example-sale" variant="secondary" className="px-5 py-3">See an example sale</ButtonLink>
+            <ButtonLink href="/overview" variant="secondary" className="px-5 py-3">Take the store tour</ButtonLink>
           </div>
           <p className="mt-3 text-sm text-foreground/70">One month free. No credit card required.</p>
         </div>
         <div className="mx-auto w-full max-w-lg">
-          <StoreExample />
-          <p className="mt-3 text-center text-sm leading-6 text-foreground/70">
-            Pick a finish. Switch to AI agent to see how shopping tools read its price and availability.
-          </p>
+          <LampStory />
         </div>
       </section>
 
-      <section id="example-sale" className="scroll-mt-24 border-y border-border-nav bg-surface">
-        <div className="mx-auto grid max-w-5xl items-center gap-8 px-6 py-14 md:grid-cols-2 md:gap-10 md:py-20 lg:gap-16">
-          <div>
-            <h2 className="text-3xl leading-tight font-semibold tracking-[-0.035em] text-balance sm:text-4xl">
-              What happens when a shopper buys a lamp?
-            </h2>
+      <WaysToSell />
+
+      <section id="builder" className="scroll-mt-24">
+        <div className={section}>
+          <div className="md:order-last">
+            <h2 className={heading}>Design it yourself or let AI build the first draft.</h2>
             <p className="mt-5 leading-7 text-foreground/75">
-              Say a shopper picks Cherry and pays by card. Stripe processes the payment on your account. Markii records the order and updates stock for that finish.
+              Start with a theme and drag photos, text and collections into place. You can build and publish every page without using AI.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              You ship the lamp. In Markii, add the tracking number and choose whether to send a shipping email.
+              Want a head start? Describe your shop in chat. Markii’s AI can adapt a template or create a layout from scratch using your products and photos. Watch the draft take shape, then ask for changes or edit it yourself.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              Change the number of lamps sold to see how the fee works. Markii charges a sales fee only on the amount above your plan’s threshold.
+              Either way, preview your store on mobile and desktop, connect your domain and publish when you’re ready.
             </p>
-            <Link href="/overview" className="mt-5 inline-flex items-center gap-2 font-medium text-brand hover:text-brand-hover">
-              Take the store tour <ArrowRight size={17} />
+            <p className="mt-4 text-sm leading-6 text-foreground/70">AI site building is in beta with monthly usage limits.</p>
+            <Link href="/features#storefront" className={link}>
+              Explore the store builder <ArrowRight size={17} />
             </Link>
           </div>
-          <LampSales initialQuantity={1} />
+          <BuilderExample variant="shops" />
         </div>
       </section>
 
-      <section id="capabilities" className="mx-auto grid max-w-5xl scroll-mt-24 gap-9 px-6 py-16 md:grid-cols-2 md:py-20">
-        <div>
-          <h2 className="max-w-sm text-3xl leading-tight font-semibold tracking-[-0.035em] text-balance sm:text-4xl">
-            What else can you sell?
-          </h2>
-          <p className="mt-4 max-w-sm leading-7 text-foreground/75">
-            The same store can sell a finished product, a file to download or access to your work.
+      <section className="border-y border-border-nav bg-surface">
+        <div className={section}>
+          <div>
+            <h2 className={heading}>One listing for shoppers and AI agents.</h2>
+            <p className="mt-5 leading-7 text-foreground/75">
+              Whether someone searches your store for coffee or asks an AI assistant to find a gift, they need to know which options are in stock and what each one costs.
+            </p>
+            <p className="mt-4 leading-7 text-foreground/75">
+              Markii publishes those details on your product page in a format shopping agents can read. Change a price once and both views update. Your readiness report flags missing details that could make a product harder to find.
+            </p>
+            <p className="mt-4 leading-7 text-foreground/75">
+              Add products by hand or import them from Shopify, WooCommerce or a CSV. In this example, choose a bag size and switch to AI agent to see the same listing as data.
+            </p>
+            <Link className={link} href="/features#agents">
+              How AI discovery works <ArrowRight size={17} />
+            </Link>
+          </div>
+          <CoffeeExample />
+        </div>
+      </section>
+
+      <section className={section}>
+        <div className="self-start">
+          <h2 className={heading}>Run the store from checkout to delivery.</h2>
+          <p className="mt-5 leading-7 text-foreground/75">
+            Connect your own Stripe account with no Markii surcharge, or open one through Markii Payments. Stripe processes card payments and pays you directly. Its processing fees are separate.
           </p>
-          <Link href="/features" className="mt-5 inline-flex items-center gap-2 font-medium text-brand hover:text-brand-hover">
-            Explore store features <ArrowRight size={17} />
-          </Link>
+          <Link className={link} href="/features#checkout">Explore checkout and payments <ArrowRight size={17} /></Link>
         </div>
         <dl className="divide-y divide-border">
           {[
-            ["A downloadable design", "Sell a PDF of the lamp plans. After payment, the buyer gets a private download link. You set the expiry and download limit."],
-            ["A workshop membership", "Publish lessons on members-only pages. Offer one-time access or a subscription that renews monthly or yearly."],
+            ["Before checkout", "Set shipping rates by region, configure tax and offer discount codes. Turn on a reminder email for shoppers who leave a cart behind."],
+            ["When an order comes in", "See what’s paid and what still needs shipping. Markii updates inventory and sends receipts. You pack and ship physical orders, then add tracking."],
+            ["When customers come back", "Look up past orders, issue refunds and manage membership access. Give teammates access by role and store, with unlimited staff seats on every plan."],
           ].map(([title, body]) => (
             <div key={title} className="py-5 first:pt-0 last:pb-0">
-              <dt className="text-lg font-semibold tracking-tight">{title}</dt>
-              <dd className="mt-1 leading-7 text-foreground/75">{body}</dd>
+              <dt className="text-xl font-semibold tracking-tight">{title}</dt>
+              <dd className="mt-2 leading-7 text-foreground/75">{body}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <section className="border-y border-border-nav bg-surface">
-        <div className="mx-auto grid max-w-5xl gap-8 px-6 py-14 md:grid-cols-2 md:py-20">
+      <section id="example-sale" className="scroll-mt-24 border-y border-border-nav bg-surface">
+        <div className={section}>
           <div>
-            <h2 className="text-3xl leading-tight font-semibold tracking-[-0.035em] text-balance sm:text-4xl">
-              Use your own Stripe account.
-            </h2>
-            <p className="mt-4 max-w-sm leading-7 text-foreground/75">
-              Connect Stripe or set up a new Stripe account through Markii Payments. Stripe charges processing fees. Markii adds no surcharge for using your own account.
+            <h2 className={heading}>What does it cost to sell on Markii?</h2>
+            <p className="mt-5 leading-7 text-foreground/75">
+              After your free month, Starter costs {usd(starter.monthlyPriceMinor)} a month or {usd(expectedUnitAmountMinor("starter", "year"))} a year ({usd(starter.annualPerMonthMinor)} per month).
             </p>
-          </div>
-          <div>
-            <h3 className="text-xl font-semibold tracking-tight">
-              Starter costs {formatMinor(starter.monthlyPriceMinor, "USD")} a month
-            </h3>
-            <p className="mt-3 leading-7 text-foreground/75">
-              Or pay {formatMinor(expectedUnitAmountMinor("starter", "year"), "USD")} a year, equivalent to {formatMinor(starter.annualPerMonthMinor, "USD")} a month. Physical and digital sales have separate 12-month thresholds. Memberships count as digital sales.
+            <p className="mt-4 leading-7 text-foreground/75">
+              On Starter, you pay no Markii sales fee on the first {usd(starter.gmvThresholdMinor)} in physical sales and the first {usd(starter.gmvThresholdMinor)} in digital sales over the past 12 months. Memberships count as digital.
             </p>
-            <Link className="mt-5 inline-flex items-center gap-2 font-medium text-brand hover:text-brand-hover" href="/pricing">
-              Compare plans and fees <ArrowRight size={17} />
-            </Link>
+            <p className="mt-4 leading-7 text-foreground/75">
+              Change the quantity in the example to see how the fee works. Only sales above the threshold carry a fee, and you can stay on the same plan.
+            </p>
+            <Link className={link} href="/pricing">Compare plans and fees <ArrowRight size={17} /></Link>
           </div>
+          <PrintSales initialQuantity={1} />
         </div>
       </section>
       <NextStep />

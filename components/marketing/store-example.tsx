@@ -1,5 +1,9 @@
+import Image from "next/image";
 import { productStructuredData } from "@markii/renderer/structured-data";
 import { formatMinor } from "@markii/renderer/money";
+import coffee from "./coffee.webp";
+import landscape from "./landscape.webp";
+import { SaleStory } from "./sale-story";
 import { SalesExample } from "./sales-example";
 import { ProductPreview, ThemePreview } from "./store-preview";
 
@@ -19,30 +23,115 @@ export const exampleLamp = {
   ],
 };
 
+export const exampleCoffee = {
+  name: "Ridge house coffee",
+  slug: "ridge-house-coffee",
+  currency: "USD",
+  images: [],
+  stock: 15,
+  priceCents: 1800,
+  variants: [
+    { id: 1, title: "12 oz", priceMinor: 1800, available: 8, continueSelling: false },
+    { id: 2, title: "2 lb", priceMinor: 4200, available: 5, continueSelling: false },
+    { id: 3, title: "5 lb", priceMinor: 8900, available: 2, continueSelling: false },
+  ],
+};
+
+function CoffeePhoto() {
+  return (
+    <Image
+      src={coffee}
+      width={1080}
+      height={720}
+      unoptimized
+      alt="Three kraft coffee bags on a walnut counter with roasted beans"
+      className="block h-full w-full object-cover"
+    />
+  );
+}
+
+function PrintPhoto() {
+  return (
+    <Image
+      src={landscape}
+      width={1080}
+      height={720}
+      unoptimized
+      alt=""
+      className="block aspect-[3/2] h-full w-full object-cover"
+    />
+  );
+}
+
+function listingVariants(product: {
+  name: string;
+  slug: string;
+  currency: string;
+  images: string[];
+  stock: number;
+  priceCents: number;
+  variants: { id: number; title: string; color?: string; priceMinor: number; available: number; continueSelling: boolean }[];
+}, storeName: string, storeUrl: string) {
+  const { offers } = productStructuredData(product, storeName, storeUrl);
+  if (!("offers" in offers) || !offers.offers) return null;
+  return offers.offers.map(({ name, identifier, price, priceCurrency, availability }, i) => ({
+    option: product.variants[i].title,
+    color: product.variants[i].color,
+    displayPrice: formatMinor(product.variants[i].priceMinor, priceCurrency),
+    excerpt: JSON.stringify({ name, identifier, price, priceCurrency, availability }, null, 2),
+  }));
+}
+
+export function LampStory() {
+  return <SaleStory name={exampleLamp.name} currency={exampleLamp.currency} finishes={exampleLamp.variants.slice(0, 2)} />;
+}
+
 export function LampSales({ initialQuantity }: { initialQuantity: number }) {
   const { title, priceMinor } = exampleLamp.variants[0];
   return (
     <SalesExample
       name={exampleLamp.name}
-      finish={title}
+      option={title}
       priceMinor={priceMinor}
       currency={exampleLamp.currency}
       initialQuantity={initialQuantity}
+      quantityLabel="Lamps sold this month"
+    />
+  );
+}
+
+export function PrintSales({ initialQuantity }: { initialQuantity: number }) {
+  return (
+    <SalesExample
+      name="Harbor lake print"
+      option="Physical print · 12 × 18 in"
+      priceMinor={8900}
+      currency="USD"
+      initialQuantity={initialQuantity}
+      photo={<PrintPhoto />}
+      quantityLabel="Prints sold this month"
     />
   );
 }
 
 export function StoreExample({ themes = false }: { themes?: boolean }) {
   const product = exampleLamp;
-  const { offers } = productStructuredData(product, "Milo", "https://milo.example");
-  if (!("offers" in offers) || !offers.offers) return null;
-  const variants = offers.offers.map(({ name, identifier, price, priceCurrency, availability }, i) => ({
-    finish: product.variants[i].title,
-    color: product.variants[i].color,
-    displayPrice: formatMinor(product.variants[i].priceMinor, priceCurrency),
-    excerpt: JSON.stringify({ name, identifier, price, priceCurrency, availability }, null, 2),
-  }));
+  const variants = listingVariants(product, "Milo", "https://milo.example");
+  if (!variants) return null;
   return themes
     ? <ThemePreview name={product.name} variant={variants[0]} />
     : <ProductPreview name={product.name} variants={variants} />;
+}
+
+export function CoffeeExample() {
+  const variants = listingVariants(exampleCoffee, "Ridge Roasters", "https://ridgeroasters.example");
+  if (!variants) return null;
+  return (
+    <ProductPreview
+      name={exampleCoffee.name}
+      variants={variants}
+      photo={<CoffeePhoto />}
+      optionGroup="Choose a bag size"
+    />
+  );
 }

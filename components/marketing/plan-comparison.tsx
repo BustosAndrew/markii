@@ -9,6 +9,11 @@ import { planCatalog } from "@/lib/plans";
 
 const plans = planCatalog();
 const names = { starter: "Starter", growth: "Growth", scale: "Scale" };
+const fit = {
+  starter: "For launching your first shop or selling a small catalog.",
+  growth: "For established sellers adding a second brand or selling at higher volumes.",
+  scale: "For teams running several stores or managing a large library of digital products.",
+};
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
 
 export function PlanComparison() {
@@ -37,6 +42,7 @@ export function PlanComparison() {
           return (
             <article key={planId} className="flex flex-col p-6 md:p-5 lg:p-8">
               <h2 className="text-xl font-semibold tracking-tight">{names[planId]}</h2>
+              <p className="mt-2 text-sm leading-5 text-foreground/75 md:min-h-20 lg:min-h-15">{fit[planId]}</p>
               <p className="mt-1 text-sm text-foreground/75">
                 {storeLimit} {storeLimit === 1 ? "store" : "stores"} · {plan.media.storageGb} GB storage
               </p>
