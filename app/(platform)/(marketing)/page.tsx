@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { AssistantChat } from "@/components/marketing/assistant-chat";
+import { BrushUnderline } from "@/components/marketing/brush-underline";
 import { BuilderExample } from "@/components/marketing/builder-example";
 import { DeliveryStory } from "@/components/marketing/delivery-story";
 import { NextStep } from "@/components/marketing/next-step";
@@ -30,14 +31,9 @@ export default function Home() {
       <section className="mx-auto grid max-w-5xl items-center gap-5 px-6 pt-8 pb-14 md:grid-cols-2 md:gap-7 md:py-20 lg:gap-12 lg:py-24">
         <div className="max-md:mx-auto max-md:max-w-xl max-md:text-center">
           <h1 className="text-[clamp(2rem,10vw,3.25rem)] leading-[1.06] font-semibold tracking-[-0.04em] text-balance md:text-[clamp(2.625rem,5.6vw,3.75rem)]">
-            <span className="block">Build your store.</span>{" "}
+            <span className="block">Build <BrushUnderline>your store</BrushUnderline></span>{" "}
             Sell to people and{" "}
-            <span className="relative inline-block whitespace-nowrap">
-              AI agents.
-              <svg aria-hidden="true" viewBox="0 0 285 14" className="absolute inset-x-0 -bottom-[0.21em] w-full fill-brand">
-                <path d="M2 10Q120 -8 282 8Q286 9 283 12Q133 3 4 14Q0 14 2 10Z" />
-              </svg>
-            </span>
+            <span className="whitespace-nowrap">AI agents.</span>
           </h1>
           <p className="mt-6 max-w-md text-base leading-7 text-pretty text-foreground/75 max-md:mx-auto sm:text-lg sm:leading-8">
             Sell physical goods, downloads and memberships. Customers can shop your site, or ask an AI agent to find a product and fill a cart they pay for by card.

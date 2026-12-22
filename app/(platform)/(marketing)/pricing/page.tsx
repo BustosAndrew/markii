@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { BrushUnderline } from "@/components/marketing/brush-underline";
 import { FeeEstimate } from "@/components/marketing/fee-estimate";
 import { NextStep } from "@/components/marketing/next-step";
 import { planPrice } from "@/components/marketing/price";
@@ -38,12 +39,7 @@ export default function PricingPage() {
         <div className="mx-auto max-w-2xl text-center">
           <h1 className="text-4xl leading-[1.08] font-semibold tracking-[-0.04em] text-balance sm:text-6xl">
             Start with a{" "}
-            <span className="relative inline-block whitespace-nowrap">
-              free month.
-              <svg aria-hidden="true" viewBox="0 0 310 14" className="absolute inset-x-0 -bottom-[0.2em] w-full fill-brand">
-                <path d="M2 10Q130 -8 307 8Q311 9 308 12Q145 3 4 14Q0 14 2 10Z" />
-              </svg>
-            </span>
+            <BrushUnderline>free month</BrushUnderline>
           </h1>
           <p className="mx-auto mt-7 max-w-xl text-lg leading-8 text-pretty text-foreground/75">
             No card required. Choose a paid plan to stay online after your trial. Every plan includes unlimited staff and separate sales thresholds for physical and digital products.

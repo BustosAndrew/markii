@@ -160,7 +160,9 @@ more space. Shared pieces live in `components/marketing/`.
   headings are 30–36px at `-0.035em`. Body copy is `foreground` at 75% and small print at 70%, not
   `text-muted`, so it stays readable at length.
 - **Brush underline:** a hand-drawn `brand-primary` stroke under one phrase of the headline, on home
-  and pricing only. It is the one decorative use of the accent; never more than one per page.
+  and pricing only. It is the one decorative use of the accent; never more than one per page. Use
+  `BrushUnderline`: it sits just under the baseline, behind the letters, and stops before the full stop.
+  Underline what the merchant gets ("your store", "free month"), not "AI agents".
 - **Links:** standalone text links are `brand-primary`, medium weight, with a trailing arrow.
 - **Overview toggle:** "Do you already have an online store?" switches the whole tour between starting a first store
   (Elm Street Candles, one product) and moving one (Milo Studio). The choice is in the address:
