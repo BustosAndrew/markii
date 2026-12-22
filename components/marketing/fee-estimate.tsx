@@ -74,7 +74,7 @@ export function FeeEstimate({ physicalMinor, digitalMinor }: { physicalMinor: nu
         </span>
       </p>
       <p className="mt-3 text-sm leading-5 text-foreground/70">
-        Example only. Assumes no sales in the preceding 11 months. Excludes your plan subscription, processing fees and tax.
+        Comes out of your payouts, sale by sale. Example only. Assumes no sales in the preceding 11 months. Excludes your plan subscription, processing fees and tax.
       </p>
     </figure>
   );

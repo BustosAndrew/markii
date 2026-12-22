@@ -292,8 +292,7 @@ export const products = pgTable(
      * that extends `ends_at` by `grants_duration_days` and then lapses.
      *
      * `month` / `year` make the purchase a **Stripe Subscription on the
-     * merchant's own connected account** — shopper pays merchant, Markii takes
-     * no cut (D4). That choice is what makes recurring memberships possible at
+     * merchant's own connected account** — shopper pays merchant (D4). That choice is what makes recurring memberships possible at
      * all here: **Stripe is the scheduler.** Nothing in this deployment runs
      * jobs, so a renewal Markii had to trigger itself would simply never happen.
      * Each Stripe invoice extends `ends_at`, and a cancellation just stops the
@@ -553,8 +552,41 @@ export type StaffRole =
   | "developer"
   | "viewer";
 
-export const PLAN_IDS = ["starter", "growth", "scale"] as const;
+/** The plans anyone can buy, with one published price each (`lib/plans.ts`). */
+export const PUBLIC_PLAN_IDS = ["starter", "growth", "scale"] as const;
+export type PublicPlanId = (typeof PUBLIC_PLAN_IDS)[number];
+
+/** `enterprise` has no published price: its terms are agreed per merchant (D59). */
+export const PLAN_IDS = [...PUBLIC_PLAN_IDS, "enterprise"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
+
+/**
+ * What one merchant agreed with Markii (D59). Written only by an operator, through
+ * `platform.setEnterpriseTerms`. Money is minor units; the price is in USD like
+ * every plan price, the threshold in the org's billing currency like every
+ * threshold.
+ */
+export type EnterpriseTerms = {
+  monthlyPriceMinor: number;
+  gmvThresholdMinor: number;
+  overageRateBps: { physical: number; digital: number };
+  storeLimit: number;
+  media: { storageGb: number; monthlyEgressGb: number };
+};
+
+/**
+ * How Markii's sales fee is collected (D59). `per_sale` takes it out of each card
+ * sale above the threshold; `invoice` adds it to the monthly Markii invoice, and
+ * is honoured only on Enterprise (`collectsPerSale`, `lib/billing/sale-fee.ts`).
+ */
+export const FEE_COLLECTIONS = ["per_sale", "invoice"] as const;
+export type FeeCollection = (typeof FEE_COLLECTIONS)[number];
+
+/** One checkout's sales fee per fee class, with the terms it was worked out on. */
+export type SaleFee = Record<
+  "physical" | "digital",
+  { feeMinor: number; billableMinor: number; thresholdMinor: number; overageRateBps: number }
+>;
 
 /**
  * Stripe's subscription statuses, stored verbatim (§17).
@@ -624,14 +656,21 @@ export const organizations = pgTable(
     addOnChargebackAssist: boolean("add_on_chargeback_assist").notNull().default(false),
     extraStorefronts: integer("extra_storefronts").notNull().default(0),
     /**
+     * The Enterprise terms agreed with this merchant (D59), null for everyone
+     * else. Having them is an **offer**, not the plan: `planId` becomes
+     * `enterprise` only when Stripe says the subscription is paid.
+     */
+    enterpriseTerms: jsonb("enterprise_terms").$type<EnterpriseTerms | null>(),
+    /** See `FEE_COLLECTIONS`. Read it through `collectsPerSale`, never directly. */
+    feeCollection: text("fee_collection", { enum: FEE_COLLECTIONS }).notNull().default("per_sale"),
+    /**
      * Markii's own subscription (§17) — a **mirror of Stripe**, never the
      * authority. Stripe decides; these columns exist because every gate reads
      * `plan_id` synchronously and cannot call Stripe on each request.
      *
      * All of it lives on **Markii's platform account**, not on the merchant's
      * Connect account: this is Markii charging the merchant, the opposite
-     * direction from `lib/payments/`, which never takes a cut of a shopper's
-     * payment (D4).
+     * direction from `lib/payments/`, where a shopper pays the merchant (D4).
      *
      * Written from exactly two places — the `billing.changePlan` action and the
      * `customer.subscription.*` webhook — both through `lib/billing/mirror.ts`,
@@ -1644,6 +1683,12 @@ export const checkoutSessions = pgTable(
      * calculation the shopper actually paid against.
      */
     taxCalculationId: text("tax_calculation_id"),
+    /**
+     * Markii's fee on this sale as sent to Stripe (D59), frozen with the quote:
+     * the payment was opened for exactly this fee, so completion records it and
+     * never works it out again. Null when the merchant is billed monthly instead.
+     */
+    salesFee: jsonb("sales_fee").$type<SaleFee | null>(),
     /** Stripe PaymentIntent id, or the x402 transaction hash. */
     paymentReference: text("payment_reference"),
     /** The connected account the PaymentIntent is on — see `orders.stripeAccountId`. */
@@ -1748,6 +1793,13 @@ export const usageRecords = pgTable(
      */
     convertedMinor: integer("converted_minor"),
     fxRate: numeric("fx_rate", { precision: 18, scale: 8 }),
+    /**
+     * Markii's fee taken out of this sale (D59), in the sale's currency; negative
+     * when a refund gave it back. **Null and zero are different facts**: zero is a
+     * sale already settled with nothing owed, null is one whose fee still belongs
+     * on the monthly invoice — which is how period close bills no sale twice.
+     */
+    feeMinor: integer("fee_minor"),
     /** Test never counts toward the threshold (§17, and the no-fabrication rule). */
     environment: text("environment", { enum: ["test", "production"] }).notNull(),
     /**
@@ -2493,7 +2545,10 @@ export const feeAssessments = pgTable(
     t12NetSalesMinor: integer("t12_net_sales_minor").notNull(),
     periodNetSalesMinor: integer("period_net_sales_minor").notNull(),
     billableMinor: integer("billable_minor").notNull(),
+    /** What is left to invoice — the period's fee less `takenAtSaleMinor`. */
     feeMinor: integer("fee_minor").notNull(),
+    /** What already came out of this period's sales, net of fees given back on refunds (D59). */
+    takenAtSaleMinor: integer("taken_at_sale_minor").notNull().default(0),
     currency: text("currency").notNull(),
     /** The formula's inputs, for an invoice line that shows its own arithmetic. */
     workings: jsonb("workings").$type<Record<string, unknown>>().notNull().default({}),

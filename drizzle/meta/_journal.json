@@ -435,6 +435,13 @@
       "when": 1797923088035,
       "tag": "0061_card_default",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797925808526,
+      "tag": "0062_sale_fees_enterprise",
+      "breakpoints": true
     }
   ]
 }

@@ -5,14 +5,12 @@ import "server-only";
  *
  * **The refund is created on the merchant's own account**, with
  * `Stripe-Account: acct_…`, because that is where the direct charge lives. The
- * money comes out of the merchant's balance and goes back to their shopper;
- * Markii is no more in the funds flow reversing a payment than it was taking one
- * (`docs/DECISIONS.md` D4).
+ * money comes out of the merchant's balance and goes back to their shopper.
  *
- * **No `refund_application_fee`, no `reverse_transfer`.** Both parameters exist
- * for platforms that took a cut, and Markii never does — there is nothing to give
- * back. Their absence here is the same decision as the absent
- * `application_fee_amount` in `stripe-charges.ts`, seen from the other end.
+ * **`refund_application_fee` returns Markii's sales fee with it** (D59), in
+ * proportion to the amount refunded: a merchant never pays a fee on money they
+ * gave back. Sent only when a fee was taken, because Stripe refuses it otherwise.
+ * No `reverse_transfer` — a direct charge transfers nothing.
  *
  * Hand-rolled over `fetch`, like the charge, OAuth, and webhook-signature code.
  */
@@ -61,6 +59,8 @@ export async function createStripeRefund(input: {
    */
   idempotencyKey: string;
   orderId: number;
+  /** True when Markii's sales fee came out of this payment and has to go back with it. */
+  returnSalesFee: boolean;
 }): Promise<StripeRefundResult> {
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) return { ok: false, reason: "Markii has no Stripe credentials configured." };
@@ -77,6 +77,7 @@ export async function createStripeRefund(input: {
     "metadata[markii_reason]": input.reason,
   });
   if (STRIPE_REASONS.has(input.reason)) body.set("reason", input.reason);
+  if (input.returnSalesFee) body.set("refund_application_fee", "true");
 
   let res: Response;
   try {
@@ -102,6 +103,18 @@ export async function createStripeRefund(input: {
     currency?: string;
     error?: { message?: string; code?: string };
   };
+
+  /**
+   * The fee has already gone back in full — a refund made in Stripe's dashboard,
+   * settled by `sales-fee-return.ts`. The shopper's refund must not wait on it.
+   */
+  if (!res.ok && input.returnSalesFee && /application fee/i.test(json.error?.message ?? "")) {
+    return createStripeRefund({
+      ...input,
+      returnSalesFee: false,
+      idempotencyKey: `${input.idempotencyKey}_nofee`,
+    });
+  }
 
   if (!res.ok || !json.id || !json.status) {
     // Stripe's own wording. "Charge has already been refunded" and "insufficient

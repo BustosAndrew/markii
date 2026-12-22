@@ -22,9 +22,11 @@ const included = [
 
 const questions = [
   ["What happens when my free month ends?", "You won’t be charged automatically if you haven’t subscribed. Your storefront stops taking orders and goes offline. You can still sign in, read your data and choose a plan to reopen it."],
-  ["Do I pay more to use my own Stripe account?", "No. Stripe charges its processing fees whether you connect your own account or open one through Markii Payments. Markii bills your subscription and any sales fee separately, without taking a cut out of the card payment."],
+  ["Do I pay more to use my own Stripe account?", "No. Stripe charges its processing fees whether you connect your own account or open one through Markii Payments. Markii’s plans and sales fee are the same either way."],
+  ["Who pays the sales fee?", "You do, out of the payout. Shoppers pay your normal price. When a card sale goes above your threshold, Stripe sends Markii its fee and pays you the rest. If you refund the order, Markii returns the same share of its fee."],
   ["What counts toward each threshold?", "Use product sales after discounts and refunds, excluding shipping and taxes. Downloads, memberships and membership renewals count as digital sales. Stores on the same account share the two thresholds."],
-  ["Does crossing a threshold change my plan?", "No. Each month Markii checks the past 12 months of sales. Only the part of that month’s sales above the relevant threshold carries a fee. Older sales drop out of the calculation as the window moves."],
+  ["Does crossing a threshold change my plan?", "No. Markii looks at your past 12 months of sales. Only the part of a sale above the relevant threshold carries a fee. Older sales drop out of the calculation as the window moves."],
+  ["What does Enterprise include?", "A price, sales thresholds, fee rates and store limit agreed for your business. You can also pay the sales fee on a monthly invoice instead of from each sale. Enterprise is billed monthly."],
 ];
 
 export default function PricingPage() {
@@ -68,7 +70,7 @@ export default function PricingPage() {
               Imagine an artist earns {formatMinor(physicalMinor, "USD")} from framed prints and {formatMinor(digitalMinor, "USD")} from digital artwork in their first month. Only the prints cross Starter’s physical sales threshold. The downloads carry no Markii sales fee.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              Markii counts physical and digital net sales separately over the past 12 months. Each month, the fee applies only to new sales above each threshold and appears on your Markii invoice.
+              Markii counts physical and digital net sales separately over the past 12 months. The fee applies only to new sales above each threshold and comes out of your payout from each card sale. Shoppers pay your normal price.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
               Try your own monthly sales after discounts and refunds, excluding tax and shipping. Switch plans to compare the fees.

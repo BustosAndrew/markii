@@ -61,7 +61,8 @@ export const GET = orgHandler(
       mode: "connect_standard",
       note:
         "You keep your own Stripe account, rates, dashboard, and payouts. Markii never sees your " +
-        "secret key, takes nothing out of your payments, and never holds your funds.",
+        "secret key and never holds your funds. Above your plan's sales threshold, its sales fee " +
+        "comes out of each card payment.",
     });
   },
   { permission: "org.write" },

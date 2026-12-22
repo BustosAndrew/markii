@@ -295,7 +295,7 @@ gets quietly reversed later.
 > Four things worth knowing before extending it:
 >
 > - **This is the platform account, never `Stripe-Account`.** `lib/payments/` is the opposite
->   direction of money and takes no cut (D4). A subscription created with a connected-account header
+>   direction of money (D4). A subscription created with a connected-account header
 >   would bill a merchant's own customers for Markii's software. There is no account parameter in
 >   `stripe-billing.ts` rather than an optional one, on purpose.
 > - **Stripe is called inside `run`, not through `ctx.effect`.** Effects flush after commit, which is
@@ -843,8 +843,9 @@ into RLS-based authorization: two authorization systems that disagree is worse t
 **Money:** integer minor units, explicit currency, no float maths. New fields take a `Minor` suffix;
 the older `Cents` fields in §1–8 stay as they are.
 
-**Never hold merchant funds** and never take an `application_fee_amount`. Markii's fee bills on its
-own invoice; the merchant's payment flow is untouched. This is a licensing boundary, not a
+**Never hold merchant funds.** Payments are direct charges that settle to the merchant's own account;
+Stripe pays Markii its sales fee out of a card sale above the threshold (`application_fee_amount`, D59),
+and nothing else may use that parameter. Holding or paying out the rest is a licensing boundary, not a
 preference.
 
 **`db:push` stops being safe** once real merchants exist — `drizzle-kit generate` plus reviewed SQL.

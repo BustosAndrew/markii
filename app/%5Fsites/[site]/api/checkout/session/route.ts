@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handler, shopperBadRequest, shopperConflict } from "@/lib/api";
 import { shopperWords } from "@/lib/i18n/error-language";
+import { saleFeeFor, splitSale, totalFee, withoutFee } from "@/lib/billing/sale-fee";
 import { currentCustomerId } from "@/lib/auth/shopper";
 import {
   assertPurchasable,
@@ -175,12 +176,25 @@ export const POST = handler(async (req, { params }) => {
    */
   const sessionId = randomUUID();
 
+  /** Markii's fee on this sale (D59), out of what the merchant receives. Card only: nothing can take one from x402. */
+  const lines = snapshotLines(priced);
+  const salesFee =
+    input.rail === "stripe"
+      ? await saleFeeFor(db, {
+          orgId: site.orgId,
+          currency: priced.currency,
+          saleMinor: await splitSale(db, lines, priced.discount.amountMinor),
+          production: site.status === "live",
+        })
+      : null;
+
   const payment = await startPayment({
     rail: input.rail,
     orgId: site.orgId,
     siteWallet: site.walletAddress,
     charge: {
       amountMinor: priced.totalMinor,
+      salesFeeMinor: totalFee(salesFee),
       currency: priced.currency,
       sessionId,
       siteId: site.id,
@@ -240,7 +254,8 @@ export const POST = handler(async (req, { params }) => {
       // Frozen with the quote, for the same reason the amounts are: these
       // become the order's lines, and lines that do not sum to the subtotal
       // charged are a refund that returns the wrong money (§18.7).
-      lineSnapshot: snapshotLines(priced),
+      lineSnapshot: lines,
+      salesFee: salesFee && payment.salesFeeTaken === false ? withoutFee(salesFee) : salesFee,
       /**
        * Frozen for the same reason the amounts are (§18.6). The cart's own
        * cached calculation moves the moment the shopper edits their basket, so

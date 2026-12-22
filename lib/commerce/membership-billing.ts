@@ -9,9 +9,9 @@ import type { TaxAddress } from "../payments/stripe-tax";
  * **Every call here carries `Stripe-Account`, and that is the whole point.**
  * This is the same direction of money as `lib/payments/stripe-charges.ts`: the
  * shopper pays the merchant, on the merchant's own account, into the merchant's
- * own balance. Markii takes **no `application_fee_percent`** and is never in the
- * funds flow (D4) — the same rule that governs one-off card charges, and it does
- * not relax because the payment repeats.
+ * own balance. Markii's sales fee above the threshold (D59) is the only thing
+ * taken from it, first payment and renewals alike — the same rule that governs
+ * one-off card charges.
  *
  * It is the exact opposite of `lib/billing/stripe-billing.ts`, which never sends
  * that header because it is Markii charging the merchant. Confusing the two here
@@ -35,6 +35,9 @@ export type MembershipBillingFailure = {
   code: "configuration_required" | "unavailable";
   message: string;
   resolution?: string;
+  rejected?: boolean;
+  /** Which parameter Stripe refused, when it named one. */
+  param?: string;
 };
 
 /** A subscription takes Stripe a second or two to create; this waits about five. */
@@ -81,7 +84,7 @@ async function call<T>(
   }
 
   const json = (await res.json().catch(() => ({}))) as T & {
-    error?: { message?: string; code?: string };
+    error?: { message?: string; code?: string; param?: string };
   };
   /**
    * A double click: the other request holds this key and has not finished. Asking
@@ -97,6 +100,9 @@ async function call<T>(
       ok: false,
       code: "unavailable",
       message: json.error?.message ?? `Stripe returned ${res.status}.`,
+      /** Stripe answered and said no, as opposed to failing to answer. */
+      rejected: res.status >= 400 && res.status < 500 && res.status !== 429,
+      param: json.error?.param,
     };
   }
   return { ok: true, data: json };
@@ -244,8 +250,10 @@ export type MembershipSubscription = {
  * shopper access before their card was charged, which is the free-goods bug in a
  * recurring costume.
  *
- * **No `application_fee_percent`.** Adding one would take a cut of a shopper's
- * payment to a merchant, which Markii does not do on any rail (D4).
+ * **`application_fee_percent` carries Markii's sales fee on the first invoice**
+ * (D59), which Stripe finalises as it creates it and so accepts no exact amount.
+ * Every later invoice starts as a draft, and `setInvoiceSalesFee` sets its fee to
+ * the exact amount due then — including zero — before anything is charged.
  *
  * **`automatic_tax` is how a renewal gets taxed at all** (§18.6). Nothing in
  * Markii schedules a renewal — Stripe does — so there is no moment months from
@@ -263,6 +271,8 @@ export async function createMembershipSubscription(input: {
   automaticTax: boolean;
   /** The shopper's latest subscription here, from `prepareSubscription`; null for their first. */
   after: string | null;
+  /** 0 when no fee is due on the first payment. */
+  salesFeePercent: number;
 }): Promise<{ ok: true; subscription: MembershipSubscription } | MembershipBillingFailure> {
   const body = new URLSearchParams({
     customer: input.stripeCustomerId,
@@ -274,6 +284,7 @@ export async function createMembershipSubscription(input: {
     "metadata[markii_product_id]": String(input.productId),
   });
   if (input.automaticTax) body.set("automatic_tax[enabled]", "true");
+  if (input.salesFeePercent > 0) body.set("application_fee_percent", String(input.salesFeePercent));
 
   const res = await call<{
     id?: string;
@@ -293,8 +304,15 @@ export async function createMembershipSubscription(input: {
      */
     idempotencyKey:
       `markii_memsub_${input.stripeCustomerId}_${input.priceId}_${input.automaticTax ? "tax" : "notax"}` +
-      `_${input.after ?? "first"}`,
+      `_${input.after ?? "first"}` +
+      /** Stripe refuses a key replayed with a different body, and the fee moves as the store sells. */
+      (input.salesFeePercent > 0 ? `_f${input.salesFeePercent}` : ""),
   });
+  /** As with a one-off sale (`stripe-charges.ts`): Markii goes without its fee, not the merchant without a member. */
+  if (!res.ok && input.salesFeePercent > 0 && res.param === "application_fee_percent") {
+    console.error(`[sales-fee] membership for customer ${input.customerId}: ${res.message}`);
+    return createMembershipSubscription({ ...input, salesFeePercent: 0 });
+  }
   if (!res.ok) return res;
   if (!res.data.id) {
     return { ok: false, code: "unavailable", message: "Stripe created no subscription id." };
@@ -314,6 +332,40 @@ export async function createMembershipSubscription(input: {
       clientSecret: res.data.latest_invoice?.confirmation_secret?.client_secret ?? null,
     },
   };
+}
+
+/**
+ * Sets Markii's sales fee on a renewal Stripe has drafted but not yet charged.
+ *
+ * `gone` is Stripe saying it has no such invoice, or that it is past changing —
+ * nothing a retry can fix. Anything else is worth one.
+ */
+export async function setInvoiceSalesFee(
+  accountId: string,
+  invoiceId: string,
+  feeMinor: number,
+): Promise<{ ok: true } | { ok: false; gone: boolean; message: string }> {
+  const res = await call<{ id?: string }>(accountId, `/invoices/${encodeURIComponent(invoiceId)}`, {
+    method: "POST",
+    body: new URLSearchParams({ application_fee_amount: String(feeMinor) }),
+  });
+  return res.ok ? { ok: true } : { ok: false, gone: res.rejected === true, message: res.message };
+}
+
+/**
+ * What Stripe actually sent Markii out of a paid invoice, or null when it cannot
+ * say. The invoice itself carries no fee field, so this reads its payment.
+ */
+export async function invoiceSalesFee(accountId: string, invoiceId: string): Promise<number | null> {
+  const query = new URLSearchParams({ "expand[]": "payments.data.payment.payment_intent" });
+  const res = await call<{
+    payments?: { data?: { payment?: { payment_intent?: { application_fee_amount?: number | null } | string } }[] };
+  }>(accountId, `/invoices/${encodeURIComponent(invoiceId)}?${query}`, { method: "GET" });
+  if (!res.ok) return null;
+  return (res.data.payments?.data ?? []).reduce((sum, p) => {
+    const intent = p.payment?.payment_intent;
+    return sum + (typeof intent === "object" ? (intent.application_fee_amount ?? 0) : 0);
+  }, 0);
 }
 
 /** A subscription the shopper already has, as far as buying another is concerned. */

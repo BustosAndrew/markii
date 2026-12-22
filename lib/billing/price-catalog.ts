@@ -1,4 +1,4 @@
-import type { PlanId } from "../db";
+import type { PlanId, PublicPlanId } from "../db";
 import { planPricing } from "../plans";
 
 /**
@@ -25,7 +25,7 @@ export type BillingInterval = "month" | "year";
  * `STRIPE_PRICE_*` variable and a Price can be rotated in Stripe without a
  * redeploy — archive the old one, create the replacement with the same key.
  */
-export function priceLookupKey(planId: PlanId, interval: BillingInterval): string {
+export function priceLookupKey(planId: PublicPlanId, interval: BillingInterval): string {
   return `markii_${planId}_${interval}`;
 }
 
@@ -40,9 +40,18 @@ export function priceLookupKey(planId: PlanId, interval: BillingInterval): strin
  * number from a real column. This multiplication is the only thing standing
  * between that mistake and a year of underbilling.
  */
-export function expectedUnitAmountMinor(planId: PlanId, interval: BillingInterval): number {
+export function expectedUnitAmountMinor(planId: PublicPlanId, interval: BillingInterval): number {
   const p = planPricing(planId);
   return interval === "year" ? p.annualPerMonthMinor * 12 : p.monthlyPriceMinor;
+}
+
+/**
+ * The key of one merchant's Enterprise price (D59). The amount is part of it
+ * because a Stripe price cannot be edited: a renegotiated price is a new object,
+ * and a key without the amount would keep answering with the old one.
+ */
+export function enterpriseLookupKey(orgId: string, monthlyPriceMinor: number): string {
+  return `markii_enterprise_month_${monthlyPriceMinor}_${orgId}`;
 }
 
 /** Stripe Product id per plan. Set explicitly so provisioning is idempotent. */

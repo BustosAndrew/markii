@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EnterpriseTermsForm } from "@/components/admin/enterprise-terms-form";
 import { StaffMfa } from "@/components/admin/staff-mfa";
 import { SuspendControls } from "@/components/admin/suspend-controls";
 import { FetchError } from "@/components/dashboard/fetch-error";
@@ -97,7 +98,10 @@ export default async function AdminOrgPage({ params }: { params: Promise<{ id: s
           <StaffMfa org={o} operatorUserId={me.data?.user.id ?? null} />
         </div>
 
-        <SuspendControls org={o} />
+        <div className="space-y-6">
+          <EnterpriseTermsForm key={JSON.stringify(o.enterpriseTerms)} org={o} />
+          <SuspendControls org={o} />
+        </div>
       </div>
     </div>
   );

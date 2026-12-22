@@ -94,20 +94,24 @@ describe("billing", () => {
     expect(res.json.state).toBeNull();
   });
 
-  it("says plainly that nothing is being charged", async () => {
+  it("says plainly how the fee is paid, and when nothing is being charged", async () => {
     const res = await merchant.get("/api/billing/usage");
+    /** From each sale (D59), which needs no subscription: a merchant in their free month pays it too. */
+    expect(res.json.billingStatus.charging).toBe(Boolean(process.env.STRIPE_SECRET_KEY));
+    expect(res.json.billingStatus.reason).toMatch(/not connected|comes out of each card payment/i);
+    expect(res.json.processorFeesNote).toMatch(/separate from Markii's sales fee/i);
+
     /**
-     * The meter shows numbers that look like a bill, so it has to say they are
-     * not one — and **`charging` must not flip merely because a credential
-     * exists**. An environment with `STRIPE_SECRET_KEY` set still charges
-     * nothing until subscription billing is built, and this assertion is what
-     * caught the meter claiming otherwise the moment a real key was added.
+     * Billed monthly is another matter: the line needs a subscription to ride on.
+     * **`charging` must not flip merely because a credential exists** — the meter
+     * once claimed it the moment a real key was added.
      */
-    expect(res.json.billingStatus.charging).toBe(false);
-    expect(res.json.billingStatus.reason).toMatch(
-      /not connected|(nothing|not) is being charged/i,
-    );
-    expect(res.json.processorFeesNote).toMatch(/not part of your Markii bill/i);
+    const orgId = (await merchant.get("/api/me")).json.org.id;
+    await sql`update organizations set plan_id = 'enterprise', fee_collection = 'invoice' where id = ${orgId}`;
+    const monthly = await merchant.get("/api/billing/usage");
+    await sql`update organizations set plan_id = 'starter', fee_collection = 'per_sale' where id = ${orgId}`;
+    expect(monthly.json.billingStatus.charging).toBe(false);
+    expect(monthly.json.billingStatus.reason).toMatch(/nothing is being charged/i);
   });
 
   it("moves the meter on a real sale, on the net-sales base", async () => {

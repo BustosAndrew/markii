@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -17,7 +18,11 @@ import { SubscriptionPayForm } from "@/components/dashboard/subscription-pay-for
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
-const PLAN_ORDER: PlanId[] = ["starter", "growth", "scale"];
+const PLAN_ORDER = ["starter", "growth", "scale"] as const;
+/** Enterprise terms carry no yearly price (D59). */
+const intervalFor = (planId: PlanId, chosen: BillingInterval) =>
+  planId === "enterprise" ? "month" : chosen;
+const percent = (bps: number) => `${Number((bps / 100).toFixed(2))}%`;
 
 function grantsPlan(status: string | undefined) {
   return status === "active" || status === "trialing" || status === "past_due";
@@ -74,7 +79,7 @@ export function BillingPlanPicker({
     setMessage(null);
     setPay(null);
     try {
-      const outcome = await updateSubscription({ planId, interval });
+      const outcome = await updateSubscription({ planId, interval: intervalFor(planId, interval) });
       if (!outcome.ok || !outcome.result?.preview) {
         setError(
           sanitizePublicCopy(outcome.result?.note ?? "") ||
@@ -98,7 +103,7 @@ export function BillingPlanPicker({
     try {
       const outcome = await updateSubscription({
         planId,
-        interval,
+        interval: intervalFor(planId, interval),
         confirm: true,
       });
       if (!outcome.ok || !outcome.result) {
@@ -164,10 +169,19 @@ export function BillingPlanPicker({
     }
   }
 
-  const byId = Object.fromEntries(plans.map((p) => [p.planId, p])) as Record<
-    PlanId,
-    PlanCatalogItem
-  >;
+  const terms = subscription.enterpriseTerms;
+  const cards = [
+    ...PLAN_ORDER.flatMap((planId) => plans.filter((plan) => plan.planId === planId)).map(
+      (plan) => ({
+        ...plan,
+        planId: plan.planId as PlanId,
+        priceMinor: interval === "year" ? plan.annualPerMonthMinor : plan.monthlyPriceMinor,
+      }),
+    ),
+    ...(terms
+      ? [{ ...terms, planId: "enterprise" as const, staffSeatLimit: null, priceMinor: terms.monthlyPriceMinor }]
+      : []),
+  ];
 
   return (
     <section className="space-y-4">
@@ -230,11 +244,8 @@ export function BillingPlanPicker({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        {PLAN_ORDER.map((planId) => {
-          const plan = byId[planId];
-          if (!plan) return null;
-          const price =
-            interval === "year" ? plan.annualPerMonthMinor : plan.monthlyPriceMinor;
+        {cards.map((plan) => {
+          const { planId } = plan;
           const isCurrent = current === planId;
           /**
            * This used to disable the button as "Payment pending", which is the
@@ -251,7 +262,7 @@ export function BillingPlanPicker({
               className={`rounded-[var(--radius-card)] border bg-surface p-5 shadow-[var(--shadow-sm)] ${
                 showingPay || showingPreview
                   ? "border-brand/40 lg:col-span-3"
-                  : "border-border"
+                  : `border-border ${planId === "enterprise" ? "lg:col-span-3" : ""}`
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -265,13 +276,22 @@ export function BillingPlanPicker({
                 ) : null}
               </div>
               <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
-                {formatMinor(price, currency)}
+                {formatMinor(plan.priceMinor, currency)}
                 <span className="text-sm font-normal text-muted"> / mo</span>
               </p>
+              {planId === "enterprise" ? (
+                <p className="mt-1 text-sm text-muted">
+                  The terms agreed with Markii for your account, billed monthly.
+                </p>
+              ) : null}
               <ul className="mt-4 space-y-1.5 text-sm text-muted">
                 <li>
                   Threshold{" "}
                   {formatMinor(plan.gmvThresholdMinor, currency)} trailing sales
+                </li>
+                <li>
+                  Fee above it: {percent(plan.overageRateBps.physical)} physical,{" "}
+                  {percent(plan.overageRateBps.digital)} digital
                 </li>
                 <li>
                   {plan.storeLimit} store{plan.storeLimit === 1 ? "" : "s"}
@@ -389,6 +409,16 @@ export function BillingPlanPicker({
           );
         })}
       </div>
+
+      {terms ? null : (
+        <p className="text-sm leading-6 text-muted">
+          Need more stores, a higher threshold, or your sales fee on a monthly invoice?{" "}
+          <Link href="/contact" className="font-medium text-brand hover:text-brand-hover">
+            Contact us about Enterprise
+          </Link>
+          .
+        </p>
+      )}
 
       {error ? <p className="text-sm text-error-text">{error}</p> : null}
       {message ? <p className="text-sm text-success-text">{message}</p> : null}

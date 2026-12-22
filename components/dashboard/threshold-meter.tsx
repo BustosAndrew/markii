@@ -145,7 +145,7 @@ export function ThresholdMeter({
                     <span className="tabular-nums text-muted">
                       {money(m.trailing12NetSalesMinor, usage.currency)}
                       {" · "}
-                      {(m.overageRateBps / 100).toFixed(m.overageRateBps % 100 === 0 ? 0 : 1)}%
+                      {m.overageRateBps / 100}%
                       {" above"}
                     </span>
                   </div>
@@ -187,12 +187,19 @@ export function ThresholdMeter({
               label="This period net sales"
               value={money(usage.periodNetSalesMinor, usage.currency)}
             />
+            {usage.feeCollection === "per_sale" ? (
+              <Metric
+                label="Fee taken from sales this period"
+                value={money(usage.feeTakenThisPeriodMinor, usage.currency)}
+              />
+            ) : (
+              <Metric
+                label="Fee accrued this period"
+                value={money(usage.feeAccruedMinor, usage.currency)}
+              />
+            )}
             <Metric
-              label="Fee accrued this period"
-              value={money(usage.feeAccruedMinor, usage.currency)}
-            />
-            <Metric
-              label="Billable this period"
+              label="Sales above the threshold this period"
               value={money(usage.billableThisPeriodMinor, usage.currency)}
             />
             <Metric

@@ -16,6 +16,8 @@ import {
   type CheckoutSession,
   type DbHandle,
 } from "../db";
+import { formatMinor } from "@markii/renderer/money";
+import { collectsPerSale, describeSaleFee } from "../billing/sale-fee";
 import { paymentAccount } from "../payments/accounts";
 import { createTaxTransaction } from "../payments/stripe-tax";
 import { allocate } from "./allocation";
@@ -72,6 +74,24 @@ export function environmentFor(opts: {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+/** The fee this checkout settled per class, or null when the merchant is billed monthly. */
+async function settledFee(
+  tx: Tx,
+  orgId: string,
+  session: CheckoutSession,
+): Promise<Record<ProductClass, number> | null> {
+  if (session.salesFee) {
+    return { physical: session.salesFee.physical.feeMinor, digital: session.salesFee.digital.feeMinor };
+  }
+  if (session.provider !== "x402") return null;
+  const [org] = await tx
+    .select({ planId: organizations.planId, feeCollection: organizations.feeCollection })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .limit(1);
+  return org && collectsPerSale(org) ? { physical: 0, digital: 0 } : null;
+}
+
 /**
  * Writes the metering event for an order (§17).
  *
@@ -106,6 +126,8 @@ export async function recordUsage(
      * mixed basket writes one record per class.
      */
     productClass: ProductClass;
+    /** Markii's fee settled with this event (D59). Omit when it belongs on the monthly invoice. */
+    feeMinor?: number | null;
     environment: "test" | "production";
     /**
      * What caused this event — `sale:{orderId}`, `refund:{refundId}`. Retrying
@@ -138,6 +160,7 @@ export async function recordUsage(
       productClass: input.productClass,
       convertedMinor: sameCurrency ? input.amountMinor : null,
       fxRate: sameCurrency ? "1" : null,
+      feeMinor: input.feeMinor ?? null,
       environment: input.environment,
       dedupeKey: input.dedupeKey,
       occurredAt: input.occurredAt ?? new Date(),
@@ -447,9 +470,25 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       split.digital = 0;
     }
 
+    /**
+     * What each class's sale settled of Markii's fee (D59). The quote's own fee is
+     * what Stripe was told to take, so it is recorded and never recomputed; if a
+     * product changed class since, the whole fee still lands on this order.
+     *
+     * An x402 payment cannot carry one. For a per-sale merchant that sale is
+     * settled at zero, not left over for an invoice they were told not to expect.
+     */
+    const metered = (["physical", "digital"] as const).filter((cls) => split[cls] !== 0);
+    const settled = await settledFee(tx, site.orgId, current);
+    const feeOf = (cls: ProductClass) =>
+      settled === null
+        ? null
+        : metered.length === 1
+          ? settled.physical + settled.digital
+          : settled[cls];
+
     const environment = environmentFor({ siteStatus: site.status, paymentVerified: true });
-    for (const cls of ["physical", "digital"] as const) {
-      if (split[cls] === 0) continue;
+    for (const cls of metered) {
       await recordUsage(tx, {
         orgId: site.orgId,
         siteId: site.id,
@@ -458,6 +497,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
         amountMinor: split[cls],
         currency: current.currency,
         productClass: cls,
+        feeMinor: feeOf(cls),
         environment,
         // Keyed by class as well as order: two classes on one order are two
         // genuine metering events, and one key would swallow the second.
@@ -480,6 +520,20 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       visibility: "customer",
       actorType: "system",
     });
+
+    const feeNote =
+      current.salesFee &&
+      describeSaleFee(current.salesFee, (minor) => formatMinor(minor, current.currency));
+    if (feeNote) {
+      await tx.insert(orderEvents).values({
+        orderId: order.id,
+        type: "note",
+        message: feeNote,
+        data: { salesFee: current.salesFee },
+        visibility: "internal",
+        actorType: "system",
+      });
+    }
 
     /**
      * Digital delivery (§18.8), inside the same transaction as the order.

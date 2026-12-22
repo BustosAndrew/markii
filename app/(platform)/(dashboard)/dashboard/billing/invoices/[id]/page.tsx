@@ -112,6 +112,9 @@ export default async function BillingInvoiceDetailPage({
                         line.feeAssessment.currency,
                       )}{" "}
                       · {line.feeAssessment.productClass ?? "unclassified"}
+                      {line.feeAssessment.takenAtSaleMinor > 0
+                        ? ` · ${formatMinor(line.feeAssessment.takenAtSaleMinor, line.feeAssessment.currency)} already taken from sales`
+                        : ""}
                     </p>
                   ) : null}
                 </td>

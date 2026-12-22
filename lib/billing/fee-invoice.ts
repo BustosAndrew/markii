@@ -43,7 +43,10 @@ export type BillableAssessment = {
   planId: string;
   productClass: "physical" | "digital" | null;
   currency: string;
+  /** What the line charges: the period's fee less `takenAtSaleMinor`. */
   feeMinor: number;
+  /** Already taken out of sales in the same period (D59) — said on the line, or its arithmetic does not add up. */
+  takenAtSaleMinor: number;
   billableMinor: number;
   thresholdMinor: number;
   overageRateBps: number;
@@ -140,7 +143,8 @@ export function feeLineDescription(a: BillableAssessment, format: (minor: number
   const scope = a.productClass ? `${a.productClass} sales` : "sales";
   return (
     `Markii threshold fee — ${scope}, ${period}. ` +
-    `${format(a.billableMinor)} above the ${format(a.thresholdMinor)} ${a.planId} threshold at ${rate}.`
+    `${format(a.billableMinor)} above the ${format(a.thresholdMinor)} ${a.planId} threshold at ${rate}` +
+    (a.takenAtSaleMinor > 0 ? `, less ${format(a.takenAtSaleMinor)} already taken from sales.` : ".")
   );
 }
 

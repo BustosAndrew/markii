@@ -80,6 +80,17 @@ export function PlanComparison() {
           );
         })}
       </div>
+      <div className="mt-5 flex flex-col gap-5 rounded-[var(--radius-card)] border border-border bg-surface p-6 shadow-md md:flex-row md:items-center md:justify-between lg:p-8">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Enterprise</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/75">
+            For high-volume sellers. Agree your own price, sales thresholds, fee rates and number of stores, and choose to pay the sales fee on a monthly invoice instead of from each sale.
+          </p>
+        </div>
+        <ButtonLink href="/contact" variant="secondary" className="shrink-0 py-3">
+          Contact us <ArrowRight size={16} />
+        </ButtonLink>
+      </div>
     </>
   );
 }

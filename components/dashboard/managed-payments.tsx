@@ -88,7 +88,8 @@ export function ManagedPayments({
           <p className="mt-1 text-sm leading-6 text-muted">
             No Stripe account? Markii opens one for you, and you manage it here. Stripe pays you
             directly and charges its standard fee. Markii&rsquo;s own fee starts only above your
-            plan&rsquo;s sales threshold, the same as with your own Stripe account.
+            plan&rsquo;s sales threshold and comes out of each payout, the same as with your own Stripe
+            account.
           </p>
         ) : null}
       </div>

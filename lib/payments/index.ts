@@ -27,6 +27,8 @@ export type PaymentStart =
       rail: PaymentRail;
       /** Everything the client needs to pay. Shape is rail-specific by design. */
       instructions: Record<string, unknown>;
+      /** Beside `instructions`, not in it: those go to the shopper, and this is not theirs. */
+      salesFeeTaken?: boolean;
     }
   | {
       ok: false;
@@ -47,9 +49,9 @@ export function stripeConfigured(): boolean {
  * Card payments via Stripe Connect Standard.
  *
  * Card data goes only to Stripe-hosted Elements (PCI SAQ-A), charges are created
- * with `Stripe-Account` against the merchant's own account, and Markii takes
- * **no `application_fee_amount`** — merchants keep their own account and Markii
- * never holds their funds (`docs/DECISIONS.md` D4, `docs/PRICING.md`).
+ * with `Stripe-Account` against the merchant's own account, and Markii never holds
+ * their funds. Its sales fee above the plan's threshold comes out of the charge
+ * (D59, `docs/PRICING.md`), the same on either kind of account.
  *
  * `account.updated` webhooks keep `chargesEnabled` current per merchant, which
  * is what lets this tell a merchant who has not connected apart from one Stripe
@@ -59,6 +61,8 @@ async function startStripe(
   orgId: string,
   charge?: {
     amountMinor: number;
+    /** Markii's fee out of this amount (D59); 0 when none is due. */
+    salesFeeMinor: number;
     currency: string;
     sessionId: string;
     siteId: number;
@@ -89,8 +93,8 @@ async function startStripe(
       message: "Card payments are not available on this store yet.",
       resolution:
         "Connect your own Stripe account in Settings → Payments, or set up Markii Payments there. " +
-        "Either way the money is yours — Markii never holds funds, never marks up processor fees, " +
-        "and takes nothing out of a payment.",
+        "Either way payouts come straight to you — Markii never holds funds and never marks up " +
+        "processor fees.",
     };
   }
 
@@ -128,6 +132,7 @@ async function startStripe(
   const intent = await createPaymentIntent({
     accountId: connection.config.accountId,
     amountMinor: charge.amountMinor,
+    salesFeeMinor: charge.salesFeeMinor,
     currency: charge.currency,
     sessionId: charge.sessionId,
     siteId: charge.siteId,
@@ -157,6 +162,7 @@ async function startStripe(
   return {
     ok: true,
     rail: "stripe",
+    salesFeeTaken: intent.salesFeeTaken,
     instructions: {
       paymentIntentId: intent.paymentIntentId,
       clientSecret: intent.clientSecret,
@@ -212,6 +218,8 @@ export async function startPayment(input: {
    */
   charge?: {
     amountMinor: number;
+    /** Markii's fee out of this amount (D59); 0 when none is due. */
+    salesFeeMinor: number;
     currency: string;
     sessionId: string;
     siteId: number;

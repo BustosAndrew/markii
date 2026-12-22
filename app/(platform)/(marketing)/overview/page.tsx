@@ -52,7 +52,7 @@ const tour = [
     title: "Take a card payment",
     visual: <PaymentVisual {...lampSale} />,
     body: `Connect Stripe or open a Stripe account through Markii Payments. Set up taxes and shipping rates. A shopper choosing Cherry sees a ${price(cherry.priceMinor)} item price before any extras.`,
-    detail: "The charge goes to your Stripe account. Stripe handles payouts and processing fees. Markii bills your plan and any applicable sales fee separately.",
+    detail: "The charge goes to your Stripe account. Stripe handles payouts and processing fees. Markii bills your plan separately. Any sales fee comes out of the payout.",
     link: "See the fee calculation",
     href: "/pricing#sales-fee",
   },

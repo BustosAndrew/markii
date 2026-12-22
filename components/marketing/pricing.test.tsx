@@ -112,6 +112,13 @@ it("labels example sales and charges only for the portion above Starter’s thre
   expect(example.getByText("Markii sales fee (1.5% on $68.00)").nextElementSibling?.textContent).toBe("$1.02");
 });
 
+it("offers Enterprise by contact, with no price of its own", () => {
+  render(<PricingPage />);
+  const enterprise = screen.getByRole("heading", { name: "Enterprise" }).closest("div")!.parentElement!;
+  expect(within(enterprise).getByRole("link", { name: /Contact us/ }).getAttribute("href")).toBe("/contact");
+  expect(enterprise.textContent).not.toMatch(/\$/);
+});
+
 it("distinguishes the monthly equivalent from the actual annual charge on every plan", () => {
   render(<PricingPage />);
   const plans = planCatalog();

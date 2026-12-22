@@ -26,7 +26,7 @@
  * means archiving and re-creating, which is a decision about money that should
  * not happen as a side effect of running a script.
  */
-import { PLAN_IDS, type PlanId } from "../lib/db/schema";
+import { PUBLIC_PLAN_IDS, type PublicPlanId } from "../lib/db/schema";
 import {
   expectedUnitAmountMinor,
   priceLookupKey,
@@ -74,7 +74,7 @@ async function call<T>(
 }
 
 /** Find-or-create the plan's Product. The id is set explicitly so this is idempotent. */
-async function ensureProduct(planId: PlanId): Promise<{ ok: boolean; note: string }> {
+async function ensureProduct(planId: PublicPlanId): Promise<{ ok: boolean; note: string }> {
   const id = productIdFor(planId);
 
   const existing = await call<{ id: string; active: boolean }>(`/products/${id}`);
@@ -107,7 +107,7 @@ type PriceRow = {
 };
 
 async function ensurePrice(
-  planId: PlanId,
+  planId: PublicPlanId,
   interval: BillingInterval,
 ): Promise<{ ok: boolean; note: string }> {
   const lookupKey = priceLookupKey(planId, interval);
@@ -211,7 +211,7 @@ async function main() {
 
   let failures = 0;
 
-  for (const planId of PLAN_IDS) {
+  for (const planId of PUBLIC_PLAN_IDS) {
     const product = await ensureProduct(planId);
     if (!product.ok) failures++;
     console.log(`  ${product.ok ? "·" : "✖"} product ${productIdFor(planId)} — ${product.note}`);

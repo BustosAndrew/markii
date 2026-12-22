@@ -259,8 +259,8 @@ What moved:
   into one list** — an invoice is a demand for payment, an assessment is a measurement.
 - `GET /api/billing/invoices/:id` gives line-itemized detail. PDFs are **Stripe-hosted**: link
   `hostedInvoiceUrl` / `invoicePdfUrl`, never proxy or re-render them.
-- `GET /api/billing/usage` → `billingStatus.charging` is now **per merchant**. It is `true` only for
-  an org whose subscription can carry a fee line. Render the `reason` string; it is written to be
+- `GET /api/billing/usage` → `billingStatus.charging` is **per merchant**: `true` where the fee comes
+  out of each sale (D59), or where a subscription can carry the monthly line. Render the `reason` string; it is written to be
   shown.
 
 ### 🔴 Four live endpoints had no typed service — found 2026-08-10, services now exist
@@ -542,6 +542,21 @@ permissions problem, so neither should show the step-up modal or "your role cann
 - **`GET /api/me` carries `storeIds`** (`"all"` or a number list, same as the staff row) so the
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
+
+### 🟢 New 2026-12-22 — the sales fee comes out of each sale, and Enterprise (D59) — screens built
+
+Migration 0062 is applied. Types and clients are in `lib/api/billing.ts` and `lib/api/admin.ts`.
+
+- **Never write that the fee "appears on your Markii invoice", or that Markii takes nothing from a
+  payment.** It comes out of the merchant's payout; the shopper pays the normal price. Marketplace
+  themes are the exception: Markii takes nothing there.
+- **`PlanId` now includes `enterprise`; `PublicPlanId` is the three with a published price.** A
+  `Record<PlanId, …>` over the catalogue will be missing a key.
+- `/dashboard/billing`: the plan picker shows an Enterprise card only when `enterpriseTerms` is set,
+  always monthly, and a contact link otherwise. `fee-collection-form.tsx` shows on Enterprise only.
+  The meter shows `feeTakenThisPeriodMinor` when `feeCollection` is `per_sale`.
+- Assessments: `feeMinor` is what is left to invoice, `takenAtSaleMinor` what the sales already paid.
+- `/admin/orgs/{id}` has the terms form (`components/admin/enterprise-terms-form.tsx`).
 
 ### 🟢 New 2026-12-21 — card is the default payment method (D58) — screens built
 

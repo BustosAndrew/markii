@@ -962,8 +962,8 @@ created with `Stripe-Account`.
 from their own dashboard — which under Standard they can do at any time without telling Markii.
 Both are ✅ LIVE (§17).
 
-Markii takes **no `application_fee_amount`, ever**: platform fees are billed on Markii's own
-subscription invoice (§17) and never skimmed from the merchant's payment flow. Credentials are
+Markii takes **only its sales fee**, as `application_fee_amount` on a card sale above the merchant's
+threshold (§17 *The sales fee*, D59). The rest settles to the merchant's own account. Credentials are
 write-only — never echoed by `GET /api/integrations`, never logged, never placed in a prompt.
 Status returns `{ status, mode: "connect_standard" | "managed", accountId, chargesEnabled,
 payoutsEnabled, connectedAt, requirementsDue[], managed }` (`managed`: see Markii Payments below). **`chargesEnabled` is the gate for offering the card rail** —
@@ -1004,8 +1004,8 @@ verification, or a payment taken on one.
 
 For a merchant who does not want to bring a Stripe account. Markii opens one through Connect with
 `controller` set so that Stripe bills its own fee to the merchant and **Stripe carries negative
-balances**. Payments run through the same direct-charge code as an OAuth account, still with no
-`application_fee_amount`. All three actions are `billing.write`, `high`, step-up and org-wide.
+balances**. Payments run through the same direct-charge code as an OAuth account, with the same sales
+fee. All three actions are `billing.write`, `high`, step-up and org-wide.
 
 | Action (`POST /api/actions/:id`) | Does |
 |---|---|
@@ -1980,7 +1980,27 @@ Three rules this half is built around:
 - **One derivation of "what Stripe says".** The action and the webhook both write through
   `mirrorSubscription`, so they cannot disagree about what a status grants.
 
-**✅ LIVE — threshold-fee invoicing.** `billing.invoiceAssessments` turns a closed assessment into a
+**✅ LIVE 2026-12-22 — the sales fee, from each sale (D59; migration 0062, applied).** Above the threshold,
+Markii's fee comes out of each card payment, from the merchant's payout; the shopper's price does not
+move. The rules are in `docs/PRICING.md` §4.6.
+
+- **`GET /api/billing/usage`** gained `feeCollection` (`per_sale` \| `invoice`) and
+  `feeTakenThisPeriodMinor`, what really came out of this period's sales. It can be below
+  `feeAccruedMinor`, the formula over the whole period.
+- **Assessments** gained `takenAtSaleMinor`. `feeMinor` is now what is **left to invoice**, so it is
+  usually 0; show both.
+- **An order that carried a fee** has an internal timeline note explaining it.
+- **`GET /api/billing/subscription`** gained `feeCollection` and `enterpriseTerms`. `planId` may be
+  `enterprise`, here and on every type that carries one; `GET /api/billing/plans` still lists the
+  three published plans only.
+- **`POST /api/actions/billing.setFeeCollection`** `{ collection }` — `invoice` answers `409` off
+  Enterprise. `medium`, undoable, `billing.write`, org-wide.
+- **Enterprise** is bought like any plan, `POST /api/billing/subscription` with
+  `{ planId: "enterprise", interval: "month" }`, once an operator has recorded the terms (§26). Before
+  that `409`; `year` answers `400`.
+
+**✅ LIVE — invoicing the fee monthly**, for Enterprise merchants who chose it and for sales from before
+D59. `billing.invoiceAssessments` turns a closed assessment into a
 Stripe **invoice item**, which rides onto the merchant's next subscription invoice as a named line
 showing its own arithmetic. An item, not a separate invoice: one relationship, one invoice, one
 dunning path.
@@ -2032,7 +2052,7 @@ interface Entitlements {           // gate features on THIS, never on plan name
 }
 
 interface Subscription {
-  planId: "starter" | "growth" | "scale";
+  planId: "starter" | "growth" | "scale" | "enterprise";
   interval: "month" | "year";
   // Stored verbatim from Stripe, so wider than the five worth rendering:
   // `incomplete` | `incomplete_expired` | `paused` also occur.
@@ -2064,7 +2084,7 @@ interface UsageRecord {            // immutable; written at event time, never de
 | `GET` | `/api/billing/subscription` | ✅ Current subscription + entitlements, **plus `standing`** (D45): `subscribed` · `trialing` (with `endsAt`, `daysLeft`) · **`past_due` (with `dunning`, D10 — 2026-09-14)** · `expired` · `ungated`. Reads the mirror, not Stripe — except the card, fetched live because a card removed in Stripe's portal emits no reliable event. **Since 2026-09-13 also `billingAddress` and `tax`** (G3, below) |
 | `POST` | `/api/billing/subscription` | ✅ Create/change plan. **Returns Stripe's proration preview and writes nothing unless `confirm: true`.** Resolves the stored subscription against Stripe first, so an `incomplete` one is **reopened** (`resumed: true`, same invoice, no second charge) and an expired or missing one is cleared and replaced. Delegates to `billing.changePlan` (§22) |
 | `DELETE` | `/api/billing/subscription` | ✅ Cancel at period end — never immediately **when there is paid access to protect**. A subscription that granted nothing (`incomplete`, expired, or gone from Stripe) is *discarded* outright instead and answers `discarded: true`; there is no paid period to run out. Delegates to `billing.setCancellation` |
-| `GET` | `/api/billing/usage` | ✅ **The threshold meter** — see below. Measured, still not invoiced |
+| `GET` | `/api/billing/usage` | ✅ **The threshold meter** — see below |
 | `GET` | `/api/billing/invoices` | ✅ Stripe invoices **and** the assessment ledger, under separate keys. Each assessment carries `invoiced`, `invoicedAt`, and `stripeInvoiceItemId` — a null item id on an invoiced row means *settled, nothing owed*, which `invoiced` alone cannot express |
 | `GET` | `/api/billing/invoices/:id` | ✅ One invoice, line-itemized. **The id is caller-supplied and `in_…` is a shared namespace**, so the invoice's customer is checked against the org's own and a mismatch answers `404`, not `403` — "forbidden" would confirm it exists. Threshold-fee lines carry the assessment that produced them |
 | `POST` | `/api/actions/billing.closePeriod` | ✅ Freeze a **finished** period into an assessment. Measures only. Refuses a period that has not ended — closing a live month freezes a partial one, and idempotency then means the rest is never assessed |
@@ -2252,11 +2272,13 @@ from Stripe's dashboard.
   "periodNetSalesMinor": 520000,
   "billableThisPeriodMinor": 0,
   "feeAccruedMinor": 0,
+  "feeCollection": "per_sale",
+  "feeTakenThisPeriodMinor": 0,
   "projectedPeriodFeeMinor": null,
   "projectionBasis": null,
   "upgradeSuggestion": { "planId": "scale", "monthlyDeltaMinor": 10000,
                          "projectedAnnualSavingMinor": 42000 } | null,
-  "processorFeesNote": "Charged by your payment provider, not part of your Markii bill.",
+  "processorFeesNote": "Charged by your payment provider and separate from Markii's sales fee. …",
   "dataSource": "production",
   "unconvertedRecordCount": 0,
   "unclassifiedRecordCount": 0
@@ -2278,7 +2300,7 @@ the same way `unconvertedRecordCount` is surfaced.
 **Contract rules.** `billableThisPeriodMinor` uses the marginal formula in `docs/PRICING.md` §4.3 —
 only the slice above the threshold, never the whole period. Projections are always labeled as
 projections and never presented as owed. Before a first sale exists, values are `null` and the UI
-shows *not yet measured*, never `0`. Trial orgs see accrual with "would have been charged" framing.
+shows *not yet measured*, never `0`.
 `upgradeSuggestion` is surfaced even when it lowers Markii's revenue.
 
 **Two fields beyond the shape above**, both about being honest when the number is incomplete:
@@ -2297,8 +2319,8 @@ Rounding is **half-even**: half-up would bias every fee upward by half a minor u
 systematically in Markii's favour across every merchant and month.
 
 `billable` is capped at the period's own sales and floored at zero. A refund-heavy period does not
-produce a negative fee silently netted off — §4.4 makes that a credit on the *next* invoice at the
-rate originally charged.
+produce a negative fee silently netted off. The share of a fee taken at the sale goes back with the
+refund itself (`docs/PRICING.md` §4.6).
 
 ### Period close — `fee_assessments`
 
@@ -2856,7 +2878,7 @@ transfer. It is always available, on every rail.
 
 | Rail | Behaviour |
 |---|---|
-| card (Stripe Connect) | ✅ Creates the refund on the **merchant's own** connected account, out of their own balance. No `refund_application_fee`, no `reverse_transfer` — Markii took no cut of the payment, so it gives nothing back (D4) |
+| card (Stripe Connect) | ✅ Creates the refund on the **merchant's own** connected account, out of their own balance. If Markii's sales fee was taken, the same share of it is returned with the refund (`refund_application_fee`, D59) |
 | x402 / USDC | ⛔ **Refused, permanently.** On-chain settlement is final and Markii holds no key that could reverse one. The refusal names the alternative: send the transfer from the receiving wallet and record it as `manual` (§20) |
 
 Refunds carry **`moneyMovedByMarkii`**, which is now `true` for a processor refund and `false` for a
@@ -4468,6 +4490,7 @@ client. Built to give the sign-up review digest (§25) an action behind it.
 | `GET` | `/api/admin/orgs/:idOrSlug` | The org as an operator sees it: `{ id, slug, name, billingEmail, createdAt, planId, standing, suspension: { since, reason, by } \| null, stores[] }`. By id or slug — the digest names slugs, the audit log names ids |
 | `POST` | `/api/admin/orgs/:idOrSlug/suspend` | `{ reason }` (3–1000 chars, required) → `ActionOutcome` of **`platform.suspendOrg`**. `?dryRun=1` for the diff without the write. `409` if already suspended |
 | `DELETE` | `/api/admin/orgs/:idOrSlug/suspend` | `ActionOutcome` of **`platform.unsuspendOrg`**. `409` if not suspended |
+| `PUT` | `/api/admin/orgs/:idOrSlug/enterprise` | `{ terms: { monthlyPriceMinor, gmvThresholdMinor, overageRateBps: { physical, digital }, storeLimit, media: { storageGb, monthlyEgressGb } } \| null, note }` (note 10–1000 chars, readable by the merchant) → `ActionOutcome` of **`platform.setEnterpriseTerms`** (added 2026-12-22, D59). **Offers** the plan; nothing is charged and the plan does not move until the merchant confirms and pays. For a merchant already on Enterprise the limits apply at once and a new price starts at their next renewal. `null` withdraws the offer, `409` while they are on the plan. The org view carries `enterpriseTerms` |
 | `POST` | `/api/admin/orgs/:idOrSlug/staff/:userId/reset-mfa` | `{ verification }` (10–1000 chars, required) → `ActionOutcome` of **`platform.resetMfa`**: `{ userId, email, factorsRemoved, sessionsEnded, noticeTo }`. `?dryRun=1` → `factorsToRemove`. `404` if the user is not a member of that org; `403` for an operator's own account (added 2026-09-25) |
 
 **Who is an operator.** A **signed-in staff session** (so MFA and step-up apply — both actions are

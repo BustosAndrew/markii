@@ -78,16 +78,31 @@ checkout, discounts, tax, shipping, order operations, digital delivery; and rule
 **The card rail is built.** Stripe Connect Standard, end to end: OAuth connect, **direct charges on
 the merchant's own account** (`lib/payments/stripe-charges.ts`), server-side verification at
 `/complete`, and **processor-executed refunds** out of the merchant's own balance
-(`lib/payments/stripe-refunds.ts`). Markii takes **no `application_fee_amount`** and no
-`refund_application_fee` — it is never in the funds flow (D4). `orders.paymentReference` is the
+(`lib/payments/stripe-refunds.ts`). `orders.paymentReference` is the
 rail-neutral link back to the charge; `txHash` stays x402-only.
+
+**The sales fee comes out of each card sale above the threshold as of 2026-12-22** (D59, owner;
+`docs/PRICING.md` §4.6). Migration 0062 is applied. The merchant pays
+it, never the shopper: `application_fee_amount` on the direct charge, worked out by
+`lib/billing/sale-fee.ts` from the live trailing 12 months, frozen on `checkout_sessions.sales_fee`,
+and returned in proportion on a refund. **That fee is the only thing `application_fee_*` may ever
+carry.** `usage_records.fee_minor` is what stops a sale being charged twice: a number means settled at
+the sale (0 included), **null means the monthly invoice still owes it**, negative is a fee returned.
+So **anything that writes a sale to the ledger decides that value**. A membership's first payment
+carries a percentage and each renewal an exact amount, set on Stripe's draft at `invoice.created`.
+**If Stripe refuses the fee the sale goes through without it.** The new **Enterprise** plan has no
+published price: a Markii operator records the agreed terms (`platform.setEnterpriseTerms`, on
+`/admin/orgs/{id}`), which *offers* it; the merchant confirms and pays in Billing. Only Enterprise may
+choose a monthly invoice instead (`billing.setFeeCollection`); ask `collectsPerSale(org)`, never the
+column. `PublicPlanId` is the three published plans, `PlanId` adds `enterprise`; price an org with
+`pricingFor(org)`.
 
 **Markii Payments is built as of 2026-12-18 (D56, `docs/API.md` §8) — migration 0060 is applied.**
 Opening the account, its embedded screens and a refund after a move have run against Stripe in test
 mode; **a completed verification and a payment on such an account have not** (Stripe collects the
 details in its own form, so no test can). For a merchant with no Stripe account, Markii
 opens one (`lib/payments/managed.ts`) with Stripe setting the fee and **Stripe carrying losses**; it is
-still direct charges, no application fee, never pooled funds. Never change those `controller` values
+still direct charges with the same sales fee, never pooled funds. Never change those `controller` values
 without the owner: `losses.payments: application` makes Markii liable for every merchant's chargebacks.
 **An org can now change Stripe accounts, so anything touching a past payment uses
 `paymentAccount(orgId, row.stripeAccountId)`** (`lib/payments/accounts.ts`), never the connected account.
@@ -110,7 +125,8 @@ is refused when Stripe's amount disagrees with `lib/plans.ts`**, because Markii 
 does not display; and **the action and the webhook share one derivation** (`lib/billing/mirror.ts`)
 so they cannot disagree about what a status grants.
 
-**The threshold fee is billed too, onto the same invoice.** `billing.invoiceAssessments` turns a
+**What the sales left unpaid is billed onto the same invoice** — an Enterprise merchant billed monthly,
+or sales from before D59. `billing.invoiceAssessments` turns a
 closed assessment into a Stripe invoice **item**, which rides onto the merchant's next subscription
 invoice as a named line showing its own arithmetic — one relationship, one invoice, one dunning
 path. It refuses to bill twice, to raise a zero line, to convert currencies with no FX provider, and
@@ -281,7 +297,7 @@ refund, keep it* for files but not for memberships would only move the hole.
 
 **Recurring memberships are half built, and the built half is the renewal machinery.** A product may
 carry `grantsRenewalInterval` (`month`/`year`), which makes the sale a Stripe Subscription **on the
-merchant's own Connect account** — shopper pays merchant, no application fee (D4).
+merchant's own Connect account** — shopper pays merchant, less Markii's sales fee (D4, D59).
 **Stripe is the scheduler**, which is what makes recurrence possible at all when nothing here runs
 jobs: `invoice.paid` on the *Connect* endpoint extends `endsAt`, so status stays derived and a
 cancellation simply stops the extensions rather than revoking anything. It is idempotent on the
@@ -1102,7 +1118,7 @@ beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
 
 **Supabase** for database, auth, and file storage (replaces Neon; migrate before Phase A, schema
 unchanged). **Stripe Connect** — merchants bring their own account (Standard) or have Markii open one
-(D56); Markii never takes an `application_fee_amount`. **FSL-1.1-ALv2** licence: public source, self-hostable, no
+(D56); Markii takes only its sales fee from a payment (D59) and never holds the rest. **FSL-1.1-ALv2** licence: public source, self-hostable, no
 resale-as-a-service — **except the builder's renderer package, which is Apache 2.0** now that it is split
 out of `lib/builder/` (D53), because a store's Next.js export ships it. Only drawing code goes in it. Authorization lives in the action registry, **never** Postgres RLS — but
 enable RLS deny-by-default anyway, and never expose the service-role key to the browser.

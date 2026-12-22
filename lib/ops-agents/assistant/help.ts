@@ -58,7 +58,7 @@ Recommended after that: fill catalog gaps (the Catalog agent can propose fixes),
 
 - Card, with your own Stripe account. You connect it; charges are made on it, payouts go straight to you, and your rates and dashboard are Stripe's.
 - Card, with Markii Payments, if you have no Stripe account or do not want to use it. Markii opens a Stripe account for you: you verify your details and manage payouts, disputes and tax registrations on the Payments page. Stripe charges its standard fee. You can move to your own account later; earlier orders are still refunded on the account they were paid on.
-- Either way, Markii takes nothing out of the charge and never holds your funds. Markii's own fee is the same for both: it starts only above your plan's sales threshold and is billed on your Markii invoice. Stripe's processing fee is Stripe's. Stripe may ask for verification documents before it enables charges — until it does, card payments are not offered at checkout.
+- Either way, payments settle to your own Stripe account and Markii never holds your funds. Markii's own fee is the same for both: it starts only above your plan's sales threshold and comes out of each card payment, so you receive the rest. Shoppers pay your normal price. Stripe's processing fee is Stripe's. Stripe may ask for verification documents before it enables charges — until it does, card payments are not offered at checkout.
 - x402 (USDC), off for new stores until you switch it on. **This currently runs on a test network (Base Sepolia), so it does not move real money yet** — do not ship goods against an x402 order. Payment goes to a wallet address you set, on the store or as your organization's default. USDC is tied to the US dollar, so x402 is only offered for products priced in USD; for other currencies shoppers pay by card. Members-only products and recurring memberships are not sold over x402 — a buying agent has no shopper account to check or renew. For a product with variants, the agent chooses one and pays that variant's own price.
 - PayPal is not available yet.
 
@@ -79,7 +79,10 @@ Markii's own fee applies only to sales above your plan's threshold:
 - Measured over trailing 12 months of net sales.
 - Physical goods and digital goods (downloads and memberships) are counted separately, against separate thresholds, at different rates.
 - Charged only on the slice above the threshold, not on everything.
-- It appears as its own named line on your Markii subscription invoice, showing its arithmetic.
+- Taken out of each card payment, so your payout arrives with it already off. The shopper pays your normal price. The order's timeline shows the fee and how it was worked out, and refunding an order returns the same share of the fee.
+- x402 orders carry no fee, and neither do sales in a currency other than your account's.
+
+Enterprise is a plan by agreement: price, threshold, rates and number of stores are set for one merchant, and it is billed monthly. Enterprise merchants can choose to pay the sales fee on their monthly Markii invoice instead of from each sale. There is no published price — contact Markii to arrange it. Once terms are agreed it appears on the Billing page to confirm.
 
 The fee is the same whether you use your own Stripe account, Markii Payments or x402, and nothing is added for bringing your own. Processor fees (Stripe's) are separate and never marked up.`,
       links: [{ label: "Billing", href: "/dashboard/billing" }],

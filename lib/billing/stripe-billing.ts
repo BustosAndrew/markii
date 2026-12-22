@@ -1,5 +1,5 @@
 import "server-only";
-import type { BillingAddress, PlanId } from "../db";
+import type { BillingAddress, PlanId, PublicPlanId } from "../db";
 import { matchedPublishableKey } from "../stripe-mode";
 
 /**
@@ -7,8 +7,8 @@ import { matchedPublishableKey } from "../stripe-mode";
  *
  * This is the opposite side of the money from `lib/payments/`. Everything in
  * that folder runs against a *merchant's* Connect account with a
- * `Stripe-Account` header, takes no `application_fee_amount`, and never puts
- * Markii in the funds flow (D4). Nothing here sends that header: the customer,
+ * `Stripe-Account` header and settles into that merchant's own balance, less
+ * Markii's sales fee (D4, D59). Nothing here sends that header: the customer,
  * the subscription, and the invoice all live on **Markii's own platform
  * account**, because the merchant is the one being charged.
  *
@@ -177,8 +177,10 @@ export {
   type BillingInterval,
 } from "./price-catalog";
 import {
+  enterpriseLookupKey,
   expectedUnitAmountMinor,
   priceLookupKey,
+  productIdFor,
   type BillingInterval,
 } from "./price-catalog";
 
@@ -200,7 +202,7 @@ export type ResolvedPrice = { id: string; unitAmountMinor: number; currency: str
  * which price is wrong and what it should be.
  */
 export async function resolvePrice(
-  planId: PlanId,
+  planId: PublicPlanId,
   interval: BillingInterval,
 ): Promise<{ ok: true; price: ResolvedPrice } | StripeFailure> {
   const lookupKey = priceLookupKey(planId, interval);
@@ -268,6 +270,75 @@ export async function resolvePrice(
       unitAmountMinor: price.unit_amount,
       currency: (price.currency ?? "usd").toUpperCase(),
       interval,
+    },
+  };
+}
+
+/**
+ * The Stripe price for one merchant's agreed Enterprise terms (D59), created the
+ * first time it is asked for.
+ *
+ * Unlike the published plans, which a script provisions, these exist one merchant
+ * at a time. Creating one charges nobody, so a preview may do it too — it is a
+ * catalogue entry, and it is what lets Stripe quote the proration. It is found
+ * again by a key that spells out the amount, and still checked before use: Markii
+ * must not bill what it does not display.
+ */
+export async function resolveEnterprisePrice(
+  orgId: string,
+  monthlyPriceMinor: number,
+): Promise<{ ok: true; price: ResolvedPrice } | StripeFailure> {
+  type Price = { id?: string; unit_amount?: number; currency?: string; recurring?: { interval?: string } };
+  const lookupKey = enterpriseLookupKey(orgId, monthlyPriceMinor);
+  const found = await call<{ data?: Price[] }>(
+    `/prices?lookup_keys[]=${encodeURIComponent(lookupKey)}&active=true&limit=1`,
+    { method: "GET" },
+  );
+  if (!found.ok) return found;
+
+  let price = found.data.data?.[0];
+  if (!price) {
+    const product = productIdFor("enterprise");
+    const existing = await call(`/products/${product}`, { method: "GET" });
+    if (!existing.ok) {
+      const made = await call("/products", {
+        method: "POST",
+        body: new URLSearchParams({ id: product, name: "Markii Enterprise" }),
+        idempotencyKey: `markii_product_${product}`,
+      });
+      if (!made.ok) return made;
+    }
+    const created = await call<Price>("/prices", {
+      method: "POST",
+      body: new URLSearchParams({
+        product,
+        lookup_key: lookupKey,
+        unit_amount: String(monthlyPriceMinor),
+        currency: "usd",
+        "recurring[interval]": "month",
+        "metadata[markii_plan]": "enterprise",
+        "metadata[markii_org_id]": orgId,
+      }),
+      idempotencyKey: `markii_price_${lookupKey}`,
+    });
+    if (!created.ok) return created;
+    price = created.data;
+  }
+  if (!price.id || price.unit_amount !== monthlyPriceMinor || price.recurring?.interval !== "month") {
+    return {
+      ok: false,
+      code: "configuration_required",
+      message: `Stripe Price "${lookupKey}" does not match the agreed Enterprise price.`,
+      resolution: "Archive that price in Stripe; Markii creates the right one on the next attempt.",
+    };
+  }
+  return {
+    ok: true,
+    price: {
+      id: price.id,
+      unitAmountMinor: monthlyPriceMinor,
+      currency: (price.currency ?? "usd").toUpperCase(),
+      interval: "month",
     },
   };
 }
@@ -479,6 +550,8 @@ export type SubscriptionSnapshot = {
   cancelAtPeriodEnd: boolean;
   /** The single subscription item, which is what a plan change swaps. */
   itemId: string | null;
+  /** What that item bills. Enterprise prices differ per merchant and over time, so the plan alone does not say. */
+  priceId: string | null;
 };
 
 type StripeSubscription = {
@@ -502,7 +575,9 @@ const secondsToDate = (s: number | null | undefined): Date | null =>
 
 /** Recovers the plan from a price's lookup key — the inverse of `priceLookupKey`. */
 function planFromLookupKey(key: string | null | undefined): { planId: PlanId | null; interval: BillingInterval | null } {
-  const m = /^markii_(starter|growth|scale)_(month|year)$/.exec(key ?? "");
+  const m =
+    /^markii_(starter|growth|scale)_(month|year)$/.exec(key ?? "") ??
+    /^markii_(enterprise)_(month)_\d+_/.exec(key ?? "");
   return m
     ? { planId: m[1] as PlanId, interval: m[2] as BillingInterval }
     : { planId: null, interval: null };
@@ -528,6 +603,7 @@ export function toSnapshot(sub: StripeSubscription): SubscriptionSnapshot | null
     trialEndsAt: secondsToDate(sub.trial_end),
     cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
     itemId: item?.id ?? null,
+    priceId: item?.price?.id ?? null,
   };
 }
 
@@ -622,6 +698,12 @@ export async function changeSubscriptionPrice(input: {
   itemId: string;
   priceId: string;
   automaticTax: boolean;
+  /**
+   * A renegotiated Enterprise price, set by an operator (D59): it starts at the
+   * next renewal, so nothing is charged now, and a cancellation the merchant has
+   * scheduled stays scheduled — neither decision is the operator's to make.
+   */
+  fromNextRenewal?: boolean;
 }): Promise<{ ok: true; snapshot: SubscriptionSnapshot } | StripeFailure> {
   const body = new URLSearchParams({
     "items[0][id]": input.itemId,
@@ -633,10 +715,10 @@ export async function changeSubscriptionPrice(input: {
      * difference now and a downgrade credits it, which is what the preview the
      * merchant just approved was computed with.
      */
-    proration_behavior: "create_prorations",
-    /** A plan change is a decision to stay; it clears a pending cancellation. */
-    cancel_at_period_end: "false",
+    proration_behavior: input.fromNextRenewal ? "none" : "create_prorations",
   });
+  /** A plan change is a decision to stay; it clears a pending cancellation. */
+  if (!input.fromNextRenewal) body.set("cancel_at_period_end", "false");
   const res = await call<StripeSubscription>(
     `/subscriptions/${encodeURIComponent(input.subscriptionId)}`,
     { method: "POST", body },

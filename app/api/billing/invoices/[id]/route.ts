@@ -114,6 +114,7 @@ export const GET = orgHandler(
                 periodNetSalesMinor: a.periodNetSalesMinor,
                 billableMinor: a.billableMinor,
                 feeMinor: a.feeMinor,
+                takenAtSaleMinor: a.takenAtSaleMinor,
                 workings: a.workings,
                 recordCount: a.recordCount,
               }

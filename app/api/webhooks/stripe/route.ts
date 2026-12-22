@@ -8,6 +8,7 @@ import {
   orders,
   organizations,
   refunds,
+  sites,
   stripeWebhookEvents,
   themeLicenceSites,
   themePurchases,
@@ -17,7 +18,13 @@ import {
   extendRenewedMembership,
   grantSubscriptionMembership,
 } from "@/lib/commerce/memberships";
-import { membershipSubscriptionOwner } from "@/lib/commerce/membership-billing";
+import {
+  invoiceSalesFee,
+  membershipSubscriptionOwner,
+  setInvoiceSalesFee,
+} from "@/lib/commerce/membership-billing";
+import { collectsPerSale, saleFeeFor, totalFee } from "@/lib/billing/sale-fee";
+import { returnSalesFee, type RefundedCharge } from "@/lib/payments/sales-fee-return";
 import { mirrorCancellation, mirrorSubscription } from "@/lib/billing/mirror";
 import {
   siteForCustomer,
@@ -334,8 +341,9 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
       };
     }
 
-    const invoice = event.data.object as {
+    const invoice = event.data.object as RenewalInvoice & {
       id?: string;
+      status?: string;
       subscription?: string | { id?: string };
       parent?: { subscription_details?: { subscription?: string | { id?: string } } };
     };
@@ -379,11 +387,14 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
             `could not be read or cleared: ${resumed.message}`,
         };
       }
+      const fee = await chargeRenewalFee(event, invoice, siteId);
       return {
-        changed: !resumed.alreadyActive,
-        detail: resumed.alreadyActive
-          ? `Store ${siteId} is trading; invoice left to bill.`
-          : `Store ${siteId} is trading again; released the paused collection on ${subscriptionId}.`,
+        changed: !resumed.alreadyActive || fee !== null,
+        detail:
+          (resumed.alreadyActive
+            ? `Store ${siteId} is trading; invoice left to bill.`
+            : `Store ${siteId} is trading again; released the paused collection on ${subscriptionId}.`) +
+          (fee ? ` ${fee}` : ""),
       };
     }
 
@@ -442,80 +453,18 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
   "charge.refunded": async (event) => {
     const theme = await themeRefund(event);
     if (theme) return theme;
-    const charge = event.data.object as {
-      id?: string;
-      payment_intent?: string;
-      amount_refunded?: number;
-      currency?: string;
-    };
-    if (!charge.payment_intent) {
-      return { changed: false, detail: "Charge carries no PaymentIntent; no order to match." };
-    }
-    const refundedAtStripe = charge.amount_refunded ?? 0;
-
-    return db.transaction(async (tx) => {
-      /**
-       * Bounded, because the lock below is held across a network call to Stripe
-       * and Stripe's own webhook delivery times out around 30 seconds. Waiting
-       * indefinitely would burn the delivery attempt; failing fast records the
-       * event as `failed` and lets the retry — which now genuinely reprocesses,
-       * see the claim logic below — arrive when the lock is long gone.
-       */
-      await tx.execute(sql`set local lock_timeout = '8s'`);
-
-      /**
-       * **`for update` is what makes this race-free.** Markii's own refund path
-       * calls Stripe while holding this exact lock and commits straight after,
-       * so the event can easily arrive before the refund row exists. Reading
-       * without the lock would see a stale `refundedMinor` and report the
-       * platform's own refund as one issued behind its back.
-       */
-      const [order] = await tx
-        .select()
-        .from(orders)
-        .where(eq(orders.paymentReference, charge.payment_intent!))
-        .limit(1)
-        .for("update");
-      if (!order) {
-        return { changed: false, detail: `No order for PaymentIntent ${charge.payment_intent}.` };
-      }
-
-      if (refundedAtStripe <= order.refundedMinor) {
-        return {
-          changed: false,
-          detail:
-            `Stripe reports ${refundedAtStripe} refunded on order ${order.id}; Markii already ` +
-            `has ${order.refundedMinor}. Nothing to reconcile.`,
-        };
-      }
-
-      const gap = refundedAtStripe - order.refundedMinor;
-      const currency = (charge.currency ?? order.currency).toUpperCase();
-      await tx.insert(orderEvents).values({
-        orderId: order.id,
-        type: "note",
-        message:
-          `Stripe reports ${refundedAtStripe} ${currency} refunded on this order, but Markii has ` +
-          `only ${order.refundedMinor} recorded — ${gap} ${currency} was refunded outside Markii. ` +
-          "Record it here so the stock, the customer's downloads, and your threshold meter match " +
-          "the money.",
-        data: {
-          source: "stripe_webhook",
-          chargeId: charge.id ?? null,
-          paymentIntentId: charge.payment_intent,
-          amountRefundedAtStripe: refundedAtStripe,
-          amountRefundedInMarkii: order.refundedMinor,
-          unrecordedMinor: gap,
-          currency,
-        },
-        visibility: "internal",
-        actorType: "system",
-      });
-
-      return {
-        detail: `Flagged ${gap} ${currency} refunded outside Markii on order ${order.id}.`,
-      };
+    /**
+     * Markii's sales fee goes back in proportion, whoever made the refund (D59).
+     * Before the order below, because a membership payment has no order at all.
+     */
+    const feeReturned = await returnSalesFee(event.data.object as RefundedCharge, {
+      orgId: event.account ? ((await integrationForAccount(event.account))?.orgId ?? null) : null,
+      livemode: event.livemode === true,
     });
+    const reconciled = await reconcileRefund(event);
+    return feeReturned
+      ? { changed: true, detail: `${reconciled.detail} ${feeReturned}` }
+      : reconciled;
   },
 
   /**
@@ -619,6 +568,153 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
     return { detail: `Disconnected ${accountId}; card rail is off for org ${row.orgId}.` };
   },
 };
+
+/** Records a refund Markii did not make, against the order it belongs to. */
+async function reconcileRefund(event: StripeEventEnvelope): Promise<HandlerResult> {
+  const charge = event.data.object as {
+    id?: string;
+    payment_intent?: string;
+    amount_refunded?: number;
+    currency?: string;
+  };
+  if (!charge.payment_intent) {
+    return { changed: false, detail: "Charge carries no PaymentIntent; no order to match." };
+  }
+  const refundedAtStripe = charge.amount_refunded ?? 0;
+
+  return db.transaction(async (tx) => {
+    /**
+     * Bounded, because the lock below is held across a network call to Stripe
+     * and Stripe's own webhook delivery times out around 30 seconds. Waiting
+     * indefinitely would burn the delivery attempt; failing fast records the
+     * event as `failed` and lets the retry — which now genuinely reprocesses,
+     * see the claim logic below — arrive when the lock is long gone.
+     */
+    await tx.execute(sql`set local lock_timeout = '8s'`);
+
+    /**
+     * **`for update` is what makes this race-free.** Markii's own refund path
+     * calls Stripe while holding this exact lock and commits straight after,
+     * so the event can easily arrive before the refund row exists. Reading
+     * without the lock would see a stale `refundedMinor` and report the
+     * platform's own refund as one issued behind its back.
+     */
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.paymentReference, charge.payment_intent!))
+      .limit(1)
+      .for("update");
+    if (!order) {
+      return { changed: false, detail: `No order for PaymentIntent ${charge.payment_intent}.` };
+    }
+
+    if (refundedAtStripe <= order.refundedMinor) {
+      return {
+        changed: false,
+        detail:
+          `Stripe reports ${refundedAtStripe} refunded on order ${order.id}; Markii already ` +
+          `has ${order.refundedMinor}. Nothing to reconcile.`,
+      };
+    }
+
+    const gap = refundedAtStripe - order.refundedMinor;
+    const currency = (charge.currency ?? order.currency).toUpperCase();
+    await tx.insert(orderEvents).values({
+      orderId: order.id,
+      type: "note",
+      message:
+        `Stripe reports ${refundedAtStripe} ${currency} refunded on this order, but Markii has ` +
+        `only ${order.refundedMinor} recorded — ${gap} ${currency} was refunded outside Markii. ` +
+        "Record it here so the stock, the customer's downloads, and your threshold meter match " +
+        "the money.",
+      data: {
+        source: "stripe_webhook",
+        chargeId: charge.id ?? null,
+        paymentIntentId: charge.payment_intent,
+        amountRefundedAtStripe: refundedAtStripe,
+        amountRefundedInMarkii: order.refundedMinor,
+        unrecordedMinor: gap,
+        currency,
+      },
+      visibility: "internal",
+      actorType: "system",
+    });
+
+    return {
+      detail: `Flagged ${gap} ${currency} refunded outside Markii on order ${order.id}.`,
+    };
+  });
+}
+
+type RenewalInvoice = {
+  currency?: string;
+  subtotal?: number;
+  total_excluding_tax?: number | null;
+  amount_paid?: number;
+};
+
+/** What a renewal meters as: its price without tax (`docs/PRICING.md` §4.1). */
+function renewalNetMinor(invoice: RenewalInvoice): number {
+  return invoice.total_excluding_tax ?? invoice.subtotal ?? invoice.amount_paid ?? 0;
+}
+
+/**
+ * Sets Markii's sales fee on a membership renewal before the member is charged
+ * (D59). Always an exact amount, zero included: the subscription still carries the
+ * share worked out for its first payment, and the store's sales have moved since.
+ *
+ * A first invoice is already final when this arrives and carries its own share, so
+ * only drafts are set. A failure to reach Stripe is thrown — Stripe waits for this
+ * event before it charges, and delivers it again.
+ */
+async function chargeRenewalFee(
+  event: StripeEventEnvelope,
+  invoice: RenewalInvoice & { id?: string; status?: string },
+  siteId: number,
+): Promise<string | null> {
+  if (!event.account || !invoice.id || invoice.status !== "draft") return null;
+  const [site] = await db
+    .select({ orgId: sites.orgId, status: sites.status })
+    .from(sites)
+    .where(eq(sites.id, siteId))
+    .limit(1);
+  if (!site) return null;
+
+  const feeMinor = totalFee(
+    await saleFeeFor(db, {
+      orgId: site.orgId,
+      currency: invoice.currency ?? "usd",
+      saleMinor: { physical: 0, digital: renewalNetMinor(invoice) },
+      production: site.status === "live" && event.livemode === true,
+    }),
+  );
+  const set = await setInvoiceSalesFee(event.account, invoice.id, feeMinor);
+  if (set.ok) return `Markii's sales fee on it: ${feeMinor}.`;
+  if (!set.gone) throw new Error(`Could not set the sales fee on ${invoice.id}: ${set.message}`);
+  return `Markii's sales fee was not set: ${set.message}`;
+}
+
+/**
+ * The fee a renewal settled, or null when it belongs on the merchant's monthly
+ * invoice. An amount Stripe took is recorded whatever the merchant's setting says
+ * now, and one it cannot report is recorded as nothing taken — never as something
+ * still owed, which would bill the merchant for it a second time.
+ */
+async function renewalFeeTaken(
+  account: string | undefined,
+  invoiceId: string,
+  orgId: string,
+): Promise<number | null> {
+  const taken = account ? await invoiceSalesFee(account, invoiceId) : null;
+  if (taken) return taken;
+  const [org] = await db
+    .select({ planId: organizations.planId, feeCollection: organizations.feeCollection })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .limit(1);
+  return org && !collectsPerSale(org) ? null : 0;
+}
 
 /** Shared by the failure and cancellation events, which differ only in wording. */
 async function releaseIntent(event: StripeEventEnvelope): Promise<HandlerResult> {
@@ -994,8 +1090,7 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
    * against the digital threshold at the digital rate, which is a different
    * schedule from physical goods (D39).
    */
-  const meteredMinor =
-    invoice.total_excluding_tax ?? invoice.subtotal ?? invoice.amount_paid ?? 0;
+  const meteredMinor = renewalNetMinor(invoice);
 
   if (meteredMinor > 0) {
     await recordUsage(db, {
@@ -1013,6 +1108,7 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
       amountMinor: meteredMinor,
       currency: (invoice.currency ?? "usd").toUpperCase(),
       productClass: "digital",
+      feeMinor: await renewalFeeTaken(event.account, invoice.id, result.orgId),
       /**
        * Stripe's own flag, not an inference. A merchant testing their store in
        * test mode must never move a real threshold (§4.1), and this is the only

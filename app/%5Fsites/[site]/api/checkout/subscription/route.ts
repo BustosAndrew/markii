@@ -4,6 +4,7 @@ import { z } from "zod";
 import { handler, shopperBadRequest, shopperConflict, shopperNotFound } from "@/lib/api";
 import { shopperWords } from "@/lib/i18n/error-language";
 import { currentCustomerId } from "@/lib/auth/shopper";
+import { feePercent, saleFeeFor, totalFee } from "@/lib/billing/sale-fee";
 import { assertPurchasable, attachShopper, loadCart, loadStore } from "@/lib/commerce/cart";
 import {
   createMembershipSubscription,
@@ -13,7 +14,7 @@ import {
 } from "@/lib/commerce/membership-billing";
 import { prepareSubscription } from "@/lib/commerce/membership-checkout";
 import { recurringMembershipInCart } from "@/lib/commerce/memberships";
-import { priceCart } from "@/lib/commerce/pricing";
+import { priceCart, type PricedCart } from "@/lib/commerce/pricing";
 import { taxSettingsFor } from "@/lib/commerce/tax";
 import { customers, db, products } from "@/lib/db";
 import { getIntegration } from "@/lib/integrations";
@@ -31,7 +32,7 @@ import { matchedPublishableKey } from "@/lib/stripe-mode";
  * apply would still be reading the other's fields.
  *
  * **The subscription lives on the merchant's connected account** — shopper pays
- * merchant, Markii takes no cut (D4), same as every other rail.
+ * merchant, less Markii's sales fee (D4, D59), same as a one-off card sale.
  *
  * **Nothing here grants the membership.** The subscription starts `incomplete`
  * until the shopper confirms payment in Elements, and the Connect `invoice.paid`
@@ -68,6 +69,26 @@ async function refuse(failure: MembershipBillingFailure, site: { defaultLanguage
     },
     { status: failure.code === "configuration_required" ? 503 : 409 },
   );
+}
+
+/**
+ * Markii's sales fee on the first payment (D59), as the share of the invoice
+ * Stripe takes. Tax is in the invoice total and never in the fee's base, so the
+ * share is worked out against the total the shopper was quoted. Renewals are set
+ * exactly, one by one, when Stripe drafts them (`invoice.created`).
+ */
+async function firstInvoiceFeePercent(
+  site: { orgId: string; status: string },
+  priced: PricedCart,
+  amountMinor: number,
+): Promise<number> {
+  const fee = await saleFeeFor(db, {
+    orgId: site.orgId,
+    currency: priced.currency,
+    saleMinor: { physical: 0, digital: amountMinor },
+    production: site.status === "live",
+  });
+  return feePercent(totalFee(fee), Math.max(priced.totalMinor, amountMinor + priced.tax.amountMinor));
 }
 
 export const POST = handler(async (req, { params }) => {
@@ -346,6 +367,7 @@ export const POST = handler(async (req, { params }) => {
         productId: recurring.productId,
         automaticTax,
         after: prepared.after,
+        salesFeePercent: await firstInvoiceFeePercent(site, priced, amountMinor),
       });
   if (!subscription.ok) return refuse(subscription, site);
 

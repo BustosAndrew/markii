@@ -46,10 +46,11 @@ const refundArgs = {
   reason: "requested_by_customer",
   idempotencyKey: "markii_refund_1_0_4200",
   orderId: 1,
+  returnSalesFee: false,
 };
 
 describe("createStripeRefund", () => {
-  it("refunds on the merchant's own account, and takes nothing back for Markii", async () => {
+  it("refunds on the merchant's own account", async () => {
     stubStripe({ id: "re_1", status: "succeeded", amount: 4200, currency: "gbp" });
     const result = await createStripeRefund(refundArgs);
 
@@ -59,14 +60,36 @@ describe("createStripeRefund", () => {
     expect(captured?.headers["Idempotency-Key"]).toBe("markii_refund_1_0_4200");
     expect(captured?.body.get("payment_intent")).toBe(INTENT);
 
-    /**
-     * D4 in one assertion. Both parameters exist for platforms that took a cut
-     * of the payment; Markii never does, so there is nothing to hand back — and
-     * either one appearing here would contradict the public claim that
-     * merchants keep their own rates.
-     */
+    /** No fee was taken here, and Stripe refuses to return one that was not. */
     expect(captured?.body.has("refund_application_fee")).toBe(false);
     expect(captured?.body.has("reverse_transfer")).toBe(false);
+  });
+
+  it("returns Markii's sales fee with the refund when one was taken", async () => {
+    stubStripe({ id: "re_1", status: "succeeded", amount: 4200, currency: "gbp" });
+    await createStripeRefund({ ...refundArgs, returnSalesFee: true });
+    expect(captured?.body.get("refund_application_fee")).toBe("true");
+  });
+
+  it("still pays the shopper back when the fee has already been returned", async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        calls += 1;
+        return new URLSearchParams(String(init.body)).has("refund_application_fee")
+          ? new Response(
+              JSON.stringify({ error: { message: "The record ch_1 has no application fee to refund." } }),
+              { status: 400 },
+            )
+          : new Response(
+              JSON.stringify({ id: "re_1", status: "succeeded", amount: 4200, currency: "gbp" }),
+            );
+      }),
+    );
+    const result = await createStripeRefund({ ...refundArgs, returnSalesFee: true });
+    expect(result).toMatchObject({ ok: true, refundId: "re_1" });
+    expect(calls).toBe(2);
   });
 
   it("sends the amount unscaled, so a zero-decimal currency is not multiplied", async () => {

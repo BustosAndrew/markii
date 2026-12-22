@@ -224,6 +224,7 @@ describe("billing action registration", () => {
       "billing.invoiceAssessments",
       "billing.setCancellation",
       "billing.setDefaultPaymentMethod",
+      "billing.setFeeCollection",
       "billing.startPaymentMethodSetup",
       "billing.updateBillingAddress",
     ]);
@@ -314,6 +315,8 @@ describe("billing action registration", () => {
       "platform.delistListing",
       // Access moves in the other direction: Markii removing a store (G12).
       "platform.resetMfa",
+      // The price a merchant will be asked to pay (D59).
+      "platform.setEnterpriseTerms",
       "platform.suspendOrg",
       "platform.unsuspendOrg",
       // Every customer's personal data in one file (D53): access, all at once.

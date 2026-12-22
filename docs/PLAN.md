@@ -149,8 +149,8 @@ production use.
 rates, dashboard, and payouts, and Markii stores a revocable token rather than a secret key.
 A merchant who does not want to bring an account can have Markii open one (**Markii Payments**, D56):
 still their money on their account, with Stripe setting the fee and carrying losses.
-Markii takes **no `application_fee_amount`** — subscription and threshold fees bill on Markii's own
-invoice, never skimmed from the payment flow.
+Markii bills plans on its own invoice and takes its sales fee, above the threshold only, out of each
+card sale (D59). An Enterprise merchant may pay that fee monthly instead.
 
 **Markii does not negotiate processing rates on merchants' behalf.** That would require volume
 leverage Markii will not have for years, invert dispute and negative-balance liability onto the

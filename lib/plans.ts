@@ -1,4 +1,4 @@
-import type { Organization, PlanId } from "./db";
+import type { EnterpriseTerms, Organization, PublicPlanId } from "./db";
 
 /**
  * Plan → entitlements. The numbers come from `docs/PRICING.md` §3 (**D39**,
@@ -58,7 +58,7 @@ type PlanSpec = Omit<Entitlements, "addOns"> & {
   annualPerMonthMinor: number;
 };
 
-const PLANS: Record<PlanId, PlanSpec> = {
+const PLANS: Record<PublicPlanId, PlanSpec> = {
   starter: {
     storeLimit: 1,
     staffSeatLimit: null,
@@ -93,7 +93,7 @@ const PLANS: Record<PlanId, PlanSpec> = {
 };
 
 export type PlanCatalogEntry = {
-  planId: PlanId;
+  planId: PublicPlanId;
   monthlyPriceMinor: number;
   annualPerMonthMinor: number;
   gmvThresholdMinor: number;
@@ -105,7 +105,8 @@ export type PlanCatalogEntry = {
 };
 
 /**
- * The public plan catalog (§17 `GET /api/billing/plans`).
+ * The public plan catalog (§17 `GET /api/billing/plans`). Enterprise is not in
+ * it: its terms are agreed per merchant (D59), so there is no price to publish.
  *
  * Prices were signed off on **2026-08-10** (D39) and surface as `status:
  * "final"`. Add-on prices are a separate question and remain proposed — Agent
@@ -117,7 +118,7 @@ export type PlanCatalogEntry = {
  * `pnpm stripe:prices` provisions from here so the two cannot drift.
  */
 export function planCatalog(): PlanCatalogEntry[] {
-  return (Object.keys(PLANS) as PlanId[]).map((planId) => {
+  return (Object.keys(PLANS) as PublicPlanId[]).map((planId) => {
     const p = PLANS[planId];
     return {
       planId,
@@ -133,9 +134,37 @@ export function planCatalog(): PlanCatalogEntry[] {
   });
 }
 
-export function planPricing(planId: PlanId): { monthlyPriceMinor: number; annualPerMonthMinor: number } {
+export function planPricing(planId: PublicPlanId): { monthlyPriceMinor: number; annualPerMonthMinor: number } {
   const p = PLANS[planId];
   return { monthlyPriceMinor: p.monthlyPriceMinor, annualPerMonthMinor: p.annualPerMonthMinor };
+}
+
+/** An Enterprise merchant's own terms as a plan (D59). Billed monthly only. */
+function enterpriseSpec(terms: EnterpriseTerms): PlanSpec {
+  return {
+    ...terms,
+    staffSeatLimit: null,
+    annualPerMonthMinor: terms.monthlyPriceMinor,
+    includedAddOns: PLANS.scale.includedAddOns,
+  };
+}
+
+/**
+ * The plan an org is on, whichever kind. Enterprise with no terms should not
+ * exist — withdrawing them from a merchant on the plan is refused — so it reads as
+ * Scale, the most any published plan grants, rather than taking a store down.
+ */
+function planOf(org: Pick<Organization, "planId" | "enterpriseTerms">): PlanSpec {
+  if (org.planId !== "enterprise") return PLANS[org.planId];
+  return org.enterpriseTerms ? enterpriseSpec(org.enterpriseTerms) : PLANS.scale;
+}
+
+/** What this org's plan costs — its own agreed price on Enterprise. */
+export function pricingFor(
+  org: Pick<Organization, "planId" | "enterpriseTerms">,
+): { monthlyPriceMinor: number; annualPerMonthMinor: number } {
+  const { monthlyPriceMinor, annualPerMonthMinor } = planOf(org);
+  return { monthlyPriceMinor, annualPerMonthMinor };
 }
 
 /**
@@ -145,10 +174,10 @@ export function planPricing(planId: PlanId): { monthlyPriceMinor: number; annual
 export function entitlementsFor(
   org: Pick<
     Organization,
-    "planId" | "addOnAgentOps" | "addOnChargebackAssist" | "extraStorefronts"
+    "planId" | "enterpriseTerms" | "addOnAgentOps" | "addOnChargebackAssist" | "extraStorefronts"
   >,
 ): Entitlements {
-  const plan = PLANS[org.planId];
+  const plan = planOf(org);
   return {
     storeLimit: plan.storeLimit + org.extraStorefronts,
     staffSeatLimit: plan.staffSeatLimit,

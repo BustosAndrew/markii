@@ -36,7 +36,10 @@ export type CloseResult = {
   periodStart: string;
   periodEnd: string;
   billableMinor: number;
+  /** What is left to invoice, after `takenAtSaleMinor`. */
   feeMinor: number;
+  /** Already taken out of this period's sales (D59). */
+  takenAtSaleMinor: number;
   currency: string;
   recordCount: number;
   /** True when this period was already closed and the existing row was returned. */
@@ -57,6 +60,7 @@ export type CloseResult = {
     assessmentId: string;
     billableMinor: number;
     feeMinor: number;
+    takenAtSaleMinor: number;
     overageRateBps: number;
     t12NetSalesMinor: number;
     periodNetSalesMinor: number;
@@ -134,19 +138,24 @@ export async function closePeriod(input: {
         productClass: usageRecords.productClass,
         total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
         n: sql<number>`count(*)::int`,
+        taken: sql<string>`coalesce(sum(${usageRecords.feeMinor}), 0)`,
+        unsettled: sql<number>`count(*) filter (where ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
       })
       .from(usageRecords)
       .where(production(from, to))
       .groupBy(usageRecords.productClass);
 
-    const out: Record<ProductClass, { total: number; count: number }> = {
-      physical: { total: 0, count: 0 },
-      digital: { total: 0, count: 0 },
-    };
+    const none = { total: 0, count: 0, takenMinor: 0, unsettled: 0 };
+    const out: Record<ProductClass, typeof none> = { physical: none, digital: none };
     for (const row of rows) {
       // Unclassified records predate the split and belong to neither meter.
       if (row.productClass == null) continue;
-      out[row.productClass] = { total: Number(row.total), count: Number(row.n) };
+      out[row.productClass] = {
+        total: Number(row.total),
+        count: Number(row.n),
+        takenMinor: Number(row.taken),
+        unsettled: Number(row.unsettled),
+      };
     }
     return out;
   };
@@ -167,11 +176,21 @@ export async function closePeriod(input: {
     });
 
     /**
+     * **What is left to bill** (D59). A sale whose fee came out of its own payment
+     * is settled, whatever the fee was, so a period of only those owes nothing.
+     * Where some sales are not — the merchant is billed monthly, or changed over
+     * part-way through — the invoice carries the period's fee less what was
+     * already taken, and so can never charge one sale twice.
+     */
+    const { takenMinor, unsettled } = periodByClass[cls];
+    const owedMinor = unsettled > 0 ? Math.max(0, fee.feeMinor - takenMinor) : 0;
+
+    /**
      * A class with no activity writes no assessment. An empty row would claim a
      * measurement was taken of something that never happened, and it would show
      * up in invoice history as a zero-value line nobody sold.
      */
-    if (periodByClass[cls].count === 0 && fee.feeMinor === 0) continue;
+    if (periodByClass[cls].count === 0 && owedMinor === 0) continue;
 
     const id = `fee_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
     const [row] = await handle
@@ -188,12 +207,14 @@ export async function closePeriod(input: {
         t12NetSalesMinor: t12,
         periodNetSalesMinor: periodNet,
         billableMinor: fee.billableMinor,
-        feeMinor: fee.feeMinor,
+        feeMinor: owedMinor,
+        takenAtSaleMinor: takenMinor,
         currency: org.currency,
         workings: {
           ...fee.workings,
           excessAtEndMinor: fee.excessAtEndMinor,
           excessAtStartMinor: fee.excessAtStartMinor,
+          periodFeeMinor: fee.feeMinor,
           productClass: cls,
         },
         // Closing bills nothing. The row says so rather than implying an
@@ -246,6 +267,7 @@ function summariseClose(rows: FeeAssessment[], alreadyClosed: boolean): CloseRes
     periodEnd: first?.periodEnd.toISOString() ?? "",
     billableMinor: rows.reduce((n, r) => n + r.billableMinor, 0),
     feeMinor: rows.reduce((n, r) => n + r.feeMinor, 0),
+    takenAtSaleMinor: rows.reduce((n, r) => n + r.takenAtSaleMinor, 0),
     currency: first?.currency ?? "USD",
     recordCount: rows.reduce((n, r) => n + r.recordCount, 0),
     alreadyClosed,
@@ -255,6 +277,7 @@ function summariseClose(rows: FeeAssessment[], alreadyClosed: boolean): CloseRes
       assessmentId: r.id,
       billableMinor: r.billableMinor,
       feeMinor: r.feeMinor,
+      takenAtSaleMinor: r.takenAtSaleMinor,
       overageRateBps: r.overageRateBps,
       t12NetSalesMinor: r.t12NetSalesMinor,
       periodNetSalesMinor: r.periodNetSalesMinor,

@@ -65,6 +65,8 @@ export const GET = orgHandler(
         periodNetSalesMinor: r.periodNetSalesMinor,
         billableMinor: r.billableMinor,
         feeMinor: r.feeMinor,
+        /** Already taken out of the period's sales (D59), so not on any invoice. */
+        takenAtSaleMinor: r.takenAtSaleMinor,
         /** The formula's own inputs — "why this number" answered from the row. */
         workings: r.workings,
         recordCount: r.recordCount,
@@ -109,7 +111,7 @@ function assessmentsState(rows: { invoiced: boolean; feeMinor: number }[]) {
   if (pending.length === 0) {
     return {
       code: "billed" as const,
-      message: "Every assessment shown has been settled — billed, or closed at nothing owed.",
+      message: "Every assessment shown has been settled — taken from sales, billed, or closed at nothing owed.",
     };
   }
   const owing = pending.filter((r) => r.feeMinor > 0).length;

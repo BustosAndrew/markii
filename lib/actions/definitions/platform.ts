@@ -2,6 +2,13 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, conflict, forbidden, notFound } from "../../api";
 import { removeAllMfaFactors } from "../../auth/admin";
+import { resolvePlatformTax } from "../../billing/platform-tax";
+import {
+  changeSubscriptionPrice,
+  resolveEnterprisePrice,
+  retrieveSubscription,
+} from "../../billing/stripe-billing";
+import { statusGrantsPlan } from "../../billing/mirror";
 import { revokeAllUserSessions } from "../../auth/sessions";
 import { mfaRecoveryCodes, organizations, sql, staff, themeListings } from "../../db";
 import { sendPlatformMail } from "../../email";
@@ -402,5 +409,123 @@ export const delistListing = defineAction({
     ctx.recordDiff({ entity: "themeListing", entityId: String(row.id), path: "status", before: row.status, after: "delisted" });
     ctx.recordDiff({ entity: "themeListing", entityId: String(row.id), path: "reviewNote", before: row.reviewNote, after: input.reason });
     return { listingId: row.id, status: "delisted" as const };
+  },
+});
+
+/** Bounds that catch a slipped decimal, not a pricing policy. */
+const enterpriseTermsSchema = z
+  .object({
+    monthlyPriceMinor: z.number().int().min(100).max(100_000_00),
+    gmvThresholdMinor: z.number().int().min(0).max(1_000_000_000),
+    overageRateBps: z
+      .object({ physical: z.number().int().min(0).max(1000), digital: z.number().int().min(0).max(1000) })
+      .strict(),
+    storeLimit: z.number().int().min(1).max(1000),
+    media: z
+      .object({
+        storageGb: z.number().int().min(1).max(100_000),
+        monthlyEgressGb: z.number().int().min(1).max(1_000_000),
+      })
+      .strict(),
+  })
+  .strict();
+
+/**
+ * Records the Enterprise terms agreed with one merchant (D59) — price, threshold,
+ * rates, stores and storage — which is what makes the plan available to them.
+ *
+ * **It offers the plan; it does not put them on it.** The merchant confirms in
+ * Billing and pays, and `planId` moves when Stripe says so, as for every plan:
+ * an operator typing numbers here can never charge somebody's card.
+ *
+ * For a merchant already paying for Enterprise the limits apply at once and a new
+ * price starts at their next renewal, on the subscription they have.
+ */
+export const setEnterpriseTerms = defineAction({
+  id: "platform.setEnterpriseTerms",
+  description:
+    "Record the Enterprise terms agreed with this merchant, or withdraw them with null. The " +
+    "merchant confirms and pays from Billing before the plan applies. Markii-only; the note is " +
+    "recorded in the merchant's audit log.",
+  input: z
+    .object({
+      terms: enterpriseTermsSchema.nullable(),
+      /** Where the agreement is, for whoever asks later. The merchant can read it (`org.audit`). */
+      note: z.string().trim().min(10).max(1000),
+    })
+    .strict(),
+  permission: "platform.operate",
+  riskTier: "high",
+  requiresStepUp: true,
+  /** An undo would move a real price back without anyone having agreed to it. */
+  undoable: false,
+  async run(input, ctx) {
+    const { id: orgId } = await targetOrg(ctx);
+    const [org] = await ctx.db.select().from(organizations).where(eq(organizations.id, orgId)).limit(1);
+    if (!org) throw notFound("Organization");
+    const { terms } = input;
+    const before = org.enterpriseTerms;
+
+    if (!terms && org.planId === "enterprise") {
+      throw conflict(
+        `${org.slug} is on Enterprise. Their terms can be changed, but withdrawing them has to wait ` +
+          "until they have moved to another plan.",
+      );
+    }
+
+    const paying =
+      org.planId === "enterprise" &&
+      org.stripeSubscriptionId !== null &&
+      statusGrantsPlan(org.subscriptionStatus ?? "");
+    const repriced = terms !== null && paying && terms.monthlyPriceMinor !== before?.monthlyPriceMinor;
+
+    /**
+     * Stripe first, as with a refund: if it refuses, nothing here has changed, and
+     * the terms on screen are never a price the subscription does not carry.
+     */
+    if (repriced && !ctx.dryRun) {
+      const price = await resolveEnterprisePrice(org.id, terms.monthlyPriceMinor);
+      if (!price.ok) throw conflict(`Stripe refused the new price: ${price.message}`);
+      const current = await retrieveSubscription(org.stripeSubscriptionId!);
+      if (!current.ok) throw conflict(`Stripe could not read the subscription: ${current.message}`);
+      if (!current.snapshot.itemId) throw conflict("The subscription has no line item to reprice.");
+      const changed = await changeSubscriptionPrice({
+        subscriptionId: org.stripeSubscriptionId!,
+        itemId: current.snapshot.itemId,
+        priceId: price.price.id,
+        automaticTax: (await resolvePlatformTax(org.billingAddress)).application.applies,
+        fromNextRenewal: true,
+      });
+      if (!changed.ok) throw conflict(`Stripe refused the new price: ${changed.message}`);
+    }
+
+    if (!ctx.dryRun) {
+      await ctx.db
+        .update(organizations)
+        .set({ enterpriseTerms: terms, updatedAt: new Date() })
+        .where(eq(organizations.id, org.id));
+    }
+    ctx.recordDiff({
+      entity: "organization",
+      entityId: org.id,
+      path: "enterpriseTerms",
+      before,
+      after: terms,
+    });
+
+    return {
+      orgId: org.id,
+      slug: org.slug,
+      terms,
+      note: ctx.dryRun
+        ? "Dry run: nothing was written."
+        : !terms
+          ? "Enterprise is no longer offered to this merchant."
+          : repriced
+            ? "Limits apply now. The new price starts at their next renewal."
+            : paying
+              ? "Limits apply now. The price is unchanged."
+              : "Enterprise now appears in their Billing page. It starts once they confirm and pay.",
+    };
   },
 });

@@ -19,6 +19,7 @@ import type {
 import { BillingAddressForm } from "@/components/dashboard/billing-address-form";
 import { BillingInvoices } from "@/components/dashboard/billing-invoices";
 import { BillingPlanPicker } from "@/components/dashboard/billing-plan-picker";
+import { FeeCollectionForm } from "@/components/dashboard/fee-collection-form";
 import { PaymentMethodForm } from "@/components/dashboard/payment-method-form";
 import { ThresholdMeter } from "@/components/dashboard/threshold-meter";
 import { PageHeader } from "@/components/ui/page-header";
@@ -46,7 +47,7 @@ export default async function BillingPage() {
     <div>
       <PageHeader
         title="Billing"
-        description="Plan, card, threshold meter, and invoices. Changing a plan requires a fresh authenticator code."
+        description="Plan, card, sales fee, and invoices. Changing a plan requires a fresh authenticator code."
       />
 
       <div className="space-y-10">
@@ -101,6 +102,10 @@ export default async function BillingPage() {
           />
         ) : null}
 
+        {subscription.data?.planId === "enterprise" && canEditBilling ? (
+          <FeeCollectionForm collection={subscription.data.feeCollection} />
+        ) : null}
+
         {usage.configurationRequired ? null : (
           <ThresholdMeter usage={usage.data} planned={false} error={usage.error} />
         )}
@@ -117,7 +122,7 @@ export default async function BillingPage() {
                   <p className="font-medium text-foreground">{addon.label}</p>
                   <p className="mt-1 text-sm text-muted">
                     {addon.includedInPlan
-                      ? "Included in your plan."
+                      ? "Will be included in your plan. It does not exist yet."
                       : addon.purchased
                         ? "Purchased."
                         : sanitizePublicCopy(addon.availability.message) ||

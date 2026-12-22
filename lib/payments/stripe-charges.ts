@@ -5,14 +5,15 @@ import "server-only";
  *
  * **Direct charges on the merchant's own account.** The PaymentIntent is created
  * with `Stripe-Account: acct_…`, so the charge belongs to the merchant, settles
- * into their balance, and pays out to their bank. Markii is never in the funds
- * flow (`docs/PLAN.md` §3).
+ * into their balance, and pays out to their bank. Markii never holds their money
+ * (`docs/PLAN.md` §3).
  *
- * **No `application_fee_amount`, ever** (D4). Markii's revenue is the
- * subscription and the threshold fee, billed on Markii's own invoice — it never
- * touches a merchant's payment. Adding a fee parameter here would silently
- * falsify the public claim that merchants keep their own rates, and would make
- * Markii a party to the money.
+ * **`application_fee_amount` carries Markii's sales fee, and nothing else** (D59,
+ * which reversed D4's "never"). It is the marginal fee above the plan's threshold
+ * worked out in `lib/billing/sale-fee.ts`: zero below the threshold, identical on
+ * the merchant's own Stripe account and on Markii Payments, and paid by the
+ * merchant out of their payout. The shopper's price never moves. Stripe's own
+ * processing fee is separate and never marked up.
  *
  * Hand-rolled over `fetch`, like the OAuth and webhook-signature code. The
  * surface is one call; the SDK's value is in the parts of Stripe this codebase
@@ -24,7 +25,14 @@ import { matchedPublishableKey } from "../stripe-mode";
 const PAYMENT_INTENTS = "https://api.stripe.com/v1/payment_intents";
 
 export type ChargeStart =
-  | { ok: true; paymentIntentId: string; clientSecret: string; publishableKey: string | null }
+  | {
+      ok: true;
+      paymentIntentId: string;
+      clientSecret: string;
+      publishableKey: string | null;
+      /** False when Stripe would not carry Markii's sales fee and the payment was opened without it. */
+      salesFeeTaken: boolean;
+    }
   | { ok: false; reason: string };
 
 /**
@@ -38,12 +46,14 @@ export type ChargeStart =
 export async function createPaymentIntent(input: {
   accountId: string;
   amountMinor: number;
+  /** Markii's sales fee on this payment (D59), out of `amountMinor` and never on top of it. */
+  salesFeeMinor: number;
   currency: string;
   /** The checkout session this pays for. Doubles as the idempotency key. */
   sessionId: string;
   siteId: number;
   email: string | null;
-}): Promise<ChargeStart> {
+}, retryingWithoutFee = false): Promise<ChargeStart> {
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) return { ok: false, reason: "Markii has no Stripe credentials configured." };
 
@@ -62,6 +72,7 @@ export async function createPaymentIntent(input: {
     "metadata[markii_site_id]": String(input.siteId),
   });
   if (input.email) body.set("receipt_email", input.email);
+  if (input.salesFeeMinor > 0) body.set("application_fee_amount", String(input.salesFeeMinor));
 
   let res: Response;
   try {
@@ -77,7 +88,7 @@ export async function createPaymentIntent(input: {
          * the same PaymentIntent instead of opening a second one. Two intents
          * for one basket is two authorisations on a shopper's card.
          */
-        "Idempotency-Key": `markii_checkout_${input.sessionId}`,
+        "Idempotency-Key": `markii_checkout_${input.sessionId}${retryingWithoutFee ? "_nofee" : ""}`,
       },
       body: body.toString(),
     });
@@ -88,8 +99,18 @@ export async function createPaymentIntent(input: {
   const json = (await res.json().catch(() => ({}))) as {
     id?: string;
     client_secret?: string;
-    error?: { message?: string; code?: string };
+    error?: { message?: string; code?: string; param?: string };
   };
+
+  /**
+   * Some countries do not let a platform take a fee from an account there. That is
+   * between Markii and Stripe: the merchant still gets their sale and Markii goes
+   * without, rather than a shopper being turned away over a fee they never see.
+   */
+  if (!res.ok && input.salesFeeMinor > 0 && json.error?.param === "application_fee_amount") {
+    console.error(`[sales-fee] checkout ${input.sessionId}: ${json.error.message ?? res.status}`);
+    return createPaymentIntent({ ...input, salesFeeMinor: 0 }, true);
+  }
 
   if (!res.ok || !json.id || !json.client_secret) {
     // Stripe's own wording. "Your account cannot currently make live charges"
@@ -116,6 +137,7 @@ export async function createPaymentIntent(input: {
      * `lib/stripe-mode.ts`.
      */
     publishableKey: matchedPublishableKey(),
+    salesFeeTaken: !retryingWithoutFee,
   };
 }
 

@@ -230,7 +230,12 @@ export function assistantTools(
             digital: percent(p.overageRateBps.digital),
           },
         })),
-        platformFeeOnYourPaymentProvider: "0% on every plan",
+        enterprise:
+          "By agreement, billed monthly, no published price: custom price, threshold, rates and " +
+          "store limit, and the choice to pay the sales fee monthly. Contact Markii.",
+        extraFeeForUsingYourOwnPaymentProvider: "None, on every plan",
+        howTheFeeIsPaid:
+          "Out of each card payment above the threshold, from the merchant's payout. Shoppers pay the normal price.",
         href: "/dashboard/billing",
       }),
     }),

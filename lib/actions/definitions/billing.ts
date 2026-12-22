@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { badRequest, notFound, ApiError } from "../../api";
-import { feeAssessments, organizations, PLAN_IDS } from "../../db";
+import { badRequest, conflict, notFound, ApiError } from "../../api";
+import { FEE_COLLECTIONS, feeAssessments, organizations, PLAN_IDS, type FeeCollection } from "../../db";
 import { formatMinor } from "@markii/renderer/money";
 import {
   assessmentBillable,
@@ -26,6 +26,7 @@ import {
   matchedPublishableKey,
   previewFirstSubscription,
   previewPlanChange,
+  resolveEnterprisePrice,
   resolvePrice,
   retrievePayableSubscription,
   setDefaultPaymentMethod,
@@ -145,8 +146,20 @@ export const changePlan = defineAction({
      * the plan table, and doing that before anything else means a
      * misconfigured price costs a rejected request rather than a customer, a
      * subscription, and a charge the merchant was never shown.
+     *
+     * Enterprise has a price only once an operator has recorded the terms agreed
+     * with this merchant (D59), and that price is monthly.
      */
-    const priced = await resolvePrice(input.planId, input.interval);
+    if (input.planId === "enterprise" && !org.enterpriseTerms) {
+      throw conflict("Enterprise terms are agreed with Markii first. Contact us to set them up.");
+    }
+    if (input.planId === "enterprise" && input.interval !== "month") {
+      throw badRequest("Enterprise is billed monthly.");
+    }
+    const priced =
+      input.planId === "enterprise"
+        ? await resolveEnterprisePrice(orgId, org.enterpriseTerms!.monthlyPriceMinor)
+        : await resolvePrice(input.planId, input.interval);
     if (!priced.ok) refuse(priced);
     const price = priced.price;
 
@@ -204,7 +217,9 @@ export const changePlan = defineAction({
     if (existing.kind === "unpaid") {
       const samePrice =
         existing.snapshot.planId === input.planId &&
-        existing.snapshot.interval === input.interval;
+        existing.snapshot.interval === input.interval &&
+        /** New terms since the unpaid invoice was raised: reopening it would charge the old price. */
+        (input.planId !== "enterprise" || existing.snapshot.priceId === price.id);
 
       if (!input.confirm || ctx.dryRun) {
         return {
@@ -1112,6 +1127,7 @@ export const invoiceAssessments = defineAction({
         productClass: row.productClass,
         currency: row.currency,
         feeMinor: row.feeMinor,
+        takenAtSaleMinor: row.takenAtSaleMinor,
         billableMinor: row.billableMinor,
         thresholdMinor: row.thresholdMinor,
         overageRateBps: row.overageRateBps,
@@ -1246,5 +1262,64 @@ export const setDefaultCard = defineAction({
     const res = await setDefaultPaymentMethod(org.stripeCustomerId, input.paymentMethodId);
     if (!res.ok) refuse(res);
     return { applied: true };
+  },
+});
+
+/**
+ * Chooses how Markii's sales fee is collected (D59): out of each card sale, or on
+ * the monthly invoice. The second is an Enterprise option.
+ *
+ * It decides only how sales **from now on** are settled. What was already taken
+ * stays taken, and the month's invoice carries only what was not, so changing
+ * part-way through a month charges no sale twice (`lib/billing/close.ts`).
+ */
+export const setFeeCollection = defineAction({
+  id: "billing.setFeeCollection",
+  orgWide: true,
+  description:
+    "Choose how Markii's sales fee above the threshold is collected: `per_sale` takes it out of " +
+    "each card payment, `invoice` adds it to the monthly Markii invoice. `invoice` is available " +
+    "on the Enterprise plan only. Applies to sales from now on.",
+  input: z.object({ collection: z.enum(FEE_COLLECTIONS) }).strict(),
+  permission: "billing.write",
+  /** Medium: it moves when the same fee is paid, not how much of it there is. */
+  riskTier: "medium",
+  undoable: true,
+  inverse: (recorded) => {
+    const entry = recorded.diff.find((d) => d.path === "feeCollection");
+    if (!entry) return null;
+    return { actionId: "billing.setFeeCollection", input: { collection: entry.before as FeeCollection } };
+  },
+  async run(input, ctx) {
+    if (!ctx.actor.orgId) throw notFound("Organization");
+    const org = await loadOrg(ctx.db, ctx.actor.orgId);
+    if (input.collection === "invoice" && org.planId !== "enterprise") {
+      throw conflict(
+        "Paying the sales fee monthly is part of the Enterprise plan. On every other plan it comes " +
+          "out of each card sale above your threshold.",
+      );
+    }
+    if (org.feeCollection !== input.collection) {
+      if (!ctx.dryRun) {
+        await ctx.db
+          .update(organizations)
+          .set({ feeCollection: input.collection, updatedAt: new Date() })
+          .where(eq(organizations.id, org.id));
+      }
+      ctx.recordDiff({
+        entity: "organization",
+        entityId: org.id,
+        path: "feeCollection",
+        before: org.feeCollection,
+        after: input.collection,
+      });
+    }
+    return {
+      collection: input.collection,
+      note:
+        input.collection === "invoice"
+          ? "Sales from now on carry no fee at checkout; it goes on your monthly Markii invoice."
+          : "Sales from now on settle their own fee, out of the payout.",
+    };
   },
 });

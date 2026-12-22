@@ -1,7 +1,7 @@
 import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
-import { db, organizations, usageRecords, type DbHandle } from "../db";
+import { db, organizations, usageRecords, type DbHandle, type FeeCollection } from "../db";
 import type { ProductClass } from "../commerce/product-class";
-import { entitlementsFor, planCatalog, planPricing } from "../plans";
+import { entitlementsFor, planCatalog, pricingFor } from "../plans";
 import { readT12 } from "./rollup";
 import {
   computeThresholdFee,
@@ -11,6 +11,7 @@ import {
   type MeterState,
 } from "./fees";
 import { statusGrantsPlan } from "./mirror";
+import { collectsPerSale } from "./sale-fee";
 
 /**
  * The threshold meter (§17 `GET /api/billing/usage`).
@@ -97,7 +98,7 @@ async function netSalesBetween(
   orgId: string,
   from: Date,
   to: Date,
-): Promise<NetSalesWindow> {
+): Promise<NetSalesWindow & { feeTakenMinor: number; unsettledSales: number }> {
   const window = and(
     eq(usageRecords.orgId, orgId),
     eq(usageRecords.environment, "production"),
@@ -114,6 +115,8 @@ async function netSalesBetween(
     .select({
       productClass: usageRecords.productClass,
       total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
+      feeTaken: sql<string>`coalesce(sum(${usageRecords.feeMinor}), 0)`,
+      unsettled: sql<number>`count(*) filter (where ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
     })
     .from(usageRecords)
     .where(window)
@@ -145,6 +148,8 @@ async function netSalesBetween(
 
   return {
     byClass,
+    feeTakenMinor: rows.reduce((n, r) => n + Number(r.feeTaken), 0),
+    unsettledSales: rows.reduce((n, r) => n + Number(r.unsettled), 0),
     totalMinor: byClass.physical + byClass.digital + unclassifiedMinor,
     unclassifiedMinor,
     unconvertedCount: Number(gap?.n ?? 0),
@@ -194,6 +199,10 @@ export type UsageMeter = {
   periodNetSalesMinor: number | null;
   billableThisPeriodMinor: number | null;
   feeAccruedMinor: number | null;
+  /** How the fee is collected (D59): out of each card sale, or on the monthly invoice. */
+  feeCollection: FeeCollection;
+  /** What actually came out of this period's sales, net of fees returned on refunds. */
+  feeTakenThisPeriodMinor: number | null;
   projectedPeriodFeeMinor: number | null;
   projectionBasis: "run_rate_to_period_end" | null;
   upgradeSuggestion: ReturnType<typeof suggestUpgrade>;
@@ -281,8 +290,10 @@ export async function usageMeterFor(
   const hasProductionSales = Number(everRow?.n ?? 0) > 0;
 
   const processorFeesNote =
-    "Charged by your payment provider, not part of your Markii bill. Markii never marks up " +
-    "processor fees and never takes a cut of your payments.";
+    "Charged by your payment provider and separate from Markii's sales fee. Markii never marks " +
+    "up processor fees.";
+  const perSale = collectsPerSale(org);
+  const feeCollection: FeeCollection = perSale ? "per_sale" : "invoice";
 
   /**
    * **Before a first sale, everything is null and `dataSource` says why** (§17).
@@ -301,6 +312,8 @@ export async function usageMeterFor(
       periodNetSalesMinor: null,
       billableThisPeriodMinor: null,
       feeAccruedMinor: null,
+      feeCollection,
+      feeTakenThisPeriodMinor: null,
       projectedPeriodFeeMinor: null,
       projectionBasis: null,
       upgradeSuggestion: null,
@@ -309,7 +322,7 @@ export async function usageMeterFor(
       t12AsOf,
       unconvertedRecordCount: 0,
       unclassifiedRecordCount: 0,
-      billingStatus: billingStatus(org.subscriptionStatus),
+      billingStatus: billingStatus(org.subscriptionStatus, perSale, false),
     };
   }
 
@@ -361,7 +374,7 @@ export async function usageMeterFor(
     ? byClass.reduce((n, m) => n + (m.projectedPeriodFeeMinor ?? 0), 0)
     : null;
 
-  const current = planPricing(org.planId);
+  const current = pricingFor(org);
 
   /**
    * The upgrade check runs on the class the merchant actually pays most on.
@@ -390,9 +403,12 @@ export async function usageMeterFor(
     periodNetSalesMinor: inPeriod.totalMinor,
     billableThisPeriodMinor,
     feeAccruedMinor,
+    feeCollection,
+    feeTakenThisPeriodMinor: inPeriod.feeTakenMinor,
     projectedPeriodFeeMinor,
     projectionBasis: anyProjection ? "run_rate_to_period_end" : null,
-    upgradeSuggestion: suggestUpgrade({
+    /** Nothing published sits above Enterprise, and its terms were agreed, not picked. */
+    upgradeSuggestion: org.planId === "enterprise" ? null : suggestUpgrade({
       currentPlanId: org.planId,
       t12NetSalesMinor: dominant.trailing12NetSalesMinor,
       currentAnnualFeeMinor: Math.round((excessNow * dominant.overageRateBps) / 10_000),
@@ -407,7 +423,7 @@ export async function usageMeterFor(
     t12AsOf,
     unconvertedRecordCount: t12.unconvertedCount,
     unclassifiedRecordCount: t12.unclassifiedCount,
-    billingStatus: billingStatus(org.subscriptionStatus),
+    billingStatus: billingStatus(org.subscriptionStatus, perSale, inPeriod.unsettledSales > 0),
   };
 }
 
@@ -444,13 +460,30 @@ export async function usageMeterFor(
  * understanding their bill and being surprised by one later. It is also the §4.4
  * trial framing, which requires the same honesty for a different reason.
  */
-function billingStatus(subscriptionStatus: string | null): UsageMeter["billingStatus"] {
+function billingStatus(
+  subscriptionStatus: string | null,
+  perSale: boolean,
+  /** Sales this month from before the fee was settled per sale: the monthly invoice still carries theirs. */
+  someOnInvoice: boolean,
+): UsageMeter["billingStatus"] {
   if (!process.env.STRIPE_SECRET_KEY) {
     return {
       charging: false,
       reason:
         "Billing is not connected yet, so nothing is being charged. These figures show what " +
         "would be owed — they are a measurement, not an invoice.",
+    };
+  }
+  if (perSale) {
+    return {
+      charging: true,
+      reason:
+        "Above your plan's threshold, Markii's sales fee comes out of each card payment, so the " +
+        "payout you receive already has it taken off. Shoppers pay your normal price." +
+        (someOnInvoice
+          ? " Earlier sales this month were made before that applied, so any fee on them goes on " +
+            "your Markii invoice instead."
+          : " Nothing is added to your Markii invoice for sales."),
     };
   }
   if (!statusGrantsPlan(subscriptionStatus ?? "")) {

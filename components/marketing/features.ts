@@ -40,7 +40,7 @@ export const features = [
     title: "Checkout and payments",
     icon: CreditCard,
     items: [
-      ["Card payments", "Use your own Stripe account without a Markii surcharge, or open one through Markii Payments. Stripe handles processing and payouts. Its fees are separate from your Markii invoice."],
+      ["Card payments", "Use your own Stripe account at no extra charge, or open one through Markii Payments. Stripe handles processing and payouts. Its fees are separate from Markii’s."],
       ["Shipping and tax", "Set your own shipping rates by zone. Use manual tax rates for one-time sales or connect Stripe Tax to calculate tax based on your registrations."],
       ["Discounts and cart reminders", "Offer a percentage off, a fixed discount or free shipping. Turn on one reminder email per abandoned cart for the stores where you want it."],
       ["USDC payments (test network)", "Try x402 checkout, where an AI agent pays on its own, for products priced in USD. It runs on a test network and doesn’t move real money yet."],

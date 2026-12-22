@@ -102,7 +102,7 @@ export default function Home() {
         <div className="self-start">
           <h2 className={heading}>Run the store from checkout to delivery.</h2>
           <p className="mt-5 leading-7 text-foreground/75">
-            Connect your own Stripe account with no Markii surcharge, or open one through Markii Payments. Stripe processes card payments and pays you directly. Its processing fees are separate.
+            Connect your own Stripe account at no extra charge, or open one through Markii Payments. Stripe processes card payments and pays you directly. Its processing fees are separate.
           </p>
           <Link className={link} href="/features#checkout">Explore checkout and payments <ArrowRight size={17} /></Link>
         </div>
@@ -131,7 +131,7 @@ export default function Home() {
               On Starter, you pay no Markii sales fee on the first {usd(starter.gmvThresholdMinor)} in physical sales and the first {usd(starter.gmvThresholdMinor)} in digital sales over the past 12 months. Memberships count as digital.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              Change the quantity in the example to see how the fee works. Only sales above the threshold carry a fee, and you can stay on the same plan.
+              Change the quantity in the example to see how the fee works. Only sales above the threshold carry a fee, which comes out of your payout. You can stay on the same plan.
             </p>
             <Link className={link} href="/pricing">Compare plans and fees <ArrowRight size={17} /></Link>
           </div>

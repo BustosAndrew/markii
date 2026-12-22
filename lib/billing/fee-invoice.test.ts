@@ -23,6 +23,7 @@ const base: BillableAssessment = {
   productClass: "physical",
   currency: "USD",
   feeMinor: 12_50,
+  takenAtSaleMinor: 0,
   billableMinor: 2_500_00,
   thresholdMinor: 50_000_00,
   overageRateBps: 50,

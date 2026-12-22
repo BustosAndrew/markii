@@ -30,7 +30,9 @@ Status: **partly settled.**
    the line. BigCommerce force-upgrades the plan at its cap; Markii never changes a merchant's plan
    for them.
 6. **No surprises.** A merchant sees where they stand against the threshold continuously, with a
-   projection — the first time they learn about a fee is not on an invoice.
+   projection, and each order says what fee it carried and why.
+7. **The merchant pays the fee, never the shopper** (D59). It comes out of the payout from a sale
+   above the threshold; the price at checkout does not move.
 
 ## 2. What the market actually charges
 
@@ -99,6 +101,11 @@ commerce and $79–105 for mid-tier; Markii undercuts both, hardest in the middl
 | Chargeback Assist add-on | available | available | included |
 | Agent Ops add-on | available | available | available |
 | Support — first response | 2 business days | 1 business day | 8 business hours |
+
+**Enterprise (D59, owner 2026-12-21): no published price.** Price, threshold, both rates, stores and
+storage are agreed with one merchant and recorded by a Markii operator. Billed monthly. It is the only
+plan that may pay the sales fee on a monthly invoice instead of from each sale (§4.6). The pricing
+page says "Contact us"; never quote a figure for it.
 
 **Add-ons (PROPOSED):** Agent Ops $29/mo + metered usage above a monthly action allowance;
 Chargeback Assist $19/mo; extra storefront $9/mo.
@@ -175,8 +182,9 @@ Four consequences that bind the rest of this document:
    lever.
 5. **Markii can never absorb payment processing.** Stripe's fees run 9–70× per-merchant subscription
    revenue (`docs/DECISIONS.md` §D4), and platform-borne chargeback liability would erase decades of
-   a merchant's subscription in a single incident. This is the arithmetic behind staying out of the
-   payment flow entirely — it is a survival constraint, not a preference. Bounded acquisition promos
+   a merchant's subscription in a single incident. This is the arithmetic behind never being the
+   seller or carrying losses — it is a survival constraint, not a preference. Taking the sales fee
+   from a payment (§4.6) changes neither. Bounded acquisition promos
    ("first $1,000 in fees on us", ~$29 once) are the only affordable form.
 
 **Media is now gated** (`docs/DECISIONS.md` §G5) — storage *and* egress, since egress is the
@@ -238,7 +246,7 @@ Evaluated on a rolling 12-month window, recomputed at each billing period close.
 
 ### 4.3 Fee application — marginal (recommended)
 
-At each monthly close:
+The same formula runs on one sale (§4.6, with that sale as the period) or on a month:
 
 ```
 T12          = trailing 12-month net sales (as of period end)
@@ -268,13 +276,13 @@ that month, every month, with no threshold at all. That contrast is the product.
 
 | Case | Handling |
 |---|---|
-| Refund after fee assessed | Credit the fee on the next invoice at the rate originally charged; never claw back mid-period |
+| Refund after a fee was taken | Markii returns the same share of the fee with the refund, including one made in Stripe's own dashboard (§4.6). On a monthly invoice the refund lowers net sales in the period it happens |
 | Chargeback lost | Same as refund — reduce net sales and credit the fee |
 | Chargeback won | No adjustment (sale stands) |
 | Plan upgrade mid-period | New (higher) threshold applies from the change date; prorate the subscription, not the threshold |
 | Plan downgrade | New threshold applies at next period start, never retroactively |
 | Cancellation | Assess final period on close; no exit fee |
-| Trial | Subscription free; **fees still accrue and display**, invoiced only after conversion. A merchant doing $1M during a free trial is not free |
+| Trial | Subscription free; **the sales fee still applies**, taken from each card sale above the threshold as on any other day (D59). A merchant doing $1M during a free trial is not free |
 | Product class | Every metered event carries `physical` or `digital`, frozen at write time from whether the product delivers a file (§18.8) or confers a membership (§18.9). Reclassifying later must never move money between thresholds retroactively |
 | Multi-store org | Threshold is **per organization**, aggregated across stores — otherwise splitting stores becomes a fee-avoidance loophole |
 | Currency swing | Rate locked at settlement date, stored per order; never retro-recompute |
@@ -298,20 +306,41 @@ that month, every month, with no threshold at all. That contrast is the product.
   gets an exact answer.
 - Idempotency keys on every write — Stripe webhooks retry.
 
+### 4.6 Collection — from each sale (D59, 2026-12-22)
+
+**Every plan pays the fee out of the sale that owes it.** Checkout runs §4.3 on the sale itself and
+sends the result to Stripe as `application_fee_amount`: Stripe pays Markii its fee and the merchant the
+rest, on the merchant's own account. `lib/billing/sale-fee.ts` is the only place it is worked out.
+
+- **Taken from what is known at checkout.** The trailing 12 months are summed live, and the result is
+  frozen with the quote. Two checkouts open at once each see the sales before both, so a fee can come
+  out slightly low, never high.
+- **Zero, and never billed later, when Stripe cannot or should not carry it:** below the threshold; a
+  store that is not live; a sale in a currency other than the account's (no FX source); an x402
+  payment; or Stripe refusing the fee, in which case the sale goes through without it.
+- **Memberships:** the first payment carries a percentage, rounded down, because Stripe finalises that
+  invoice at once. Every renewal gets an exact amount, zero included, while it is still a draft.
+- **Refunds** return the same share of the fee.
+- **The month still closes.** An assessment records `taken_at_sale_minor` and owes only what sales did
+  not settle, so no sale is charged twice. For December 2026, the month of the change, that is the fee
+  on sales made before it.
+- **Enterprise may choose the monthly invoice** (`billing.setFeeCollection`); it applies to sales from
+  then on. Leaving Enterprise returns to per-sale by itself.
+- **Theme marketplace sales carry no fee** (D54).
+
 ## 5. Subscription billing
 
 - **Processor:** Stripe Billing for subscriptions and invoices; Stripe Connect for merchant payments,
   on the merchant's own account or one Markii opens (Markii Payments, D56).
   Markii never holds merchant funds (see `docs/PLAN.md` §3 — money transmission).
-- **Threshold fees** bill as metered/invoice-item lines on the merchant's Markii subscription
-  invoice — not deducted from their payouts. Deducting from settlement would make Markii a party to
-  merchant funds flow.
+- **The sales fee** comes out of each card sale (§4.6). Only an Enterprise merchant who chose monthly
+  billing sees it as a line on the Markii invoice.
 - **Trial:** 14 days, no card required (PROPOSED). Fee accrual visible but not charged.
 - **Dunning (D10, decided 2026-09-14 — `docs/API.md` §17 *Dunning*):** retry schedule, in-app banner, email sequence, then a defined restriction ladder —
   **storefronts stay live** through dunning; restrict dashboard writes and new publishes first.
   Taking a paying merchant's store offline over a failed card is a churn event, not a collection
   strategy. Hard suspension only after the full ladder.
-- **Invoices:** downloadable PDF, line-itemized (subscription, add-ons, threshold fee with the GMV
+- **Invoices:** downloadable PDF, line-itemized (subscription, add-ons, the sales fee where it is billed monthly, with the GMV
   math shown, credits), plus tax on the subscription itself where applicable.
 - **Entitlements:** a single typed `entitlements` object drives every gate (store count, seats,
   add-ons, threshold). Screens check entitlements, never plan names — plans change, capabilities
@@ -323,8 +352,8 @@ that month, every month, with no threshold at all. That contrast is the product.
 - Current plan, renewal date, payment method, invoice history.
 - **Threshold meter** — the centerpiece. Trailing-12-month net sales against the plan threshold, a
   projection to period end, and, once past it, fees accrued this period with the formula expanded.
-- Explicit separation: *"Payment processing fees are charged by your provider (Stripe) and are not
-  part of your Markii bill."* Show them side by side so the total cost of a sale is honest.
+- Explicit separation: Stripe's processing fees are Stripe's, separate from Markii's sales fee. Show
+  them side by side so the total cost of a sale is honest.
 - **Total-cost calculator** (`docs/COMPETITORS.md`): takes the merchant's real mix — ticket size,
   digital vs physical, card mix, ACH share, international share, annual volume — and shows annual
   cost on Markii versus each competitor, counting the fees the incumbents bury (premium-card rates,
@@ -335,10 +364,9 @@ that month, every month, with no threshold at all. That contrast is the product.
   cheaper option for the merchant builds more trust than the extra margin is worth.
 - Plan comparison, add-on toggles, cancellation with a clear consequence summary.
 
-**Rules:** the meter renders *not yet measured* rather than `0` before any sale exists; a merchant
-in trial sees "would have been charged" framing; never display a projected fee as if it were owed.
+**Rules:** the meter renders *not yet measured* rather than `0` before any sale exists; never display a projected fee as if it were owed.
 
-**How the fee actually reaches a merchant (implemented).** A closed `fee_assessment` becomes a
+**How a fee billed monthly reaches a merchant (implemented; Enterprise, and sales from before D59).** A closed `fee_assessment` becomes a
 Stripe **invoice item**, which Stripe pulls onto that merchant's next subscription invoice as a
 named line carrying its own arithmetic — the period, the class, the billable slice, the threshold,
 and the rate. It is deliberately not a separate invoice: one relationship should produce one

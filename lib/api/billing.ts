@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPost } from "./client";
+import { invokeAction } from "./actions";
 import { callWhenLive } from "./planned";
 
 const BILLING_SECTION = "API §17";
@@ -22,8 +23,31 @@ const BILLING_SECTION = "API §17";
  */
 const BILLING_API_LIVE = true;
 
-export type PlanId = "starter" | "growth" | "scale";
+/** The plans anyone can pick, with a published price. */
+export type PublicPlanId = "starter" | "growth" | "scale";
+/** What an org can be on. Enterprise has no published price: its terms are agreed per merchant (D59). */
+export type PlanId = PublicPlanId | "enterprise";
 export type BillingInterval = "month" | "year";
+
+/**
+ * What Markii agreed with one Enterprise merchant (D59). Billed monthly only. A
+ * merchant holding terms while on another plan has been **offered** Enterprise:
+ * show the card with these numbers and let them confirm.
+ */
+export type EnterpriseTerms = {
+  monthlyPriceMinor: number;
+  gmvThresholdMinor: number;
+  overageRateBps: { physical: number; digital: number };
+  storeLimit: number;
+  media: { storageGb: number; monthlyEgressGb: number };
+};
+
+/**
+ * How the sales fee above the threshold is collected (D59). `per_sale` takes it
+ * out of each card payment, so it arrives as a smaller payout; `invoice` adds it
+ * to the monthly Markii invoice and is an Enterprise choice.
+ */
+export type FeeCollection = "per_sale" | "invoice";
 
 export type Entitlements = {
   storeLimit: number;
@@ -36,7 +60,7 @@ export type Entitlements = {
 };
 
 export type PlanCatalogItem = {
-  planId: PlanId;
+  planId: PublicPlanId;
   monthlyPriceMinor: number;
   annualPerMonthMinor: number;
   gmvThresholdMinor: number;
@@ -118,6 +142,13 @@ export type UsageResponse = {
   periodNetSalesMinor: number | null;
   billableThisPeriodMinor: number | null;
   feeAccruedMinor: number | null;
+  feeCollection: FeeCollection;
+  /**
+   * What really came out of this period's sales, less anything returned on
+   * refunds. It can be lower than `feeAccruedMinor`, which is the formula over the
+   * whole period: x402 orders and sales in another currency carry no fee.
+   */
+  feeTakenThisPeriodMinor: number | null;
   projectedPeriodFeeMinor: number | null;
   projectionBasis: "run_rate_to_period_end" | null;
   upgradeSuggestion: UpgradeSuggestion;
@@ -188,6 +219,10 @@ export type SubscriptionResponse = {
     currency: string;
     status: PriceStatus;
   };
+  /** Null until Markii has agreed Enterprise terms with this merchant. */
+  enterpriseTerms: EnterpriseTerms | null;
+  /** What applies today. Change it with `setFeeCollection`, on Enterprise only. */
+  feeCollection: FeeCollection;
   /** The metering window the threshold fee is computed over — **not** a Stripe billing period. */
   meteringPeriod: { start: string; end: string; basis: "calendar_month" };
   /** Null when this org has never subscribed. */
@@ -315,7 +350,10 @@ export type FeeAssessment = {
   t12NetSalesMinor: number;
   periodNetSalesMinor: number;
   billableMinor: number;
+  /** What is left to invoice for the period — zero when every sale settled its own fee. */
   feeMinor: number;
+  /** Already taken out of the period's sales (D59). Show it, or a zero fee reads as "free". */
+  takenAtSaleMinor: number;
   /** The formula's own inputs — "why this number" answered from the row. */
   workings: unknown;
   recordCount: number;
@@ -602,6 +640,16 @@ export function updateBillingAddress(address: BillingAddressInput, init?: Reques
       init,
     ),
   );
+}
+
+/**
+ * Choose how the sales fee is collected, for sales from now on. `invoice` answers
+ * `409` on any plan but Enterprise.
+ */
+export function setFeeCollection(collection: FeeCollection) {
+  return invokeAction<{ collection: FeeCollection; note: string }>("billing.setFeeCollection", {
+    collection,
+  });
 }
 
 export type Addon = "agentOps" | "chargebackAssist";

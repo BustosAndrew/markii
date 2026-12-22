@@ -78,6 +78,7 @@ export async function platformOrgView(idOrSlug: string) {
           by: org.suspendedBy,
         }
       : null,
+    enterpriseTerms: org.enterpriseTerms,
     stores,
     /** Invited members have no `userId` yet and nothing to reset. */
     staff: members.map((m) => ({

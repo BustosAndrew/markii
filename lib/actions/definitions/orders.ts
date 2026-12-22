@@ -213,7 +213,13 @@ async function executeProcessorRefund(
    */
   if (ctx.dryRun) return { refundId: null, status: "not_executed_dry_run" };
 
+  const [fee] = await ctx.db
+    .select({ takenMinor: sql<string>`coalesce(sum(${usageRecords.feeMinor}), 0)` })
+    .from(usageRecords)
+    .where(and(eq(usageRecords.orderId, order.id), eq(usageRecords.type, "sale")));
+
   const result = await createStripeRefund({
+    returnSalesFee: Number(fee?.takenMinor ?? 0) > 0,
     accountId,
     paymentIntentId: order.paymentReference,
     amountMinor: input.amountMinor,

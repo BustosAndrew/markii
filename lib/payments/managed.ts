@@ -8,15 +8,15 @@ import { readAccount, type ConnectAccount, type StripeAccountBody } from "./conn
  * **It is still the merchant's money, on the merchant's account.** Nothing here
  * pools funds or routes a payment through Markii's own balance. Every charge,
  * refund and subscription runs through the same direct-charge code as a
- * merchant's own account, with the same `Stripe-Account` header and still no
- * `application_fee_amount` (D4).
+ * merchant's own account, with the same `Stripe-Account` header and the same
+ * sales fee (D4, D59).
  *
  * The four `controller` values carry the decision, and they are the reason this
  * did not need D4 reversed:
  *
  * - `fees.payer = account` — Stripe bills its own published fee to the merchant.
- *   Markii sets no rate and is charged no per-account fee. Its own threshold fee
- *   is metered and invoiced exactly as for any other rail, never taken here.
+ *   Markii sets no rate and is charged no per-account fee. Its own sales fee is
+ *   the same as on a merchant's own account (D59).
  * - `losses.payments = stripe` — **Stripe, not Markii, carries a merchant's
  *   unpaid chargebacks.** With `application` one merchant vanishing after $10,000
  *   of disputes would cost Markii decades of their subscription.

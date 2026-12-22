@@ -6,10 +6,11 @@ import { orgHandler } from "@/lib/auth/handler";
 import { currentPeriod } from "@/lib/billing/meter";
 import { billingConfigured, defaultCard } from "@/lib/billing/stripe-billing";
 import { statusGrantsPlan } from "@/lib/billing/mirror";
+import { collectsPerSale } from "@/lib/billing/sale-fee";
 import { describePlatformTax, resolvePlatformTax } from "@/lib/billing/platform-tax";
 import { accountStanding, serializeStanding } from "@/lib/billing/standing";
 import { db, organizations } from "@/lib/db";
-import { entitlementsFor, planPricing } from "@/lib/plans";
+import { entitlementsFor, pricingFor } from "@/lib/plans";
 
 /**
  * `/api/billing/subscription` (§17).
@@ -37,7 +38,7 @@ export const GET = orgHandler(
     if (!org) throw notFound("Organization");
 
     const entitlements = entitlementsFor(org);
-    const pricing = planPricing(org.planId);
+    const pricing = pricingFor(org);
     const period = currentPeriod();
 
     /**
@@ -89,6 +90,10 @@ export const GET = orgHandler(
         /** Signed off 2026-08-10 (D39) — plan prices, not add-on prices. */
         status: "final" as const,
       },
+      /** The Enterprise terms agreed with this merchant, or null: the plan is by arrangement (D59). */
+      enterpriseTerms: org.enterpriseTerms,
+      /** `invoice` only ever on Enterprise. What applies, not merely what is stored. */
+      feeCollection: collectsPerSale(org) ? ("per_sale" as const) : ("invoice" as const),
       /**
        * The metering period the threshold fee is computed over. It is **not** the
        * Stripe billing period below, and is labeled so nobody reads it as one.
@@ -157,7 +162,7 @@ function subscriptionState(status: string | null, subscribed: boolean) {
   if (!subscribed) {
     return {
       code: "not_subscribed" as const,
-      message: "No subscription — entitlements come from the plan floor and nothing is charged.",
+      message: "No subscription, so there is no plan charge. Your limits are the Starter plan's.",
       resolution: "Start one with billing.changePlan.",
       charging: false,
     };

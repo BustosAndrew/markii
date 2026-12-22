@@ -59,13 +59,18 @@ function AssessmentRow({ row }: { row: FeeAssessment }) {
         {row.productClass ?? "unclassified"}
       </td>
       <td className="py-3 pr-4 text-sm tabular-nums text-foreground">
+        {formatMinor(row.takenAtSaleMinor, row.currency)}
+      </td>
+      <td className="py-3 pr-4 text-sm tabular-nums text-foreground">
         {formatMinor(row.feeMinor, row.currency)}
       </td>
       <td className="py-3 text-sm text-muted">
         {row.invoiced
           ? row.stripeInvoiceItemId
             ? "Invoiced"
-            : "Settled · nothing owed"
+            : row.takenAtSaleMinor > 0
+              ? "Settled from your sales"
+              : "Settled · nothing owed"
           : "Pending next scheduled invoice"}
       </td>
     </tr>
@@ -112,8 +117,8 @@ export function BillingInvoices({ data }: { data: InvoicesResponse }) {
           Threshold fee assessments
         </h2>
         <p className="mt-1 text-sm leading-6 text-muted">
-          What each metering period measured. Assessments are measured automatically on a monthly
-          schedule; they are not provisional and do not need a merchant to trigger them.
+          What each month measured, closed automatically on a schedule: the sales fee that came out of
+          your sales, and anything left for your Markii invoice.
         </p>
         {data.assessmentsState ? (
           <p className="mt-4 text-sm text-muted">{data.assessmentsState.message}</p>
@@ -123,12 +128,13 @@ export function BillingInvoices({ data }: { data: InvoicesResponse }) {
         ) : null}
         {data.assessments.length > 0 ? (
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[32rem] text-left">
+            <table className="w-full min-w-[38rem] text-left">
               <thead>
                 <tr className="text-xs tracking-wide text-muted-soft uppercase">
                   <th className="pb-2 font-medium">Period</th>
                   <th className="pb-2 font-medium">Class</th>
-                  <th className="pb-2 font-medium">Fee</th>
+                  <th className="pb-2 font-medium">Taken from sales</th>
+                  <th className="pb-2 font-medium">On your invoice</th>
                   <th className="pb-2 font-medium">Status</th>
                 </tr>
               </thead>

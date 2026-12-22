@@ -1,6 +1,6 @@
 import type { ActionOutcome } from "./actions";
-import type { AccountStanding, PlanId } from "./billing";
-import { apiDelete, apiGet, apiPost, buildQuery } from "./client";
+import type { AccountStanding, EnterpriseTerms, PlanId } from "./billing";
+import { apiDelete, apiGet, apiPost, apiPut, buildQuery } from "./client";
 
 /**
  * Platform operations (G12) — `/api/admin/*`. ✅ LIVE 2026-09-15.
@@ -42,6 +42,8 @@ export type PlatformOrgView = {
     /** The operator's user id. */
     by: string | null;
   } | null;
+  /** The Enterprise terms on offer or in force (D59). Null when none were agreed. */
+  enterpriseTerms: EnterpriseTerms | null;
   stores: { id: number; slug: string; name: string; status: "draft" | "live" | "paused" }[];
   /** `userId` is null for an invitation not yet accepted. `mfaEnrolled` counts verified factors only. */
   staff: {
@@ -151,6 +153,22 @@ export function suspendPlatformOrg(idOrSlug: string, reason: string, opts?: { dr
   return apiPost<ActionOutcome<SuspendResult>>(
     `/api/admin/orgs/${encodeURIComponent(idOrSlug)}/suspend${q}`,
     { reason },
+  );
+}
+
+/**
+ * Record the Enterprise terms agreed with a merchant, or withdraw them with
+ * `null` (D59). It offers the plan: the merchant confirms and pays in Billing.
+ * `note` (10–1000 chars) is readable in their audit log.
+ */
+export function setPlatformEnterpriseTerms(
+  idOrSlug: string,
+  terms: EnterpriseTerms | null,
+  note: string,
+) {
+  return apiPut<ActionOutcome<{ orgId: string; slug: string; terms: EnterpriseTerms | null; note: string }>>(
+    `/api/admin/orgs/${encodeURIComponent(idOrSlug)}/enterprise`,
+    { terms, note },
   );
 }
 
