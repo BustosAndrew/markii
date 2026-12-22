@@ -281,7 +281,6 @@ export function CreateWebsiteWizard({
         indexed: draft.site.indexed ?? true,
         agentDiscovery: true,
         purchasesEnabled: true,
-        paymentProviders: { x402: true, stripe: false },
         status: "draft",
       });
 

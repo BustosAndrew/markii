@@ -35,7 +35,7 @@ const store = (over: Partial<StoreFacts> = {}): StoreFacts => ({
   indexed: true,
   agentDiscovery: true,
   purchasesEnabled: true,
-  paymentProviders: { x402: true },
+  paymentProviders: { x402: false, stripe: true },
   walletAddress: "0xabc",
   orgWalletAddress: null,
   customDomain: "shop.example.test",
@@ -48,8 +48,9 @@ const store = (over: Partial<StoreFacts> = {}): StoreFacts => ({
   manualTaxRateCount: 0,
   locationCount: 1,
   hasVariantBackedProducts: true,
-  stripeConfigured: false,
-  stripeConnected: false,
+  stripeConfigured: true,
+  stripeConnected: true,
+  stripeChargesEnabled: true,
   // Default to a store that *can* email, so NO_CUSTOMER_EMAIL does not appear
   // in every unrelated assertion below.
   emailProviderConfigured: true,
@@ -190,12 +191,12 @@ describe("storeFindings", () => {
   });
 
   it("accepts an org-level wallet when the store has none", () => {
-    const found = codes(storeFindings(store({ walletAddress: null, orgWalletAddress: "0xdef" })));
+    const found = codes(storeFindings(store({ paymentProviders: { x402: true }, walletAddress: null, orgWalletAddress: "0xdef" })));
     expect(found).not.toContain("NO_WALLET");
   });
 
   it("flags x402 with no wallet anywhere", () => {
-    expect(codes(storeFindings(store({ walletAddress: null, orgWalletAddress: null })))).toContain(
+    expect(codes(storeFindings(store({ paymentProviders: { x402: true }, walletAddress: null, orgWalletAddress: null })))).toContain(
       "NO_WALLET",
     );
   });
@@ -294,6 +295,19 @@ describe("storeFindings", () => {
       store({ paymentProviders: { x402: true, stripe: true }, stripeConfigured: true }),
     );
     expect(codes(found)).not.toContain("CARD_RAIL_UNAVAILABLE");
+  });
+
+  /** Card is on by default (D58), so a new store has it on before any account exists. */
+  it("flags card payments with no Stripe account, or one that cannot charge yet", () => {
+    const missing = storeFindings(store({ stripeConnected: false, stripeChargesEnabled: false }));
+    expect(missing.find((f) => f.code === "CARD_NOT_READY")).toMatchObject({ severity: "critical" });
+    expect(codes(storeFindings(store({ stripeChargesEnabled: false })))).toContain("CARD_NOT_READY");
+    expect(codes(storeFindings(store()))).not.toContain("CARD_NOT_READY");
+  });
+
+  it("says a store with only x402 takes no real money", () => {
+    expect(codes(storeFindings(store({ paymentProviders: { x402: true, stripe: false } })))).toContain("ONLY_TEST_PAYMENTS");
+    expect(codes(storeFindings(store({ paymentProviders: { x402: true, stripe: true } })))).not.toContain("ONLY_TEST_PAYMENTS");
   });
 
   it("flags an unverified sending domain without overstating it", () => {

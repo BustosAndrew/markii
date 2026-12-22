@@ -164,7 +164,10 @@ function planStep(facts: SetupFacts): SetupStep {
   }
 }
 
-/** Whether a store has at least one rail that can actually take money today. */
+/**
+ * Whether a store can take real money today — which means card. x402 settles on
+ * a test network (`lib/x402.ts`), so it never completes this step (D58).
+ */
 function paymentsStep(facts: SetupFacts, s: SetupFacts["stores"][number]): SetupStep {
   const base = {
     id: "payments" as const,
@@ -175,7 +178,6 @@ function paymentsStep(facts: SetupFacts, s: SetupFacts["stores"][number]): Setup
     agent: null,
   };
 
-  const x402Works = Boolean(s.paymentProviders.x402 && (s.walletAddress || s.orgWalletAddress));
   const cardWorks = Boolean(
     s.paymentProviders.stripe && s.stripeConfigured && s.stripeConnected && facts.stripe.chargesEnabled,
   );
@@ -189,25 +191,31 @@ function paymentsStep(facts: SetupFacts, s: SetupFacts["stores"][number]): Setup
       permission: "cms.write",
     });
   }
-  if (x402Works || cardWorks) {
-    const rails = [cardWorks && "card (Stripe)", x402Works && "x402 (USDC)"].filter(Boolean);
-    return step(facts, { ...base, status: "done", detail: `Taking payment by ${rails.join(" and ")}.` });
+  if (cardWorks) {
+    return step(facts, { ...base, status: "done", detail: "Taking payment by card (Stripe)." });
+  }
+  if (!s.paymentProviders.stripe) {
+    return step(facts, {
+      ...base,
+      status: "todo",
+      detail: s.paymentProviders.x402
+        ? "Only x402 (USDC) is on, and it runs on a test network, so no real money arrives. Switch on card payments for this store."
+        : "No payment method is enabled for this store. Switch on card payments.",
+      href: `/dashboard/websites/${s.slug}`,
+      permission: "cms.write",
+    });
   }
 
-  let detail = "No payment method is enabled for this store.";
-  if (s.paymentProviders.stripe && s.stripeConnected && !facts.stripe.chargesEnabled) {
+  let detail =
+    "Card payments are switched on, but no Stripe account is connected. Connect your own, or set up Markii Payments.";
+  if (!s.stripeConfigured) {
+    detail = "Card payments are switched on, but they are not available on this platform yet.";
+  } else if (s.stripeConnected) {
     detail =
       "Your Stripe account is connected but Stripe has not enabled charges yet" +
       (facts.stripe.requirementsDue.length
         ? ` — it is waiting on: ${describeRequirements(facts.stripe.requirementsDue).join("; ")}.`
         : ". Finish verification on the Payments page.");
-  } else if (s.paymentProviders.stripe && !s.stripeConfigured) {
-    detail = "Card payments are switched on, but they are not available on this platform yet.";
-  } else if (s.paymentProviders.stripe && !s.stripeConnected) {
-    detail =
-      "Card payments are switched on, but no Stripe account is connected. Connect your own, or set up Markii Payments.";
-  } else if (s.paymentProviders.x402) {
-    detail = "x402 is switched on, but there is no receiving wallet address.";
   }
   return step(facts, { ...base, status: "todo", detail });
 }

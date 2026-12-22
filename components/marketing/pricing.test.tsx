@@ -3,7 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import { formatMinor } from "@markii/renderer/money";
 import { expectedUnitAmountMinor } from "@/lib/billing/price-catalog";
 import { planCatalog } from "@/lib/plans";
-import { storyFrame } from "./story-timeline";
+import { chapters, cues, duration, storyFrame } from "./story-timeline";
 import Home from "@/app/(platform)/(marketing)/page";
 import FeaturesPage from "@/app/(platform)/(marketing)/features/page";
 import OverviewPage from "@/app/(platform)/(marketing)/overview/page";
@@ -40,20 +40,22 @@ it("shows each stage of the example sale without requiring autoplay", () => {
     expect(callouts[0].textContent).toBe(name);
   };
 
-  choose("Human buyer");
-  expect(story.getByText("Paid")).toBeTruthy();
+  choose("Shopper");
+  expect(story.getByText("Paid by card")).toBeTruthy();
   expect(story.getByText("Cherry · $89.00")).toBeTruthy();
-  choose("AI buyer");
-  expect(story.getByText(/Buy an olive desk lamp under \$100/)).toBeTruthy();
+  choose("AI agent");
+  expect(story.getByText(/Find an olive lamp under \$100/)).toBeTruthy();
   expect(story.getByText("Olive · $89.00")).toBeTruthy();
-  expect(story.getByText("Paid")).toBeTruthy();
+  expect(story.getByText("Paid by card")).toBeTruthy();
   choose("Orders");
   expect(story.getByText("2 paid orders")).toBeTruthy();
-  expect(story.getByText("Cherry · Human buyer")).toBeTruthy();
-  expect(story.getByText("Olive · AI buyer")).toBeTruthy();
+  expect(story.getByText("Cherry · Shopper")).toBeTruthy();
+  expect(story.getByText("Olive · AI agent")).toBeTruthy();
   expect(story.getByText("$178.00")).toBeTruthy();
 
   expect(story.getByRole("button", { name: "Orders" }).getAttribute("aria-pressed")).toBe("true");
+  // The panel is decorative, so a chosen chapter is also said aloud.
+  expect(figure.querySelector("[aria-live]")!.textContent).toBe("Two paid orders total $178.00.");
   choose("Publish");
   expect(story.getByText("Live")).toBeTruthy();
 });
@@ -61,8 +63,8 @@ it("shows each stage of the example sale without requiring autoplay", () => {
 it("replays the selected vector chapter from its start and can pause", () => {
   render(<Home />);
   const story = within(screen.getByRole("figure", { name: "Example: from listing to sale" }));
-  fireEvent.click(story.getByRole("button", { name: "AI buyer" }));
-  expect(story.getByText("Paid")).toBeTruthy();
+  fireEvent.click(story.getByRole("button", { name: "AI agent" }));
+  expect(story.getByText("Paid by card")).toBeTruthy();
   fireEvent.click(story.getByRole("button", { name: "Play example" }));
   expect(story.getByText(/Checking prices and stock/)).toBeTruthy();
   expect(story.queryByText("Olive · $89.00")).toBeNull();
@@ -75,9 +77,11 @@ it("keeps the panel on the SVG timeline through the two payments and loop bounda
   expect(storyFrame(4.1)).toMatchObject({ step: 1, cue: 1 });
   expect(storyFrame(6.5)).toMatchObject({ step: 2, cue: 1 });
   expect(storyFrame(7.85)).toMatchObject({ step: 2, cue: 2 });
-  expect(storyFrame(8.6)).toMatchObject({ step: 3, cue: 1 });
-  expect(storyFrame(8.9)).toMatchObject({ step: 3, cue: 2 });
-  expect(storyFrame(12)).toEqual({ step: 0, cue: 0, progress: 0 });
+  expect(storyFrame(9.2)).toMatchObject({ step: 2, cue: 2 });
+  expect(storyFrame(9.25)).toMatchObject({ step: 3 });
+  expect(storyFrame(duration)).toEqual({ step: 0, cue: 0, progress: 0 });
+  // Both payments have reached the laptop before the panel totals them.
+  expect(chapters[3].start).toBeGreaterThan(cues.secondOrder);
 });
 
 it("estimates the two sales fees independently and withholds a total for invalid amounts", () => {

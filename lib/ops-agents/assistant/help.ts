@@ -38,7 +38,7 @@ export function helpTopics(context: { rootDomain: string }): HelpTopic[] {
 
 1. Create a store — from scratch, or by importing an existing catalog (Shopify, WooCommerce, or a sitemap).
 2. Add products.
-3. Set up payments — card through your own Stripe account or Markii Payments, and/or x402 (USDC).
+3. Set up payments — card is on for new stores, and starts working once you connect your own Stripe account or set up Markii Payments.
 4. Shipping zones and rates, if you sell anything that ships.
 5. Decide on tax — none, your own rates, or Stripe Tax.
 6. Put the store live.
@@ -59,7 +59,7 @@ Recommended after that: fill catalog gaps (the Catalog agent can propose fixes),
 - Card, with your own Stripe account. You connect it; charges are made on it, payouts go straight to you, and your rates and dashboard are Stripe's.
 - Card, with Markii Payments, if you have no Stripe account or do not want to use it. Markii opens a Stripe account for you: you verify your details and manage payouts, disputes and tax registrations on the Payments page. Stripe charges its standard fee. You can move to your own account later; earlier orders are still refunded on the account they were paid on.
 - Either way, Markii takes nothing out of the charge and never holds your funds. Markii's own fee is the same for both: it starts only above your plan's sales threshold and is billed on your Markii invoice. Stripe's processing fee is Stripe's. Stripe may ask for verification documents before it enables charges — until it does, card payments are not offered at checkout.
-- x402 (USDC). Payment goes to a wallet address you set, on the store or as your organization's default. USDC is tied to the US dollar, so x402 is only offered for products priced in USD; for other currencies shoppers pay by card. Members-only products and recurring memberships are not sold over x402 — a buying agent has no shopper account to check or renew. For a product with variants, the agent chooses one and pays that variant's own price.
+- x402 (USDC), off for new stores until you switch it on. **This currently runs on a test network (Base Sepolia), so it does not move real money yet** — do not ship goods against an x402 order. Payment goes to a wallet address you set, on the store or as your organization's default. USDC is tied to the US dollar, so x402 is only offered for products priced in USD; for other currencies shoppers pay by card. Members-only products and recurring memberships are not sold over x402 — a buying agent has no shopper account to check or renew. For a product with variants, the agent chooses one and pays that variant's own price.
 - PayPal is not available yet.
 
 Markii charges no extra fee for using your own Stripe account, on any plan.
@@ -216,6 +216,8 @@ Refunds and other actions that move money ask for a fresh MFA code.`,
       title: "How AI shopping agents see your store",
       summary: "llms.txt, agent.md, structured data, search, and the readiness score.",
       body: `Every storefront is built to be read by AI shopping agents as well as people: plain HTML with structured product data (JSON-LD), a sitemap, a search endpoint, and two documents written for agents — llms.txt and agent.md. Agent discovery can be switched off per store.
+
+With card payments on, agent.md also tells agents how to buy: fill a cart through the store's API, then use its checkout page, where payment is by card in the product's own currency. An agent can send the customer the link to pay, or complete the page itself if the customer authorised it. To ask agents to leave payment to the customer, turn off "AI agents can pay by card" on the store's page under Websites. That is a request agents are expected to follow, not a block: an agent using a browser cannot always be told from a person.
 
 The readiness score on the Health page checks your store and catalog against fixed rules — missing descriptions, images, prices, shipping and payment setup — and tells you what each finding affects. It describes rules a store passes or fails; it does not predict search ranking, recommendations or sales.`,
       links: [{ label: "Health", href: "/dashboard/health" }],

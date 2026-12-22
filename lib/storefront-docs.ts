@@ -11,6 +11,7 @@ import {
   type DiscoveryPage,
 } from "./generators";
 import { defaultWallet } from "./integrations";
+import { usableRails } from "./payments";
 import { contentLanguage, publishedPages, translateDocument, type SiteData } from "./storefront";
 import { membersByHandle } from "./storefront/collections";
 import { livePostsForDocs, postsOfSite } from "./blog/queries";
@@ -100,7 +101,7 @@ async function advertisedPages(data: SiteData): Promise<DiscoveryPage[]> {
 
 export async function renderLlmsTxt(data: SiteData): Promise<string> {
   const text = generateLlmsTxt(data.bundle, data.baseUrl, {
-    rails: data.site.paymentProviders,
+    rails: await usableRails(data.site),
     purchasesEnabled: data.site.purchasesEnabled,
     pages: await advertisedPages(data),
     posts: (await listedPosts(data)).slice(0, POSTS_IN_DOCS).map(postDiscovery),
@@ -109,13 +110,14 @@ export async function renderLlmsTxt(data: SiteData): Promise<string> {
 }
 
 export async function renderAgentMd(data: SiteData): Promise<string> {
-  const [payTo, pages] = await Promise.all([
+  const [payTo, rails, pages] = await Promise.all([
     data.site.walletAddress ?? defaultWallet(data.site.orgId),
+    usableRails(data.site),
     advertisedPages(data),
   ]);
   return generateAgentMd(data.bundle, data.baseUrl, {
     payTo,
-    rails: data.site.paymentProviders,
+    rails,
     purchasesEnabled: data.site.purchasesEnabled,
     pages,
   });

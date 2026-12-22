@@ -101,7 +101,7 @@ export function SiteControls({ site }: { site: Site }) {
         <div className="border-t border-border">
           <Toggle
             label="Purchases"
-            description="Allow x402 checkout on this storefront."
+            description="Allow checkout on this storefront."
             checked={current.purchasesEnabled}
             disabled={busy}
             onChange={(purchasesEnabled) => patch({ purchasesEnabled })}
@@ -118,8 +118,36 @@ export function SiteControls({ site }: { site: Site }) {
         </div>
         <div className="border-t border-border">
           <Toggle
+            label="Card payments (Stripe)"
+            description="Offer card checkout on this storefront when Stripe can accept payments."
+            checked={current.paymentProviders.stripe}
+            disabled={busy}
+            onChange={(stripe) =>
+              patch({
+                paymentProviders: { ...current.paymentProviders, stripe },
+              })
+            }
+          />
+        </div>
+        {current.paymentProviders.stripe ? (
+          <div className="border-t border-border">
+            <Toggle
+              label="AI agents can pay by card"
+              description="Tell AI agents they may complete card checkout for their customers. When off, your store asks them to send the customer a link to pay instead. This is a request: Markii can’t always tell an agent from a person."
+              checked={current.paymentProviders.agentCheckout !== false}
+              disabled={busy}
+              onChange={(agentCheckout) =>
+                patch({
+                  paymentProviders: { ...current.paymentProviders, agentCheckout },
+                })
+              }
+            />
+          </div>
+        ) : null}
+        <div className="border-t border-border">
+          <Toggle
             label="x402 payments"
-            description="Offer USDC checkout on this storefront when a wallet is connected in Payments."
+            description="Offer USDC checkout when a wallet is connected in Payments. It runs on a test network for now, so no real money is paid."
             checked={current.paymentProviders.x402}
             disabled={busy}
             onChange={(x402) =>
@@ -143,19 +171,6 @@ export function SiteControls({ site }: { site: Site }) {
             checked={current.abandonedCartEmails}
             disabled={busy}
             onChange={(abandonedCartEmails) => patch({ abandonedCartEmails })}
-          />
-        </div>
-        <div className="border-t border-border">
-          <Toggle
-            label="Stripe"
-            description="Offer card checkout on this storefront when Stripe can accept payments."
-            checked={current.paymentProviders.stripe}
-            disabled={busy}
-            onChange={(stripe) =>
-              patch({
-                paymentProviders: { ...current.paymentProviders, stripe },
-              })
-            }
           />
         </div>
       </section>

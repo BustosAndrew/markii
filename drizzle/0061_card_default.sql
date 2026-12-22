@@ -1,0 +1,1 @@
+ALTER TABLE "sites" ALTER COLUMN "payment_providers" SET DEFAULT '{"x402":false,"stripe":true}'::jsonb;

@@ -17,7 +17,7 @@ const included = [
   "Digital delivery and memberships",
   "Product listings AI agents can read",
   "Separate sales meters for physical and digital goods",
-  "Drag-and-drop builder with optional AI (beta, monthly usage limits)",
+  "Visual store builder with optional AI (beta, monthly usage limits)",
 ];
 
 const questions = [

@@ -24,8 +24,11 @@ export function SaleStory({ name, currency, finishes }: {
 }) {
   const frame = useRef<HTMLElement>(null);
   const animation = useRef<SVGSVGElement>(null);
+  const timer = useRef<HTMLSpanElement>(null);
   const [step, setStep] = useState(0);
   const [cue, setCue] = useState(0);
+  // What a screen reader hears after choosing a chapter; the panel itself is decorative.
+  const [announcement, setAnnouncement] = useState("");
   const [visible, setVisible] = useState(false);
   const [playback, setPlayback] = useState<"manual" | "playing" | "paused">("manual");
   const playing = playback === "playing";
@@ -38,7 +41,8 @@ export function SaleStory({ name, currency, finishes }: {
     const current = storyFrame(time);
     setStep(current.step);
     setCue(current.cue);
-    frame.current?.style.setProperty("--progress", String(current.progress));
+    // On the bar alone: an inherited property on the figure restyles the whole illustration every frame.
+    timer.current?.style.setProperty("--progress", String(current.progress));
   }
 
   function seek(time: number) {
@@ -67,9 +71,10 @@ export function SaleStory({ name, currency, finishes }: {
       setVisible(inView && !document.hidden);
     };
     const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
+      // Wait until the panel is in view too, so the story is not half over on a phone.
+      inView = entry.intersectionRatio >= 0.4;
       syncVisibility();
-    });
+    }, { threshold: 0.4 });
     if (frame.current) observer.observe(frame.current);
     document.addEventListener("visibilitychange", syncVisibility);
     return () => {
@@ -100,13 +105,19 @@ export function SaleStory({ name, currency, finishes }: {
   }, [playing, visible]);
 
   const product = step === 2 ? olive : cherry;
-  const result = ["Live", "Paid", cue === 1 ? "In stock" : "Paid"][step];
+  const result = ["Live", "Paid by card", cue === 1 ? "Cart ready" : "Paid by card"][step];
+  const summaries = [
+    `${name} is live at Milo Studio.`,
+    `A shopper bought the Cherry lamp by card for ${money(cherry.priceMinor)}.`,
+    `An AI agent found the Olive lamp and filled a cart. The customer paid ${money(olive.priceMinor)} by card.`,
+    `Two paid orders total ${money(total)}.`,
+  ];
 
   return (
     <figure ref={frame} aria-label="Example: from listing to sale" className={styles.story}>
       <figcaption className="sr-only">
-        Example store. A maker publishes the {name} at Milo Studio. A shopper buys the Cherry lamp from the storefront.
-        An AI agent buys the Olive lamp for a customer with a $100 budget. The two paid orders total {money(total)}.
+        Example store. A maker publishes the {name} at Milo Studio. A shopper buys the Cherry lamp by card.
+        An AI agent finds the Olive lamp for a customer with a $100 budget and fills a cart. The customer pays by card. The two paid orders total {money(total)}.
       </figcaption>
       <div aria-hidden="true">
         <div className={styles.diagram}>
@@ -121,7 +132,7 @@ export function SaleStory({ name, currency, finishes }: {
               <div className={styles.heading}>
                 {step === 0 && <><Store size={17} /> Milo Studio <small>Example store</small></>}
                 {step === 1 && <><ShoppingBag size={17} /> Shopper checkout <small>Milo Studio</small></>}
-                {step === 2 && <><Sparkles size={17} /> “Buy an olive desk lamp under $100”</>}
+                {step === 2 && <><Sparkles size={17} /> “Find an olive lamp under $100”</>}
               </div>
               {step === 2 && cue === 0 ? (
                 <p className={styles.search}>Checking prices and stock…</p>
@@ -147,10 +158,10 @@ export function SaleStory({ name, currency, finishes }: {
           ) : (
             <>
               <div className={styles.heading}>
-                {cue === 2 ? "2 paid orders" : cue === 1 ? "1 paid order" : "Incoming orders"}
-                <span className="ml-auto">{cue === 2 ? money(total) : cue === 1 && money(cherry.priceMinor)}</span>
+                2 paid orders
+                <span className="ml-auto">{money(total)}</span>
               </div>
-              {finishes.slice(0, cue).map(({ title, priceMinor }, index) => (
+              {finishes.map(({ title, priceMinor }, index) => (
                 <div className={styles.order} key={title}>
                   <Thumbnail finish={title} />
                   {title} · {chapters[index + 1].label}
@@ -161,17 +172,22 @@ export function SaleStory({ name, currency, finishes }: {
           )}
         </div>
       </div>
+      <p className="sr-only" aria-live="polite">{announcement}</p>
       <div role="group" aria-label="Example sale playback" className={styles.controls}>
         {chapters.map(({ label }, index) => (
           <button
             key={label}
             type="button"
             aria-pressed={step === index}
-            onClick={() => jumpTo(index)}
+            onClick={() => {
+              jumpTo(index);
+              setAnnouncement(summaries[index]);
+            }}
           >
             {label}
             {step === index && (
               <span
+                ref={timer}
                 aria-hidden="true"
                 className={styles.timer}
                 style={{ transform: manual ? "scaleX(1)" : "scaleX(var(--progress, 0))" }}

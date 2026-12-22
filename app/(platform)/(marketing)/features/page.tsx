@@ -21,7 +21,7 @@ export default function FeaturesPage() {
             Tools to build and run your online store.
           </h1>
           <p className="mt-5 max-w-xl text-lg leading-8 text-foreground/75">
-            Sell merchandise, digital files or memberships. Design your site with drag and drop, or let AI customize a template or build from scratch. AI is optional.
+            Sell merchandise, digital files or memberships. Design your site block by block, or let AI customize a template or build from scratch. AI is optional.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <ButtonLink href="/overview" className="py-3">Take the tour <ArrowRight size={16} /></ButtonLink>

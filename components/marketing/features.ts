@@ -8,7 +8,7 @@ export const features = [
     title: "Store builder",
     icon: PanelsTopLeft,
     items: [
-      ["Design without code", "Start with a theme or browse the theme marketplace. Drag blocks into place and preview phone, tablet and desktop layouts. Save a block to reuse it or make a template for all your product pages."],
+      ["Design without code", "Start with a theme or browse the theme marketplace. Add blocks, drag them into order in the layers list and preview phone, tablet and desktop layouts. Save a block to reuse it or make a template for all your product pages."],
       ["Optional AI builder (beta)", "Ask Markii’s brand agent to customize a template or build from scratch. It uses your catalog and photos to draft pages. Ask for changes in chat or edit by hand. You decide when to publish. Monthly usage limits apply."],
       ["Publish on your terms", "Edit a draft while customers shop the live version. Compare changes before publishing, restore an earlier design or copy a design to another store."],
       ["Your domain and content", "Connect a custom domain, redirect old links, schedule blog posts and collect inquiries through forms. Add your own translations in up to six more languages."],
@@ -43,7 +43,7 @@ export const features = [
       ["Card payments", "Use your own Stripe account without a Markii surcharge, or open one through Markii Payments. Stripe handles processing and payouts. Its fees are separate from your Markii invoice."],
       ["Shipping and tax", "Set your own shipping rates by zone. Use manual tax rates for one-time sales or connect Stripe Tax to calculate tax based on your registrations."],
       ["Discounts and cart reminders", "Offer a percentage off, a fixed discount or free shipping. Turn on one reminder email per abandoned cart for the stores where you want it."],
-      ["USDC payments", "Optionally enable x402 for eligible purchases priced in USD. On-chain payments are irreversible."],
+      ["USDC payments (test network)", "Try x402 checkout, where an AI agent pays on its own, for products priced in USD. It runs on a test network and doesn’t move real money yet."],
     ],
   },
   {
@@ -62,6 +62,7 @@ export const features = [
     icon: Workflow,
     items: [
       ["AI shopping agents", "Product pages include structured data for each variant’s price and availability. Turn on agent discovery to publish guides (llms.txt and agent.md) that point shopping tools to your catalog and search."],
+      ["Agent checkout", "With card payments on, an AI agent can fill a cart, then send the customer a link to pay or check out for them with their permission. Prefer that customers pay themselves? You can ask agents to leave payment to the customer."],
       ["Store readiness", "Find missing product details and checkout issues in your readiness report. Fixing them helps agents understand your store, but doesn’t guarantee a recommendation."],
       ["Your AI assistants (beta)", "Ask the setup assistant what to do next. Review and approve edits from the catalog agent, or have the brand agent change your design draft while you watch. You decide when to publish. Usage limits apply."],
       ["Staff, API and MCP access", "Give a teammate access to just one store, or connect a developer’s tools with a scoped API token. Review changes in the audit log and undo supported edits."],

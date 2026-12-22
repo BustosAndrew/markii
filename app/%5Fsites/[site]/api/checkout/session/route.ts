@@ -40,7 +40,8 @@ import { startPayment } from "@/lib/payments";
  */
 const schema = z.object({
   cartToken: z.string().min(1).max(200),
-  rail: z.enum(["stripe", "x402"]).default("x402"),
+  /** Omitted, it is card — unless the store takes only x402 (D58). */
+  rail: z.enum(["stripe", "x402"]).optional(),
   email: z.email().max(255).optional(),
 });
 
@@ -49,7 +50,9 @@ export const POST = handler(async (req, { params }) => {
   const site = await loadStore(slug);
   await assertPurchasable(site);
 
-  const input = schema.parse(JSON.parse((await req.text()) || "{}"));
+  const { rail: askedRail, ...body } = schema.parse(JSON.parse((await req.text()) || "{}"));
+  const x402Only = site.paymentProviders.x402 && !site.paymentProviders.stripe;
+  const input = { ...body, rail: askedRail ?? (x402Only ? ("x402" as const) : ("stripe" as const)) };
   if (!site.paymentProviders[input.rail]) {
     throw shopperConflict("railNotAccepted", { rail: input.rail });
   }

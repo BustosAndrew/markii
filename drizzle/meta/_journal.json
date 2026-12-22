@@ -428,6 +428,13 @@
       "when": 1797653336992,
       "tag": "0060_payment_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797923088035,
+      "tag": "0061_card_default",
+      "breakpoints": true
     }
   ]
 }

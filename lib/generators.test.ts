@@ -58,6 +58,33 @@ describe("agent documents", () => {
   it("tell an agent that x402 takes USD prices only", () => {
     const md = generateAgentMd(bundle("USD", 1999), "https://tea.test", { rails: { x402: true } });
     expect(md).toContain("USD prices only");
+    expect(md).not.toContain("Purchase by card");
+  });
+
+  it("tell an agent how to buy by card, on a card-only store in any currency", () => {
+    const opts = { rails: { stripe: true } };
+    const md = generateAgentMd(bundle("EUR", 1999), "https://tea.test", opts);
+    expect(md).toContain("`POST https://tea.test/api/cart`");
+    expect(md).toContain("`https://tea.test/cart?recover={token}`");
+    expect(md).toContain("complete the checkout page in a browser on their behalf");
+    expect(md).not.toContain("not enabled");
+    expect(md).not.toContain("x402 / USDC");
+    expect(generateLlmsTxt(bundle("EUR", 1999), "https://tea.test", opts)).toContain("- Pay by card:");
+  });
+
+  it("ask agents to leave payment to the customer when the merchant refuses agent checkout", () => {
+    const md = generateAgentMd(bundle("USD", 1999), "https://tea.test", { rails: { stripe: true, agentCheckout: false } });
+    expect(md).toContain("asks agents not to");
+    expect(md).not.toContain("on their behalf");
+    expect(md).toContain("/cart?recover={token}");
+  });
+
+  it("offer no way to buy while purchases are off", () => {
+    const opts = { rails: { stripe: true, x402: true }, purchasesEnabled: false };
+    const md = generateAgentMd(bundle("USD", 1999), "https://tea.test", opts);
+    expect(md).toContain("Agent checkout is not enabled");
+    expect(md).not.toContain("Purchase by card");
+    expect(generateLlmsTxt(bundle("USD", 1999), "https://tea.test", opts)).not.toContain("Pay by card");
   });
 });
 

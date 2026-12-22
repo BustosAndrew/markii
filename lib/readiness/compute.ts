@@ -193,9 +193,9 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
    * database read — readiness never makes a network call, so a slow Stripe
    * cannot make the whole score fail.
    */
-  const stripeConnected = await getIntegration(orgId, "stripe")
-    .then((c) => c?.status === "connected" && Boolean(c.config.accountId))
-    .catch(() => false);
+  const stripe = await getIntegration(orgId, "stripe").catch(() => null);
+  const stripeConnected = stripe?.status === "connected" && Boolean(stripe.config.accountId);
+  const stripeChargesEnabled = stripeConnected && stripe?.config.chargesEnabled === "true";
 
   /**
    * Org-level, like the wallet above: a sending domain belongs to the
@@ -231,6 +231,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
       hasVariantBackedProducts: mine.some((p) => p.variants.length > 0),
       stripeConfigured: stripeReady,
       stripeConnected,
+      stripeChargesEnabled,
       emailProviderConfigured: sesReady,
       customerEmailReady: sender !== null,
     };

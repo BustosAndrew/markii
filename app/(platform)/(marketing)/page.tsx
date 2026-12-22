@@ -24,7 +24,7 @@ export default function Home() {
   const starter = planCatalog().find((plan) => plan.planId === "starter")!;
   return (
     <>
-      <section className="mx-auto grid max-w-5xl items-center gap-8 px-6 pt-12 pb-14 md:grid-cols-2 md:gap-7 md:py-20 lg:gap-12 lg:py-24">
+      <section className="mx-auto grid max-w-5xl items-center gap-5 px-6 pt-8 pb-14 md:grid-cols-2 md:gap-7 md:py-20 lg:gap-12 lg:py-24">
         <div className="max-md:mx-auto max-md:max-w-xl max-md:text-center">
           <h1 className="text-[clamp(2rem,10vw,3.25rem)] leading-[1.06] font-semibold tracking-[-0.04em] text-balance md:text-[clamp(2.625rem,5.6vw,3.75rem)]">
             <span className="block">Build your store.</span>{" "}
@@ -36,10 +36,10 @@ export default function Home() {
               </svg>
             </span>
           </h1>
-          <p className="mt-7 max-w-md text-base leading-7 text-pretty text-foreground/75 max-md:mx-auto sm:text-lg sm:leading-8">
-            Markii helps independent brands and creators sell physical goods, downloads and memberships. Customers can shop your site directly or ask an AI agent to find products, compare prices and check stock.
+          <p className="mt-6 max-w-md text-base leading-7 text-pretty text-foreground/75 max-md:mx-auto sm:text-lg sm:leading-8">
+            Sell physical goods, downloads and memberships. Customers can shop your site, or ask an AI agent to find a product and fill a cart they pay for by card.
           </p>
-          <div className="mt-7 flex flex-wrap gap-3 max-md:justify-center">
+          <div className="mt-6 flex flex-wrap gap-3 max-md:justify-center md:mt-7">
             <ButtonLink href="/sign-up" className="px-5 py-3">Start free <ArrowRight size={16} /></ButtonLink>
             <ButtonLink href="/overview" variant="secondary" className="px-5 py-3">Take the store tour</ButtonLink>
           </div>
@@ -57,7 +57,7 @@ export default function Home() {
           <div className="md:order-last">
             <h2 className={heading}>Design it yourself or let AI build the first draft.</h2>
             <p className="mt-5 leading-7 text-foreground/75">
-              Start with a theme and drag photos, text and collections into place. You can build and publish every page without using AI.
+              Start with a theme, add photos, text and collections as blocks, and arrange them how you like. You can build and publish every page without using AI.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
               Want a head start? Describe your shop in chat. Markii’s AI can adapt a template or create a layout from scratch using your products and photos. Watch the draft take shape, then ask for changes or edit it yourself.
@@ -83,6 +83,9 @@ export default function Home() {
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
               Markii publishes those details on your product page in a format shopping agents can read. Change a price once and both views update. Your readiness report flags missing details that could make a product harder to find.
+            </p>
+            <p className="mt-4 leading-7 text-foreground/75">
+              With card payments on, an agent can also fill a cart and send your customer a link. They check the order and pay in your store’s currency.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
               Add products by hand or import them from Shopify, WooCommerce or a CSV. In this example, choose a bag size and switch to AI agent to see the same listing as data.

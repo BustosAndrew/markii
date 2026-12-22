@@ -19,7 +19,24 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
-export type PaymentProviders = { x402: boolean; stripe: boolean };
+export type PaymentProviders = {
+  x402: boolean;
+  stripe: boolean;
+  /**
+   * Whether an AI agent may complete card checkout for its customer (D57).
+   * Absent means yes. A stated wish, published in `agent.md`: an agent in a
+   * browser cannot be reliably told from a person, so nothing enforces it.
+   */
+  agentCheckout?: boolean;
+};
+
+/**
+ * Card is what a new store offers (D58). x402 is opt-in: it settles on a test
+ * network (`lib/x402.ts`), so as the default it marked orders paid that nobody
+ * had paid for.
+ */
+export const DEFAULT_PAYMENT_PROVIDERS: PaymentProviders = { x402: false, stripe: true };
+
 export type AddOn = { productId: number; mandatory: boolean };
 
 /** A merchant's billing address (G3). Stripe's own field names, camel-cased. */
@@ -114,7 +131,7 @@ export const sites = pgTable(
     paymentProviders: jsonb("payment_providers")
       .$type<PaymentProviders>()
       .notNull()
-      .default({ x402: true, stripe: false }),
+      .default(DEFAULT_PAYMENT_PROVIDERS),
     walletAddress: text("wallet_address"),
     googleSiteVerification: text("google_site_verification"),
     /**

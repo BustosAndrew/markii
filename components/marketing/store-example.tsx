@@ -1,7 +1,9 @@
 import Image from "next/image";
 import { productStructuredData } from "@markii/renderer/structured-data";
 import { formatMinor } from "@markii/renderer/money";
+import ceramics from "./ceramics.webp";
 import coffee from "./coffee.webp";
+import { Lamp } from "./lamp";
 import landscape from "./landscape.webp";
 import { SaleStory } from "./sale-story";
 import { SalesExample } from "./sales-example";
@@ -37,7 +39,28 @@ export const exampleCoffee = {
   ],
 };
 
-function CoffeePhoto() {
+export const exampleBowls = {
+  store: "Field Clay",
+  name: "Stoneware bowls",
+  option: "Set of four",
+  currency: "USD",
+  priceMinor: 6400,
+};
+
+export function BowlsPhoto() {
+  return (
+    <Image
+      src={ceramics}
+      width={1080}
+      height={720}
+      unoptimized
+      alt="Stoneware bowls and cups in neutral glazes"
+      className="block h-full w-full object-cover"
+    />
+  );
+}
+
+export function CoffeePhoto() {
   return (
     <Image
       src={coffee}
@@ -88,20 +111,6 @@ export function LampStory() {
   return <SaleStory name={exampleLamp.name} currency={exampleLamp.currency} finishes={[cherry, olive]} />;
 }
 
-export function LampSales({ initialQuantity }: { initialQuantity: number }) {
-  const { title, priceMinor } = exampleLamp.variants[0];
-  return (
-    <SalesExample
-      name={exampleLamp.name}
-      option={title}
-      priceMinor={priceMinor}
-      currency={exampleLamp.currency}
-      initialQuantity={initialQuantity}
-      quantityLabel="Lamps sold this month"
-    />
-  );
-}
-
 export function PrintSales({ initialQuantity }: { initialQuantity: number }) {
   return (
     <SalesExample
@@ -116,13 +125,28 @@ export function PrintSales({ initialQuantity }: { initialQuantity: number }) {
   );
 }
 
-export function StoreExample({ themes = false }: { themes?: boolean }) {
-  const product = exampleLamp;
-  const variants = listingVariants(product, "Milo", "https://milo.example");
+export function LampExample() {
+  const variants = listingVariants(exampleLamp, "Milo", "https://milo.example");
   if (!variants) return null;
-  return themes
-    ? <ThemePreview name={product.name} variant={variants[0]} />
-    : <ProductPreview name={product.name} variants={variants} />;
+  return <ProductPreview name={exampleLamp.name} variants={variants} />;
+}
+
+export function LampThemes() {
+  const { title, priceMinor } = exampleLamp.variants[0];
+  return (
+    <ThemePreview
+      store="Milo"
+      name={exampleLamp.name}
+      price={formatMinor(priceMinor, exampleLamp.currency)}
+      option={title}
+      photo={<Lamp finish={title} />}
+    />
+  );
+}
+
+export function BowlThemes() {
+  const { store, name, option, priceMinor, currency } = exampleBowls;
+  return <ThemePreview store={store} name={name} price={formatMinor(priceMinor, currency)} option={option} photo={<BowlsPhoto />} />;
 }
 
 export function CoffeeExample() {

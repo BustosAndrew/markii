@@ -4,7 +4,6 @@ import { useState, type ReactNode } from "react";
 import { formatMinor } from "@markii/renderer/money";
 import { computeThresholdFee } from "@/lib/billing/fees";
 import { planCatalog } from "@/lib/plans";
-import { Lamp, type LampFinish } from "./lamp";
 
 const starter = planCatalog().find((plan) => plan.planId === "starter")!;
 const rate = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 })
@@ -18,7 +17,7 @@ export function SalesExample({
   priceMinor: number;
   currency: string;
   initialQuantity: number;
-  photo?: ReactNode;
+  photo: ReactNode;
   quantityLabel: string;
 }) {
   const [quantity, setQuantity] = useState(initialQuantity);
@@ -39,7 +38,7 @@ export function SalesExample({
       </figcaption>
       <div className="my-5 flex items-center gap-4">
         <div className="w-20 shrink-0 overflow-hidden rounded-[var(--radius-control)] sm:w-24">
-          {photo ?? <Lamp finish={option as LampFinish} thumbnail />}
+          {photo}
         </div>
         <div>
           <p className="font-semibold tracking-tight">{name}</p>

@@ -139,7 +139,7 @@ Mode flag with a persistent indicator, and must never be presented as production
   indexed: boolean,              // include in sitemap / allow crawler indexing
   agentDiscovery: boolean,       // serve llms.txt / agent.md
   purchasesEnabled: boolean,     // allow x402 checkout
-  paymentProviders: { x402: boolean, stripe: boolean },
+  paymentProviders: { x402: boolean, stripe: boolean, agentCheckout?: boolean }, // agentCheckout absent = allowed (D57)
   walletAddress: string | null,  // receiving wallet for x402 (Base Sepolia)
   googleSiteVerification: string | null,
   productCount: number,          // computed, read-only
@@ -315,7 +315,7 @@ Body (only `name` required; everything else defaults):
   "indexed": true,
   "agentDiscovery": true,
   "purchasesEnabled": true,
-  "paymentProviders": { "x402": true, "stripe": false },
+  "paymentProviders": { "x402": false, "stripe": true }, // the default: card (D58)
   "status": "draft"                // wizard's "save for later" = draft, "deploy" = live
 }
 ```
@@ -335,6 +335,8 @@ every toggle on the website slug page:
 - indexed toggle → `{ "indexed": false }`
 - agent discovery / purchases → `{ "agentDiscovery": false }`, `{ "purchasesEnabled": false }`
 - payment providers → `{ "paymentProviders": { "x402": true, "stripe": true } }`
+- AI agents completing card checkout → add `"agentCheckout": false` to refuse it (D57). Left out of a
+  `PATCH`, the stored choice is kept. It changes what `agent.md` asks of agents; nothing is blocked
 - custom domain → **not here.** `domains.connect`, then `domains.verify` (see below)
 - x402 payout address → **not here.** `payments.connectRail`
 
@@ -2551,7 +2553,7 @@ a cart can never be created against a different store than the one being browsed
 | `GET`/`PATCH` | `/api/cart/:token` | Read; add / set-quantity (0 removes) / set a line's add-ons / set email + address |
 | `POST` | `/api/cart/:token/discount` | Apply or remove a code (§18.5). A rejection says **why** |
 | `POST` | `/api/cart/:token/shipping-rates` | Quote the merchant's rates for an address (§18.6) |
-| `POST` | `/api/checkout/session` | Freeze the quote → reserve inventory → start payment on a rail |
+| `POST` | `/api/checkout/session` | Freeze the quote → reserve inventory → start payment on `rail` (`stripe` or `x402`; omitted, card, unless the store takes only x402 — D58) |
 | `POST` | `/api/checkout/session/:id/complete` | Verify payment → Order → redemptions → **UsageRecord (§17)** |
 | `GET`/`POST` | `/api/checkout` | The x402 one-shot (402 challenge → pay → present hash). **USD prices only** (2026-10-29): USDC is dollar-pegged and there is no FX source, so a product priced in any other currency answers `409` before a challenge is issued — it used to quote €19.99 as 19.99 USDC. `checkout/session` refuses the `x402` rail the same way (`409`, rail `unavailable`), and the product page's "Buy via agent" block and the cart's x402 option are hidden for such prices. **Variants (2026-12-13):** body/query takes `variantId`, required when the product has more than one variant — without it the answer is `409` listing each variant's `id`, `title` and `priceMinor`, and an unknown or foreign id is `404`. It charges **the variant's own price**, as `priceCart` does; it used to buy the first variant at the product's price. The product page's JSON-LD offers a variant product per variant (`AggregateOffer` → an `Offer` per variant, `identifier` = variant id; one variant is a single `Offer` at its price), on Markii and in the Next.js export alike. **Members-only products and recurring memberships are refused** (`409`) before the challenge — there is no signed-in shopper to check or renew; it used to sell both. **Required add-ons (2026-12-13)** are charged with every unit, priced and filtered exactly as `priceCart` does (the add-on product's stored price; a gone or disabled one is dropped), and recorded on the order line's `addOns` — this rail used to leave them out, so an agent paid less than a shopper. The `402` body carries a `quote { currency, quantity, unitPriceMinor, addOns[{ productId, name, unitPriceMinor, required }], totalMinor }` beside the x402 challenge, and the success response echoes `order.addOns`. **Optional add-ons (2026-12-17):** `addOnIds` in the body buys them; an id the product does not offer answers `409` with `addOns[{ productId, name, priceMinor, required }]` before any challenge |
 | `GET` | `/api/search?q=…&limit=…` | **Catalogue search (G6, ✅ LIVE 2026-09-13).** Postgres full-text over name, SKU and description with a substring fallback, best match first; enabled products only, gated ones flagged `membersOnly`. Advertised in `agent.md` and `llms.txt` so a buyer agent retrieves instead of crawling. `q` required (400 when empty — an empty list would read as an answer about the catalogue); `limit` clamped to 1–50. Money as `priceMinor` + `currency`. Same query, same filters as the `/search` page |
@@ -3949,7 +3951,7 @@ preview tabs):
 | `/api/search?q=…` | the same search as JSON, for agents (§18.4 table) | ✅ LIVE (2026-09-13, G6) |
 | `/llms.txt` | LLM-readable store summary; lists the store's published pages (§19 M5) | ✅ LIVE |
 | `/llms-full.txt` | the full text of the store's published pages as Markdown, home first; noindex pages left out; `404` with none published or agent discovery off | ✅ LIVE (2026-11-12, §19 M5) |
-| `/agent.md` | agent protocol + purchase instructions | ✅ LIVE |
+| `/agent.md` | agent protocol + purchase instructions: by card through `/api/cart` and `/cart?recover={token}`, in the product's own currency (D57, 2026-12-21), and x402 on Base Sepolia (a test network) | ✅ LIVE |
 | `/sitemap.xml` | sitemap — catalogue, collections, and published builder pages except noindex ones | ✅ LIVE |
 | `/api/checkout` | x402 payment endpoint (402 challenge → settle) | ✅ LIVE |
 | `/api/cart*` · `/api/checkout/session*` | cart + checkout API | ✅ LIVE (§18.4) — both rails (this row said "card rail PLANNED" for weeks after Stripe Connect direct charges shipped) |

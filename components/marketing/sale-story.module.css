@@ -6,7 +6,7 @@
 
 .diagram {
   position: relative;
-  margin-block: 2rem 0.9rem;
+  margin-block: 1.75rem 0.9rem;
 }
 
 .callout {
@@ -129,7 +129,7 @@
 
 .controls {
   display: grid;
-  grid-template-columns: 1fr 1.5fr 1.15fr 1fr 44px;
+  grid-template-columns: 1fr 1.1fr 1.1fr 1fr 44px;
   align-items: center;
   gap: 1%;
   padding: 0.3rem 3%;
@@ -165,6 +165,15 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .success, .order, .callout { animation: arrive 180ms ease-out; }
+}
+
+/* The illustration plays without JavaScript but the panel cannot follow it, or be paused. */
+@media (scripting: none) {
+  .callout, .sheet, .controls { display: none; }
+}
+
+@media (scripting: none) and (prefers-reduced-motion: reduce) {
+  .diagram { display: none; }
 }
 
 @keyframes arrive {

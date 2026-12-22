@@ -1,9 +1,10 @@
 import Image from "next/image";
 import { ArrowRight, Bot, Check, CreditCard, FileSpreadsheet, LockKeyhole, Search } from "lucide-react";
+import type { ReactNode } from "react";
 import { formatMinor } from "@markii/renderer/money";
 import { Lamp } from "./lamp";
 import landscape from "./landscape.webp";
-import { exampleLamp, StoreExample } from "./store-example";
+import { BowlsPhoto, BowlThemes, CoffeePhoto, exampleBowls, exampleCoffee, exampleLamp, LampExample } from "./store-example";
 
 const [cherry] = exampleLamp.variants;
 const money = (minor: number) => formatMinor(minor, exampleLamp.currency);
@@ -47,6 +48,24 @@ export function VariantsVisual() {
   );
 }
 
+function SizesVisual() {
+  return (
+    <figure className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-md">
+      <div className="aspect-video"><CoffeePhoto /></div>
+      <figcaption className="px-5 pt-4 text-sm font-medium">Example inventory · {exampleCoffee.name}</figcaption>
+      <dl className="divide-y divide-border px-5 pb-2 text-sm">
+        {exampleCoffee.variants.map(({ title, priceMinor, available }) => (
+          <div key={title} className="flex gap-4 py-3">
+            <dt className="flex-1 font-medium">{title}</dt>
+            <dd className="text-foreground/75">{available} in stock</dd>
+            <dd className="w-16 text-right tabular-nums">{money(priceMinor)}</dd>
+          </div>
+        ))}
+      </dl>
+    </figure>
+  );
+}
+
 function DownloadVisual() {
   return (
     <figure className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-md">
@@ -59,32 +78,44 @@ function DownloadVisual() {
   );
 }
 
-export function PaymentVisual() {
+export const lampSale = {
+  name: exampleLamp.name,
+  option: cherry.title,
+  priceMinor: cherry.priceMinor,
+  photo: <Lamp finish={cherry.title} thumbnail />,
+};
+
+export function PaymentVisual({ name, option, priceMinor, photo }: {
+  name: string;
+  option: string;
+  priceMinor: number;
+  photo: ReactNode;
+}) {
   return (
     <figure className="rounded-[var(--radius-card)] bg-[#f4e5d7] p-[7%]">
       <figcaption className="rounded-xl bg-surface p-[6%] text-sm shadow-md">
         <p className="flex items-center gap-2 font-semibold"><CreditCard size={18} /> Example card receipt</p>
         <div className="my-4 flex items-center gap-3 border-y border-dashed border-border py-4">
-          <div className="aspect-square w-1/4 overflow-hidden rounded-md"><Lamp finish={cherry.title} thumbnail /></div>
-          <p>{exampleLamp.name}<span className="block text-foreground/70">{cherry.title}</span></p>
+          <div className="aspect-square w-1/4 overflow-hidden rounded-md">{photo}</div>
+          <p>{name}<span className="block text-foreground/70">{option}</span></p>
         </div>
-        <p className="flex flex-wrap justify-between gap-2 text-lg font-semibold">Paid <span>{money(cherry.priceMinor)}</span></p>
+        <p className="flex flex-wrap justify-between gap-2 text-lg font-semibold">Paid <span>{money(priceMinor)}</span></p>
         <p className="mt-2 text-xs text-foreground/75">Stripe · No tax or shipping in this example</p>
       </figcaption>
     </figure>
   );
 }
 
-export function ShippingVisual() {
+export function ShippingVisual({ store, priceMinor }: { store: string; priceMinor: number }) {
   return (
     <figure className="rounded-[var(--radius-card)] border border-border bg-surface p-[6%] text-sm shadow-md">
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <span className="text-lg font-semibold tracking-tight">Example order</span>
-        <span className="text-foreground/75">Milo Studio</span>
+        <span className="text-foreground/75">{store}</span>
       </figcaption>
       <ol className="mt-5">
         {[
-          ["Card payment received", `Stripe · ${money(cherry.priceMinor)}`],
+          ["Card payment received", `Stripe · ${money(priceMinor)}`],
           ["Order marked as shipped", "Tracking added by the merchant"],
           ["Shipping confirmation sent", "Customer emailed a tracking link"],
         ].map(([title, detail]) => (
@@ -116,10 +147,10 @@ export function DiscoveryVisual() {
 }
 
 export const featureVisuals = {
-  storefront: <StoreExample themes />,
-  selling: <VariantsVisual />,
+  storefront: <BowlThemes />,
+  selling: <SizesVisual />,
   digital: <DownloadVisual />,
-  checkout: <PaymentVisual />,
-  orders: <ShippingVisual />,
-  agents: <StoreExample />,
+  checkout: <PaymentVisual {...exampleBowls} photo={<BowlsPhoto />} />,
+  orders: <ShippingVisual store="Ridge Roasters" priceMinor={exampleCoffee.variants[1].priceMinor} />,
+  agents: <LampExample />,
 };

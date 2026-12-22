@@ -276,6 +276,8 @@ export type StoreFacts = {
    * having credentials is a different fact and a different person's problem.
    */
   stripeConnected: boolean;
+  /** Whether Stripe lets that account take charges — connected is not enough. */
+  stripeChargesEnabled: boolean;
   /** Stock locations. Variant-backed products cannot be reserved without one. */
   locationCount: number;
   hasVariantBackedProducts: boolean;
@@ -322,6 +324,46 @@ export function storeFindings(s: StoreFacts): RuleFinding[] {
       evidence: [{ field: "walletAddress", current: null, expected: "a receiving address" }],
       recommendation: "Add a wallet address to the store, or set an organization default.",
       expectedImpact: "Every x402 checkout is refused, because there is nowhere to send payment.",
+      scope,
+    });
+  }
+
+  /** x402 settles on a test network (`lib/x402.ts`), so on its own it takes no real money (D58). */
+  if (s.paymentProviders.x402 && !s.paymentProviders.stripe) {
+    findings.push({
+      code: "ONLY_TEST_PAYMENTS",
+      severity: "critical",
+      component: "checkout",
+      title: "Card payments are off, so no real money can be taken",
+      affectedFields: ["paymentProviders"],
+      evidence: [{ field: "paymentProviders.stripe", current: "off", expected: "on" }],
+      recommendation: "Switch on card payments in the store's settings, then connect an account on the Payments page.",
+      expectedImpact:
+        "x402 (USDC) runs on a test network for now. Its orders are marked paid, but no real money arrives.",
+      scope,
+    });
+  }
+
+  if (s.paymentProviders.stripe && s.stripeConfigured && !(s.stripeConnected && s.stripeChargesEnabled)) {
+    findings.push({
+      code: "CARD_NOT_READY",
+      severity: "critical",
+      component: "checkout",
+      title: s.stripeConnected
+        ? "Stripe has not enabled card payments on your account yet"
+        : "Card payments are on, but no Stripe account is connected",
+      affectedFields: ["paymentProviders"],
+      evidence: [
+        {
+          field: "paymentProviders.stripe",
+          current: s.stripeConnected ? "connected, charges not enabled" : "no account connected",
+          expected: "an account that can take charges",
+        },
+      ],
+      recommendation: s.stripeConnected
+        ? "Finish Stripe's verification from the Payments page."
+        : "Connect your Stripe account or set up Markii Payments on the Payments page.",
+      expectedImpact: "Card is not offered at checkout until this is done.",
       scope,
     });
   }

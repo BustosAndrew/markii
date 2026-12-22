@@ -76,7 +76,13 @@ export function ProductPreview({
   );
 }
 
-export function ThemePreview({ name, variant }: { name: string; variant: Variant }) {
+export function ThemePreview({ store, name, price, option, photo }: {
+  store: string;
+  name: string;
+  price: string;
+  option: string;
+  photo: ReactNode;
+}) {
   const [theme, setTheme] = useState<ThemeTokens>(THEMES.studio);
   const split = theme.layout.productPage === "split";
   return (
@@ -97,15 +103,15 @@ export function ThemePreview({ name, variant }: { name: string; variant: Variant
           className={cn("px-5 py-4 text-2xl font-semibold tracking-tight", theme.layout.header === "stacked" && "text-center")}
           style={{ fontFamily: theme.fontDisplay }}
         >
-          Milo
+          {store}
         </div>
         <div className={cn("grid items-center", split && "grid-cols-[55%_1fr] gap-3 px-4 pb-5")}>
           <div style={{ borderRadius: theme.radius }} className={cn("overflow-hidden", split && "aspect-[5/6]")}>
-            <Lamp finish={variant.option as LampFinish} />
+            {photo}
           </div>
           <div className={cn("py-4", !split && "flex flex-wrap items-baseline justify-between gap-1 px-5")}>
             <p className="text-xl font-medium" style={{ fontFamily: theme.fontDisplay }}>{name}</p>
-            <p className="text-sm">{variant.displayPrice} · {variant.option}</p>
+            <p className="text-sm">{price} · {option}</p>
           </div>
         </div>
       </div>

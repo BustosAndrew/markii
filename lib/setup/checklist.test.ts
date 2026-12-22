@@ -18,8 +18,8 @@ function store(overrides: Partial<Store> = {}): Store {
     indexed: true,
     agentDiscovery: true,
     purchasesEnabled: true,
-    paymentProviders: { x402: true, stripe: false },
-    walletAddress: "0xabc",
+    paymentProviders: { x402: false, stripe: true },
+    walletAddress: null,
     orgWalletAddress: null,
     customDomain: null,
     domainStatus: "none",
@@ -29,7 +29,8 @@ function store(overrides: Partial<Store> = {}): Store {
     emptyShippingZoneCount: 0,
     taxProvider: "none",
     manualTaxRateCount: 0,
-    stripeConnected: false,
+    stripeConnected: true,
+    stripeChargesEnabled: true,
     locationCount: 1,
     hasVariantBackedProducts: false,
     stripeConfigured: true,
@@ -51,7 +52,7 @@ function facts(overrides: Partial<SetupFacts> = {}): SetupFacts {
   return {
     stores: [store()],
     standing: trialing,
-    stripe: { chargesEnabled: false, requirementsDue: [] },
+    stripe: { chargesEnabled: true, requirementsDue: [] },
     productsWithIssues: new Map(),
     can: () => true,
     ...overrides,
@@ -76,17 +77,21 @@ describe("a brand-new account", () => {
 });
 
 describe("payments", () => {
-  it("is done by x402 with a wallet on the store or the org", () => {
-    expect(stepOf(facts(), "payments").status).toBe("done");
-    expect(
-      stepOf(facts({ stores: [store({ walletAddress: null, orgWalletAddress: "0xorg" })] }), "payments").status,
-    ).toBe("done");
+  /** It settles on a test network, so a wallet alone takes no real money (D58). */
+  it("is not done by x402, even with a wallet, and points at the switch for cards", () => {
+    const x402 = store({ paymentProviders: { x402: true, stripe: false }, walletAddress: "0xabc" });
+    const s = stepOf(facts({ stores: [x402] }), "payments");
+    expect(s.status).toBe("todo");
+    expect(s.detail).toMatch(/test network/);
+    expect(s.href).toBe("/dashboard/websites/acme");
   });
 
-  it("is not done by x402 with nowhere to send the money", () => {
-    const s = stepOf(facts({ stores: [store({ walletAddress: null })] }), "payments");
+  it("is where a new store starts: card on, no Stripe account yet", () => {
+    const f = facts({ stores: [store({ stripeConnected: false })], stripe: { chargesEnabled: false, requirementsDue: [] } });
+    const s = stepOf(f, "payments");
     expect(s.status).toBe("todo");
-    expect(s.detail).toMatch(/wallet/);
+    expect(s.detail).toMatch(/no Stripe account is connected/);
+    expect(s.href).toBe("/dashboard/payments");
   });
 
   /** A connected account Stripe has not cleared cannot take a charge — the same gate checkout uses. */

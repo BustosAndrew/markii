@@ -4,8 +4,8 @@ import { ArrowRight, FileDown, LockKeyhole } from "lucide-react";
 import { formatMinor } from "@markii/renderer/money";
 import { BuilderExample } from "@/components/marketing/builder-example";
 import { NextStep } from "@/components/marketing/next-step";
-import { exampleLamp, StoreExample } from "@/components/marketing/store-example";
-import { DiscoveryVisual, ImportVisual, PaymentVisual, ShippingVisual, VariantsVisual } from "@/components/marketing/store-visuals";
+import { exampleLamp, LampThemes } from "@/components/marketing/store-example";
+import { DiscoveryVisual, ImportVisual, lampSale, PaymentVisual, ShippingVisual, VariantsVisual } from "@/components/marketing/store-visuals";
 import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = {
@@ -35,7 +35,7 @@ const tour = [
   {
     title: "Design the storefront",
     visual: <BuilderExample />,
-    body: "Drag the lamp photo and product details into place yourself. Or ask the optional AI builder to adapt a template or create a layout from scratch. Compare Milo’s single-photo layout with a gallery of all three finishes.",
+    body: "Add the lamp photo and product details as blocks and arrange them yourself. Or ask the optional AI builder to adapt a template or create a layout from scratch. Compare Milo’s single-photo layout with a gallery of all three finishes.",
     detail: "Edit either draft by hand. Preview it on mobile and desktop, connect your domain and publish when you’re ready. AI assistance is in beta with monthly usage limits.",
     link: "Store builder features",
     href: "/features#storefront",
@@ -44,13 +44,13 @@ const tour = [
     title: "Help shoppers find a match",
     visual: <DiscoveryVisual />,
     body: `Someone asks a shopping assistant for a red desk lamp. With agent discovery on, the assistant can use the store’s guide to search the catalog, then read the ${cherry.title} finish’s price and availability from the product page.`,
-    detail: "The same listing appears in storefront search. Check the readiness report for missing product information before launch. Each shopping assistant decides which products to recommend.",
+    detail: "The same listing appears in storefront search. Check the readiness report for missing product information before launch. Each shopping assistant decides which products to recommend. With card payments on, one can also fill a cart and send the shopper a link to check and pay.",
     link: "Shopping agents and search",
     href: "/features#agents",
   },
   {
     title: "Take a card payment",
-    visual: <PaymentVisual />,
+    visual: <PaymentVisual {...lampSale} />,
     body: `Connect Stripe or open a Stripe account through Markii Payments. Set up taxes and shipping rates. A shopper choosing Cherry sees a ${price(cherry.priceMinor)} item price before any extras.`,
     detail: "The charge goes to your Stripe account. Stripe handles payouts and processing fees. Markii bills your plan and any applicable sales fee separately.",
     link: "See the fee calculation",
@@ -58,7 +58,7 @@ const tour = [
   },
   {
     title: "Ship the order and review sales",
-    visual: <ShippingVisual />,
+    visual: <ShippingVisual store="Milo Studio" priceMinor={cherry.priceMinor} />,
     body: "In Orders, check that the lamp is paid for and still needs shipping. Buy the shipping label outside Markii, then record the shipment and tracking number.",
     detail: "Review paid orders, gross sales, refunds and net sales by currency. Export the filtered orders as a CSV for your records.",
     link: "Order management",
@@ -82,7 +82,7 @@ export default function OverviewPage() {
             <ButtonLink href="/sign-up" variant="secondary" className="py-3">Start free</ButtonLink>
           </div>
         </div>
-        <StoreExample themes />
+        <LampThemes />
       </section>
       <section id="tour" className="scroll-mt-24 border-y border-border-nav bg-surface">
         <div className="mx-auto max-w-5xl px-6 py-14 sm:py-20">

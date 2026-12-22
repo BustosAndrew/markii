@@ -55,6 +55,7 @@ export const updateEmailSchema = z.object({
 export const paymentProvidersSchema = z.object({
   x402: z.boolean(),
   stripe: z.boolean(),
+  agentCheckout: z.boolean().optional(),
 });
 
 const slugSchema = z

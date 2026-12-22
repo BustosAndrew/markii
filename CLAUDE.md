@@ -594,6 +594,10 @@ a ¥1,500 product read ¥15. Display was moved to match the charge — **not the
 anyone is charged changed** — through `formatCents` (now `formatMinor`), storefront `formatPrice`,
 JSON-LD `offers.price`, Google Merchant sync and the finances CSV; the product form and wizard parse
 typed prices with `parseDecimalToMinor`. The importer accepts any three-letter currency again.
+**x402 settles on Base Sepolia, a test network** (`lib/x402.ts`), so it moves no real money.
+**Agents buy by card too** (D57): `agent.md` tells them to fill a cart through `/api/cart` and use its
+checkout page, in any currency; `paymentProviders.agentCheckout: false` publishes the merchant's
+refusal, which is a request and never a block.
 **x402 takes USD prices only**: `usdcUnits` reads an amount as US cents and there is no FX source,
 so it used to settle €19.99 as 19.99 USDC; a non-USD price is now refused before the challenge.
 USDC payment for USD prices is unchanged.
@@ -776,7 +780,7 @@ for six weeks while nothing rendered a collection, so the switch gated nothing. 
 enabled products only, rules evaluated per request.
 
 **Multi-language content is built as of 2026-12-03 (D55, `docs/API.md` §30) — migration 0057 must be
-applied first; screens are not built.** A store's own language plus up to six more under `/{code}/`.
+applied first; the screens are `/dashboard/websites/{slug}/languages`.** A store's own language plus up to six more under `/{code}/`.
 `proxy.ts` strips the prefix onto `x-markii-lang` (a client's copy is deleted) and **`loadSite` is
 the only reader** — every `SiteData` carries `lang`, `labels`, `rootUrl` and a prefixed `baseUrl`, so
 **a storefront link built from `baseUrl` stays in the shopper's language and one built from `rootUrl`
@@ -1028,8 +1032,9 @@ beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
 - Importers try Shopify `/products.json` → WooCommerce Store API → cheerio sitemap fallback;
   wrap every external fetch in try/catch.
 - **Payment rails are neutral.** x402/USDC, card, Stripe, and PayPal are peer options — label the
-  rail explicitly wherever a payment appears. x402 is the rail that works end-to-end today; that
-  makes it the default demo path, not the product's identity.
+  rail explicitly wherever a payment appears. **Card is the default for a new
+  store (D58)**; x402 is opt-in while it settles on a test network. Offer a rail to a shopper or an
+  agent only through `usableRails` (`lib/payments`): card is switched on before Stripe is connected.
 - **Never imply something happened when it didn't.** No fabricated metrics, no success toast for
   an unwired action, no test/sandbox data summed into production totals. Unbacked surfaces show
   *configuration required* / *not yet measured* / *coming soon*, and test/demo state is labeled.

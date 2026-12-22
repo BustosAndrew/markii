@@ -120,12 +120,12 @@ function Shop() {
         <path d="M53 25v52h74" stroke="#eef6ff" strokeWidth="5" fill="none" />
         <path d="M57 24h12L54 49V31M91 24h18L73 74H57Z" fill="#c1eaff" opacity=".22" />
         <g transform="translate(76 57) scale(.49)">
-          <Pop at={.93} until={11.79}><use href="#milo-cherry" /></Pop>
+          <Pop at={.93} until={duration - .2}><use href="#milo-cherry" /></Pop>
         </g>
         <use href="#milo-olive" transform="translate(109 57) scale(.49)" />
         <path d="M0 0h135v33H0Z" fill="#174486" opacity=".27" />
         <g>
-          <Motion type="scale" keys={[[0, "1 .38"], [.85, "1 1.06"], [1.1, "1 1"], [11.65, "1 1"], [12, "1 .38"]]} />
+          <Motion type="scale" keys={[[0, "1 .38"], [.85, "1 1.06"], [1.1, "1 1"], [duration - .35, "1 1"], [duration, "1 .38"]]} />
           {Array.from({ length: 9 }, (_, i) => (
             <g key={i} transform={`translate(${i * 15} 0)`}>
               <path d="M0 0H15L32 30H17Z" fill={i % 2 ? "url(#milo-ice)" : "url(#milo-pink)"} />
@@ -142,7 +142,7 @@ function Shop() {
       <path d="M197 77L322 5l73 42-7 4-66-38-118 68Z" fill="#a8ccf7" />
       {/* The laptop screen center (214, 56) in the shop's local coordinates. */}
       <g>
-        <Motion type="translate" keys={[[.35, "178 -70"], [cues.live, "300 57"], [11.45, "300 57"], [duration, "178 -70"]]} />
+        <Motion type="translate" keys={[[.35, "178 -70"], [cues.live, "300 57"], [duration - .55, "300 57"], [duration, "178 -70"]]} />
         <Pop at={0} until={cues.live - .2}>
           <rect x="-25" y="-28" width="50" height="58" rx="9" fill="#82a8ec" />
           <rect x="-25" y="-31" width="50" height="58" rx="9" fill="white" stroke="#cbe3ff" strokeWidth="2" />
@@ -167,7 +167,7 @@ function Shop() {
 function PurchaseBubble({ olive = false }: { olive?: boolean }) {
   const paid = olive ? cues.agentPaid : cues.humanPaid;
   const start = olive ? 5.25 : 2.55;
-  const end = olive ? 9 : 5.58;
+  const end = olive ? 9.4 : 5.25;
   return (
     <g transform={olive ? "translate(536 87)" : "translate(96 52)"}>
       <Pop at={start} until={end}>
@@ -176,7 +176,7 @@ function PurchaseBubble({ olive = false }: { olive?: boolean }) {
         <rect x="-43" y="-42" width="86" height="80" rx="19" fill="#eff6ff" stroke="#d7eaff" strokeWidth="2" />
         {olive && (
           <g>
-            <Motion type="scale" keys={[[6.22, 1], [cues.match, 0], [9.25, 0], [10, 1]]} />
+            <Motion type="scale" keys={[[6.22, 1], [cues.match, 0], [9.65, 0], [10, 1]]} />
             {[-1, 0, 1].map(i => (
               <circle key={i} cx={i * 18} r="5" fill="#3265c8">
                 <animate attributeName="cy" values="0;-10;0;0" dur=".75s" begin={`${(i + 1) * .12}s`} repeatCount="indefinite" />
@@ -207,24 +207,33 @@ function Shopper() {
         <path d="M-26-89L21-95 27-27Q20-18 4-22L-2-60-7-4Q-14 3-28-3L-30-68Z" fill="#3059a6" />
         <path d="M-2-60L12-74 6-58 15-21 4-22Z" fill="#173e85" />
         <path d="M-25-80L-29-4Q-24-1-18-2L-11-77Z" fill="#4778db" />
-        {/* The far arm lifts a shopping bag when the purchase lands. */}
+        {/* The far arm hangs at her side until she orders, then bends to lift a shopping bag. */}
         <g transform="translate(17 -122)">
           <g>
-            <Motion type="rotate" keys={[[3.46, 0], [4.24, -23], [4.9, -23], [5.5, 0]]} />
-            <path d="M0 0L14 37 36 26" fill="none" stroke="#ec925d" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M0 0L10 25" stroke="#e99120" strokeWidth="19" strokeLinecap="round" />
-            <g transform="translate(36 26)">
+            <Motion type="rotate" keys={[[cues.humanPaid, 4], [4.5, -23], [4.95, -23], [5.5, 0], [duration - .4, 0], [duration, 4]]} />
+            <g transform="translate(14 37)">
               <g>
-                <Motion type="rotate" keys={[[3.46, 0], [4.2, 33], [4.5, 16], [4.87, 23], [5.5, -6], [5.8, 0]]} />
-                <path d="M-11 22Q-11-12 7 1Q13 6 11 19" fill="none" stroke="#9c2345" strokeWidth="4" />
-                <path d="M-21 14l13 6 3 46-21-10Z" fill="#a71947" />
-                <path d="M-8 20l30-10 6 43-33 13Z" fill="url(#milo-pink)" />
-                <path d="M-21 14L9 5l13 5-30 10Z" fill="#ff9ca3" />
-                <path d="M-1 23Q-3-7 11 3Q18 7 15 16" fill="none" stroke="#ce204c" strokeWidth="3" />
-                <path d="M2 36l5 5 12-16" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" />
+                <Motion type="rotate" keys={[[cues.humanPaid, 116], [4.5, 0], [duration - .4, 0], [duration, 116]]} />
+                <path d="M0 0L22-11" stroke="#ec925d" strokeWidth="12" strokeLinecap="round" />
+                <g transform="translate(22 -11)">
+                  <Pop at={cues.humanPaid} until={duration - .6}>
+                    <g>
+                      {/* Counters the arm so the bag stays upright, then swings. */}
+                      <Motion type="rotate" keys={[[cues.humanPaid, -120], [4.5, 33], [4.72, 16], [4.95, 23], [5.5, -6], [5.8, 0]]} />
+                      <path d="M-11 22Q-11-12 7 1Q13 6 11 19" fill="none" stroke="#9c2345" strokeWidth="4" />
+                      <path d="M-21 14l13 6 3 46-21-10Z" fill="#a71947" />
+                      <path d="M-8 20l30-10 6 43-33 13Z" fill="url(#milo-pink)" />
+                      <path d="M-21 14L9 5l13 5-30 10Z" fill="#ff9ca3" />
+                      <path d="M-1 23Q-3-7 11 3Q18 7 15 16" fill="none" stroke="#ce204c" strokeWidth="3" />
+                      <path d="M2 36l5 5 12-16" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" />
+                    </g>
+                  </Pop>
+                </g>
+                <circle cx="21" cy="-11" r="8" fill="#ffba8a" />
               </g>
             </g>
-            <circle cx="35" cy="26" r="8" fill="#ffba8a" />
+            <path d="M0 0L14 37" stroke="#ec925d" strokeWidth="12" strokeLinecap="round" />
+            <path d="M0 0L10 25" stroke="#e99120" strokeWidth="19" strokeLinecap="round" />
           </g>
         </g>
         {/* Golden jacket */}
@@ -336,7 +345,7 @@ function MerchantLaptop() {
             <rect x="39" y="4" width="29" height="4" rx="2" fill="#d4e5fc" />
             <circle cx="119" r="8" fill="#dceafa" />
             <g transform="translate(73 0)">
-              <Pop at={at} until={11.62 + i * .13}>
+              <Pop at={at} until={duration - .38 + i * .13}>
                 <rect x="-60" y="-9" width="19" height="19" rx="4" fill={i ? "#869841" : "#ef3464"} />
                 <rect x="-34" y="-6" width="49" height="6" rx="3" fill="#3c6cc4" />
                 <use href="#milo-tick" transform="translate(46 0) scale(.65)" />
@@ -346,19 +355,19 @@ function MerchantLaptop() {
         ))}
       </g>
       <g transform="translate(393 281)">
-        <Pop at={cues.firstOrder} until={11.7}>
+        <Pop at={cues.firstOrder} until={duration - .3}>
           <ellipse cy="1" rx="37" ry="13" fill="url(#milo-shadow)" />
         </Pop>
         {[0, 1, 2, 3].map(i => (
           <g key={i} transform={`translate(0 ${-i * 9})`}>
-            <Pop at={(i < 2 ? cues.firstOrder : cues.secondOrder) + (i % 2) * .2} until={11.7 - i * .06}>
+            <Pop at={(i < 2 ? cues.firstOrder : cues.secondOrder) + (i % 2) * .2} until={duration - .3 - i * .06}>
               <path d="M-22-9V0a22 10 0 0 0 44 0v-9Z" fill="url(#milo-gold)" />
               <ellipse cy="-9" rx="22" ry="10" fill="#ffdc75" />
               <ellipse cy="-9" rx="15" ry="6" fill="#ffbd3d" />
             </Pop>
           </g>
         ))}
-        <g transform="translate(28 -60)" fill="#ffb120"><Pop at={10.3} until={11.45}><use href="#milo-shine" /></Pop></g>
+        <g transform="translate(28 -60)" fill="#ffb120"><Pop at={10.3} until={duration - .55}><use href="#milo-shine" /></Pop></g>
       </g>
     </g>
   );

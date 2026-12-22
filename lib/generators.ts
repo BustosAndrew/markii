@@ -128,7 +128,7 @@ const strip = (s: string | null | undefined) =>
 export type AgentDiscoveryOpts = {
   payTo?: string | null;
   /** Which purchase rails this store actually offers. */
-  rails?: { x402?: boolean; stripe?: boolean };
+  rails?: { x402?: boolean; stripe?: boolean; agentCheckout?: boolean };
   purchasesEnabled?: boolean;
   /**
    * The store's own published pages, home excluded (M5) — about, shipping,
@@ -173,6 +173,9 @@ export function generateLlmsTxt(
   ];
   if (opts.purchasesEnabled !== false && opts.rails?.x402) {
     lines.push(`- Checkout API: POST ${baseUrl}/api/checkout`);
+  }
+  if (opts.purchasesEnabled !== false && opts.rails?.stripe) {
+    lines.push(`- Pay by card: fill a cart with POST ${baseUrl}/api/cart, then open its checkout page — steps in agent.md`);
   }
   if (opts.pages?.length || opts.posts?.length) {
     lines.push(`- Full text of the store's pages${opts.posts?.length ? " and latest posts" : ""}: ${baseUrl}/llms-full.txt`);
@@ -232,7 +235,36 @@ export function generateAgentMd(
 ): string {
   const { site, products } = bundle;
   const x402On = opts.purchasesEnabled !== false && opts.rails?.x402;
-  const purchaseSection = x402On
+  const cardOn = opts.purchasesEnabled !== false && opts.rails?.stripe;
+  /**
+   * Card, in the store's own currency (D57). The cart and its checkout page are
+   * the ones a shopper uses, so tax, shipping and stock are decided in one place.
+   */
+  const cardSection = cardOn
+    ? `## Purchase by card
+
+1. \`GET ${baseUrl}/api/products/{slug}\` for the product's \`id\` and each variant's \`id\`, price and stock.
+2. \`POST ${baseUrl}/api/cart\` with JSON body \`{ "productId": 12, "variantId": 123, "quantity": 1 }\`.
+   \`variantId\` is needed when the product has variants. The answer is the cart: its \`token\`,
+   lines and totals. Add more with \`PATCH ${baseUrl}/api/cart/{token}\` and
+   \`{ "add": { "productId": 13, "quantity": 1 } }\`.
+3. The checkout page for that cart is \`${baseUrl}/cart?recover={token}\`. It takes the email and
+   shipping address, then shows the final total with tax and shipping. The link opens the cart for
+   anyone who has it, so share it only with your customer.
+4. ${
+        opts.rails?.agentCheckout === false
+          ? `Give your customer that link to check the order and pay. **This store asks agents not to
+   complete the payment themselves.**`
+          : `Either give your customer that link to pay, or, **if they have authorised you to buy for
+   them**, complete the checkout page in a browser on their behalf. Confirm the final total is within
+   what they agreed to first.`
+      }
+
+Card details go only into the payment form on that page. Never send them to this API or put them in a URL.
+Prices are charged in the product's own currency.
+`
+    : "";
+  const x402Section = x402On
     ? `## Purchase (x402 / USDC)
 
 1. \`POST ${baseUrl}/api/checkout\` with JSON body \`{ "productSlug": "...", "variantId": 123, "quantity": 1 }\`.
@@ -258,7 +290,10 @@ export function generateAgentMd(
 USDC is pegged to the US dollar, so x402 takes **USD prices only**; a product priced in another
 currency answers \`409\` rather than settle at a rate nobody chose.
 `
-    : `## Purchase
+    : "";
+  const purchaseSection =
+    [cardSection, x402Section].filter(Boolean).join("\n") ||
+    `## Purchase
 
 Agent checkout is not enabled for this store right now. Catalog pages remain readable.
 `;
@@ -294,8 +329,8 @@ product page. \`q\` accepts quoted phrases and \`-excluded\` words. Answers JSON
 \`priceMinor\` is in the currency's minor unit (cents for USD) — for a product with variants, the
 cheapest variant's, with \`priceMaxMinor\` the dearest when they differ (null otherwise). Prices
 in this document and \`llms.txt\` follow the same rule, shown as a range. \`membersOnly\` products need a
-signed-in member of the store and cannot be bought through the agent checkout, and neither can a
-recurring membership. A product with variants is priced per variant — read its product page's
+signed-in member of the store and cannot be bought through the x402 checkout, and neither can a
+recurring membership; your customer can buy both on the store itself. A product with variants is priced per variant — read its product page's
 JSON-LD, where each variant is an \`Offer\` at its own price.
 
 ${purchaseSection}

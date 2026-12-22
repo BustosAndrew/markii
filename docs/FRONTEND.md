@@ -543,6 +543,21 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-21 — card is the default payment method (D58) — screens built
+
+A store created without `paymentProviders` gets `{ x402: false, stripe: true }`, so the create-website
+wizard no longer sends the field. Card is on before a Stripe account exists: the setup checklist's
+payments step stays `todo` until Stripe can take charges, and x402 alone never completes it (test
+network). The cart shows only rails that can take a payment now. Two new readiness codes,
+`CARD_NOT_READY` and `ONLY_TEST_PAYMENTS`, both critical. Existing stores were switched too.
+
+### 🟢 New 2026-12-21 — AI agents can pay by card (D57) — screen built
+
+`Site.paymentProviders` gained optional `agentCheckout`; **absent means allowed**. The toggle is on the
+website page, shown while card payments are on. Spread the current value when you `PATCH`
+`paymentProviders`. The copy must keep saying it is a request, since nothing blocks an agent that
+ignores it. `agent.md` and `llms.txt` now carry the card steps, so the wizard's previews may too.
+
 ### 🟢 New 2026-12-18 — licence keys, the add-on search, reopening checkout — screens built
 
 - **Licence keys** can be loaded at last: a *Licence keys* section on the product page

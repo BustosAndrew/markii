@@ -1,5 +1,5 @@
 // Seconds on the SVG's clock. A chapter button seeks to the illustrated result.
-export const duration = 12;
+export const duration = 12.75;
 export const cues = {
   live: 1.15,
   humanPaid: 4.1,
@@ -11,15 +11,16 @@ export const cues = {
 
 export const chapters = [
   { label: "Publish", start: 0, still: 1.9, cues: [cues.live] },
-  { label: "Human buyer", start: 2.5, still: 4.65, cues: [cues.humanPaid] },
-  { label: "AI buyer", start: 5.25, still: 8.25, cues: [cues.match, cues.agentPaid] },
-  { label: "Orders", start: 8.5, still: 10.7, cues: [cues.firstOrder, cues.secondOrder] },
+  { label: "Shopper", start: 2.5, still: 4.65, cues: [cues.humanPaid] },
+  { label: "AI agent", start: 5.25, still: 8.25, cues: [cues.match, cues.agentPaid] },
+  // Starts after both payments have landed, so "Paid" stays up long enough to read.
+  { label: "Orders", start: 9.25, still: 11.4, cues: [] },
 ];
 
 export function storyFrame(seconds: number) {
   const t = seconds % duration;
   const step = chapters.findLastIndex(({ start }) => t >= start);
-  const { start, cues } = chapters[step];
+  const { start, cues }: { start: number; cues: number[] } = chapters[step];
   const end = chapters[step + 1]?.start ?? duration;
   return {
     step,

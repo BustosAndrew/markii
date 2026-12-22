@@ -324,7 +324,7 @@ describe("assistant and setup checklist", () => {
     let res = await merchant.get("/api/setup");
     const steps = () => res.json.stores.find((s: any) => s.siteId === store.site.id).steps;
     expect(res.json.firstRun).toBe(false); // the helper's store is live
-    expect(steps().find((s: any) => s.id === "payments").status).toBe("done"); // x402 + wallet
+    expect(steps().find((s: any) => s.id === "payments").status).toBe("todo"); // x402 alone is a test network (D58)
     expect(steps().find((s: any) => s.id === "tax").status).toBe("todo"); // never decided
 
     const tax = await merchant.post("/api/actions/tax.updateSettings", {

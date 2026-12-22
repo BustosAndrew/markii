@@ -48,6 +48,13 @@ export const PATCH = orgHandler(
       if (taken) throw conflict(`site slug "${input.slug}" is already taken`);
     }
 
+    // The column is replaced whole, so a client that sends only the rails must
+    // not switch agent checkout back on for a merchant who refused it (D57).
+    if (input.paymentProviders && input.paymentProviders.agentCheckout === undefined) {
+      const { agentCheckout } = site.paymentProviders;
+      if (agentCheckout !== undefined) input.paymentProviders.agentCheckout = agentCheckout;
+    }
+
     const [row] = await db
       .update(sites)
       .set({ ...input, updatedAt: new Date() })

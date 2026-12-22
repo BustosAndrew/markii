@@ -150,33 +150,39 @@ No glow, no multi-layer dramatic shadows.
 Home, overview, features, pricing, and contact. Same tokens as the dashboard, with larger type and
 more space. Shared pieces live in `components/marketing/`.
 
-- **Hero:** the product leads, not the logo. Home and overview pair the headline with an interactive
-  example store; pricing centers the headline over the plans; contact sits beside its form; features
-  opens on the headline alone. Where there is a CTA pair, it is one primary and one secondary.
-- **Type:** headlines are Geist semibold at `-0.04em`, roughly 36–68px by page and viewport; section
+- **Hero:** the product leads, not the logo. Home pairs the headline with an animated example sale
+  (`sale-story.tsx`), overview with a theme switcher, and features with the store builder example;
+  pricing centers the headline over the plans; contact sits beside its form. Where there is a CTA
+  pair, it is one primary and one secondary.
+- **Type:** headlines are Geist semibold at `-0.04em`, roughly 32–60px by page and viewport; section
   headings are 30–36px at `-0.035em`. Body copy is `foreground` at 75% and small print at 70%, not
   `text-muted`, so it stays readable at length.
 - **Brush underline:** a hand-drawn `brand-primary` stroke under one phrase of the headline, on home
   and pricing only. It is the one decorative use of the accent; never more than one per page.
 - **Links:** standalone text links are `brand-primary`, medium weight, with a trailing arrow.
-- **Example product:** every demo uses the same Milo table lamp (Cherry, Olive, Ink), defined once in
-  `store-example.tsx` and always labeled as an example. The agent view shows output from the real
-  structured-data serializer, and the theme switcher reads the real storefront themes. Photography
-  is warm, sunlit, and neutral so the product carries the color.
+- **Example products:** the home hero and all of overview follow one shop, Milo Studio, and its Milo
+  table lamp (Cherry, Olive, Ink). The rest of home and most of features vary the shops (coffee,
+  prints, ceramics, a cooking membership) to show the range of sellers. Demos are labeled as examples. The agent view
+  shows output from the real structured-data serializer, and the theme switcher reads the real
+  storefront themes.
+- **Imagery:** product and lifestyle photography, except the home hero, which is an isometric SVG
+  illustration in blue with brand-pink accents (`store-animation.tsx`).
 - **Plan comparison:** one bordered card split into three columns, not three floating cards, with a
   Monthly / Yearly toggle. Yearly always shows the actual annual charge beside the monthly
   equivalent. Prices, thresholds, and fees are read from `lib/plans.ts` and the fee engine, never
   typed into a page.
 - **Directory and tour rows:** heading on the left, detail on the right, divided by rules. No card
   grid.
-- **Unbuilt features:** a neutral `Badge` reading “Coming soon”, in the header menu and on the
-  features page alike, driven by `comingSoon` in `features.ts`. Never list one without the label.
+- **Features list:** `features.ts` drives both the header menu and the features page. List only what
+  merchants can use today; leave unbuilt features out.
 - **Header:** a floating white pill with a Features disclosure menu, collapsing to a menu button
   below 640px. Escape closes it and returns focus to the button that opened it.
 - **Closing section:** every page except contact ends with `NextStep` — small logo, one question,
   primary and secondary CTA.
-- **Motion:** color transitions, the logo's blink, and the slow background drift. No entrance
-  animations.
+- **Motion:** color transitions, the logo's blink, the slow background drift, and short crossfades in
+  the builder example. The home hero is the one autoplaying story: a loop of about 13 seconds with a
+  pause button and chapter buttons. It runs only while at least 40% is in view, and under reduced motion it stays on a still frame
+  until the visitor presses play. Its labels may fade in; page sections have no entrance animations.
 
 ## AI-layer patterns (readiness, channels, test lab)
 

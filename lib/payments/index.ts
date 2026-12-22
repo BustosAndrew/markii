@@ -1,3 +1,4 @@
+import type { PaymentProviders, Site } from "../db";
 import { defaultWallet, getIntegration, isManaged } from "../integrations";
 import { describeRequirements } from "./requirements";
 import { createPaymentIntent } from "./stripe-charges";
@@ -243,4 +244,22 @@ export async function railStatus(input: {
     );
   }
   return out;
+}
+
+/**
+ * The rails a store has switched on **and** can take a payment on now — what
+ * the cart offers and the agent documents advertise. Card is on by default
+ * (D58), so a new store has it switched on before any Stripe account exists;
+ * offering it then would fail the shopper at the last step.
+ */
+export async function usableRails(
+  site: Pick<Site, "orgId" | "walletAddress" | "paymentProviders">,
+): Promise<PaymentProviders> {
+  const status = await railStatus({
+    orgId: site.orgId,
+    siteWallet: site.walletAddress,
+    enabled: site.paymentProviders,
+  });
+  const usable = (rail: PaymentRail) => status.some((s) => s.rail === rail && s.available);
+  return { ...site.paymentProviders, x402: usable("x402"), stripe: usable("stripe") };
 }

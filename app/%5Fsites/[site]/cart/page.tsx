@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { CartCheckout } from "@/components/storefront/cart-checkout";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
+import { usableRails } from "@/lib/payments";
 import { contentLanguage, loadSite, storefrontHalted } from "@/lib/storefront";
 
 type Props = { params: Promise<{ site: string }> };
@@ -21,6 +22,7 @@ export default async function CartPage({ params }: Props) {
   if (!data || storefrontHalted(data)) notFound();
   const { site, baseUrl } = data;
   const themeId = site.themeId ?? "studio";
+  const rails = await usableRails(site);
 
   return (
     <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
@@ -29,10 +31,7 @@ export default async function CartPage({ params }: Props) {
         <CartCheckout
           homeHref={`${baseUrl}/`}
           accountHref={`${baseUrl}/account`}
-          rails={{
-            stripe: Boolean(site.paymentProviders?.stripe),
-            x402: Boolean(site.paymentProviders?.x402),
-          }}
+          rails={{ stripe: rails.stripe, x402: rails.x402 }}
           labels={data.labels.cart}
           lang={data.lang}
           contentLanguage={contentLanguage(data)}

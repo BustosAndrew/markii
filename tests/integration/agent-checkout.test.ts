@@ -61,6 +61,40 @@ describe("agent checkout with variants", () => {
     await cleanup.run();
   });
 
+  /**
+   * The card steps in agent.md, followed literally, and the merchant's say over
+   * them (D57). Card is advertised only once it can be taken (D58), so the org
+   * gets a connected account; without Markii's own key no store can take cards.
+   */
+  it.skipIf(!process.env.STRIPE_SECRET_KEY)("lets an agent fill a cart for card checkout, and publishes the merchant's refusal", async () => {
+    const agentMd = async () => (await shopper.getRaw(`/_sites/${slug}/agent.md`)).text;
+    const set = (paymentProviders: Record<string, boolean>) => merchant.patch(`/api/sites/${slug}`, { paymentProviders });
+
+    expect((await set({ x402: true, stripe: true })).status).toBe(200);
+    expect(await agentMd()).not.toContain("Purchase by card");
+    const [{ org_id: orgId }] = await sql`select org_id from sites where slug = ${slug}`;
+    await sql`insert into integrations (id, org_id, provider, status, config)
+      values (${`${orgId}-stripe`}, ${orgId}, 'stripe', 'connected', ${sql.json({ accountId: "acct_test", chargesEnabled: "true" })})`;
+    expect(await agentMd()).toContain("on their behalf");
+
+    const product = await shopper.get(`/_sites/${slug}/api/products/${products[0].slug}`);
+    expect(product.status, JSON.stringify(product.json)).toBe(200);
+    const variant = product.json.variants.find((v: any) => v.priceMinor === 1800);
+    const cart = await shopper.post(`/_sites/${slug}/api/cart`, { productId: product.json.id, variantId: variant.id, quantity: 1 });
+    expect(cart.status, JSON.stringify(cart.json)).toBe(201);
+    await trackCart(cleanup, cart.json.token);
+    expect(cart.json.lines).toHaveLength(1);
+    expect(cart.json.subtotalMinor).toBe(1800);
+    expect((await shopper.getRaw(`/_sites/${slug}/cart?recover=${cart.json.token}`)).status).toBe(200);
+
+    expect((await set({ x402: true, stripe: true, agentCheckout: false })).status).toBe(200);
+    expect(await agentMd()).toContain("asks agents not to");
+    // A client that knows only the rails must not undo the refusal.
+    const rails = await set({ x402: true, stripe: true });
+    expect(rails.json.paymentProviders.agentCheckout).toBe(false);
+    expect(await agentMd()).not.toContain("on their behalf");
+  });
+
   it("refuses to guess a variant, and lists each with its own price", async () => {
     const r = await checkout({ productId: products[0].id, quantity: 1 });
     expect(r.status, JSON.stringify(r.json)).toBe(409);

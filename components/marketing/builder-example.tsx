@@ -14,7 +14,7 @@ const miloExamples = [
     label: "By hand",
     theme: THEMES.bloom,
     store: "Milo Studio",
-    prompt: "Drag a product photo beside your headline, then adjust the colors and spacing. No AI required.",
+    prompt: "Place a product photo beside your headline, then adjust the colors and spacing. No AI required.",
     description: "An Olive lamp beside the headline “A softer light.”",
   },
   {
@@ -38,7 +38,7 @@ const shopExamples = [
     label: "By hand",
     theme: THEMES.bloom,
     store: "Field Clay",
-    prompt: "Drag a product photo beside your headline, then adjust the colors and spacing. No AI required.",
+    prompt: "Place a product photo beside your headline, then adjust the colors and spacing. No AI required.",
     description: "Handmade bowls beside the headline “Bowls for everyday tables.”",
   },
   {

@@ -43,7 +43,7 @@ export function PlanComparison() {
             <article key={planId} className="flex flex-col p-6 md:p-5 lg:p-8">
               <h2 className="text-xl font-semibold tracking-tight">{names[planId]}</h2>
               <p className="mt-2 text-sm leading-5 text-foreground/75 md:min-h-20 lg:min-h-15">{fit[planId]}</p>
-              <p className="mt-1 text-sm text-foreground/75">
+              <p className="mt-3 text-sm text-foreground/75">
                 {storeLimit} {storeLimit === 1 ? "store" : "stores"} · {plan.media.storageGb} GB storage
               </p>
               <div aria-live="polite" aria-atomic="true" className="mt-6">

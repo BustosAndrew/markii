@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { badRequest, conflict, pagination, slugify } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { assertGrowthAllowed } from "@/lib/billing/standing-guard";
-import { db, sites } from "@/lib/db";
+import { db, DEFAULT_PAYMENT_PROVIDERS, sites } from "@/lib/db";
 import { serializeSite, serializeSites } from "@/lib/queries";
 import { ownSitesForStaff } from "@/lib/tenancy";
 import { assertNoRedirectedSiteFields, isReservedSiteSlug, siteCreateSchema } from "@/lib/validation";
@@ -72,7 +72,8 @@ export const POST = orgHandler(
     const [row] = await db
       .insert(sites)
       // orgId comes from the session, never the request body (§16).
-      .values({ ...input, slug, orgId })
+      // Written out so a database without migration 0061 still gets card (D58).
+      .values({ ...input, paymentProviders: input.paymentProviders ?? DEFAULT_PAYMENT_PROVIDERS, slug, orgId })
       .returning();
     // No cache invalidation here: a new site cannot carry a custom domain. One is
     // attached afterwards through `domains.connect`, which invalidates its own.

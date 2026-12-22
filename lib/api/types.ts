@@ -63,7 +63,8 @@ export type Site = {
   indexed: boolean;
   agentDiscovery: boolean;
   purchasesEnabled: boolean;
-  paymentProviders: { x402: boolean; stripe: boolean };
+  /** `agentCheckout`: may AI agents complete card checkout for their customers? Absent means yes (D57). */
+  paymentProviders: { x402: boolean; stripe: boolean; agentCheckout?: boolean };
   walletAddress: string | null;
   googleSiteVerification: string | null;
   /** Recovery mail for abandoned carts (§24). Opt-in; false by default. */
