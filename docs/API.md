@@ -787,9 +787,31 @@ category to every site its products land on.
 ```json
 { "createdProducts": [ Product, ... ], "createdCategories": [ Category, ... ],
   "failed": [ { "tempId": "imp_3", "reason": "duplicate slug on site 1" } ],
+  "photos": { "copied": 41,
+              "notCopied": [ { "tempId": "imp_7", "productId": 88, "productName": "Oak Shelf",
+                               "url": "https://old-shop.com/shelf.gif",
+                               "reason": "it is not a PNG, JPG or WebP image" } ] },
+  "extraVariants": [ { "tempId": "imp_1", "count": 2 } ],
   "warnings": [ { "code": "EXTRA_VARIANTS", "message": "2 option combination(s) did not exist…",
-                  "tempIds": ["imp_1"] } ] }
+                  "tempIds": ["imp_1"] },
+                { "code": "PHOTOS_NOT_COPIED", "message": "1 photo could not be copied to Markii…",
+                  "tempIds": ["imp_7"] } ] }
 ```
+
+**Photos are copied into Markii's storage** (2026-12-22, `lib/import-photos.ts`). Until then a
+product kept the source store's image addresses, so closing that store broke every photo. Once the
+products exist, each address outside the org's own storage is fetched through the importer's
+SSRF-checked fetch and stored at `{orgId}/product-photos/{sha256}.{ext}`; the returned products
+already carry the new addresses.
+
+- **A photo never fails an import.** One that cannot be copied keeps its original address and is
+  listed in `photos.notCopied` with a merchant-facing `reason`. Causes: over 5 MB, not a PNG, JPG or
+  WebP (judged on the bytes, not the label), unreachable or private address, storage not configured,
+  or out of time. Shopify images are asked for at 2,048 px wide, so a huge original still fits.
+- **Send a large import in batches.** A request stops starting new photos after 4 minutes and reports
+  the rest. `commitImport` in `lib/api/import.ts` sends 20 products or 60 photos at a time and adds
+  the results together; an API client with a big catalog should do the same.
+- Public images do not count toward the plan's storage allowance (G5), so neither do these.
 
 An allocation may name an existing **`categoryId`** on its site instead of a `categoryTempId`
 (the wizard uses this for the categories it has just created).

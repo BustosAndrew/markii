@@ -87,7 +87,7 @@ const movingStore: Step[] = [
     title: "Bring your products over",
     visual: <ImportVisual />,
     body: "Milo Studio already sells lamps online. The owner can paste a Shopify or WooCommerce store URL or upload a CSV, then review the listings before saving them.",
-    detail: "A store URL brings in up to 1,000 products at a time. Your old store stays open and unchanged while you work.",
+    detail: "Product photos are copied to Markii too. A store URL brings in up to 1,000 products at a time, and your old store stays open and unchanged while you work.",
     link: "Import options",
     href: "/features#selling",
   },
@@ -138,12 +138,12 @@ const movingStore: Step[] = [
     visual: (
       <ChecklistVisual
         caption="Milo Studio’s moving list"
-        done={["Upload product photos to Markii", "Download past orders and customers", "Point the domain at Markii", "Ship open orders from the old store"]}
+        done={["Check that every photo came across", "Download past orders and customers", "Point the domain at Markii", "Ship open orders from the old store"]}
         next="Close the old store"
       />
     ),
     body: "Point your domain at Markii and take new orders here. Ship anything still open from the old store before you close it.",
-    detail: "The import doesn’t include past orders, customer accounts or subscriptions, so download those records first. Imported photos still load from your old store. Upload copies to Markii before you shut it down.",
+    detail: "The import doesn’t include past orders, customer accounts or subscriptions, so download those records first. If any photos couldn’t be copied, the import names the products. Upload those before you shut the old store down.",
     link: "Order management",
     href: "/features#orders",
   },

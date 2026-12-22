@@ -103,6 +103,7 @@ export function CreateWebsiteWizard({
   const [importOpen, setImportOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [importProgress, setImportProgress] = useState<string | null>(null);
 
   const [productName, setProductName] = useState("");
   const [productPrice, setProductPrice] = useState("");
@@ -323,6 +324,11 @@ export function CreateWebsiteWizard({
 
       let importIncomplete = false;
       if (fromImport.length > 0) {
+        const progress = (done: number) =>
+          setImportProgress(
+            `Imported ${done} of ${fromImport.length} products. Copying photos to Markii, so keep this page open.`,
+          );
+        progress(0);
         const result = await commitImport({
           // The staged item, with whatever the draft shows on top of it.
           items: fromImport.map((p) => ({
@@ -339,7 +345,8 @@ export function CreateWebsiteWizard({
             siteId: site.id,
             categoryId: p.categorySlug ? categoryIdBySlug.get(p.categorySlug) : undefined,
           })),
-        });
+        }, { onProgress: progress });
+        setImportProgress(null);
         if (result.failed.length > 0 || result.warnings.length > 0) {
           importIncomplete = true;
           setImportNote([
@@ -391,6 +398,7 @@ export function CreateWebsiteWizard({
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Save failed.");
+      setImportProgress(null);
       setBusy(false);
     }
   }
@@ -791,6 +799,7 @@ export function CreateWebsiteWizard({
         </section>
       ) : null}
 
+      <p role="status" className="text-sm text-muted">{importProgress}</p>
       <FieldError>{error}</FieldError>
 
       <div className="flex justify-between gap-2">

@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Cleanup, Client, createTestStore, signUpMerchant, sql } from "./helpers";
 
@@ -23,7 +24,18 @@ describe("import commit", () => {
     siteSlug = store.slug;
   }, 180_000);
 
-  afterAll(async () => cleanup.run(), 120_000);
+  const bucket = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { persistSession: false },
+  }).storage.from("public-media");
+  const oldStore = `test-old-store-${Date.now()}`;
+
+  afterAll(async () => {
+    for (const folder of [oldStore, `${orgId}/product-photos`]) {
+      const { data } = await bucket.list(folder);
+      if (data?.length) await bucket.remove(data.map((f) => `${folder}/${f.name}`));
+    }
+    await cleanup.run();
+  }, 120_000);
 
   const stamp = Date.now();
 
@@ -216,6 +228,45 @@ describe("import commit", () => {
     expect(res.status).toBe(201);
     expect(res.json.createdProducts).toEqual([]);
     expect(res.json.failed[0].reason).toMatch(/not a currency code/);
+  });
+
+  /**
+   * The point of copying (§5): once imported, the photo must outlive the store it
+   * came from — so the source file is deleted before the copy is read back. The
+   * "old store" is another prefix in our own bucket: a public https address that
+   * is not this org's, without depending on anyone else's server.
+   */
+  it("copies photos so they outlive the old store, and reports the ones it cannot", async () => {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    for (const [name, data] of [["lamp.png", png], ["fake.png", Buffer.from("<svg onload='alert(1)'/>")]] as const) {
+      const { error } = await bucket.upload(`${oldStore}/${name}`, data, { contentType: "image/png" });
+      expect(error).toBeNull();
+    }
+    const at = (name: string) => bucket.getPublicUrl(`${oldStore}/${name}`).data.publicUrl;
+    const inside = "http://localhost:3000/icon.svg";
+
+    const res = await merchant.post("/api/import/commit", {
+      items: [{ tempId: "imp_ph", name: "Photo Lamp", slug: `photo-lamp-${stamp}`, priceCents: 8900, currency: "USD", images: [at("lamp.png"), at("fake.png"), inside] }],
+      categories: [],
+      allocations: [{ tempId: "imp_ph", siteId }],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    const [product] = res.json.createdProducts;
+    const [copied, ...kept] = product.images;
+    expect(copied).toContain(`/${orgId}/product-photos/`);
+    expect(kept).toEqual([at("fake.png"), inside]);
+    expect(res.json.photos.copied).toBe(1);
+    expect(res.json.photos.notCopied.map((p: { url: string }) => p.url)).toEqual(kept);
+    expect(res.json.warnings[0]).toMatchObject({ code: "PHOTOS_NOT_COPIED", tempIds: ["imp_ph"] });
+
+    const [row] = await sql`select images from products where id = ${product.id}`;
+    expect(row.images).toEqual(product.images);
+
+    await bucket.remove([`${oldStore}/lamp.png`]);
+    const photo = await fetch(copied);
+    expect(photo.status).toBe(200);
+    expect(photo.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await photo.arrayBuffer()).equals(png)).toBe(true);
   });
 
   it("parses a CSV in the organization's currency and reports unknown stock", async () => {

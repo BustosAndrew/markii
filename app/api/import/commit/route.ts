@@ -1,9 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { ApiError, slugify } from "@/lib/api";
 import { invokeAction } from "@/lib/actions";
 import { orgHandler } from "@/lib/auth/handler";
 import { categories, db, products, sites, type Category, type Product } from "@/lib/db";
+import { copyPhotos } from "@/lib/import-photos";
+import { extraVariantsWarning, photosNotCopiedWarning, type PhotoNotCopied } from "@/lib/import-warnings";
 import { importableCurrency } from "@/lib/importer";
 import { ownSites } from "@/lib/tenancy";
 import { serializeCategories, serializeProducts, uniqueCategorySlug } from "@/lib/queries";
@@ -19,8 +21,19 @@ import { importCommitSchema } from "@/lib/validation";
  * person committing — audited, permission-checked, standing-checked. The
  * product row itself is still a direct insert, as `POST /api/products` is:
  * product creation has never been a registry action.
+ *
+ * **Photos are copied into the org's own storage** once the products exist, so
+ * the merchant can close the store they came from. Copying comes second on
+ * purpose: a request cut short leaves products with working links, never files
+ * without products.
  */
+
+export const maxDuration = 300;
+/** When copying stops starting new photos, leaving time to finish and answer. */
+const PHOTO_BUDGET_MS = 240_000;
+
 export const POST = orgHandler(async (req, { orgId, session }) => {
+  const deadline = Date.now() + PHOTO_BUDGET_MS;
   const input = importCommitSchema.parse(await req.json());
 
   const itemByTempId = new Map(input.items.map((i) => [i.tempId, i]));
@@ -36,6 +49,7 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
 
   const createdCategories: Category[] = [];
   const createdProducts: Product[] = [];
+  const tempIdOf = new Map<number, string>();
   const failed: { tempId: string; reason: string }[] = [];
   /** Grid combinations the source never sold, created out of stock by the option matrix. */
   const extraVariants: { tempId: string; count: number }[] = [];
@@ -216,6 +230,7 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
       continue;
     }
     createdProducts.push(row);
+    tempIdOf.set(row.id, alloc.tempId);
 
     if (item.options?.length && item.variants?.length) {
       try {
@@ -248,23 +263,38 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
     }
   }
 
+  const copies = await copyPhotos(createdProducts.flatMap((p) => p.images), { orgId, deadline });
+  const notCopied: PhotoNotCopied[] = [];
+  let photosCopied = 0;
+  for (const [i, product] of createdProducts.entries()) {
+    const images = product.images.map((url) => {
+      const copy = copies.get(url);
+      if (!copy) return url;
+      if (copy.ok) {
+        photosCopied++;
+        return copy.url;
+      }
+      notCopied.push({ tempId: tempIdOf.get(product.id)!, productId: product.id, productName: product.name, url, reason: copy.reason });
+      return url;
+    });
+    if (images.every((url, n) => url === product.images[n])) continue;
+    /** Only over the links just written: an edit made while the photos were copying wins. */
+    const [updated] = await db
+      .update(products)
+      .set({ images })
+      .where(and(eq(products.id, product.id), sql`${products.images} = ${JSON.stringify(product.images)}::jsonb`))
+      .returning();
+    if (updated) createdProducts[i] = updated;
+  }
+
   return NextResponse.json(
     {
       createdProducts: await serializeProducts(createdProducts),
       createdCategories: await serializeCategories(createdCategories),
       failed,
-      warnings: extraVariants.length
-        ? [
-            {
-              code: "EXTRA_VARIANTS",
-              message:
-                `${extraVariants.reduce((n, e) => n + e.count, 0)} option combination(s) did not exist ` +
-                "in the source store. They were created with no stock, so they show as sold out — " +
-                "delete them or set stock.",
-              tempIds: extraVariants.map((e) => e.tempId),
-            },
-          ]
-        : [],
+      photos: { copied: photosCopied, notCopied },
+      extraVariants,
+      warnings: [extraVariantsWarning(extraVariants), photosNotCopiedWarning(notCopied)].filter((w) => w !== null),
     },
     { status: 201 },
   );

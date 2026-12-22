@@ -543,6 +543,16 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-22 — imports copy photos into Markii; `commitImport` sends batches (§5)
+
+- **`commitImport(body, { onProgress })`**: the second argument is options now, not `RequestInit`. It
+  sends 20 products or 60 photos per request and resolves to one combined result. Show progress and
+  keep the window open: the import dialog and the store wizard both do.
+- **`ImportCommitResult` gained `photos: { copied, notCopied[] }` and `extraVariants[]`**, and
+  `warnings` can carry `PHOTOS_NOT_COPIED`. Render `warnings[].message` as before.
+- A batch that fails part-way does not throw. Its products are in `failed` as *"may not have been
+  imported"*; running the import again skips anything already in.
+
 ### 🟢 New 2026-12-22 — the sales fee comes out of each sale, and Enterprise (D59) — screens built
 
 Migration 0062 is applied. Types and clients are in `lib/api/billing.ts` and `lib/api/admin.ts`.

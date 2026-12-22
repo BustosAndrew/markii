@@ -60,7 +60,7 @@ function signatureMatches(bytes: Uint8Array, contentType: string): boolean {
   return false;
 }
 
-function sniffType(bytes: Uint8Array): string | null {
+export function sniffType(bytes: Uint8Array): string | null {
   for (const t of Object.keys(ASSET_TYPES)) if (signatureMatches(bytes, t)) return t;
   return null;
 }

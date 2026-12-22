@@ -603,6 +603,9 @@ call (`initialValues`; Woo variations are one request each, 500 per import, all-
 redirects are re-checked hop by hop. **Provenance is stored** (migration 0044, `products.import_*`,
 written only by `/api/import/commit`), and a re-import is recognised by the source's own id —
 **unique per site** since migration 0045, so two racing commits cannot duplicate a product.
+**Photos are copied into the org's storage since 2026-12-22** (`lib/import-photos.ts`): after the
+products exist, through `safeFetch`, typed by their bytes, never failing the import. One that cannot be
+copied keeps its old address and is reported (`PHOTOS_NOT_COPIED`). `commitImport` sends batches.
 
 **The legacy `*Cents` fields are the currency's own minor unit, everywhere, as of 2026-10-29**
 (D50). Checkout always charged `priceCents` that way; display divided by 100 for every currency, so

@@ -56,6 +56,8 @@ export function ImportDialog({
   >([]);
   const [commitWarnings, setCommitWarnings] = useState<ImportWarning[]>([]);
   const [createdCount, setCreatedCount] = useState(0);
+  const [copiedPhotos, setCopiedPhotos] = useState(0);
+  const [progress, setProgress] = useState(0);
 
   const defaultSiteId = String(sites[0]?.id ?? "");
   const alreadyImported = commitFailed.filter((f) =>
@@ -84,6 +86,8 @@ export function ImportDialog({
     setBusy(false);
     setCommitFailed([]);
     setCreatedCount(0);
+    setCopiedPhotos(0);
+    setProgress(0);
   }
 
   function handleClose() {
@@ -145,6 +149,7 @@ export function ImportDialog({
     }
     setBusy(true);
     setError(null);
+    setProgress(0);
     try {
       const catNameToTemp = new Map(
         categories.map((c) => [c.name.toLowerCase(), c.tempId]),
@@ -168,14 +173,11 @@ export function ImportDialog({
         });
       }
 
-      const result = await commitImport({
-        items,
-        categories,
-        allocations,
-      });
+      const result = await commitImport({ items, categories, allocations }, { onProgress: setProgress });
       setCommitFailed(result.failed ?? []);
       setCommitWarnings(result.warnings ?? []);
       setCreatedCount(result.createdProducts.length);
+      setCopiedPhotos(result.photos.copied);
       setStep("done");
       router.refresh();
     } catch (err) {
@@ -193,6 +195,7 @@ export function ImportDialog({
         type="button"
         className="absolute inset-0 bg-foreground/25 backdrop-blur-[2px]"
         aria-label="Close import dialog"
+        disabled={busy}
         onClick={handleClose}
       />
       <div
@@ -443,6 +446,9 @@ export function ImportDialog({
                 </p>
                 <p className="mt-1 text-sm text-muted">
                   They are live in your inventory and ready to assign or edit.
+                  {copiedPhotos > 0
+                    ? ` ${copiedPhotos} ${copiedPhotos === 1 ? "photo was" : "photos were"} copied to Markii.`
+                    : ""}
                 </p>
               </div>
               {alreadyImported.length > 0 ? (
@@ -484,7 +490,12 @@ export function ImportDialog({
           <FieldError>{error}</FieldError>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border px-6 py-4">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-4">
+          <p role="status" className="mr-auto text-sm text-muted">
+            {busy && step === "allocate"
+              ? `Imported ${progress} of ${items.length}. Copying photos to Markii, so keep this window open.`
+              : ""}
+          </p>
           <Button variant="secondary" onClick={handleClose} disabled={busy}>
             {step === "done" ? "Close" : "Cancel"}
           </Button>
@@ -493,7 +504,7 @@ export function ImportDialog({
               onClick={() => void runCommit()}
               disabled={busy || sites.length === 0 || !allocationsReady}
             >
-              {busy ? "Committing…" : "Commit import"}
+              {busy ? "Importing…" : "Commit import"}
             </Button>
           ) : null}
           {step === "done" ? (

@@ -169,6 +169,7 @@ You can import a catalog from a CSV file, a Shopify or WooCommerce store, or a s
 - Shopify products keep all their variants (sizes, colours) with their own prices and SKUs. Option combinations the original store never sold are created too, with no stock.
 - WooCommerce products keep their variations too, up to 500 variations per import. A product whose variations cannot all be read — or that uses WooCommerce's "any" option value — comes in as the base product, and the import names it.
 - Stock counts usually are not published by the source store, so those products come in at 0 and cannot be bought until you set the real quantity. The import tells you which ones.
+- Product photos are copied to Markii, so they keep working after the old store closes. A photo that cannot be copied (over 5 MB, or not a PNG, JPG or WebP) keeps loading from the old store, and the import names the product so you can upload it yourself.
 - Prices keep the source store's currency, including currencies without decimal places such as yen. A price more precise than its currency allows is not rounded; that product is listed as not imported.
 - Up to 1,000 products per store import; for more, use a CSV export.
 - Running the same store import again skips products it already brought in, even if they were renamed at the source.

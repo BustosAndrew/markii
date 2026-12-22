@@ -35,5 +35,5 @@ it("tells a moving merchant what the import does not bring", () => {
   window.history.replaceState(null, "", "/overview?store=moving");
   render(<OverviewPage />);
   expect(screen.getByText(/doesn’t include past orders, customer accounts or subscriptions/)).toBeTruthy();
-  expect(screen.getByText(/photos still load from your old store/)).toBeTruthy();
+  expect(screen.getByText(/If any photos couldn’t be copied/)).toBeTruthy();
 });

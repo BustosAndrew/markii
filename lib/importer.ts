@@ -447,13 +447,13 @@ const MAX_REDIRECTS = 3;
  * `Location`. DNS rebinding between the check and the connection remains a
  * residual risk, as it is for any check-then-connect.
  */
-async function safeFetch(raw: string): Promise<Response | null> {
+export async function safeFetch(raw: string, headers: Record<string, string> = {}): Promise<Response | null> {
   let current = raw;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     try {
       await assertPublicUrl(current);
       const res = await fetch(current, {
-        headers: FETCH_HEADERS,
+        headers: { ...FETCH_HEADERS, ...headers },
         redirect: "manual",
         signal: AbortSignal.timeout(10_000),
       });
@@ -830,7 +830,7 @@ export function fromWoo(
 }
 
 /** `fn` over `inputs`, at most `limit` at a time, results in input order. */
-async function mapLimit<T, R>(inputs: T[], limit: number, fn: (input: T) => Promise<R>): Promise<R[]> {
+export async function mapLimit<T, R>(inputs: T[], limit: number, fn: (input: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(inputs.length);
   let next = 0;
   async function worker() {

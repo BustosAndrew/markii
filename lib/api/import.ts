@@ -1,5 +1,6 @@
 import { apiFetch, apiPost } from "./client";
-import type { Category, Product } from "./types";
+import { ApiClientError, type Category, type Product } from "./types";
+import { extraVariantsWarning, photosNotCopiedWarning, type PhotoNotCopied } from "../import-warnings";
 
 export type ImportedVariant = {
   title: string;
@@ -46,7 +47,8 @@ export type ImportWarning = {
     | "VARIANTS_NOT_IMPORTED"
     | "IMAGES_TRUNCATED"
     | "CURRENCY_ASSUMED"
-    | "EXTRA_VARIANTS";
+    | "EXTRA_VARIANTS"
+    | "PHOTOS_NOT_COPIED";
   /** Merchant-facing copy. Render verbatim. */
   message: string;
   tempIds?: string[];
@@ -83,7 +85,11 @@ export type ImportCommitResult = {
   createdCategories: Category[];
   /** Includes "the product was created, but its variants were not" — not only skips. */
   failed: { tempId: string; reason: string }[];
-  /** `EXTRA_VARIANTS`: grid combinations the source never sold, created out of stock. */
+  /** Photos now in Markii's storage, and the ones still loading from where they came from. */
+  photos: { copied: number; notCopied: PhotoNotCopied[] };
+  /** Per item, how many option combinations the source never sold. */
+  extraVariants: { tempId: string; count: number }[];
+  /** `EXTRA_VARIANTS` and `PHOTOS_NOT_COPIED`, in words, from the two fields above. */
   warnings: ImportWarning[];
 };
 
@@ -101,13 +107,89 @@ export async function importFromCsv(file: File, init?: RequestInit) {
   });
 }
 
-export function commitImport(
-  body: {
-    items: ImportedItem[];
-    categories: ImportedCategory[];
-    allocations: ImportAllocation[];
-  },
-  init?: RequestInit,
-) {
-  return apiPost<ImportCommitResult>("/api/import/commit", body, init);
+export type ImportCommitBody = {
+  items: ImportedItem[];
+  categories: ImportedCategory[];
+  allocations: ImportAllocation[];
+};
+
+/** What one request carries: few enough photos to copy well inside its time limit. */
+const BATCH_PRODUCTS = 20;
+const BATCH_PHOTOS = 60;
+
+export function importBatches(items: ImportedItem[]): ImportedItem[][] {
+  const batches: ImportedItem[][] = [];
+  let photos = 0;
+  for (const item of items) {
+    const n = item.images?.length ?? 0;
+    const last = batches.at(-1);
+    if (last && last.length < BATCH_PRODUCTS && photos + n <= BATCH_PHOTOS) {
+      last.push(item);
+      photos += n;
+    } else {
+      batches.push([item]);
+      photos = n;
+    }
+  }
+  return batches;
+}
+
+/**
+ * Commits an import, **a batch at a time**: the server copies every photo before
+ * it answers, so a whole catalog in one request would run past its time limit.
+ * Resolves to one result, as if it had been one request.
+ *
+ * Only a failure of the first batch throws. After that some products exist, so
+ * the rest are listed in `failed`, and running the import again skips what is
+ * already in.
+ */
+export async function commitImport(
+  body: ImportCommitBody,
+  opts: { onProgress?: (done: number, total: number) => void } = {},
+): Promise<ImportCommitResult> {
+  const itemIds = new Set(body.items.map((i) => i.tempId));
+  const categoryAllocations = body.allocations.filter((a) => !itemIds.has(a.tempId));
+  const batches = importBatches(body.items);
+  if (batches.length === 0) batches.push([]);
+
+  const all: ImportCommitResult = {
+    createdProducts: [],
+    createdCategories: [],
+    failed: [],
+    photos: { copied: 0, notCopied: [] },
+    extraVariants: [],
+    warnings: [],
+  };
+  let done = 0;
+  for (const [i, items] of batches.entries()) {
+    const ids = new Set(items.map((item) => item.tempId));
+    try {
+      const part = await apiPost<ImportCommitResult>("/api/import/commit", {
+        items,
+        // Every time: an item may name a category no earlier batch created on its site.
+        categories: body.categories,
+        allocations: [...(i === 0 ? categoryAllocations : []), ...body.allocations.filter((a) => ids.has(a.tempId))],
+      });
+      all.createdProducts.push(...part.createdProducts);
+      all.createdCategories.push(...part.createdCategories);
+      all.failed.push(...part.failed);
+      all.photos.copied += part.photos.copied;
+      all.photos.notCopied.push(...part.photos.notCopied);
+      all.extraVariants.push(...part.extraVariants);
+    } catch (err) {
+      if (i === 0) throw err;
+      const why = err instanceof ApiClientError ? err.message : "the connection was lost.";
+      all.failed.push(
+        ...batches.slice(i).flat().map((item) => ({
+          tempId: item.tempId,
+          reason: `${item.name} may not have been imported: ${why} Run the import again; anything already here is skipped.`,
+        })),
+      );
+      break;
+    }
+    done += items.length;
+    opts.onProgress?.(done, body.items.length);
+  }
+  all.warnings = [extraVariantsWarning(all.extraVariants), photosNotCopiedWarning(all.photos.notCopied)].filter((w) => w !== null);
+  return all;
 }
