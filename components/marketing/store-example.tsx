@@ -2,14 +2,12 @@ import Image from "next/image";
 import { productStructuredData } from "@markii/renderer/structured-data";
 import { formatMinor } from "@markii/renderer/money";
 // Local crops under the Unsplash License: images.unsplash.com/photo-1643122966676-29e8597257f7,
-// and in builder-example.tsx photo-1624479163091-3c000402218d and photo-1554057009-6798cb3d4a04.
+// and photo-1554057009-6798cb3d4a04 for the single lit candle.
+import candleBatch from "./candle-batch.webp";
 import candle from "./candle.webp";
-import ceramics from "./ceramics.webp";
 import coffee from "./coffee.webp";
 import { Lamp } from "./lamp";
-import landscape from "./landscape.webp";
 import { SaleStory } from "./sale-story";
-import { SalesExample } from "./sales-example";
 import { ProductPreview, ThemePreview } from "./store-preview";
 
 // Keep the example out of the page's own structured metadata. The agent view
@@ -42,14 +40,6 @@ export const exampleCoffee = {
   ],
 };
 
-export const exampleBowls = {
-  store: "Field Clay",
-  name: "Stoneware bowls",
-  option: "Set of four",
-  currency: "USD",
-  priceMinor: 6400,
-};
-
 export const exampleCandle = {
   store: "Elm Street Candles",
   name: "Amber soy candle",
@@ -73,14 +63,15 @@ export function CandlePhoto({ thumbnail = false }: { thumbnail?: boolean }) {
   );
 }
 
-export function BowlsPhoto() {
+export function CandleBatchPhoto() {
   return (
     <Image
-      src={ceramics}
+      src={candleBatch}
       width={1080}
       height={720}
       unoptimized
-      alt="Stoneware bowls and cups in neutral glazes"
+      loading="eager"
+      alt="Rows of freshly poured candles waiting to have their wicks trimmed"
       className="block h-full w-full object-cover"
     />
   );
@@ -95,19 +86,6 @@ export function CoffeePhoto() {
       unoptimized
       alt="Three kraft coffee bags on a walnut counter with roasted beans"
       className="block h-full w-full object-cover"
-    />
-  );
-}
-
-function PrintPhoto() {
-  return (
-    <Image
-      src={landscape}
-      width={1080}
-      height={720}
-      unoptimized
-      alt=""
-      className="block aspect-[3/2] h-full w-full object-cover"
     />
   );
 }
@@ -137,20 +115,6 @@ export function LampStory() {
   return <SaleStory name={exampleLamp.name} currency={exampleLamp.currency} finishes={[cherry, olive]} />;
 }
 
-export function PrintSales({ initialQuantity }: { initialQuantity: number }) {
-  return (
-    <SalesExample
-      name="Harbor lake print"
-      option="Physical print · 12 × 18 in"
-      priceMinor={8900}
-      currency="USD"
-      initialQuantity={initialQuantity}
-      photo={<PrintPhoto />}
-      quantityLabel="Prints sold this month"
-    />
-  );
-}
-
 export function LampExample() {
   const variants = listingVariants(exampleLamp, "Milo", "https://milo.example");
   if (!variants) return null;
@@ -173,22 +137,4 @@ export function LampThemes() {
 export function CandleThemes() {
   const { store, name, option, priceMinor, currency } = exampleCandle;
   return <ThemePreview store={store} name={name} price={formatMinor(priceMinor, currency)} option={option} photo={<CandlePhoto />} />;
-}
-
-export function BowlThemes() {
-  const { store, name, option, priceMinor, currency } = exampleBowls;
-  return <ThemePreview store={store} name={name} price={formatMinor(priceMinor, currency)} option={option} photo={<BowlsPhoto />} />;
-}
-
-export function CoffeeExample() {
-  const variants = listingVariants(exampleCoffee, "Ridge Roasters", "https://ridgeroasters.example");
-  if (!variants) return null;
-  return (
-    <ProductPreview
-      name={exampleCoffee.name}
-      variants={variants}
-      photo={<CoffeePhoto />}
-      optionGroup="Choose a bag size"
-    />
-  );
 }

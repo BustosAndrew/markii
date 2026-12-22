@@ -52,7 +52,7 @@ function useSignedIn() {
   return signedIn;
 }
 
-function Navigation({ pathname }: { pathname: string }) {
+function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolean }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [featuresOpen, setFeaturesOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -153,6 +153,11 @@ function Navigation({ pathname }: { pathname: string }) {
             </Link>
           </li>
         ))}
+        {!signedIn && (
+          <li className="sm:hidden">
+            <Link href="/sign-in" onClick={close} className={navItem}>Sign in</Link>
+          </li>
+        )}
       </ul>
     </div>
   );
@@ -171,7 +176,12 @@ export function MarketingHeader() {
           </span>
         </Link>
 
-        <Navigation key={pathname} pathname={pathname} />
+        <Navigation key={pathname} pathname={pathname} signedIn={signedIn} />
+        {!signedIn && (
+          <Link href="/sign-in" className="flex min-h-11 shrink-0 items-center px-3 text-sm font-medium text-foreground/75 hover:text-foreground max-md:hidden">
+            Sign in
+          </Link>
+        )}
         <ButtonLink
           href={signedIn ? "/dashboard" : "/sign-up"}
           className="ml-auto shrink-0 gap-1.5 rounded-full px-3 py-2.5 sm:ml-0 md:px-5"

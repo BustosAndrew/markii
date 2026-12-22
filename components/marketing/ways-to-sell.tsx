@@ -9,21 +9,21 @@ import cooking from "./cooking.webp"; // images.unsplash.com/photo-1556910103-1c
 const examples = [
   {
     title: "Physical products",
-    detail: "Sell clothing, handmade ceramics or fresh-roasted coffee. Set prices and inventory by size, color or blend, then add tracking when you ship.",
+    detail: "Clothing, ceramics or coffee. Set a price and stock count for each size or color.",
     photo: apparel,
     link: "Products and inventory",
     href: "/features#selling",
   },
   {
     title: "Digital downloads",
-    detail: "Sell printable art, design templates, photo presets or music. Markii emails buyers a private download link after payment. You set the expiry and download limit.",
+    detail: "Art, templates or music. Buyers get a private download link by email after they pay.",
     photo: landscape,
     link: "File delivery",
     href: "/features#digital",
   },
   {
     title: "Paid memberships",
-    detail: "Share cooking lessons, fitness programs or drawing tutorials with members. Sell access once or offer monthly and yearly subscriptions through Stripe.",
+    detail: "Lessons, programs or a private blog. Charge once, monthly or yearly.",
     photo: cooking,
     link: "Memberships",
     href: "/features#digital",

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { decimalMinor, formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
 import { computeThresholdFee } from "@/lib/billing/fees";
 import { planCatalog } from "@/lib/plans";
+import { planPrice } from "./price";
 
 const plans = planCatalog();
 const kinds = ["physical", "digital"] as const;
@@ -46,7 +47,7 @@ export function FeeEstimate({ physicalMinor, digitalMinor }: { physicalMinor: nu
           </button>
         ))}
       </div>
-      <p className="mb-4 text-sm text-foreground/75">Separate thresholds of {money(plan.gmvThresholdMinor)} each.</p>
+      <p className="mb-4 text-sm text-foreground/75">Separate thresholds of {planPrice(plan.gmvThresholdMinor)} each.</p>
       {lines.map(({ kind, fee, rate }) => (
         <div key={kind} className="mt-4 text-sm">
           <label className="block font-medium">

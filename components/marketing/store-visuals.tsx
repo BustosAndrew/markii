@@ -1,10 +1,8 @@
-import Image from "next/image";
-import { ArrowRight, Bot, Check, CreditCard, FileSpreadsheet, Globe, LockKeyhole, Search } from "lucide-react";
+import { ArrowRight, Bot, Check, CreditCard, FileSpreadsheet, Globe, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatMinor } from "@markii/renderer/money";
 import { Lamp } from "./lamp";
-import landscape from "./landscape.webp";
-import { BowlsPhoto, BowlThemes, CandlePhoto, CoffeePhoto, exampleBowls, exampleCandle, exampleCoffee, exampleLamp, LampExample } from "./store-example";
+import { CandlePhoto, exampleCandle, exampleLamp } from "./store-example";
 
 const [cherry] = exampleLamp.variants;
 const money = (minor: number) => formatMinor(minor, exampleLamp.currency);
@@ -115,36 +113,6 @@ export function VariantsVisual() {
   );
 }
 
-function SizesVisual() {
-  return (
-    <figure className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-md">
-      <div className="aspect-video"><CoffeePhoto /></div>
-      <figcaption className="px-5 pt-4 text-sm font-medium">Example inventory · {exampleCoffee.name}</figcaption>
-      <dl className="divide-y divide-border px-5 pb-2 text-sm">
-        {exampleCoffee.variants.map(({ title, priceMinor, available }) => (
-          <div key={title} className="flex gap-4 py-3">
-            <dt className="flex-1 font-medium">{title}</dt>
-            <dd className="text-foreground/75">{available} in stock</dd>
-            <dd className="w-16 text-right tabular-nums">{money(priceMinor)}</dd>
-          </div>
-        ))}
-      </dl>
-    </figure>
-  );
-}
-
-function DownloadVisual() {
-  return (
-    <figure className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-md">
-      <Image src={landscape} alt="" width={1080} height={720} unoptimized className="aspect-video w-full object-cover" />
-      <figcaption className="flex items-center gap-3 p-5">
-        <LockKeyhole size={19} />
-        <div className="text-sm"><p className="font-medium">Landscape photo presets.zip</p><p className="text-foreground/75">Example private download</p></div>
-      </figcaption>
-    </figure>
-  );
-}
-
 export const lampSale = {
   name: exampleLamp.name,
   option: cherry.title,
@@ -225,12 +193,3 @@ export function DiscoveryVisual({ query, name, option, priceMinor, photo }: {
     </figure>
   );
 }
-
-export const featureVisuals = {
-  storefront: <BowlThemes />,
-  selling: <SizesVisual />,
-  digital: <DownloadVisual />,
-  checkout: <PaymentVisual {...exampleBowls} photo={<BowlsPhoto />} />,
-  orders: <ShippingVisual store="Ridge Roasters" priceMinor={exampleCoffee.variants[1].priceMinor} />,
-  agents: <LampExample />,
-};

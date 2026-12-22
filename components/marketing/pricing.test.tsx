@@ -1,28 +1,23 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { formatMinor } from "@markii/renderer/money";
 import { expectedUnitAmountMinor } from "@/lib/billing/price-catalog";
 import { planCatalog } from "@/lib/plans";
+import { planPrice } from "./price";
 import { chapters, cues, duration, storyFrame } from "./story-timeline";
 import Home from "@/app/(platform)/(marketing)/page";
 import FeaturesPage from "@/app/(platform)/(marketing)/features/page";
-import OverviewPage from "@/app/(platform)/(marketing)/overview/page";
 import PricingPage from "@/app/(platform)/(marketing)/pricing/page";
 
 afterEach(cleanup);
 
-it.each([
-  [Home, /Build a homepage for my cooking membership/],
-  [FeaturesPage, /Build a homepage for my lamp collection/],
-  [OverviewPage, /Build a homepage for my candle shop/],
-] as const)("offers manual design first and both optional AI examples on %s", (Page, scratchPrompt) => {
-  render(<Page />);
+it("offers manual design first and both optional AI examples", () => {
+  render(<Home />);
   const choices = within(screen.getByRole("group", { name: "Example starting point" }));
   expect(choices.getByRole("button", { name: "By hand" }).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(choices.getByRole("button", { name: "AI + template" }));
   expect(screen.getByText(/Adapt the Studio template/)).toBeTruthy();
   fireEvent.click(choices.getByRole("button", { name: "AI from scratch" }));
-  expect(screen.getByText(scratchPrompt)).toBeTruthy();
+  expect(screen.getByText(/Build a homepage for my cooking membership/)).toBeTruthy();
   fireEvent.click(choices.getByRole("button", { name: "By hand" }));
   expect(screen.getByText(/No AI required/)).toBeTruthy();
 });
@@ -98,18 +93,35 @@ it("estimates the two sales fees independently and withholds a total for invalid
   expect(screen.getByText("—")).toBeTruthy();
 });
 
-it("labels example sales and charges only for the portion above Starter’s threshold", () => {
+it("explains AI shopping without technical detail, which only the developer section shows", () => {
+  const { container, unmount } = render(<Home />);
+  expect(screen.getByText("Review and pay $42.00")).toBeTruthy();
+  expect(container.textContent).not.toMatch(/llms\.txt|structured data|schema\.org|\bAPI\b/i);
+  unmount();
+
+  const features = render(<FeaturesPage />).container;
+  for (const section of features.querySelectorAll("section")) {
+    if (section.id !== "developers") expect(section.textContent).not.toMatch(/llms\.txt|structured data|x402|\bAPI\b/i);
+  }
+  expect(within(features.querySelector<HTMLElement>("#developers")!).getByRole("button", { name: "AI agent" })).toBeTruthy();
+});
+
+it("gives every section in the features menu somewhere to land", () => {
+  const { container } = render(<FeaturesPage />);
+  const links = within(screen.getByRole("navigation", { name: "Jump to a feature" })).getAllByRole("link");
+  expect(links).toHaveLength(7);
+  for (const link of links) expect(container.querySelector(link.getAttribute("href")!)).toBeTruthy();
+});
+
+/** Markii does no fulfillment, so the steps a merchant does themselves must say so. */
+it("says who does each delivery step and shows any step on request", () => {
   render(<Home />);
-  const example = within(screen.getByText("Example sales · Starter plan").closest("figure")!);
-  expect(example.getByText(/Illustrative sales, not profit/)).toBeTruthy();
-  expect(example.getByText("Harbor lake print")).toBeTruthy();
-  expect(example.getByText("$89.00")).toBeTruthy();
-  fireEvent.click(example.getByRole("button", { name: "10" }));
-  expect(example.getByText("$890.00")).toBeTruthy();
-  expect(example.getByText("Markii sales fee (1.5% on $0.00)").nextElementSibling?.textContent).toBe("$0.00");
-  fireEvent.click(example.getByRole("button", { name: "12" }));
-  expect(example.getByText("$1,068.00")).toBeTruthy();
-  expect(example.getByText("Markii sales fee (1.5% on $68.00)").nextElementSibling?.textContent).toBe("$1.02");
+  const pack = screen.getByRole("button", { name: /^Pack it/ });
+  expect(pack.textContent).toMatch(/^Pack itYou/);
+  fireEvent.click(pack);
+  expect(pack.getAttribute("aria-current")).toBe("step");
+  expect(screen.getByRole("button", { name: /^An order comes in/ }).getAttribute("aria-current")).toBeNull();
+  expect(screen.getByRole("button", { name: "Play the delivery animation" })).toBeTruthy();
 });
 
 it("offers Enterprise by contact, with no price of its own", () => {
@@ -127,16 +139,20 @@ it("distinguishes the monthly equivalent from the actual annual charge on every 
   for (const [index, plan] of plans.entries()) {
     const card = within(articles[index]);
     const annual = expectedUnitAmountMinor(plan.planId, "year");
-    expect(card.getByText(formatMinor(plan.annualPerMonthMinor, "USD"))).toBeTruthy();
-    expect(card.getByText(`${formatMinor(annual, "USD")} billed yearly`)).toBeTruthy();
+    expect(card.getByText(planPrice(plan.annualPerMonthMinor))).toBeTruthy();
+    expect(card.getByText(`${planPrice(annual)} billed yearly`)).toBeTruthy();
   }
   fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
   expect(screen.queryByText(/billed yearly/)).toBeNull();
   for (const [index, plan] of plans.entries()) {
     const card = within(articles[index]);
-    expect(card.getByText(formatMinor(plan.monthlyPriceMinor, "USD"))).toBeTruthy();
-    expect(card.getByText(formatMinor(plan.gmvThresholdMinor, "USD"))).toBeTruthy();
+    expect(card.getByText(planPrice(plan.monthlyPriceMinor))).toBeTruthy();
+    expect(card.getByText(new RegExp(`^\\${planPrice(plan.gmvThresholdMinor)}`))).toBeTruthy();
   }
+  // Phones get one shared table instead of the cards; it must quote the same prices.
+  const table = within(screen.getByRole("table", { name: "Compare plans" }));
+  for (const plan of plans) expect(table.getByText(planPrice(plan.monthlyPriceMinor))).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Yearly" }));
-  expect(screen.getAllByText(/billed yearly/)).toHaveLength(plans.length);
+  for (const plan of plans) expect(table.getByText(planPrice(expectedUnitAmountMinor(plan.planId, "year")))).toBeTruthy();
+  expect(screen.getAllByText(/^\$.* billed yearly$/)).toHaveLength(plans.length);
 });

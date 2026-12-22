@@ -109,14 +109,16 @@ function Lines({ order }: { order: OrderDetail }) {
   }
 
   return (
-    <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface shadow-[var(--shadow-sm)]">
-      <table className="w-full min-w-[42rem] text-left text-sm">
+    /* Folds to its own width: beside the order's sidebar there may be only 25rem, and the total must
+       stay in sight. The two counts then sit under the item. */
+    <div className="@container overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface shadow-[var(--shadow-sm)]">
+      <table className="w-full text-left text-sm">
         <thead className="text-muted">
           <tr className="border-b border-border">
             <th className="px-4 py-3 font-medium">Item</th>
             <th className="px-4 py-3 font-medium">Qty</th>
-            <th className="px-4 py-3 font-medium">Refundable</th>
-            <th className="px-4 py-3 font-medium">To ship</th>
+            <th className="hidden px-4 py-3 font-medium @xl:table-cell">Refundable</th>
+            <th className="hidden px-4 py-3 font-medium @xl:table-cell">To ship</th>
             <th className="px-4 py-3 text-right font-medium">Total</th>
           </tr>
         </thead>
@@ -124,11 +126,11 @@ function Lines({ order }: { order: OrderDetail }) {
           {order.lines.map((line) => (
             <tr key={line.id} className="border-b border-border last:border-0">
               <td className="px-4 py-3">
-                <div className="font-medium text-foreground">{line.title}</div>
+                <div className="font-medium text-foreground wrap-anywhere">{line.title}</div>
                 {line.variantTitle ? (
                   <div className="text-xs text-muted">{line.variantTitle}</div>
                 ) : null}
-                {line.sku ? <div className="text-xs text-muted">SKU {line.sku}</div> : null}
+                {line.sku ? <div className="text-xs text-muted wrap-anywhere">SKU {line.sku}</div> : null}
                 {line.addOns.length > 0 ? (
                   <ul className="mt-1 text-xs text-muted">
                     {line.addOns.map((a) => (
@@ -138,15 +140,19 @@ function Lines({ order }: { order: OrderDetail }) {
                     ))}
                   </ul>
                 ) : null}
+                <div className="mt-1 text-xs text-muted @xl:hidden">
+                  {line.quantityUnfulfilled} to ship · {line.quantityRefundable} refundable
+                  {line.quantityRefunded > 0 ? ` · ${line.quantityRefunded} refunded` : null}
+                </div>
               </td>
               <td className="px-4 py-3 tabular-nums text-foreground">{line.quantity}</td>
-              <td className="px-4 py-3 tabular-nums text-muted">
+              <td className="hidden px-4 py-3 tabular-nums text-muted @xl:table-cell">
                 {line.quantityRefundable}
                 {line.quantityRefunded > 0 ? (
                   <span className="ml-1 text-xs">({line.quantityRefunded} refunded)</span>
                 ) : null}
               </td>
-              <td className="px-4 py-3 tabular-nums text-muted">{line.quantityUnfulfilled}</td>
+              <td className="hidden px-4 py-3 tabular-nums text-muted @xl:table-cell">{line.quantityUnfulfilled}</td>
               <td className="px-4 py-3 text-right tabular-nums text-foreground">
                 {formatMinor(line.totalMinor, currency)}
               </td>

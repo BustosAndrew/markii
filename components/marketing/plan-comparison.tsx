@@ -2,19 +2,49 @@
 
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { formatMinor } from "@markii/renderer/money";
 import { ButtonLink } from "@/components/ui/button";
 import { expectedUnitAmountMinor, type BillingInterval } from "@/lib/billing/price-catalog";
 import { planCatalog } from "@/lib/plans";
+import { feePercent, planNames, planPrice } from "./price";
 
 const plans = planCatalog();
-const names = { starter: "Starter", growth: "Growth", scale: "Scale" };
 const fit = {
   starter: "For launching your first shop or selling a small catalog.",
   growth: "For established sellers adding a second brand or selling at higher volumes.",
   scale: "For teams running several stores or managing a large library of digital products.",
 };
-const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
+
+/** On a phone three tall cards can't be compared, so the plans share one short table. */
+function PhonePlans({ yearly }: { yearly: boolean }) {
+  const rows: [string, (plan: (typeof plans)[number]) => string][] = [
+    [yearly ? "Price per month, billed yearly" : "Price per month", (p) => planPrice(yearly ? p.annualPerMonthMinor : p.monthlyPriceMinor)],
+    ...(yearly ? [["Yearly total", (p) => planPrice(expectedUnitAmountMinor(p.planId, "year"))] as [string, (plan: (typeof plans)[number]) => string]] : []),
+    ["Stores", (p) => String(p.storeLimit)],
+    ["Storage", (p) => `${p.media.storageGb} GB`],
+    ["No sales fee until (12 months)*", (p) => planPrice(p.gmvThresholdMinor)],
+    ["Fee above it, physical goods", (p) => feePercent(p.overageRateBps.physical)],
+    ["Fee above it, digital and memberships", (p) => feePercent(p.overageRateBps.digital)],
+  ];
+  return (
+    <div className="mt-7 rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-md md:hidden">
+      <table className="w-full table-fixed text-left">
+        <caption className="sr-only">Compare plans</caption>
+        <thead>
+          <tr>{plans.map(({ planId }) => <th key={planId} scope="col" className="pb-3 text-lg font-semibold tracking-tight">{planNames[planId]}</th>)}</tr>
+        </thead>
+        {rows.map(([label, value], index) => (
+          <tbody key={label} className="border-t border-border">
+            <tr><th scope="rowgroup" colSpan={3} className="pt-3 text-sm font-normal text-foreground/75">{label}</th></tr>
+            <tr>{plans.map((plan) => <td key={plan.planId} className={index === 0 ? "pb-3 text-2xl font-semibold tracking-tight" : "pb-3 font-medium"}>{value(plan)}</td>)}</tr>
+          </tbody>
+        ))}
+      </table>
+      <p className="border-t border-border pt-3 text-sm leading-6 text-foreground/75">*Physical and digital sales are counted separately, each with its own limit.</p>
+      <ButtonLink href="/sign-up" className="mt-4 w-full py-3">Start free <ArrowRight size={16} /></ButtonLink>
+      <p className="mt-2 text-center text-sm text-foreground/75">You choose a plan later.</p>
+    </div>
+  );
+}
 
 export function PlanComparison() {
   const [interval, setInterval] = useState<BillingInterval>("year");
@@ -34,46 +64,47 @@ export function PlanComparison() {
           </button>
         ))}
       </div>
-      <div className="mt-8 grid divide-y divide-border overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-md md:grid-cols-3 md:divide-x md:divide-y-0">
+      <PhonePlans yearly={yearly} />
+      <div className="mt-8 grid divide-y divide-border overflow-hidden max-md:hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-md md:grid-cols-3 md:divide-x md:divide-y-0">
         {plans.map((plan) => {
           const { planId, storeLimit, overageRateBps } = plan;
           const price = yearly ? plan.annualPerMonthMinor : plan.monthlyPriceMinor;
           const annual = expectedUnitAmountMinor(planId, "year");
           return (
             <article key={planId} className="flex flex-col p-6 md:p-5 lg:p-8">
-              <h2 className="text-xl font-semibold tracking-tight">{names[planId]}</h2>
+              <h2 className="text-xl font-semibold tracking-tight">{planNames[planId]}</h2>
               <p className="mt-2 text-sm leading-5 text-foreground/75 md:min-h-20 lg:min-h-15">{fit[planId]}</p>
               <p className="mt-3 text-sm text-foreground/75">
                 {storeLimit} {storeLimit === 1 ? "store" : "stores"} · {plan.media.storageGb} GB storage
               </p>
               <div aria-live="polite" aria-atomic="true" className="mt-6">
                 <p className="flex flex-wrap items-baseline gap-x-1.5">
-                  <span className="text-4xl font-semibold tracking-[-0.04em] lg:text-[2.75rem]">{formatMinor(price, "USD")}</span>
+                  <span className="text-4xl font-semibold tracking-[-0.04em] lg:text-[2.75rem]">{planPrice(price)}</span>
                   <span className="text-sm text-foreground/75">/ month</span>
                 </p>
                 <p className="mt-2 text-sm text-foreground/75">
-                  {yearly ? `${formatMinor(annual, "USD")} billed yearly` : "Billed monthly"}
+                  {yearly ? `${planPrice(annual)} billed yearly` : "Billed monthly"}
                 </p>
               </div>
               <div className="my-6 flex-1 border-t border-border pt-5 text-sm leading-6">
                 <p className="text-foreground/75">12-month sales thresholds</p>
                 <p className="text-lg font-semibold tracking-tight">
-                  <span>{formatMinor(plan.gmvThresholdMinor, "USD")}</span> each
+                  <span>{planPrice(plan.gmvThresholdMinor)}</span> each
                 </p>
                 <p className="text-foreground/75">Physical and digital sales count separately.</p>
                 <p className="mt-4 font-medium">Fee above each threshold</p>
                 <dl className="mt-1 space-y-1">
                   <div className="flex justify-between gap-2">
                     <dt>Physical goods</dt>
-                    <dd className="font-medium">{percent.format(overageRateBps.physical / 10_000)}</dd>
+                    <dd className="font-medium">{feePercent(overageRateBps.physical)}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt>Digital, incl. memberships</dt>
-                    <dd className="font-medium">{percent.format(overageRateBps.digital / 10_000)}</dd>
+                    <dd className="font-medium">{feePercent(overageRateBps.digital)}</dd>
                   </div>
                 </dl>
               </div>
-              <ButtonLink href="/sign-up" variant={planId === "growth" ? "primary" : "secondary"} className="py-3">
+              <ButtonLink href="/sign-up" variant="secondary" className="py-3">
                 Start free <ArrowRight size={16} />
               </ButtonLink>
             </article>

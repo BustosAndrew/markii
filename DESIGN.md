@@ -151,9 +151,11 @@ Home, overview, features, pricing, and contact. Same tokens as the dashboard, wi
 more space. Shared pieces live in `components/marketing/`.
 
 - **Hero:** the product leads, not the logo. Home pairs the headline with an animated example sale
-  (`sale-story.tsx`), overview with a theme switcher, and features with the store builder example;
-  pricing centers the headline over the plans; contact sits beside its form. Where there is a CTA
-  pair, it is one primary and one secondary.
+  (`sale-story.tsx`) and overview with a product photo; features and pricing center the headline;
+  contact sits beside its form. Where there is a CTA pair, it is one primary and one secondary.
+- **AI in plain words:** most merchants will never care what an agent reads. Show AI shopping as a
+  conversation that ends at a card checkout (`assistant-chat.tsx`). Structured data, `llms.txt`, the
+  API, MCP and x402 belong in the "For developers" section of features and nowhere else in the pitch.
 - **Type:** headlines are Geist semibold at `-0.04em`, roughly 32–60px by page and viewport; section
   headings are 30–36px at `-0.035em`. Body copy is `foreground` at 75% and small print at 70%, not
   `text-muted`, so it stays readable at length.
@@ -164,28 +166,38 @@ more space. Shared pieces live in `components/marketing/`.
   (Elm Street Candles, one product) and moving one (Milo Studio). The choice is in the address:
   link to `/overview?store=moving` for the second. The moving tour must say what an import leaves behind.
 - **Example products:** the home hero and overview's moving tour follow one shop, Milo Studio, and its Milo
-  table lamp (Cherry, Olive, Ink). The rest of home and most of features vary the shops (coffee,
-  prints, ceramics, a cooking membership) to show the range of sellers. Demos are labeled as examples. The agent view
-  shows output from the real structured-data serializer, and the theme switcher reads the real
-  storefront themes.
-- **Imagery:** product and lifestyle photography, except the home hero, which is an isometric SVG
-  illustration in blue with brand-pink accents (`store-animation.tsx`).
+  table lamp (Cherry, Olive, Ink). The rest of home varies the shops (coffee, candles, ceramics, a
+  cooking membership) to show the range of sellers. Demos are labeled as examples. The developer
+  section's agent view shows output from the real structured-data serializer, and the theme switcher
+  reads the real storefront themes.
+- **Screenshots:** `screen-*.webp` on features are the real dashboard filled with example data, never
+  a mock-up. Retake them when those screens change. On a phone they are cropped to the left side at a
+  readable size (`screenshot.tsx`).
+- **Imagery:** product and lifestyle photography, except home's two isometric SVG stories in blue
+  with brand-pink accents: the hero (`store-animation.tsx`) and delivery (`delivery-animation.tsx`).
 - **Plan comparison:** one bordered card split into three columns, not three floating cards, with a
-  Monthly / Yearly toggle. Yearly always shows the actual annual charge beside the monthly
+  Monthly / Yearly toggle; on phones, one short table with the plans side by side. All three plan
+  buttons match, because Markii recommends none of them. Whole-dollar plan amounts drop the cents
+  (`planPrice`). Yearly always shows the actual annual charge beside the monthly
   equivalent. Prices, thresholds, and fees are read from `lib/plans.ts` and the fee engine, never
   typed into a page.
 - **Directory and tour rows:** heading on the left, detail on the right, divided by rules. No card
   grid.
-- **Features list:** `features.ts` drives both the header menu and the features page. List only what
+- **Features page:** a section menu under the intro scrolls away with the page; the header's Features
+  menu does the same job from anywhere, so never pin a second bar beneath it. The builder, orders and AI
+  sections lead with a large visual; the rest are compact rows.
+- **Features list:** `features.ts` drives the header menu, the section menu and the page. List only what
   merchants can use today; leave unbuilt features out.
-- **Header:** a floating white pill with a Features disclosure menu, collapsing to a menu button
+- **Header:** a floating white pill with a Features disclosure menu and a Sign in link (in the menu on
+  small screens), collapsing to a menu button
   below 640px. Escape closes it and returns focus to the button that opened it.
-- **Closing section:** every page except contact ends with `NextStep` — small logo, one question,
-  primary and secondary CTA.
+- **Closing section:** every page except contact ends with `NextStep` — small logo, one
+  line written for that page, primary and secondary CTA.
 - **Motion:** color transitions, the logo's blink, the slow background drift, and short crossfades in
-  the builder example. The home hero is the one autoplaying story: a loop of about 13 seconds with a
+  the builder example. The home hero is an autoplaying story: a loop of about 13 seconds with a
   pause button and chapter buttons. It runs only while at least 40% is in view, and under reduced motion it stays on a still frame
-  until the visitor presses play. Its labels may fade in; page sections have no entrance animations.
+  until the visitor presses play. The delivery story lower on home follows the same rules, with its
+  steps as the buttons; the two are never both half in view. Their labels may fade in; page sections have no entrance animations.
 
 ## AI-layer patterns (readiness, channels, test lab)
 

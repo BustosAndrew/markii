@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, ChevronDown } from "lucide-react";
-import { formatMinor } from "@markii/renderer/money";
 import { FeeEstimate } from "@/components/marketing/fee-estimate";
 import { NextStep } from "@/components/marketing/next-step";
+import { planPrice } from "@/components/marketing/price";
 import { PlanComparison } from "@/components/marketing/plan-comparison";
 
 export const metadata: Metadata = {
@@ -67,7 +67,7 @@ export default function PricingPage() {
               When does Markii charge a sales fee?
             </h2>
             <p className="mt-5 leading-7 text-foreground/75">
-              Imagine an artist earns {formatMinor(physicalMinor, "USD")} from framed prints and {formatMinor(digitalMinor, "USD")} from digital artwork in their first month. Only the prints cross Starter’s physical sales threshold. The downloads carry no Markii sales fee.
+              Imagine an artist earns {planPrice(physicalMinor)} from framed prints and {planPrice(digitalMinor)} from digital artwork in their first month. Only the prints cross Starter’s physical sales threshold. The downloads carry no Markii sales fee.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
               Markii counts physical and digital net sales separately over the past 12 months. The fee applies only to new sales above each threshold and comes out of your payout from each card sale. Shoppers pay your normal price.
@@ -110,7 +110,7 @@ export default function PricingPage() {
           ))}
         </div>
       </section>
-      <NextStep />
+      <NextStep title="Try it free, then pick a plan." />
     </>
   );
 }

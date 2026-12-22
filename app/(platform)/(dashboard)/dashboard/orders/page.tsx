@@ -106,8 +106,57 @@ function Totals({ totals }: { totals: OrderTotals }) {
   );
 }
 
+/**
+ * The table folds to fit the width it is given, so the total is never scrolled out of sight. Below
+ * 68rem the store, items and rail move under the buyer; below 42rem everything but the total
+ * moves under the order number.
+ */
+const WIDE_ONLY = "hidden @min-[68rem]:table-cell";
+const NOT_COMPACT = "hidden @2xl:table-cell";
+
 function OrderRow({ order }: { order: OrderListItem }) {
-  const buyer = order.customer?.email ?? order.email;
+  const buyerEmail = order.customer?.email ?? order.email;
+  const store = order.site?.name ?? "—";
+  const buyer = buyerEmail ? (
+    <span className="text-foreground wrap-anywhere">{buyerEmail}</span>
+  ) : (
+    /*
+      An agent-placed x402 order carries no buyer identity. Naming the
+      agent is the truth; "Guest" would imply a person was there.
+    */
+    <span className="text-muted">{order.agent.name}</span>
+  );
+  const items = order.itemised ? (
+    `${order.unitCount} × ${order.lineCount} line${order.lineCount === 1 ? "" : "s"}`
+  ) : (
+    /*
+      Orders placed before §18.7 were never itemised. Showing the legacy
+      `quantity` as one line would dress a gap up as a fact.
+    */
+    <span title="This order predates itemisation">Not itemised</span>
+  );
+  /* The rail, named. x402 and card are peers, never "payment method". */
+  const rail = <span className="text-muted uppercase text-xs tracking-wide">{order.provider}</span>;
+  const fulfillment = (
+    <Badge variant={FULFILLMENT_VARIANTS[order.fulfillmentStatus]}>
+      {FULFILLMENT_LABELS[order.fulfillmentStatus]}
+    </Badge>
+  );
+  const payment = (
+    <div className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+      <Badge variant={PAYMENT_VARIANTS[order.financialStatus]}>
+        {PAYMENT_LABELS[order.financialStatus]}
+      </Badge>
+      {/* Only the outcomes that need attention get a second badge. */}
+      {order.status === "failed" ? <Badge variant="error">Payment failed</Badge> : null}
+      {order.status === "cancel" ? <Badge variant="neutral">Cancelled</Badge> : null}
+    </div>
+  );
+  const folded = (
+    <div className="mt-0.5 text-xs text-muted @min-[68rem]:hidden">
+      {store} · {items} · {rail}
+    </div>
+  );
   return (
     <tr className="border-b border-border last:border-0">
       <td className="px-4 py-3">
@@ -120,49 +169,24 @@ function OrderRow({ order }: { order: OrderListItem }) {
         <div className="text-xs text-muted">
           {new Date(order.createdAt).toLocaleDateString()}
         </div>
-      </td>
-      <td className="px-4 py-3 text-muted">{order.site?.name ?? "—"}</td>
-      <td className="px-4 py-3">
-        {buyer ? (
-          <span className="text-foreground">{buyer}</span>
-        ) : (
-          /*
-            An agent-placed x402 order carries no buyer identity. Naming the
-            agent is the truth; "Guest" would imply a person was there.
-          */
-          <span className="text-muted">{order.agent.name}</span>
-        )}
-      </td>
-      <td className="px-4 py-3 tabular-nums text-muted">
-        {order.itemised ? (
-          `${order.unitCount} × ${order.lineCount} line${order.lineCount === 1 ? "" : "s"}`
-        ) : (
-          /*
-            Orders placed before §18.7 were never itemised. Showing the legacy
-            `quantity` as one line would dress a gap up as a fact.
-          */
-          <span title="This order predates itemisation">Not itemised</span>
-        )}
-      </td>
-      <td className="px-4 py-3">
-        {/* The rail, named. x402 and card are peers, never "payment method". */}
-        <span className="text-muted uppercase text-xs tracking-wide">{order.provider}</span>
-      </td>
-      <td className="px-4 py-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant={PAYMENT_VARIANTS[order.financialStatus]}>
-            {PAYMENT_LABELS[order.financialStatus]}
-          </Badge>
-          {/* Only the outcomes that need attention get a second badge. */}
-          {order.status === "failed" ? <Badge variant="error">Payment failed</Badge> : null}
-          {order.status === "cancel" ? <Badge variant="neutral">Cancelled</Badge> : null}
+        <div className="mt-1 @2xl:hidden">
+          {buyer}
+          {folded}
+          <div className="mt-2 flex flex-wrap gap-1.5 whitespace-nowrap">
+            {payment}
+            {fulfillment}
+          </div>
         </div>
       </td>
-      <td className="px-4 py-3">
-        <Badge variant={FULFILLMENT_VARIANTS[order.fulfillmentStatus]}>
-          {FULFILLMENT_LABELS[order.fulfillmentStatus]}
-        </Badge>
+      <td className={`px-4 py-3 text-muted ${WIDE_ONLY}`}>{store}</td>
+      <td className={`px-4 py-3 ${NOT_COMPACT}`}>
+        {buyer}
+        {folded}
       </td>
+      <td className={`px-4 py-3 tabular-nums text-muted ${WIDE_ONLY}`}>{items}</td>
+      <td className={`px-4 py-3 ${WIDE_ONLY}`}>{rail}</td>
+      <td className={`px-4 py-3 ${NOT_COMPACT}`}>{payment}</td>
+      <td className={`px-4 py-3 whitespace-nowrap ${NOT_COMPACT}`}>{fulfillment}</td>
       <td className="px-4 py-3 text-right">
         <div className="tabular-nums font-medium text-foreground">
           {formatMinor(order.amountCents, order.currency)}
@@ -291,17 +315,17 @@ export default async function OrdersPage({
         <>
           <Totals totals={orders.data.totals} />
 
-          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface shadow-[var(--shadow-sm)]">
-            <table className="w-full min-w-[60rem] text-left text-sm">
+          <div className="@container overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface shadow-[var(--shadow-sm)]">
+            <table className="w-full text-left text-sm">
               <thead className="text-muted">
                 <tr className="border-b border-border">
                   <th className="px-4 py-3 font-medium">Order</th>
-                  <th className="px-4 py-3 font-medium">Store</th>
-                  <th className="px-4 py-3 font-medium">Buyer</th>
-                  <th className="px-4 py-3 font-medium">Items</th>
-                  <th className="px-4 py-3 font-medium">Rail</th>
-                  <th className="px-4 py-3 font-medium">Payment</th>
-                  <th className="px-4 py-3 font-medium">Fulfillment</th>
+                  <th className={`px-4 py-3 font-medium ${WIDE_ONLY}`}>Store</th>
+                  <th className={`px-4 py-3 font-medium ${NOT_COMPACT}`}>Buyer</th>
+                  <th className={`px-4 py-3 font-medium ${WIDE_ONLY}`}>Items</th>
+                  <th className={`px-4 py-3 font-medium ${WIDE_ONLY}`}>Rail</th>
+                  <th className={`px-4 py-3 font-medium ${NOT_COMPACT}`}>Payment</th>
+                  <th className={`px-4 py-3 font-medium ${NOT_COMPACT}`}>Fulfillment</th>
                   <th className="px-4 py-3 text-right font-medium">Total</th>
                 </tr>
               </thead>

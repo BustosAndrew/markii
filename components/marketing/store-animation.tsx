@@ -207,19 +207,20 @@ function Shopper() {
         <path d="M-26-89L21-95 27-27Q20-18 4-22L-2-60-7-4Q-14 3-28-3L-30-68Z" fill="#3059a6" />
         <path d="M-2-60L12-74 6-58 15-21 4-22Z" fill="#173e85" />
         <path d="M-25-80L-29-4Q-24-1-18-2L-11-77Z" fill="#4778db" />
-        {/* The far arm hangs at her side until she orders, then bends to lift a shopping bag. */}
+        {/* The far arm hangs at her side until she orders, then lifts a shopping bag.
+            Her elbow stays open enough for the bag to hang clear of the arm. */}
         <g transform="translate(17 -122)">
           <g>
-            <Motion type="rotate" keys={[[cues.humanPaid, 4], [4.5, -23], [4.95, -23], [5.5, 0], [duration - .4, 0], [duration, 4]]} />
+            <Motion type="rotate" keys={[[cues.humanPaid, 4], [4.5, -36], [4.95, -36], [5.5, -24], [duration - .4, -24], [duration, 4]]} />
             <g transform="translate(14 37)">
               <g>
-                <Motion type="rotate" keys={[[cues.humanPaid, 116], [4.5, 0], [duration - .4, 0], [duration, 116]]} />
+                <Motion type="rotate" keys={[[cues.humanPaid, 116], [4.5, 72], [duration - .4, 72], [duration, 116]]} />
                 <path d="M0 0L22-11" stroke="#ec925d" strokeWidth="12" strokeLinecap="round" />
                 <g transform="translate(22 -11)">
                   <Pop at={cues.humanPaid} until={duration - .6}>
                     <g>
                       {/* Counters the arm so the bag stays upright, then swings. */}
-                      <Motion type="rotate" keys={[[cues.humanPaid, -120], [4.5, 33], [4.72, 16], [4.95, 23], [5.5, -6], [5.8, 0]]} />
+                      <Motion type="rotate" keys={[[cues.humanPaid, -120], [4.5, -26], [4.72, -43], [4.95, -36], [5.5, -54], [5.8, -48]]} />
                       <path d="M-11 22Q-11-12 7 1Q13 6 11 19" fill="none" stroke="#9c2345" strokeWidth="4" />
                       <path d="M-21 14l13 6 3 46-21-10Z" fill="#a71947" />
                       <path d="M-8 20l30-10 6 43-33 13Z" fill="url(#milo-pink)" />
