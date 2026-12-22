@@ -1,6 +1,9 @@
 import Image from "next/image";
 import { productStructuredData } from "@markii/renderer/structured-data";
 import { formatMinor } from "@markii/renderer/money";
+// Local crops under the Unsplash License: images.unsplash.com/photo-1643122966676-29e8597257f7,
+// and in builder-example.tsx photo-1624479163091-3c000402218d and photo-1554057009-6798cb3d4a04.
+import candle from "./candle.webp";
 import ceramics from "./ceramics.webp";
 import coffee from "./coffee.webp";
 import { Lamp } from "./lamp";
@@ -46,6 +49,29 @@ export const exampleBowls = {
   currency: "USD",
   priceMinor: 6400,
 };
+
+export const exampleCandle = {
+  store: "Elm Street Candles",
+  name: "Amber soy candle",
+  option: "8 oz jar",
+  currency: "USD",
+  priceMinor: 2400,
+  stock: 12,
+};
+
+export function CandlePhoto({ thumbnail = false }: { thumbnail?: boolean }) {
+  return (
+    <Image
+      src={candle}
+      width={1080}
+      height={720}
+      unoptimized
+      loading={thumbnail ? "lazy" : "eager"}
+      alt={thumbnail ? "" : "Lit candles in amber glass jars with plain white labels"}
+      className="block h-full w-full object-cover"
+    />
+  );
+}
 
 export function BowlsPhoto() {
   return (
@@ -142,6 +168,11 @@ export function LampThemes() {
       photo={<Lamp finish={title} />}
     />
   );
+}
+
+export function CandleThemes() {
+  const { store, name, option, priceMinor, currency } = exampleCandle;
+  return <ThemePreview store={store} name={name} price={formatMinor(priceMinor, currency)} option={option} photo={<CandlePhoto />} />;
 }
 
 export function BowlThemes() {

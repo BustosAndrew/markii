@@ -1,10 +1,10 @@
 import Image from "next/image";
-import { ArrowRight, Bot, Check, CreditCard, FileSpreadsheet, LockKeyhole, Search } from "lucide-react";
+import { ArrowRight, Bot, Check, CreditCard, FileSpreadsheet, Globe, LockKeyhole, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatMinor } from "@markii/renderer/money";
 import { Lamp } from "./lamp";
 import landscape from "./landscape.webp";
-import { BowlsPhoto, BowlThemes, CoffeePhoto, exampleBowls, exampleCoffee, exampleLamp, LampExample } from "./store-example";
+import { BowlsPhoto, BowlThemes, CandlePhoto, CoffeePhoto, exampleBowls, exampleCandle, exampleCoffee, exampleLamp, LampExample } from "./store-example";
 
 const [cherry] = exampleLamp.variants;
 const money = (minor: number) => formatMinor(minor, exampleLamp.currency);
@@ -24,6 +24,73 @@ export function ImportVisual() {
           </div>
         ))}
       </div>
+    </figure>
+  );
+}
+
+export function FirstProductVisual() {
+  const { name, option, priceMinor, stock } = exampleCandle;
+  return (
+    <figure className="rounded-[var(--radius-card)] bg-[#f4e5d7] p-[7%]">
+      <figcaption className="flex items-center gap-4 rounded-t-xl bg-surface p-5 text-sm font-medium shadow-md">
+        <span className="block size-20 shrink-0 overflow-hidden rounded-md"><CandlePhoto thumbnail /></span>
+        Example first product
+      </figcaption>
+      <dl className="divide-y divide-border rounded-b-xl border-t border-border bg-surface px-5 pb-2 text-sm shadow-md">
+        {[
+          ["Name", name],
+          ["Description", `Soy wax, cotton wick. ${option}.`],
+          ["Price", money(priceMinor)],
+          ["Stock", String(stock)],
+        ].map(([label, value]) => (
+          <div key={label} className="flex gap-4 py-3">
+            <dt className="w-24 shrink-0 text-foreground/75">{label}</dt>
+            <dd className="font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </figure>
+  );
+}
+
+export function ChecklistVisual({ caption, done, next }: { caption: string; done: string[]; next: string }) {
+  return (
+    <figure className="rounded-[var(--radius-card)] bg-[#e2ece6] p-[7%]">
+      <figcaption className="mb-4 text-sm font-medium text-[#204637]">{caption}</figcaption>
+      <ol className="divide-y divide-border rounded-xl bg-surface px-5 text-sm shadow-md">
+        {done.map((step) => (
+          <li key={step} className="flex items-center gap-3 py-3">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-success-bg text-[#175649]"><Check size={15} /></span>
+            <span className="flex-1">{step}</span>
+            <span className="text-foreground/75">Done</span>
+          </li>
+        ))}
+        <li className="flex items-center gap-3 py-3 font-medium">
+          <span className="size-6 shrink-0 rounded-full border-2 border-brand" />
+          <span className="flex-1">{next}</span>
+          <span className="text-brand">Next</span>
+        </li>
+      </ol>
+    </figure>
+  );
+}
+
+export function OldLinksVisual() {
+  return (
+    <figure className="rounded-[var(--radius-card)] bg-[#e4e8f2] p-[7%] text-sm">
+      <figcaption className="flex items-center gap-2 font-medium"><Globe size={18} /> Example redirects · milostudio.example</figcaption>
+      <dl className="mt-4 divide-y divide-border rounded-xl bg-surface px-5 shadow-md">
+        {[
+          ["/products/milo-table-lamp", "/p/milo-table-lamp"],
+          ["/pages/our-story", "/pages/about"],
+          ["/blogs/news/new-olive-finish", "/blog/olive-finish"],
+        ].map(([from, to]) => (
+          <div key={from} className="py-3">
+            <dt className="break-words text-foreground/75"><span className="sr-only">Old link: </span>{from}</dt>
+            <dd className="mt-1 flex items-center gap-2 font-medium"><ArrowRight size={15} className="shrink-0 text-brand" aria-hidden="true" /><span className="sr-only">Now opens </span>{to}</dd>
+          </div>
+        ))}
+      </dl>
     </figure>
   );
 }
@@ -85,6 +152,13 @@ export const lampSale = {
   photo: <Lamp finish={cherry.title} thumbnail />,
 };
 
+export const candleSale = {
+  name: exampleCandle.name,
+  option: exampleCandle.option,
+  priceMinor: exampleCandle.priceMinor,
+  photo: <CandlePhoto thumbnail />,
+};
+
 export function PaymentVisual({ name, option, priceMinor, photo }: {
   name: string;
   option: string;
@@ -129,16 +203,22 @@ export function ShippingVisual({ store, priceMinor }: { store: string; priceMino
   );
 }
 
-export function DiscoveryVisual() {
+export function DiscoveryVisual({ query, name, option, priceMinor, photo }: {
+  query: string;
+  name: string;
+  option: string;
+  priceMinor: number;
+  photo: ReactNode;
+}) {
   return (
     <figure className="rounded-[var(--radius-card)] bg-[#e4e8f2] p-[6%] text-sm">
       <figcaption className="flex items-center gap-2 font-medium"><Bot size={20} /> Example AI shopping search</figcaption>
-      <p className="my-4 flex items-center gap-2"><Search size={16} /> “Find a red desk lamp in stock.”</p>
+      <p className="my-4 flex items-center gap-2"><Search size={16} /> “{query}”</p>
       <div className="flex items-center gap-4 overflow-hidden rounded-xl bg-surface shadow-md">
-        <div className="aspect-square w-2/5 shrink-0"><Lamp finish={cherry.title} thumbnail /></div>
+        <div className="aspect-square w-2/5 shrink-0">{photo}</div>
         <div className="py-3 pr-2">
-          <p className="font-semibold">{exampleLamp.name}</p>
-          <p className="mt-1">{cherry.title} · {money(cherry.priceMinor)}</p>
+          <p className="font-semibold">{name}</p>
+          <p className="mt-1">{option} · {money(priceMinor)}</p>
           <p className="mt-2 flex items-center gap-1 text-[#175649]"><Check size={16} /> In stock</p>
         </div>
       </div>

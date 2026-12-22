@@ -14,7 +14,7 @@ afterEach(cleanup);
 it.each([
   [Home, /Build a homepage for my cooking membership/],
   [FeaturesPage, /Build a homepage for my lamp collection/],
-  [OverviewPage, /Build a homepage for my lamp collection/],
+  [OverviewPage, /Build a homepage for my candle shop/],
 ] as const)("offers manual design first and both optional AI examples on %s", (Page, scratchPrompt) => {
   render(<Page />);
   const choices = within(screen.getByRole("group", { name: "Example starting point" }));

@@ -4,6 +4,9 @@ import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import { MessageSquareText, MousePointer2, PanelsTopLeft, ShoppingBag } from "lucide-react";
 import { THEMES } from "@markii/renderer/themes";
+import candleBatch from "./candle-batch.webp";
+import candleLit from "./candle-lit.webp";
+import candle from "./candle.webp";
 import ceramics from "./ceramics.webp";
 import cooking from "./cooking.webp";
 import landscape from "./landscape.webp";
@@ -38,6 +41,8 @@ const shopExamples = [
     label: "By hand",
     theme: THEMES.bloom,
     store: "Field Clay",
+    headline: "Bowls for everyday tables.",
+    photo: ceramics,
     prompt: "Place a product photo beside your headline, then adjust the colors and spacing. No AI required.",
     description: "Handmade bowls beside the headline “Bowls for everyday tables.”",
   },
@@ -45,6 +50,8 @@ const shopExamples = [
     label: "AI + template",
     theme: THEMES.studio,
     store: "Harbor Prints",
+    headline: "Prints from the water.",
+    photo: landscape,
     prompt: "“Adapt the Studio template for my print shop. Lead with the lake photograph and a big serif headline.”",
     description: "A wide lake photograph below the headline “Prints from the water.”",
   },
@@ -52,10 +59,48 @@ const shopExamples = [
     label: "AI from scratch",
     theme: THEMES.noir,
     store: "Weeknight Kitchen",
+    headline: "Cook with us this month.",
+    photo: cooking,
     prompt: "“Build a homepage for my cooking membership. Use a dark background and lead with the class photo.”",
     description: "A dark homepage with a cooking class photo under the headline “Cook with us this month.”",
   },
 ];
+
+const candleExamples = [
+  {
+    label: "By hand",
+    theme: THEMES.bloom,
+    store: "Elm Street Candles",
+    headline: "Made in small batches.",
+    photo: candle,
+    prompt: "Place a product photo beside your headline, then adjust the colors and spacing. No AI required.",
+    description: "Amber jar candles beside the headline “Made in small batches.”",
+  },
+  {
+    label: "AI + template",
+    theme: THEMES.studio,
+    store: "Elm Street Candles",
+    headline: "Poured by hand.",
+    photo: candleBatch,
+    prompt: "“Adapt the Studio template for my candle shop. Lead with the photo of a fresh batch and a big serif headline.”",
+    description: "Rows of new candles below the headline “Poured by hand.”",
+  },
+  {
+    label: "AI from scratch",
+    theme: THEMES.noir,
+    store: "Elm Street Candles",
+    headline: "For slow evenings.",
+    photo: candleLit,
+    prompt: "“Build a homepage for my candle shop. Use a dark background and lead with the lit candle.”",
+    description: "A dark homepage with a lit candle under the headline “For slow evenings.”",
+  },
+];
+
+const captions = {
+  milo: "Compare example designs for Milo Studio",
+  shops: "Compare example store designs",
+  candles: "Compare example designs for Elm Street Candles",
+};
 
 function Photo({ src, alt }: { src: typeof ceramics; alt: string }) {
   return (
@@ -70,30 +115,32 @@ function Photo({ src, alt }: { src: typeof ceramics; alt: string }) {
   );
 }
 
-export function BuilderExample({ variant = "milo" }: { variant?: "milo" | "shops" }) {
-  const examples = variant === "shops" ? shopExamples : miloExamples;
+export function BuilderExample({ variant = "milo" }: { variant?: keyof typeof captions }) {
+  const photoExamples = variant === "candles" ? candleExamples : shopExamples;
+  const examples = variant === "milo" ? miloExamples : photoExamples;
   const [index, setIndex] = useState(0);
   const example = examples[index];
   const { theme, prompt, description, store } = example;
   const Icon = index === 0 ? PanelsTopLeft : MessageSquareText;
   let preview: ReactNode;
-  if (variant === "shops") {
+  if (variant !== "milo") {
+    const [split, wide, dark] = photoExamples;
     preview = (
       <>
         <div className={`absolute inset-0 grid grid-cols-2 items-center gap-[5%] p-[5%] motion-safe:transition-opacity motion-safe:duration-300 ${index === 0 ? "opacity-100" : "opacity-0"}`}>
-          <p className="text-[10cqw] leading-none tracking-tight">Bowls for everyday tables.</p>
+          <p className="text-[10cqw] leading-none tracking-tight">{split.headline}</p>
           <div className="relative aspect-square outline-2 outline-offset-4 outline-brand">
-            <Photo src={ceramics} alt="" />
+            <Photo src={split.photo} alt="" />
             <MousePointer2 size={28} className="absolute right-1/5 -bottom-3 fill-foreground text-white" />
           </div>
         </div>
         <div className={`absolute inset-0 flex flex-col motion-safe:transition-opacity motion-safe:duration-300 ${index === 1 ? "opacity-100" : "opacity-0"}`}>
-          <p className="py-[4%] text-center text-[8cqw] leading-none tracking-tight">Prints from the water.</p>
-          <div className="min-h-0 flex-1"><Photo src={landscape} alt="" /></div>
+          <p className="py-[4%] text-center text-[8cqw] leading-none tracking-tight">{wide.headline}</p>
+          <div className="min-h-0 flex-1"><Photo src={wide.photo} alt="" /></div>
         </div>
         <div className={`absolute inset-0 flex flex-col motion-safe:transition-opacity motion-safe:duration-300 ${index === 2 ? "opacity-100" : "opacity-0"}`}>
-          <p className="px-[5%] py-[4%] text-[6cqw] leading-none font-medium tracking-tight">Cook with us this month.</p>
-          <div className="min-h-0 flex-1"><Photo src={cooking} alt="" /></div>
+          <p className="px-[5%] py-[4%] text-[6cqw] leading-none font-medium tracking-tight">{dark.headline}</p>
+          <div className="min-h-0 flex-1"><Photo src={dark.photo} alt="" /></div>
         </div>
       </>
     );
@@ -129,7 +176,7 @@ export function BuilderExample({ variant = "milo" }: { variant?: "milo" | "shops
   return (
     <figure className="min-w-0">
       <figcaption className="mb-3 text-sm font-medium">
-        {variant === "shops" ? "Compare example store designs" : "Compare example designs for Milo Studio"}
+        {captions[variant]}
       </figcaption>
       <div role="group" aria-label="Example starting point" className="grid grid-cols-[0.8fr_1fr_1.2fr] rounded-[var(--radius-control)] bg-hover p-1">
         {examples.map(({ label }, i) => (

@@ -160,7 +160,10 @@ more space. Shared pieces live in `components/marketing/`.
 - **Brush underline:** a hand-drawn `brand-primary` stroke under one phrase of the headline, on home
   and pricing only. It is the one decorative use of the accent; never more than one per page.
 - **Links:** standalone text links are `brand-primary`, medium weight, with a trailing arrow.
-- **Example products:** the home hero and all of overview follow one shop, Milo Studio, and its Milo
+- **Overview toggle:** "Do you already have an online store?" switches the whole tour between starting a first store
+  (Elm Street Candles, one product) and moving one (Milo Studio). The choice is in the address:
+  link to `/overview?store=moving` for the second. The moving tour must say what an import leaves behind.
+- **Example products:** the home hero and overview's moving tour follow one shop, Milo Studio, and its Milo
   table lamp (Cherry, Olive, Ink). The rest of home and most of features vary the shops (coffee,
   prints, ceramics, a cooking membership) to show the range of sellers. Demos are labeled as examples. The agent view
   shows output from the real structured-data serializer, and the theme switcher reads the real
