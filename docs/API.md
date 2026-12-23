@@ -3819,7 +3819,7 @@ defineAction({
 | `POST` | `/api/actions/:id?dryRun=1` | Return the diff an invocation *would* produce, without writing. A **query flag on the invoke route**, not a `/dry-run` sub-path — one handler, so the preview cannot drift from the execution |
 | `POST` | `/api/actions/:id/undo` | ✅ Invert a prior invocation by `invocationId`, when `undoable`. Runs the inverse as a **new** invocation — same permission, same step-up, its own audit row |
 | `GET` | `/api/actions/invocations` | Audit trail: actor (`user` \| `agent` \| `token`), input, result, `occurredAt`. Requires **`org.audit`** — same gate as `/api/org/audit`, since both read one table |
-| `ALL` | `/api/mcp` | ✅ MCP server — **tools** (59 registry actions + 10 `read_*`), **prompts**, and **resources** (`resources/list`, `resources/templates/list`, `resources/read`). Stateless JSON-RPC over `POST`; `GET`/`DELETE` are `405`. **Token-only auth** (rule 6) — a session cookie is refused. **Rate limited** at 120 req/min per token (`429` + `Retry-After`, fails open); the same token on the REST routes has its own 300/min budget (§16, 2026-09-15). Setup: `docs/MCP.md` |
+| `ALL` | `/api/mcp` | ✅ MCP server — **tools** (every registry action the token's role allows, plus the `read_*` tools below), **prompts**, and **resources** (`resources/list`, `resources/templates/list`, `resources/read`). Stateless JSON-RPC over `POST`; `GET`/`DELETE` are `405`. **Token-only auth** (rule 6) — a session cookie is refused. **Rate limited** at 120 req/min per token (`429` + `Retry-After`, fails open); the same token on the REST routes has its own 300/min budget (§16, 2026-09-15). Setup: `docs/MCP.md` |
 
 Invocation response:
 
@@ -3893,12 +3893,25 @@ transport fault hides the field name it needs.
 
 **Read tools are live** (`lib/mcp/reads.ts`): `read_store` · `read_sites` · `read_products` ·
 `read_product` · `read_categories` · `read_collections` · `read_customers` · `read_orders` ·
-`read_order` · `read_readiness`. They are **not registry actions** — every invocation through the
+`read_order` · `read_readiness`, and since 2026-12-22 `read_readiness_issues` · `read_inventory` ·
+`read_locations` · `read_digital_assets` · `read_discounts` · `read_shipping_zones` ·
+`read_membership_tiers`, the site builder's `read_design` · `read_page` · `read_blocks` ·
+`read_design_checks` · `read_design_versions` · `read_saved_blocks`, and `read_posts` · `read_post` ·
+`read_forms` · `read_redirects` · `read_translations` · `read_translation`. They are **not registry actions** — every invocation through the
 registry writes an `action_invocations` row, and a browsing agent would bury the audit log. Each
 forwards to the real `GET` handler **with the caller's own `Authorization` header**, so org scoping,
 the permission check and the serializer are the dashboard's own and a read tool can never see more
 than the same token would over HTTP. Reads are listed **first** and carry `readOnlyHint: true`; they
 take no `_dryRun`, and a test asserts they write no audit row.
+
+**Every id a write tool takes is readable, or has a written reason not to be** (2026-12-22). The rules
+given to an agent say never to guess an id, yet the builder, blog, discounts, shipping and others had
+write tools and no read, so guessing was the only option. `lib/mcp/reads.test.ts` now fails when an
+action takes an id nobody has decided about. Left out on purpose: Markii's own billing, sending domains,
+the theme marketplace, storefront keys, and form messages (personal data written by strangers).
+`read_readiness` only counts issues; `read_readiness_issues` names them. Results are compact JSON, and
+two drop weight the route carries: `read_blocks` omits `editorPanel`, `read_page` the live copy of the
+tree. A missing required argument is refused by name.
 
 `read_store` is backed by **`/api/org`, not `/api/me`** — `/api/me` calls `requireSession()` rather
 than `requireAuthContext` and so answers **401 to every API token**, which is worth knowing before

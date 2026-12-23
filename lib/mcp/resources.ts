@@ -8,7 +8,7 @@ import { renderAgentMd, renderLlmsTxt } from "../storefront-docs";
 import { ownSitesForStaff } from "../tenancy";
 import type { AuthContext } from "../auth/session";
 import { GROUND_RULES } from "./prompts";
-import { callReadTool, findReadTool } from "./reads";
+import { callReadTool, findReadTool, readText } from "./reads";
 
 /**
  * MCP resources (§22) — the store as **context a client pins**, rather than
@@ -125,7 +125,7 @@ async function forwardRead(toolName: string, ctx: ResourceCtx): Promise<string> 
   if (status >= 400) {
     throw new ApiError("FORBIDDEN", status, `Could not read ${toolName}`, body);
   }
-  return JSON.stringify(body, null, 2);
+  return readText(body);
 }
 
 const STATIC_RESOURCES: StaticResource[] = [

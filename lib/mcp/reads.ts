@@ -1,15 +1,35 @@
 import "server-only";
 
+import { GET as blocksGET } from "@/app/api/builder/blocks/route";
+import { GET as designChecksGET } from "@/app/api/builder/sites/[idOrSlug]/checks/route";
+import { GET as pageGET } from "@/app/api/builder/sites/[idOrSlug]/pages/[pageId]/route";
+import { GET as designGET } from "@/app/api/builder/sites/[idOrSlug]/route";
+import { GET as savedBlocksGET } from "@/app/api/builder/sites/[idOrSlug]/saved-blocks/route";
+import { GET as designVersionsGET } from "@/app/api/builder/sites/[idOrSlug]/versions/route";
 import { GET as categoriesGET } from "@/app/api/categories/route";
 import { GET as collectionsGET } from "@/app/api/collections/route";
 import { GET as customersGET } from "@/app/api/customers/route";
+import { GET as digitalAssetsGET } from "@/app/api/digital-assets/route";
+import { GET as discountsGET } from "@/app/api/discounts/route";
+import { GET as inventoryGET } from "@/app/api/inventory/levels/route";
+import { GET as locationsGET } from "@/app/api/locations/route";
+import { GET as tiersGET } from "@/app/api/memberships/tiers/route";
 import { GET as orgGET } from "@/app/api/org/route";
 import { GET as orderGET } from "@/app/api/orders/[id]/route";
 import { GET as ordersGET } from "@/app/api/orders/route";
 import { GET as productGET } from "@/app/api/products/[idOrSlug]/route";
 import { GET as productsGET } from "@/app/api/products/route";
+import { GET as readinessIssuesGET } from "@/app/api/readiness/issues/route";
 import { GET as readinessGET } from "@/app/api/readiness/overview/route";
+import { GET as shippingZonesGET } from "@/app/api/shipping/zones/route";
+import { GET as postGET } from "@/app/api/sites/[idOrSlug]/blog/posts/[postId]/route";
+import { GET as postsGET } from "@/app/api/sites/[idOrSlug]/blog/posts/route";
+import { GET as formsGET } from "@/app/api/sites/[idOrSlug]/forms/route";
+import { GET as redirectsGET } from "@/app/api/sites/[idOrSlug]/redirects/route";
+import { GET as translationGET } from "@/app/api/sites/[idOrSlug]/translations/[kind]/[entityId]/route";
+import { GET as translationsGET } from "@/app/api/sites/[idOrSlug]/translations/route";
 import { GET as sitesGET } from "@/app/api/sites/route";
+import { TRANSLATION_KINDS } from "../i18n/content";
 import type { McpTool } from "./tools";
 
 /**
@@ -28,6 +48,12 @@ import type { McpTool } from "./tools";
  * serializer are the ones the dashboard already uses. A read tool cannot see
  * more than the same token would see over HTTP, because it *is* the same
  * handler — and if a route tightens tomorrow, this tightens with it.
+ *
+ * **Every id a write tool takes must be readable here.** The rules this server
+ * hands an agent say so ("every write tool takes ids that only a read
+ * produces"), and for months it was false: the whole site builder, the blog,
+ * discounts and shipping were writable and unreadable, so an agent could only
+ * guess. `reads.test.ts` now fails when an action takes an id no read returns.
  */
 
 type RouteHandler = (
@@ -48,6 +74,12 @@ type ReadTool = {
   query: string[];
   properties: Record<string, unknown>;
   required?: string[];
+  /**
+   * Drops fields a model has no use for. **It may only remove**, never rename
+   * or add: a tool result is what the route said, minus weight. MCP clients cut
+   * off a long result, and one cut mid-tree loses the ids it was read for.
+   */
+  trim?: (body: Record<string, unknown>) => Record<string, unknown>;
 };
 
 const PAGING = {
@@ -57,6 +89,18 @@ const PAGING = {
 
 const SITE = {
   siteId: { type: "integer", description: "Restrict to one storefront. Omit for all." },
+};
+
+/** For the per-store routes, which take the storefront in the path. */
+const ONE_SITE = {
+  siteId: { type: "integer", description: "The storefront's id, from read_sites." },
+};
+const siteParam = (a: Record<string, unknown>) => ({ idOrSlug: String(a.siteId) });
+
+/** The routes that page by `offset` rather than `page`. */
+const OFFSET_PAGING = {
+  limit: { type: "integer", minimum: 1, maximum: 200, description: "Rows to return, max 200." },
+  offset: { type: "integer", minimum: 0, description: "Rows to skip." },
 };
 
 export const READ_TOOLS: ReadTool[] = [
@@ -225,8 +269,8 @@ export const READ_TOOLS: ReadTool[] = [
   {
     name: "read_readiness",
     description:
-      "The agent-readiness and catalog-health report: score, and the issues holding it down. " +
-      "Read this when asked how to improve a store rather than guessing at fixes.",
+      "The agent-readiness and catalog-health score, by component, with how many issues each has. " +
+      "It counts the issues without naming them; read_readiness_issues says what they are.",
     handler: readinessGET,
     path: () => "/api/readiness/overview",
     query: ["siteId", "productId"],
@@ -234,6 +278,269 @@ export const READ_TOOLS: ReadTool[] = [
       ...SITE,
       productId: { type: "integer", description: "Narrow the report to one product." },
     },
+  },
+  {
+    name: "read_readiness_issues",
+    description:
+      "What is holding a store back: each issue with the product or store it is about, the " +
+      "evidence, and what would fix it. Read this when asked how to improve a store rather than " +
+      "guessing at fixes.",
+    handler: readinessIssuesGET,
+    path: () => "/api/readiness/issues",
+    query: ["siteId", "productId", "categoryId", "component", "severity", "status", "q", "page", "limit"],
+    properties: {
+      ...SITE,
+      productId: { type: "integer" },
+      categoryId: { type: "integer" },
+      component: {
+        type: "string",
+        enum: ["product_data", "inventory", "policies", "checkout", "protocol_coverage"],
+      },
+      severity: { type: "string", enum: ["critical", "warning", "opportunity"] },
+      status: { type: "string", enum: ["open", "resolved", "dismissed", "assigned"] },
+      q: { type: "string", description: "Free-text match." },
+      ...PAGING,
+    },
+  },
+  {
+    name: "read_inventory",
+    description:
+      "Stock per variant at each location, with the variant and location ids inventory_adjust " +
+      "takes. A variant never stocked anywhere has empty `levels`; use read_locations then.",
+    handler: inventoryGET,
+    path: () => "/api/inventory/levels",
+    query: ["siteId", "productId", "locationId", "lowStock", "page", "limit"],
+    properties: {
+      ...SITE,
+      productId: { type: "integer", description: "One product's variants." },
+      locationId: { type: "integer", description: "Stock at one location only." },
+      lowStock: {
+        type: "integer",
+        description: "Only variants with this many available or fewer, among the rows on the page.",
+      },
+      ...PAGING,
+    },
+  },
+  {
+    name: "read_locations",
+    description: "The places stock is held, with their ids.",
+    handler: locationsGET,
+    path: () => "/api/locations",
+    query: ["siteId"],
+    properties: { ...SITE },
+  },
+  {
+    name: "read_digital_assets",
+    description:
+      "Files the store sells as downloads, with the ids delivery_attachAsset takes, and storage " +
+      "used against the plan. There is no link to the file itself, by design.",
+    handler: digitalAssetsGET,
+    path: () => "/api/digital-assets",
+    query: ["siteId", "page", "limit"],
+    properties: { ...SITE, ...PAGING },
+  },
+  {
+    name: "read_discounts",
+    description:
+      "Discount codes and automatic discounts, with status and times used. `exhausted` means the " +
+      "code has hit its limit, though its status still says active.",
+    handler: discountsGET,
+    path: () => "/api/discounts",
+    query: ["q", "siteId", "automatic", "status", "page", "limit"],
+    properties: {
+      q: { type: "string", description: "Match on code or title." },
+      ...SITE,
+      automatic: { type: "boolean", description: "True for discounts that need no code." },
+      status: {
+        type: "string",
+        enum: ["active", "scheduled", "expired", "disabled"],
+        description: "Filters the rows on the page, so `total` still counts every status.",
+      },
+      ...PAGING,
+    },
+  },
+  {
+    name: "read_shipping_zones",
+    description:
+      "Shipping zones and the rates inside each, with their ids. A zone with no rates carries a " +
+      "`warning`: it refuses every checkout to the places it covers.",
+    handler: shippingZonesGET,
+    path: () => "/api/shipping/zones",
+    query: ["siteId"],
+    properties: { ...SITE },
+  },
+  {
+    name: "read_membership_tiers",
+    description:
+      "Membership tiers, how many members each has, and how many products each unlocks. Tier ids " +
+      "are what `requiresTierId` and `grantsTierId` take.",
+    handler: tiersGET,
+    path: () => "/api/memberships/tiers",
+    query: ["siteId"],
+    properties: { ...SITE },
+  },
+  {
+    name: "read_design",
+    description:
+      "A storefront's design: theme, colour and font overrides, and every page, template and " +
+      "shared region with its id. Start here before any builder tool. `started: false` means " +
+      "builder_startDesign has not run. This is the unpublished draft; shoppers see it only after " +
+      "a person publishes.",
+    handler: designGET,
+    path: () => "/api/builder/sites/site",
+    params: siteParam,
+    query: [],
+    properties: { ...ONE_SITE },
+    required: ["siteId"],
+  },
+  {
+    name: "read_page",
+    description:
+      "One page of the draft design as a tree of blocks, with the node ids the builder tools take. " +
+      "Also reads a customised template or region. `published` says whether the page is live, and " +
+      "at what address.",
+    handler: pageGET,
+    path: () => "/api/builder/sites/site/pages/page",
+    params: (a) => ({ ...siteParam(a), pageId: String(a.pageId) }),
+    query: [],
+    properties: {
+      ...ONE_SITE,
+      pageId: { type: "integer", description: "The page's id, from read_design." },
+    },
+    required: ["siteId", "pageId"],
+    /** The live tree is a second copy whose node ids are not all in the draft being edited. */
+    trim: (body) =>
+      body.published && typeof body.published === "object"
+        ? { ...body, published: { ...body.published, tree: undefined } }
+        : body,
+  },
+  {
+    name: "read_blocks",
+    description:
+      "The block types a page can hold: each one's props as JSON Schema, defaults, what it may " +
+      "contain and how to use it. Also the presets builder_insertPreset takes, the token scales, " +
+      "and every data binding and visibility condition. The same for every store, so read it once.",
+    handler: blocksGET,
+    path: () => "/api/builder/blocks",
+    query: [],
+    properties: {},
+    /** `editorPanel` lays out the dashboard's form fields; `props` already says what is valid. */
+    trim: (body) => ({
+      ...body,
+      blocks: (body.blocks as Record<string, unknown>[]).map((b) => ({ ...b, editorPanel: undefined })),
+    }),
+  },
+  {
+    name: "read_design_checks",
+    description:
+      "The checks publishing runs on the draft design. Errors stop a publish; warnings do not. " +
+      "Read this after editing pages, and fix what you can before asking a person to publish.",
+    handler: designChecksGET,
+    path: () => "/api/builder/sites/site/checks",
+    params: siteParam,
+    query: [],
+    properties: { ...ONE_SITE },
+    required: ["siteId"],
+  },
+  {
+    name: "read_design_versions",
+    description: "Published versions of a design, newest first, by the number builder_restoreVersion takes.",
+    handler: designVersionsGET,
+    path: () => "/api/builder/sites/site/versions",
+    params: siteParam,
+    query: [],
+    properties: { ...ONE_SITE },
+    required: ["siteId"],
+  },
+  {
+    name: "read_saved_blocks",
+    description: "Sections the merchant saved for reuse. Each `node` can go straight to builder_insertNodes.",
+    handler: savedBlocksGET,
+    path: () => "/api/builder/sites/site/saved-blocks",
+    params: siteParam,
+    query: [],
+    properties: { ...ONE_SITE },
+    required: ["siteId"],
+  },
+  {
+    name: "read_posts",
+    description: "A storefront's blog posts, drafts and scheduled ones included, without their full text.",
+    handler: postsGET,
+    path: () => "/api/sites/site/blog/posts",
+    params: siteParam,
+    query: ["q", "status", "limit", "offset"],
+    properties: {
+      ...ONE_SITE,
+      q: { type: "string", description: "Free-text match." },
+      status: { type: "string", enum: ["draft", "scheduled", "published"] },
+      ...OFFSET_PAGING,
+    },
+    required: ["siteId"],
+  },
+  {
+    name: "read_post",
+    description: "One blog post in full, with its Markdown body. Read it before blog_updatePost.",
+    handler: postGET,
+    path: () => "/api/sites/site/blog/posts/post",
+    params: (a) => ({ ...siteParam(a), postId: String(a.postId) }),
+    query: [],
+    properties: {
+      ...ONE_SITE,
+      postId: { type: "integer", description: "The post's id, from read_posts." },
+    },
+    required: ["siteId", "postId"],
+  },
+  {
+    name: "read_forms",
+    description: "A storefront's forms, their fields, and how many messages each has received.",
+    handler: formsGET,
+    path: () => "/api/sites/site/forms",
+    params: siteParam,
+    query: [],
+    properties: { ...ONE_SITE },
+    required: ["siteId"],
+  },
+  {
+    name: "read_redirects",
+    description: "A storefront's redirects from old addresses to new ones.",
+    handler: redirectsGET,
+    path: () => "/api/sites/site/redirects",
+    params: siteParam,
+    query: ["q", "limit", "offset"],
+    properties: {
+      ...ONE_SITE,
+      q: { type: "string", description: "Match on either address." },
+      ...OFFSET_PAGING,
+    },
+    required: ["siteId"],
+  },
+  {
+    name: "read_translations",
+    description:
+      "The languages a storefront offers and what has been translated, with outdated counts. Lists " +
+      "only things that already have a translation.",
+    handler: translationsGET,
+    path: () => "/api/sites/site/translations",
+    params: siteParam,
+    query: [],
+    properties: { ...ONE_SITE },
+    required: ["siteId"],
+  },
+  {
+    name: "read_translation",
+    description:
+      "One item's original text beside its translation in each language, field by field. Read it " +
+      "before translating: the field names here are the ones the write tools take.",
+    handler: translationGET,
+    path: () => "/api/sites/site/translations/kind/entity",
+    params: (a) => ({ ...siteParam(a), kind: String(a.kind), entityId: String(a.entityId) }),
+    query: [],
+    properties: {
+      ...ONE_SITE,
+      kind: { type: "string", enum: [...TRANSLATION_KINDS], description: "`document` is a published page." },
+      entityId: { type: "integer", description: "The product, collection, post, page or form id." },
+    },
+    required: ["siteId", "kind", "entityId"],
   },
 ];
 
@@ -279,6 +586,25 @@ export async function callReadTool(
   args: Record<string, unknown>,
   authorization: string,
 ): Promise<{ status: number; body: unknown }> {
+  /**
+   * Named here rather than left to the route, which would look up a storefront
+   * called "undefined" and answer that it does not exist — sending a model off
+   * to find another id instead of supplying the one it forgot.
+   */
+  const missing = (tool.required ?? []).filter((k) => args[k] === undefined || args[k] === null || args[k] === "");
+  if (missing.length > 0) {
+    return {
+      status: 400,
+      body: {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: `${tool.name} needs ${missing.join(" and ")}.`,
+          details: { missing },
+        },
+      },
+    };
+  }
+
   const sp = new URLSearchParams();
   for (const key of tool.query) {
     const value = args[key];
@@ -299,5 +625,16 @@ export async function callReadTool(
   } catch {
     body = text;
   }
+  if (tool.trim && res.ok && body && typeof body === "object") {
+    body = tool.trim(body as Record<string, unknown>);
+  }
   return { status: res.status, body };
+}
+
+/**
+ * A read as the text a model receives. **Compact on purpose**: indentation
+ * more than doubles a deeply nested page tree and says nothing.
+ */
+export function readText(body: unknown): string {
+  return JSON.stringify(body);
 }

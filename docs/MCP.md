@@ -64,8 +64,17 @@ would treat any other secret — do not commit it.
 
 **`read_*` tools** query the store: `read_store`, `read_sites`, `read_products`, `read_product`,
 `read_categories`, `read_collections`, `read_customers`, `read_orders`, `read_order`,
-`read_readiness`. They forward to the same `GET` handlers the dashboard uses, carrying your token, so
-they can never see more than the token would over HTTP.
+`read_readiness`, `read_readiness_issues`, `read_inventory`, `read_locations`, `read_digital_assets`,
+`read_discounts`, `read_shipping_zones`, `read_membership_tiers`, `read_posts`, `read_post`,
+`read_forms`, `read_redirects`, `read_translations`, `read_translation`, and the site builder's six,
+below. They forward to the same `GET` handlers the dashboard uses, carrying your token, so they can
+never see more than the token would over HTTP.
+
+**To edit a site's design**, read in this order: `read_design` for the pages and their ids (if it says
+`started: false`, call `builder_startDesign` first), `read_page` for the block ids on one page, and
+`read_blocks` once for what each block accepts. Edit with the `builder_*` tools, then run
+`read_design_checks`. All of this changes the draft only. Publishing is high-risk, so a person does it
+(§4). `read_saved_blocks` and `read_design_versions` list reusable sections and past versions.
 
 **Every other tool is a registry action** — a mutation, named for the action it runs
 (`catalog.updateVariant` → `catalog_updateVariant`; dots become underscores because several clients
@@ -189,7 +198,7 @@ log under list calls, degrading the one surface that has to stay legible during 
 must be `Authorization: Bearer mk_live_…`. A session cookie will never work here.
 
 **The client connects but shows no tools** — the token's role has no permissions that match any
-action. An `analyst` or `viewer` token legitimately shows only the ten read tools.
+action. An `analyst` or `viewer` token legitimately shows only the `read_*` tools.
 
 **`HUMAN_APPROVAL_REQUIRED`** — working as intended; see §4.
 

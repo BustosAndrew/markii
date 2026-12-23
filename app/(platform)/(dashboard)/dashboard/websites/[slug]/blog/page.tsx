@@ -81,7 +81,7 @@ export default async function BlogListPage({
       ) : data.items.length === 0 ? (
         <EmptyState
           title="No posts yet"
-          description="Write in Markdown. Link to /blog from a navigation menu — a listing block is not built yet."
+          description="Write in Markdown. To show posts on your site, link to /blog from a menu or add a Latest posts block to a page."
           action={canWrite ? <ButtonLink href={`/dashboard/websites/${site.slug}/blog/new`}>New post</ButtonLink> : undefined}
         />
       ) : (

@@ -256,15 +256,12 @@ build it conversationally**, while their non-technical colleague edits the same 
 the same time, with the same permissions and the same audit trail. Neither view is a second-class
 citizen — which is the whole point of agent-native.
 
-**Two things this section used to promise that are not built**, called out rather than quietly
-dropped:
-
-- **The block registry as a discoverable capability.** There is no node model yet — that is Phase D,
-  and the builder actions it would advertise do not exist. Nothing to discover until they do.
-- **Store and page context as `resources/*`.** `initialize` does not advertise the capability. Page
-  context waits on the same node model; store context is served by the ten `read_*` tools instead,
-  which is the better fit for *querying* — resources are for context a client pins into a
-  conversation, not for lookups.
+**The builder became readable over MCP on 2026-12-22.** Its actions had been listed as tools since
+Phase D shipped, but nothing returned a page id, a node id or the block types, so a client could only
+guess. `read_design`, `read_page`, `read_blocks`, `read_design_checks`, `read_design_versions` and
+`read_saved_blocks` close that; `tests/integration/mcp-reads.test.ts` builds a page with only the ids it
+read. Page context is a tool rather than a `resources/*` entry because it changes with every edit, and
+a resource is something a client pins and leaves in view.
 
 **What building it early actually bought**, since "validates parity" was the stated reason: it
 forced §22 rule 3 to become real. "A `high` action always requires human approval" had been enforced

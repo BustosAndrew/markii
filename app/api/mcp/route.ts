@@ -39,7 +39,7 @@ import {
   type JsonRpcRequest,
 } from "@/lib/mcp/jsonrpc";
 import { findPrompt, promptList, renderPrompt } from "@/lib/mcp/prompts";
-import { callReadTool, findReadTool, readTools } from "@/lib/mcp/reads";
+import { callReadTool, findReadTool, readText, readTools } from "@/lib/mcp/reads";
 import {
   readResource,
   resourceList,
@@ -368,10 +368,10 @@ async function callTool(params: Record<string, unknown>, ctx: Ctx) {
      * here would give the agent a second vocabulary for the same failure.
      */
     if (status >= 400) {
-      return toolError(JSON.stringify(body, null, 2));
+      return toolError(readText(body));
     }
     return {
-      content: [{ type: "text", text: JSON.stringify(body, null, 2) }],
+      content: [{ type: "text", text: readText(body) }],
       structuredContent: body as Record<string, unknown>,
       isError: false,
     };
@@ -418,10 +418,10 @@ function toolError(text: string) {
 }
 
 /**
- * **Read tools are live (`lib/mcp/reads.ts`); MCP *resources* are not.**
+ * **Read tools (`lib/mcp/reads.ts`) and resources (`lib/mcp/resources.ts`).**
  *
- * `read_*` covers what an agent needs to act — find a product, find an order,
- * read the store's plan and readiness — by forwarding to the existing `GET`
+ * `read_*` covers what an agent needs to act — every id a write tool takes, and
+ * the store's plan and readiness — by forwarding to the existing `GET`
  * handlers, so org scoping and permissions are the dashboard's own and nothing
  * is reimplemented. Deliberately not registry actions: every invocation writes
  * an `action_invocations` row, and a browsing agent would bury the audit log.
