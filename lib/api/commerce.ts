@@ -447,9 +447,11 @@ export type DiscountPreview = {
     amountMinor: number;
     freeShipping: boolean;
   }[];
-  /** Every code that did **not** apply, each with a reason worth showing. */
-  rejected: { code: string; reason: string }[];
+  /** Every code that did **not** apply. Show `reason.message`; `reason.code` is what to act on. */
+  rejected: { code: string; reason: { code: string; message: string } }[];
   totalDiscountMinor: number;
+  /** `totalDiscountMinor` by line, in the order `lines` was sent (one entry when it was not). */
+  lineDiscountsMinor: number[];
   subtotalMinor: number;
   subtotalAfterDiscountMinor: number;
   preview: true;

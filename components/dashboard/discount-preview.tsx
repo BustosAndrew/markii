@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { previewDiscounts, type DiscountPreview } from "@/lib/api/commerce";
-import { formatMinor } from "@markii/renderer/money";
+import { formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,12 +10,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FieldError, Input, Label, Select } from "@/components/ui/field";
 
 type SiteOption = { id: number; name: string };
-
-function dollarsToMinor(value: string) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount * 100);
-}
 
 export function DiscountPreviewPanel({
   sites,
@@ -49,7 +43,7 @@ export function DiscountPreviewPanel({
         className="mt-5 grid gap-4 lg:grid-cols-[12rem_1fr_12rem_auto]"
         onSubmit={async (event) => {
           event.preventDefault();
-          const subtotalMinor = dollarsToMinor(subtotal);
+          const subtotalMinor = parseDecimalToMinor(subtotal, currency);
           const parsedCodes = codes
             .split(/[,\n]/)
             .map((code) => code.trim())
@@ -164,9 +158,9 @@ export function DiscountPreviewPanel({
             ) : (
               <ul className="mt-3 space-y-3">
                 {result.rejected.map((rejection) => (
-                  <li key={`${rejection.code}-${rejection.reason}`}>
+                  <li key={rejection.code}>
                     <p className="font-medium text-foreground">{rejection.code}</p>
-                    <p className="text-sm text-muted">{rejection.reason}</p>
+                    <p className="text-sm text-muted">{rejection.reason.message}</p>
                   </li>
                 ))}
               </ul>

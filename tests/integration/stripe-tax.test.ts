@@ -457,4 +457,78 @@ describeMaybe("Stripe Tax against real Stripe", () => {
     // A reversal subtracts, so Stripe records which transaction it undoes.
     expect(reversal.reversal?.original_transaction).toBe(order.tax_transaction_id);
   }, 240_000);
+
+  it("taxes an add-on as itself, and un-files each refund by the lines it took back", async () => {
+    /**
+     * An exempt item beside a taxed one, and a taxed add-on on the exempt item.
+     * Until 2026-12-23 the add-on took the item's exemption, the exempt item's
+     * refund returned some of the other line's tax, and the refund that finished
+     * the order was never reversed: Stripe refuses `full` after a partial.
+     */
+    const store = await sql`select id from products where site_id = ${site.id} order by id`;
+    const [, loaf, mug] = store.map((r) => r.id as number);
+    const [exempt] = await sql`insert into variants (product_id, title, option_values, price_minor,
+      requires_shipping, inventory_policy, taxable)
+      values (${loaf}, 'Loaf', ${sql.json({ Kind: "loaf" })}, 2000, false, 'continue', false) returning id`;
+    cleanup.variantIds.push(exempt.id);
+    await sql`insert into inventory_ledger (variant_id, location_id, available_delta, reason, actor_type)
+      values (${exempt.id}, ${locationId}, 100, 'stripe tax seed', 'system')`;
+    await sql`update products set add_ons = ${sql.json([{ productId: mug, mandatory: false }])} where id = ${loaf}`;
+
+    const token = await taxedCart(2);
+    const plain = (await shopper.get(cart(`/${token}`))).json.tax.amountMinor;
+    await shopper.patch(cart(`/${token}`), { add: { productId: loaf, variantId: exempt.id, quantity: 1 } });
+    // The loaf is exempt, so it adds nothing.
+    expect((await shopper.get(cart(`/${token}`))).json.tax.amountMinor).toBe(plain);
+    const withMug = await shopper.patch(cart(`/${token}`), {
+      add: { productId: loaf, variantId: exempt.id, quantity: 1, addOnIds: [mug] },
+    });
+    const tax: number = withMug.json.tax.amountMinor;
+    expect(tax, JSON.stringify(withMug.json)).toBeGreaterThan(plain);
+
+    const session = await shopper.post(checkout("/session"), { cartToken: token, rail: "x402" });
+    expect(session.status, JSON.stringify(session.json)).toBe(201);
+    cleanup.checkoutSessionIds.push(session.json.id);
+    const paid = await shopper.post(checkout(`/session/${session.json.id}/complete`), {
+      paymentReference: `0xtaxmix${Date.now().toString(16)}`,
+    });
+    expect(paid.status).toBe(200);
+    const orderId: number = paid.json.orderId;
+    await trackOrderCascade(cleanup, orderId);
+
+    const lines = await sql`select id, quantity, tax_minor, add_ons from order_lines where order_id = ${orderId} order by id`;
+    const loafAlone = lines.find((l) => l.quantity === 1 && l.add_ons.length === 0)!;
+    const loafWithMug = lines.find((l) => l.add_ons.length === 1)!;
+    const taxed = lines.find((l) => l.quantity === 2)!;
+    expect(loafAlone.tax_minor).toBe(0);
+    expect(loafWithMug.tax_minor).toBeGreaterThan(0);
+    expect(lines.reduce((n, l) => n + l.tax_minor, 0)).toBe(tax);
+
+    const refund = async (input: object) => {
+      const res = await merchant.invoke("orders.refund", { orderId, ...input });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      let row: any;
+      for (let i = 0; i < 30 && !row?.tax_reversal_id; i++) {
+        [row] = await sql`select tax_reversal_id, tax_minor from refunds where id = ${res.json.result.refundId}`;
+        if (!row.tax_reversal_id) await new Promise((r) => setTimeout(r, 500));
+      }
+      expect(row.tax_reversal_id).toMatch(/^tax_/);
+      const filed = await stripe<any>(`/tax/transactions/${row.tax_reversal_id}?expand[0]=line_items`, { account: accountId });
+      const unfiled = [...filed.line_items.data, filed.shipping_cost].reduce((n, l) => n - (l?.amount_tax ?? 0), 0);
+      return { refundedTax: row.tax_minor as number, unfiled };
+    };
+
+    // The exempt loaf: no tax back, and none un-filed.
+    expect(await refund({ lines: [{ orderLineId: loafAlone.id, quantity: 1 }] })).toEqual({ refundedTax: 0, unfiled: 0 });
+    const one = await refund({ lines: [{ orderLineId: taxed.id, quantity: 1 }] });
+    expect(one.unfiled).toBe(one.refundedTax);
+    // The one that finishes the order, delivery included.
+    const rest = await refund({
+      lines: [{ orderLineId: taxed.id, quantity: 1 }, { orderLineId: loafWithMug.id, quantity: 1 }],
+      shippingMinor: 800,
+    });
+    expect(one.unfiled + rest.unfiled).toBe(tax);
+    const [order] = await sql`select financial_status from orders where id = ${orderId}`;
+    expect(order.financial_status).toBe("refunded");
+  }, 240_000);
 });

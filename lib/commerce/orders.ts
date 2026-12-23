@@ -19,7 +19,7 @@ import { formatMinor } from "@markii/renderer/money";
 import { collectsPerSale, describeSaleFee } from "../billing/sale-fee";
 import { paymentAccount } from "../payments/accounts";
 import { createTaxTransaction } from "../payments/stripe-tax";
-import { allocate } from "./allocation";
+import { ownOrAllocated } from "./allocation";
 import { deliverableItems, issueDelivery } from "./delivery";
 import { recordRedemptions } from "./discounts";
 import { grantMembershipsForOrder } from "./memberships";
@@ -179,17 +179,17 @@ export async function recordUsage(
  * minutes stock was held — and an order that charges one total while itemising
  * another is a refund waiting to return the wrong money.
  *
- * Discount and tax are **allocated**, not calculated: neither has a per-line
- * value of its own. `lib/commerce/allocation.ts` splits them so the parts sum
- * back exactly to the order's own totals.
+ * Each line's discount and tax are the ones it was priced with, and they sum back
+ * exactly to the order's own totals. A snapshot without them has them allocated
+ * by price (`ownOrAllocated`).
  */
 async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession): Promise<void> {
   const snapshot = session.lineSnapshot;
   if (snapshot.length === 0) return;
 
   const weights = snapshot.map((l) => l.subtotalMinor);
-  const discounts = allocate(session.discountMinor, weights);
-  const taxes = allocate(session.taxMinor, weights);
+  const discounts = ownOrAllocated(session.discountMinor, snapshot.map((l) => l.discountMinor), weights);
+  const taxes = ownOrAllocated(session.taxMinor, snapshot.map((l) => l.taxMinor), weights);
 
   /**
    * Where each variant's stock actually left from, so a restock returns it to
@@ -434,8 +434,8 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
      * Metered **per fee class**, because physical and digital bill at different
      * rates against separate thresholds (`docs/PRICING.md` §3).
      *
-     * The split comes from `order_lines`, whose `discountMinor` is already
-     * allocated to sum back exactly to the order's own discount — so the two
+     * The split comes from `order_lines`, whose `discountMinor` is each line's own
+     * and sums back exactly to the order's discount — so the two
      * classes sum to `netSalesMinor` and no money falls between the thresholds.
      * A class with nothing in it writes no record rather than a zero, which
      * keeps "sold no digital" distinguishable from "sold digital worth nothing".

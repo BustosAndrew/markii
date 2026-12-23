@@ -210,6 +210,8 @@ A membership product can renew monthly or yearly. Renewals are a subscription on
       summary: "Fulfilling, cancelling and refunding orders, per payment method.",
       body: `Orders are where you fulfil, cancel, add notes, resend the confirmation, and refund.
 
+Refunding an item returns what was paid for it, with its own discount and tax: a code for one product comes off that product only.
+
 Card refunds are made by Stripe, out of your own Stripe balance. x402 (USDC) payments cannot be refunded through Markii — a refund has to be sent from your wallet yourself.
 
 Refunds and other actions that move money ask for a fresh MFA code.`,

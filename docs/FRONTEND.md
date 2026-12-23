@@ -601,6 +601,14 @@ ignores it. `agent.md` and `llms.txt` now carry the card steps, so the wizard's 
   stock hold (`docs/API.md` §18.4). New refusal `paymentStillProcessing`, worded by the server; no
   client change.
 
+### 🟢 New 2026-12-23 — an order line's discount and tax are its own — nothing to build
+
+- `discountMinor` / `taxMinor` on an order's lines are now what that line really had, not a share by
+  price: a code for one product shows on that product only, and an exempt item shows no tax. A line can
+  therefore be free on its own, and refunding only that line answers `400` ("comes to nothing").
+- `DiscountPreview` (`lib/api/commerce.ts`): `rejected[].reason` is `{ code, message }` and always was; it
+  was typed as a string, so the preview panel crashed on any rejected code. New `lineDiscountsMinor`.
+
 ### 🟢 New 2026-12-23 — shoppers pick an add-on's option — screens built
 
 An add-on whose product has several variants shows a picker (`components/storefront/add-on-option.tsx`) on

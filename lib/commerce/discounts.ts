@@ -6,6 +6,7 @@ import {
   discounts,
   type Discount,
 } from "../db";
+import { spreadDiscounts } from "./allocation";
 
 /**
  * Discount evaluation (§18.5).
@@ -49,6 +50,8 @@ export type DiscountEvaluation = {
   applied: AppliedDiscount[];
   rejected: { code: string; reason: DiscountRejection }[];
   totalDiscountMinor: number;
+  /** `totalDiscountMinor` by line, in the order the lines were given: a discount on one product comes off that product. */
+  lineDiscountsMinor: number[];
   freeShipping: boolean;
 };
 
@@ -97,10 +100,10 @@ export type PricedLineLite = {
 async function applicableBase(
   d: Discount,
   lines: PricedLineLite[],
-): Promise<{ baseMinor: number; matched: boolean }> {
+): Promise<{ baseMinor: number; matched: boolean; applies: boolean[] }> {
   if (d.appliesToScope === "order") {
     const baseMinor = lines.reduce((s, l) => s + l.lineTotalMinor, 0);
-    return { baseMinor, matched: baseMinor > 0 };
+    return { baseMinor, matched: baseMinor > 0, applies: lines.map(() => true) };
   }
 
   let productIds: Set<number>;
@@ -121,7 +124,7 @@ async function applicableBase(
   const baseMinor = lines
     .filter((l) => productIds.has(l.productId))
     .reduce((s, l) => s + l.lineTotalMinor, 0);
-  return { baseMinor, matched: baseMinor > 0 };
+  return { baseMinor, matched: baseMinor > 0, applies: lines.map((l) => productIds.has(l.productId)) };
 }
 
 /** What a discount takes off its applicable base. Integer, half-up, never a float. */
@@ -157,7 +160,7 @@ export async function automaticFor(siteId: number): Promise<Discount[]> {
 async function eligibility(
   d: Discount,
   ctx: { subtotalMinor: number; customerId: number | null; lines: PricedLineLite[]; now: Date },
-): Promise<{ ok: true; baseMinor: number } | { ok: false; reason: DiscountRejection }> {
+): Promise<{ ok: true; baseMinor: number; applies: boolean[] } | { ok: false; reason: DiscountRejection }> {
   const status = statusOf(d, ctx.now);
   if (status === "disabled") {
     return { ok: false, reason: { code: "disabled", message: "This code is no longer active." } };
@@ -223,7 +226,7 @@ async function eligibility(
     }
   }
 
-  const { baseMinor, matched } = await applicableBase(d, ctx.lines);
+  const { baseMinor, matched, applies } = await applicableBase(d, ctx.lines);
   if (!matched && d.type !== "free_shipping") {
     return {
       ok: false,
@@ -234,7 +237,7 @@ async function eligibility(
     };
   }
 
-  return { ok: true, baseMinor };
+  return { ok: true, baseMinor, applies };
 }
 
 /** Which `combinesWith` flag governs a discount of this shape. */
@@ -261,6 +264,7 @@ export async function evaluateDiscounts(input: {
 }): Promise<DiscountEvaluation> {
   const now = input.now ?? new Date();
   const applied: AppliedDiscount[] = [];
+  const spread: { amountMinor: number; applies: boolean[] }[] = [];
   const rejected: { code: string; reason: DiscountRejection }[] = [];
 
   const candidates: { entered: string; discount: Discount }[] = [];
@@ -328,12 +332,14 @@ export async function evaluateDiscounts(input: {
       }
     }
 
+    const amountMinor = amountOf(discount, verdict.baseMinor);
+    spread.push({ amountMinor, applies: verdict.applies });
     applied.push({
       discountId: discount.id,
       code: discount.code,
       title: discount.title,
       type: discount.type,
-      amountMinor: amountOf(discount, verdict.baseMinor),
+      amountMinor,
       freeShipping: discount.type === "free_shipping",
     });
   }
@@ -344,6 +350,7 @@ export async function evaluateDiscounts(input: {
     rejected,
     // Belt and braces: even with stacking, a discount can never exceed the cart.
     totalDiscountMinor: Math.min(totalDiscountMinor, input.subtotalMinor),
+    lineDiscountsMinor: spreadDiscounts(spread, input.lines.map((l) => l.lineTotalMinor)),
     freeShipping: applied.some((a) => a.freeShipping),
   };
 }

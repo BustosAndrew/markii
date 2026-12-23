@@ -2731,6 +2731,11 @@ the shopper can fix by adding to their cart, so that code stays and starts worki
 `combinesWith*` flag permits the other's kind. All three flags default to `false`: defaulting to
 combinable is how a store wakes up having sold everything at 70% off.
 
+**A discount for some products comes off those products' lines** (2026-12-23), so each line refunds for
+what was paid for it. `/api/discounts/validate` shows the split as `lineDiscountsMinor`, in the order
+`lines` was sent. A whole-order discount is spread by price, and stacked discounts never take a line
+below zero.
+
 A `fixed` discount never exceeds what it applies to, and the total discount never exceeds the
 subtotal — an order can reach zero but never goes negative. `free_shipping` zeroes the chosen
 shipping rate rather than removing it, so the merchant's record still shows which service was used.
@@ -2829,9 +2834,10 @@ destination (postal code included — US rates are decided below the state line)
 store's own settings. Cached **per cart**, never per store: a calculation converts into exactly one
 transaction, so a shared id would leave the second sale missing from the merchant's report.
 
-**Lines go to Stripe net of discount**, apportioned with the same largest-remainder `allocate` an
-order's lines get at completion (§18.7), so the tax base and the order's allocations cannot disagree
-by a penny. **Shipping is quoted as its own component** rather than folded into a line, because
+**Lines go to Stripe net of their own discount**, the same figure the order line records (§18.7), so
+the tax base and the order cannot disagree by a penny. **An add-on taxed under a different code from its
+item is its own line** (2026-12-23, `lib/commerce/tax-lines.ts`): it used to be taxed as the item was, so
+a taxed mug added to an exempt loaf went untaxed. **Shipping is quoted as its own component** rather than folded into a line, because
 whether delivery is taxable is a jurisdiction's decision Stripe already knows.
 
 **`variants.taxable: false` is honoured on the Stripe path only**, sent as Stripe's non-taxable
@@ -2869,9 +2875,12 @@ their own dashboard at a moment Markii is never told about, so a stored flag wou
 direction that reports a working store as broken.
 
 **Refunds reverse the tax** so the merchant does not file — and pay — tax on money they gave back.
-`full` when the order came back entirely, otherwise a `flat_amount` partial quoted as the total
-returned *including* its tax, which is exactly the refund's own `amountMinor` — no second allocation
-is invented to disagree with the first. Keyed on the refund id, so Stripe itself refuses a duplicate.
+`full` when one refund returned the whole order; otherwise `partial`, naming the filed lines the refund
+took back, so what is un-filed is the tax that was returned (2026-12-23). A `flat_amount` is only the
+fallback, for sales made before the lines were kept or when Stripe refuses the lines: Stripe spreads it
+over the whole sale, un-filing tax on items that were not returned. **Stripe also refuses `full` once a
+partial reversal exists**, so until 2026-12-23 the refund that finished an order was never reversed; those
+have a null `refunds.tax_reversal_id`. Keyed on the refund id, so Stripe itself refuses a duplicate.
 
 **Both post-payment calls are post-commit and neither can fail a transaction.** The money has
 already moved; failing a settled checkout or an owed refund over a reporting call would be the worse
@@ -2909,13 +2918,18 @@ Extends §13. Reads are REST; **every mutation is an action** (§22 rule 1), so 
 | `orders.resendConfirmation` | low | Reports whether a provider accepted the message |
 
 **Orders are now itemised.** `order_lines` snapshots what was sold — title, sku, unit price,
-quantity, and the line's **allocated** share of the order's discount and tax — frozen from the
+quantity, and the line's **own** discount and tax — frozen from the
 checkout session's `lineSnapshot`, not rebuilt from the catalog. Rebuilding would let a price edit
 made during the reservation window produce lines that do not sum to the amount charged. Orders
 placed before this return `itemised: false` and an empty `lines` array; nothing is invented for them.
 
-Allocation uses largest-remainder apportionment (`lib/commerce/allocation.ts`) and **sums exactly**
-to the order's own totals. A partial refund of a line takes a cumulative slice of its allocation, so
+**The discount and tax are what that line really had** (2026-12-23): a code for one product is on that
+product's lines, and Stripe Tax's per-line answer puts no tax on an exempt line. Both used to be spread
+over the order by price, so a half-price item refunded for more than was paid for it. Only what has no
+line of its own is still allocated by price: a whole-order discount, a manual tax rate, and tax on
+delivery (which goes with the taxed lines). Allocation is largest-remainder
+(`lib/commerce/allocation.ts`) and **sums exactly** to the order's own totals. Orders placed before keep
+the split they were written with. A partial refund of a line takes a cumulative slice of its allocation, so
 refunding a line in pieces returns precisely its total rather than stranding a rounding remainder.
 
 **The refund meters net sales, not the amount returned** (`docs/PRICING.md` §4.1, D36). A £59

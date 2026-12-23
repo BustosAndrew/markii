@@ -1,10 +1,12 @@
 /**
  * Apportioning an order-level amount across lines (§18.7).
  *
- * Discounts apply to an order or a set of products; tax applies to a base.
- * Neither has a natural per-line value — but a refund does. "Refund two of the
- * three mugs" has to know what share of the £10-off code and the VAT belonged
- * to those two units, and there is no such number until one is chosen.
+ * A whole-order discount or a flat tax rate has no natural per-line value — but a
+ * refund does. "Refund two of the three mugs" has to know what share of the
+ * £10-off code and the VAT belonged to those two units, and there is no such
+ * number until one is chosen. Where there **is** one, it is used instead: a code
+ * for one product is on that product's lines (`spreadDiscounts`), and Stripe Tax
+ * says what each line was taxed (`tax-lines.ts`).
  *
  * So these are **allocations**, and the property that makes them safe is that
  * they sum **exactly** to the amount they divide. An allocation that loses a
@@ -94,4 +96,54 @@ export function shareOfUnits(
   const before = Math.floor((lineAmountMinor * Math.min(alreadyRefunded, lineQuantity)) / lineQuantity);
   const after = Math.floor((lineAmountMinor * cumulative) / lineQuantity);
   return after - before;
+}
+
+/**
+ * What each line got off, when a discount may cover only some of them.
+ *
+ * A code for one product comes off that product's lines and no others (§18.5).
+ * Spread over the whole order instead, a half-price shirt refunds for more than
+ * was paid for it and the full-price boots beside it for less.
+ *
+ * The narrow discounts are placed first and no line goes below zero, so when a
+ * whole-order discount stacks on a line that is already free, its share moves to
+ * the lines that still cost something. The shares sum to the discounts' total,
+ * or to the order's when that is smaller.
+ */
+export function spreadDiscounts(
+  discounts: { amountMinor: number; applies: boolean[] }[],
+  lineTotals: number[],
+): number[] {
+  const left = [...lineTotals];
+  const place = (amountMinor: number, on: (i: number) => boolean): number => {
+    while (amountMinor > 0) {
+      const weights = lineTotals.map((t, i) => (on(i) && left[i] > 0 ? t : 0));
+      if (weights.every((w) => w === 0)) break;
+      // Each pass either places everything or fills a line, so this ends.
+      allocate(amountMinor, weights).forEach((share, i) => {
+        const taken = Math.min(share, left[i]);
+        left[i] -= taken;
+        amountMinor -= taken;
+      });
+    }
+    return amountMinor;
+  };
+
+  const whole = (d: { applies: boolean[] }) => d.applies.every(Boolean);
+  for (const d of [...discounts.filter((x) => !whole(x)), ...discounts.filter(whole)]) {
+    place(place(d.amountMinor, (i) => d.applies[i]), () => true);
+  }
+  return lineTotals.map((t, i) => t - left[i]);
+}
+
+/**
+ * The amounts frozen on each line, when every line has one and they still sum to
+ * the total. Otherwise the total spread by weight, which is all a checkout opened
+ * before 2026-12-23, or one built outside `priceCart`, can say.
+ */
+export function ownOrAllocated(totalMinor: number, own: (number | undefined)[], weights: number[]): number[] {
+  const known = own.filter((n): n is number => n !== undefined);
+  return known.length === weights.length && known.reduce((s, n) => s + n, 0) === totalMinor
+    ? known
+    : allocate(totalMinor, weights);
 }

@@ -211,6 +211,66 @@ describe("order operations", () => {
     await sql`delete from membership_tiers where id = ${tier.id}`;
   });
 
+  it("keeps a discount on one product off everything else in the order", async () => {
+    /**
+     * Until 2026-12-23 a code for one product was spread over every line, so the
+     * discounted item refunded for more than was paid for it, the full-price one
+     * for less, and the discount was metered partly in the wrong fee class.
+     */
+    const shirt = await makeVariant("half-price", 5, 2000);
+    const [tier] = await sql`insert into membership_tiers (site_id, name, handle)
+      values (${site.id}, 'Discount Tier', ${`tier-d-${Date.now()}`}) returning *`;
+    const [club] = await sql`insert into products
+      (site_id, name, slug, price_cents, currency, stock, enabled, grants_tier_id)
+      values (${site.id}, 'Club', ${`club-${Date.now()}`}, 3000, 'USD', 99, true, ${tier.id}) returning *`;
+    const code = `HALF${Date.now()}`;
+    const [discount] = await sql`insert into discounts
+      (site_id, code, title, type, percentage_bps, applies_to_scope, applies_to_ids)
+      values (${site.id}, ${code}, 'Half off', 'percentage', 5000, 'products', ${sql.json([p1.id])}) returning id`;
+    cleanup.discountIds.push(discount.id);
+
+    const c = await shopper.post(cart(), { productId: p1.id, variantId: shirt.id, quantity: 1 });
+    await trackCart(cleanup, c.json.token);
+    await shopper.patch(cart(`/${c.json.token}`), { add: { productId: club.id, quantity: 1 } });
+    const priced = await shopper.post(cart(`/${c.json.token}/discount`), { code });
+    expect(priced.json.totalMinor, JSON.stringify(priced.json)).toBe(4000);
+
+    const session = await shopper.post(checkout("/session"), { cartToken: c.json.token, rail: "x402" });
+    expect(session.status, JSON.stringify(session.json)).toBe(201);
+    cleanup.checkoutSessionIds.push(session.json.id);
+    const paid = await shopper.post(checkout(`/session/${session.json.id}/complete`), {
+      paymentReference: `0xhalf${Date.now().toString(16)}`,
+    });
+    expect(paid.status).toBe(200);
+    const { orderId } = paid.json;
+    await trackOrderCascade(cleanup, orderId);
+
+    const lines = await sql`select id, product_id, discount_minor, total_minor from order_lines
+      where order_id = ${orderId} order by id`;
+    expect(lines.map((l) => [l.product_id, l.discount_minor, l.total_minor])).toEqual([
+      [p1.id, 1000, 1000],
+      [club.id, 0, 3000],
+    ]);
+    const meter = async (type: string) =>
+      Object.fromEntries(
+        (await sql`select product_class, sum(amount_minor)::int n from usage_records
+          where order_id = ${orderId} and type = ${type} group by 1`).map((r) => [r.product_class, r.n]),
+      );
+    expect(await meter("sale")).toEqual({ physical: 1000, digital: 3000 });
+
+    // Each comes back for what was paid for it.
+    for (const [i, amount] of [[0, 1000], [1, 3000]]) {
+      const back = await merchant.invoke("orders.refund", { orderId, lines: [{ orderLineId: lines[i].id, quantity: 1 }] });
+      expect(back.status, JSON.stringify(back.json)).toBe(200);
+      const [row] = await sql`select amount_minor from refunds where order_id = ${orderId} order by id desc limit 1`;
+      expect(row.amount_minor).toBe(amount);
+    }
+    expect(await meter("refund")).toEqual({ physical: -1000, digital: -3000 });
+
+    await sql`delete from products where id = ${club.id}`;
+    await sql`delete from membership_tiers where id = ${tier.id}`;
+  }, 60_000);
+
   it("meters two partial refunds separately rather than dropping the second", async () => {
     // The regression the old `(orderId, type)` unique key would have caused:
     // the second refund's metering row silently discarded, permanently

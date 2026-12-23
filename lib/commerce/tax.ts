@@ -13,6 +13,7 @@ import { getIntegration } from "../integrations";
 import type { ShopperWording } from "../i18n/errors";
 import { stripeConfigured } from "../payments";
 import { createTaxCalculation, type StripeTaxLine } from "../payments/stripe-tax";
+import type { TaxableLine } from "./tax-lines";
 
 /**
  * Tax calculation (§18.6).
@@ -52,16 +53,8 @@ export type TaxResult = {
    * on someone else's basket.
    */
   calculationId?: string | null;
-};
-
-/** A line as the tax engines need it. Amounts are **before** discount. */
-export type TaxableLine = {
-  /** Stable within the cart, so a re-calculation matches line for line. */
-  reference: string;
-  amountMinor: number;
-  quantity: number;
-  /** The product's own Stripe tax code, if it carries one. */
-  taxCode: string | null;
+  /** Tax on each line by its `reference`, on the Stripe path. A manual rate answers for the whole base. */
+  lineTaxes?: Record<string, number> | null;
 };
 
 /** Settings for a store, with the safe default for one that has never configured any. */
@@ -272,6 +265,7 @@ async function stripeTax(input: {
         state: "calculated",
         included: cart.result.inclusive,
         breakdown: cart.result.breakdown,
+        lineTaxes: cart.result.lineTaxes ?? null,
         calculationId: cart.id,
         note: cart.result.inclusive
           ? `Includes ${cart.result.taxAmountMinor} of tax (prices are tax-inclusive).`
@@ -339,6 +333,7 @@ async function stripeTax(input: {
           taxAmountMinor,
           inclusive: settings.pricesIncludeTax,
           breakdown: calc.breakdown,
+          ...(calc.lineTaxes ? { lineTaxes: calc.lineTaxes } : {}),
         },
       })
       .where(eq(carts.id, input.cartId));
@@ -350,6 +345,7 @@ async function stripeTax(input: {
     state: "calculated",
     included: settings.pricesIncludeTax,
     breakdown: calc.breakdown,
+    lineTaxes: calc.lineTaxes,
     calculationId: calc.calculationId,
     note: settings.pricesIncludeTax
       ? `Includes ${taxAmountMinor} of tax (prices are tax-inclusive).`

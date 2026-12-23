@@ -1,4 +1,5 @@
 import "server-only";
+import type { FiledSale, ReversalParts } from "../commerce/tax-lines";
 
 /**
  * Stripe Tax over the Connect account (§18.6, `docs/DECISIONS.md` G3).
@@ -35,7 +36,7 @@ export type StripeTaxFailure = { ok: false; code: TaxFailureCode; reason: string
 
 /** One line as Stripe Tax sees it: an amount, already net of discount. */
 export type StripeTaxLine = {
-  /** Unique within the calculation. Ours is `line:{cartLineId}` or `preview`. */
+  /** Unique within the calculation. Ours is `line:{cartLineId}`, that plus `:{addOnId}`, or `preview`. */
   reference: string;
   /** The **whole** line, not the unit price. Minor units, unscaled (D31). */
   amountMinor: number;
@@ -70,6 +71,8 @@ export type StripeTaxCalculation = {
   /** Tax already **inside** the listed prices. Zero on a tax-exclusive store. */
   taxAmountInclusiveMinor: number;
   breakdown: { name: string; rateBps: number; amountMinor: number }[];
+  /** Tax on each line, by `reference`. Null when Stripe did not itemise every line. */
+  lineTaxes: Record<string, number> | null;
   /** When the calculation stops being convertible into a transaction (90 days). */
   expiresAt: Date | null;
 };
@@ -81,17 +84,18 @@ function secret(): string | null {
 }
 
 /**
- * One form-encoded POST against a connected account.
+ * One call against a connected account: a form-encoded POST, or a GET without a body.
  *
  * `Idempotency-Key` is optional because it is only *correct* on the calls that
  * create something. A retried calculation is free to produce a second
  * calculation object; a retried transaction must not produce a second entry in
  * the merchant's tax report.
  */
-async function post<T>(
+async function call<T>(
   path: string,
   accountId: string,
-  body: URLSearchParams,
+  /** Null reads instead of creating. */
+  body: URLSearchParams | null,
   idempotencyKey?: string,
 ): Promise<(T & { ok: true }) | StripeTaxFailure> {
   const key = secret();
@@ -102,14 +106,14 @@ async function post<T>(
   let res: Response;
   try {
     res = await fetch(`${API}${path}`, {
-      method: "POST",
+      method: body ? "POST" : "GET",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         authorization: `Bearer ${key}`,
         "Stripe-Account": accountId,
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
-      body: body.toString(),
+      body: body?.toString(),
     });
   } catch (e) {
     return {
@@ -229,6 +233,17 @@ export function normalizeBreakdown(
     }));
 }
 
+type StripeLineList = {
+  data?: { id: string; reference: string; amount: number; amount_tax: number }[];
+  has_more?: boolean;
+};
+
+/** Each line's tax by reference, or null when the list is missing or cut short: half a list is a wrong split. */
+export function lineTaxesOf(list: StripeLineList | null | undefined): Record<string, number> | null {
+  if (!list?.data || list.has_more) return null;
+  return Object.fromEntries(list.data.map((l) => [l.reference, l.amount_tax]));
+}
+
 /**
  * Asks the merchant's Stripe account what tax this basket attracts.
  *
@@ -266,6 +281,8 @@ export async function createTaxCalculation(input: {
      * every order shipped into one that charges.
      */
     "customer_details[address_source]": "shipping",
+    // Not returned unless asked for. It is what puts each line's own tax on it.
+    "expand[0]": "line_items",
   });
   if (input.address.line1) body.set("customer_details[address][line1]", input.address.line1);
   if (input.address.city) body.set("customer_details[address][city]", input.address.city);
@@ -294,11 +311,12 @@ export async function createTaxCalculation(input: {
     body.set("shipping_cost[tax_behavior]", behavior);
   }
 
-  const res = await post<{
+  const res = await call<{
     id?: string | null;
     tax_amount_exclusive?: number;
     tax_amount_inclusive?: number;
     tax_breakdown?: BreakdownRow[];
+    line_items?: StripeLineList | null;
     expires_at?: number | null;
   }>("/tax/calculations", input.accountId, body);
   if (!res.ok) return res;
@@ -309,6 +327,7 @@ export async function createTaxCalculation(input: {
     taxAmountExclusiveMinor: res.tax_amount_exclusive ?? 0,
     taxAmountInclusiveMinor: res.tax_amount_inclusive ?? 0,
     breakdown: normalizeBreakdown(res.tax_breakdown ?? []),
+    lineTaxes: lineTaxesOf(res.line_items),
     expiresAt: res.expires_at ? new Date(res.expires_at * 1000) : null,
   };
 }
@@ -341,7 +360,7 @@ export async function createTaxTransaction(input: {
     reference: input.reference,
   });
 
-  const res = await post<{ id?: string }>(
+  const res = await call<{ id?: string }>(
     "/tax/transactions/create_from_calculation",
     input.accountId,
     body,
@@ -354,17 +373,36 @@ export async function createTaxTransaction(input: {
   return { ok: true, transactionId: res.id };
 }
 
+/** What was filed for a sale, line by line. Null when it cannot be read whole. */
+export async function filedSale(accountId: string, transactionId: string): Promise<FiledSale | null> {
+  const res = await call<{
+    line_items?: StripeLineList | null;
+    shipping_cost?: { amount?: number; amount_tax?: number } | null;
+  }>(`/tax/transactions/${encodeURIComponent(transactionId)}?expand[0]=line_items`, accountId, null);
+  if (!res.ok || !res.line_items?.data || res.line_items.has_more) return null;
+  return {
+    lines: res.line_items.data.map((l) => ({
+      id: l.id,
+      reference: l.reference,
+      amountMinor: l.amount,
+      taxMinor: l.amount_tax,
+    })),
+    shipping: { amountMinor: res.shipping_cost?.amount ?? 0, taxMinor: res.shipping_cost?.amount_tax ?? 0 },
+  };
+}
+
 /**
  * Reverses tax on a refund, so the merchant does not file — and pay — tax on
  * money they gave back.
  *
- * `full` when the whole order came back, `partial` otherwise. A partial reversal
- * is quoted as a `flat_amount`: Stripe wants the total being returned
- * **including its tax**, which is exactly `ComputedRefund.amountMinor`, and it
- * is negative because a reversal subtracts. Quoting it line by line would mean
- * mapping Markii's order lines onto the references sent at calculation time
- * through a discount allocation — more moving parts for the same number, each
- * one a way to reverse the wrong amount.
+ * `full` when one refund returned the whole order. **Stripe refuses it after any
+ * partial reversal**, so the refund that finishes an order is `partial` too.
+ *
+ * `partial` names the filed lines when it can (`reversalParts`) and otherwise
+ * gives a `flat_amount`: the total being returned **including its tax**, which is
+ * exactly `ComputedRefund.amountMinor`. Stripe spreads that over the whole sale,
+ * so it is right only when everything in it is taxed alike. Amounts are sent
+ * negative because a reversal subtracts.
  *
  * `reference` names the Markii refund, so Stripe itself refuses a second
  * reversal of the same refund. That is the idempotency: a retried effect
@@ -376,7 +414,9 @@ export async function createTaxReversal(input: {
   /** Unique per account. `markii_refund_{id}`. */
   reference: string;
   mode: "full" | "partial";
-  /** Positive minor units, tax included. Required for `partial`, ignored for `full`. */
+  /** The filed lines to take back. Preferred over `amountMinor` for `partial`. */
+  parts?: ReversalParts | null;
+  /** Positive minor units, tax included. Required for `partial` without `parts`. */
   amountMinor?: number;
 }): Promise<{ ok: true; reversalId: string } | StripeTaxFailure> {
   const body = new URLSearchParams({
@@ -384,7 +424,21 @@ export async function createTaxReversal(input: {
     original_transaction: input.transactionId,
     reference: input.reference,
   });
-  if (input.mode === "partial") {
+  const byLine = input.mode === "partial" && input.parts != null;
+  if (byLine) {
+    const { lines, shipping } = input.parts!;
+    lines.forEach((l, i) => {
+      body.set(`line_items[${i}][original_line_item]`, l.id);
+      body.set(`line_items[${i}][reference]`, `${input.reference}:${i + 1}`);
+      body.set(`line_items[${i}][quantity]`, String(l.quantity));
+      body.set(`line_items[${i}][amount]`, String(-l.amountMinor));
+      body.set(`line_items[${i}][amount_tax]`, String(-l.taxMinor));
+    });
+    if (shipping.amountMinor > 0 || shipping.taxMinor > 0) {
+      body.set("shipping_cost[amount]", String(-shipping.amountMinor));
+      body.set("shipping_cost[amount_tax]", String(-shipping.taxMinor));
+    }
+  } else if (input.mode === "partial") {
     if (!input.amountMinor || input.amountMinor <= 0) {
       return {
         ok: false,
@@ -395,11 +449,12 @@ export async function createTaxReversal(input: {
     body.set("flat_amount", String(-input.amountMinor));
   }
 
-  const res = await post<{ id?: string }>(
+  const res = await call<{ id?: string }>(
     "/tax/transactions/create_reversal",
     input.accountId,
     body,
-    `markii_tax_rev_${input.reference}`,
+    // Its own key by line, or the flat amount tried after a refusal would replay the refusal.
+    `markii_tax_rev_${input.reference}${byLine ? "_lines" : ""}`,
   );
   if (!res.ok) return res;
   if (!res.id) {

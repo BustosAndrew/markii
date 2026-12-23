@@ -1,7 +1,7 @@
 import type { DbHandle, FeeCollection, PlanId, SaleFee } from "../db";
 import { organizations } from "../db";
 import { eq } from "drizzle-orm";
-import { allocate } from "../commerce/allocation";
+import { ownOrAllocated } from "../commerce/allocation";
 import { netSalesByClass, type ClassifiableLine, type ProductClass } from "../commerce/product-class";
 import { entitlementsFor, type Entitlements } from "../plans";
 import { computeThresholdFee } from "./fees";
@@ -110,16 +110,20 @@ export async function saleFeeFor(
 }
 
 /**
- * A basket's net sales per class, split the way completion will meter it: the
- * discount is spread over the lines by the same allocation `order_lines` uses, so
- * the fee is worked out on the figures the ledger will hold.
+ * A basket's net sales per class, split the way completion will meter it: each
+ * line's discount is found the way `order_lines` finds it, so the fee is worked
+ * out on the figures the ledger will hold.
  */
 export async function splitSale(
   handle: DbHandle,
-  lines: Omit<ClassifiableLine, "discountMinor">[],
+  lines: (Omit<ClassifiableLine, "discountMinor"> & { discountMinor?: number })[],
   discountMinor: number,
 ): Promise<Record<ProductClass, number>> {
-  const discounts = allocate(discountMinor, lines.map((l) => l.subtotalMinor));
+  const discounts = ownOrAllocated(
+    discountMinor,
+    lines.map((l) => l.discountMinor),
+    lines.map((l) => l.subtotalMinor),
+  );
   return netSalesByClass(
     handle,
     lines.map((l, i) => ({ ...l, discountMinor: discounts[i] })),

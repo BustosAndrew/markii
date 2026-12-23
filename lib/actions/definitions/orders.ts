@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, conflict, notFound } from "../../api";
 import {
+  checkoutSessions,
   db,
   fulfillmentLines,
   fulfillments,
@@ -25,6 +26,7 @@ import {
 import { revokeDeliveryForOrder } from "../../commerce/delivery";
 import { takeBackMembershipsForOrder } from "../../commerce/memberships";
 import { allocate } from "../../commerce/allocation";
+import { reversalParts } from "../../commerce/tax-lines";
 import { recordUsage } from "../../commerce/orders";
 import { netSalesByClass, type ProductClass } from "../../commerce/product-class";
 import { sendMerchantMail } from "../../email";
@@ -40,7 +42,7 @@ import {
 import { paymentAccount } from "../../payments/accounts";
 import { stripeConfigured } from "../../payments";
 import { createStripeRefund, refundIdempotencyKey } from "../../payments/stripe-refunds";
-import { createTaxReversal } from "../../payments/stripe-tax";
+import { createTaxReversal, filedSale } from "../../payments/stripe-tax";
 import { siteScope } from "../../tenancy";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
@@ -83,6 +85,26 @@ function linesOf(ctx: ActionContext, orderId: number): Promise<OrderLine[]> {
     .from(orderLines)
     .where(eq(orderLines.orderId, orderId))
     .orderBy(asc(orderLines.id));
+}
+
+/**
+ * What each line is called on the order's Stripe Tax transaction, by order line
+ * id. The checkout's snapshot holds the names, and its lines were written in
+ * order; null when the two do not match up, or it was sold before names were kept.
+ */
+async function taxReferencesOf(
+  ctx: ActionContext,
+  orderId: number,
+  lines: OrderLine[],
+): Promise<Map<number, string[]> | null> {
+  const [session] = await ctx.db
+    .select({ snapshot: checkoutSessions.lineSnapshot })
+    .from(checkoutSessions)
+    .where(eq(checkoutSessions.orderId, orderId))
+    .limit(1);
+  const snapshot = session?.snapshot ?? [];
+  if (snapshot.length !== lines.length || snapshot.some((l) => !l.taxReferences?.length)) return null;
+  return new Map(lines.map((l, i) => [l.id, snapshot[i].taxReferences!]));
 }
 
 /** Who did it, captured at write time so the timeline survives staff leaving. */
@@ -616,42 +638,68 @@ export const refundOrder = defineAction({
      * got. Running it after can only leave the report *over*stated, which
      * `refunds.tax_reversal_id` records as absent and a merchant can correct.
      *
-     * `full` when the order came back entirely — Stripe reverses the whole
-     * transaction and no amount is quoted. Otherwise `flat_amount`, which Stripe
-     * defines as the total returned **including** its tax; that is exactly
-     * `computed.amountMinor`, so no second allocation is invented to disagree
-     * with the first.
+     * `full` only when this one refund returned the whole order: Stripe refuses
+     * it once any partial reversal exists. Otherwise the filed lines this refund
+     * took back, so un-filing matches what was returned line by line.
      *
      * Keyed on the refund id, so Stripe itself refuses a duplicate reference —
      * a re-run reverses nothing twice.
      */
     if (order.taxTransactionId) {
       const transactionId = order.taxTransactionId;
-      const isFull = refundedMinor >= order.amountCents;
-      const refundId = refund.id;
-      const orgId = order.orgId;
-      const recordedAccount = order.stripeAccountId;
-      const amountMinor = computed.amountMinor;
+      const whole = order.refundedMinor === 0 && refundedMinor >= order.amountCents;
+      const filedAs = whole ? null : await taxReferencesOf(ctx, order.id, lines);
+      const shippingAlreadyRefundedMinor = Number(priorShipping?.total ?? 0);
 
-      ctx.effect(`reverse Stripe Tax for refund ${refundId}`, async () => {
-        const accountId = await paymentAccount(orgId, recordedAccount);
+      ctx.effect(`reverse Stripe Tax for refund ${refund.id}`, async () => {
+        const accountId = await paymentAccount(order.orgId, order.stripeAccountId);
         if (!accountId) return;
 
-        const reversal = await createTaxReversal({
-          accountId,
-          transactionId,
-          reference: `markii_refund_${refundId}`,
-          mode: isFull ? "full" : "partial",
-          amountMinor,
-        });
+        const filed = filedAs ? await filedSale(accountId, transactionId) : null;
+        const parts =
+          filed &&
+          reversalParts({
+            filed,
+            lines: computed.lines.map((l) => {
+              const line = lines.find((x) => x.id === l.orderLineId)!;
+              return {
+                references: filedAs?.get(line.id) ?? [],
+                quantity: line.quantity,
+                alreadyRefunded: line.quantityRefunded,
+                units: l.quantity,
+                taxMinor: l.taxMinor,
+              };
+            }),
+            shippingMinor: computed.shippingMinor,
+            shippingAlreadyRefundedMinor,
+            // Tax inside the prices is not a separate amount on the order.
+            inclusive: order.taxMinor === 0,
+          });
+
+        const reverse = (byLine: typeof parts) =>
+          createTaxReversal({
+            accountId,
+            transactionId,
+            reference: `markii_refund_${refund.id}`,
+            mode: whole ? "full" : "partial",
+            parts: byLine,
+            amountMinor: computed.amountMinor,
+          });
+        let reversal = await reverse(parts);
+        /**
+         * An earlier refund reversed as a flat amount leaves less on a line than
+         * its own share, and Stripe refuses to go below zero. The flat amount
+         * still fits, and a rough split beats tax left filed on returned money.
+         */
+        if (!reversal.ok && parts) reversal = await reverse(null);
         if (!reversal.ok) {
-          console.error(`[tax] refund ${refundId} was not reversed in Stripe Tax: ${reversal.reason}`);
+          console.error(`[tax] refund ${refund.id} was not reversed in Stripe Tax: ${reversal.reason}`);
           return;
         }
         await db
           .update(refunds)
           .set({ taxReversalId: reversal.reversalId })
-          .where(eq(refunds.id, refundId));
+          .where(eq(refunds.id, refund.id));
       });
     }
 

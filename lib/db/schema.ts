@@ -3053,6 +3053,8 @@ export type CachedTaxCalculation = {
   taxAmountMinor: number;
   inclusive: boolean;
   breakdown: { name: string; rateBps: number; amountMinor: number }[];
+  /** Tax on each line, by its `reference`. Absent when Stripe did not itemise it. */
+  lineTaxes?: Record<string, number>;
 };
 
 /** One manual tax rate. `rateBps` is basis points — 875 is 8.75%. */
@@ -3066,8 +3068,9 @@ export type ManualTaxRate = {
 
 /**
  * One priced line frozen onto a checkout session, and the direct source of an
- * `order_lines` row. Amounts are per-line **before** discount and tax, which are
- * order-level and allocated at completion (`lib/commerce/allocation.ts`).
+ * `order_lines` row. `subtotalMinor` is **before** discount and tax. The line's
+ * own share of each is beside it since 2026-12-23; a snapshot without them has
+ * them allocated by price at completion (`ownOrAllocated`).
  */
 export type CheckoutLineSnapshot = {
   productId: number;
@@ -3080,6 +3083,12 @@ export type CheckoutLineSnapshot = {
   /** `(unit + add-ons) × quantity`. */
   subtotalMinor: number;
   addOns: SoldAddOn[];
+  /** What this line got off. A discount on one product is on that product's lines only. */
+  discountMinor?: number;
+  /** Tax this line carries, delivery's included: orders have nowhere else to put it. */
+  taxMinor?: number;
+  /** What the line is called on the merchant's Stripe Tax transaction, so a refund can reverse it. */
+  taxReferences?: string[];
 };
 
 /** A postal address on a cart or checkout. Shape mirrors `customer_addresses`. */

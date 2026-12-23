@@ -12,6 +12,7 @@ import {
   type Product,
   type SoldAddOn,
 } from "../db";
+import { stripeTaxCode } from "./tax-lines";
 
 /**
  * Add-ons as things that are **sold**, not only priced (§18.4).
@@ -56,6 +57,8 @@ export type AddOnOption = {
   available: number;
   /** Inventory policy `continue`: sold past zero. */
   continueSelling: boolean;
+  /** What Stripe Tax is told it is (`stripeTaxCode`). Null: the store's default. */
+  taxCode: string | null;
 };
 
 /** An option as a storefront lists it. `sellable` false: sold out, shown but not choosable. */
@@ -141,6 +144,8 @@ export async function addOnCatalog(productIds: number[], forCartId?: number): Pr
         title: variants.title,
         priceMinor: variants.priceMinor,
         policy: variants.inventoryPolicy,
+        taxable: variants.taxable,
+        taxCode: variants.taxCode,
       })
       .from(variants)
       .where(inArray(variants.productId, ids))
@@ -157,6 +162,7 @@ export async function addOnCatalog(productIds: number[], forCartId?: number): Pr
         priceMinor: v.priceMinor,
         available: free.get(v.id) ?? 0,
         continueSelling: v.policy === "continue",
+        taxCode: stripeTaxCode(v),
       },
     ]);
   }
@@ -208,6 +214,7 @@ export type PickedAddOn = {
   priceMinor: number;
   /** Null: sold past zero. */
   left: number | null;
+  taxCode: string | null;
   /** It comes in several options and none was chosen, so it cannot be sold yet. Priced at the cheapest. */
   needsOption: boolean;
 };
@@ -229,6 +236,7 @@ export function pickAddOn(
       optionTitle: null,
       priceMinor: product.priceCents,
       left: catalog.stock.get(product.id) ?? 0,
+      taxCode: null,
       needsOption: false,
     };
   }
@@ -239,6 +247,7 @@ export function pickAddOn(
       optionTitle: null,
       priceMinor: Math.min(...options.map((o) => o.priceMinor)),
       left: null,
+      taxCode: null,
       needsOption: true,
     };
   }
@@ -247,6 +256,7 @@ export function pickAddOn(
     optionTitle: options.length > 1 ? option.title : null,
     priceMinor: option.priceMinor,
     left: option.continueSelling ? null : option.available,
+    taxCode: option.taxCode,
     needsOption: false,
   };
 }

@@ -368,7 +368,10 @@ the quote the shopper pays from; a transaction is the filing record, created **o
 succeeds** — at quote time it would report tax on every abandoned basket, and skipped entirely it
 leaves a merchant charging tax correctly with nothing to file. It cannot be reconstructed later,
 because a calculation expires in 90 days. Refunds reverse it, so nobody files tax on money they gave
-back. All three ids are recorded (`carts` → `checkout_sessions` → `orders.taxTransactionId` →
+back. **An order line holds its own discount and tax, never a share by price** (2026-12-23): `priceCart`
+puts both on the snapshot (`lineMoney`), so a refund returns what was paid for that item and its reversal
+names the lines it took back (`lib/commerce/tax-lines.ts`). Stripe refuses a `full` reversal after a partial.
+All three ids are recorded (`carts` → `checkout_sessions` → `orders.taxTransactionId` →
 `refunds.taxReversalId`), and the two post-payment calls are **post-commit and cannot fail a
 transaction**: a settled checkout must not error over a reporting call, so the residual risk runs the
 survivable way and is recorded as absent rather than left invisible.

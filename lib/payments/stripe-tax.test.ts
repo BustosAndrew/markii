@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeBreakdown, type BreakdownRow } from "./stripe-tax";
+import { lineTaxesOf, normalizeBreakdown, type BreakdownRow } from "./stripe-tax";
 
 /**
  * Turning Stripe's tax breakdown into a receipt line (§18.6).
@@ -83,5 +83,21 @@ describe("normalizeBreakdown", () => {
   it("preserves Stripe's amounts unscaled", () => {
     // Minor units both sides. A `/100` here would misreport a JPY store by 100× (D31).
     expect(normalizeBreakdown([row({ amount: 1234567 })])[0].amountMinor).toBe(1234567);
+  });
+});
+
+describe("lineTaxesOf", () => {
+  const data = [
+    { id: "tax_li_1", reference: "line:1", amount: 5000, amount_tax: 200 },
+    { id: "tax_li_2", reference: "line:2", amount: 1999, amount_tax: 0 },
+  ];
+
+  it("gives each line its own tax, zero included", () => {
+    expect(lineTaxesOf({ data, has_more: false })).toEqual({ "line:1": 200, "line:2": 0 });
+  });
+
+  it("answers nothing for a missing or cut-short list, which would split the tax wrongly", () => {
+    expect(lineTaxesOf({ data, has_more: true })).toBeNull();
+    expect(lineTaxesOf(null)).toBeNull();
   });
 });

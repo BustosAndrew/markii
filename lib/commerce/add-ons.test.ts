@@ -42,7 +42,7 @@ describe("normalizeChoices", () => {
 
 describe("pickAddOn", () => {
   const option = (id: number, title: string, priceMinor: number, available: number, continueSelling = false) => ({
-    id, title, priceMinor, available, continueSelling,
+    id, title, priceMinor, available, continueSelling, taxCode: null,
   });
   const catalog: AddOnCatalog = {
     options: new Map([

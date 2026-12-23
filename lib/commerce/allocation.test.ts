@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocate, shareOfUnits } from "./allocation";
+import { allocate, ownOrAllocated, shareOfUnits, spreadDiscounts } from "./allocation";
 
 /**
  * Allocation (§18.7) — pure, no database.
@@ -100,5 +100,65 @@ describe("shareOfUnits", () => {
 
   it("never returns more than the line holds when asked for surplus units", () => {
     expect(shareOfUnits(500, 2, 5, 3)).toBe(shareOfUnits(500, 2, 1, 3));
+  });
+});
+
+describe("spreadDiscounts", () => {
+  const all = [true, true];
+
+  it("takes a discount on one product off that product alone", () => {
+    // Half off a $100 shirt, beside $100 boots at full price.
+    expect(spreadDiscounts([{ amountMinor: 5000, applies: [true, false] }], [10000, 10000])).toEqual([5000, 0]);
+  });
+
+  it("spreads a whole-order discount by price, as `allocate` does", () => {
+    expect(spreadDiscounts([{ amountMinor: 1001, applies: [true, true, true] }], [333, 5000, 2667])).toEqual(
+      allocate(1001, [333, 5000, 2667]),
+    );
+  });
+
+  it("never takes a line below zero when discounts stack, whichever came first", () => {
+    const free = { amountMinor: 1000, applies: [true, false] };
+    const order = { amountMinor: 800, applies: all };
+    // The first line is already free, so all of the order discount is on the second.
+    expect(spreadDiscounts([free, order], [1000, 3000])).toEqual([1000, 800]);
+    expect(spreadDiscounts([order, free], [1000, 3000])).toEqual([1000, 800]);
+  });
+
+  it("stops at the order's own total", () => {
+    expect(spreadDiscounts([{ amountMinor: 900, applies: all }, { amountMinor: 900, applies: all }], [500, 700])).toEqual([500, 700]);
+  });
+
+  it("conserves every minor unit, whatever stacks", () => {
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let run = 0; run < 500; run++) {
+      const totals = Array.from({ length: 1 + next(5) }, () => next(4000));
+      const discounts = Array.from({ length: next(4) }, () => {
+        const applies = totals.map(() => next(2) === 0);
+        const base = totals.reduce((n, t, i) => n + (applies[i] ? t : 0), 0);
+        return { amountMinor: base === 0 ? 0 : next(base + 1), applies };
+      });
+      const shares = spreadDiscounts(discounts, totals);
+      const sum = (xs: number[]) => xs.reduce((n, x) => n + x, 0);
+      expect(sum(shares)).toBe(Math.min(sum(discounts.map((d) => d.amountMinor)), sum(totals)));
+      expect(shares.every((x, i) => Number.isInteger(x) && x >= 0 && x <= totals[i])).toBe(true);
+    }
+  });
+
+  it("is empty for an empty cart", () => {
+    expect(spreadDiscounts([], [])).toEqual([]);
+  });
+});
+
+describe("ownOrAllocated", () => {
+  it("uses the amounts frozen on the lines", () => {
+    expect(ownOrAllocated(500, [500, 0], [1000, 1000])).toEqual([500, 0]);
+  });
+
+  it("falls back to the split by price for a snapshot without them, or one that does not add up", () => {
+    expect(ownOrAllocated(500, [undefined, undefined], [1000, 1000])).toEqual([250, 250]);
+    expect(ownOrAllocated(500, [500, undefined], [1000, 1000])).toEqual([250, 250]);
+    expect(ownOrAllocated(500, [400, 0], [1000, 1000])).toEqual([250, 250]);
   });
 });

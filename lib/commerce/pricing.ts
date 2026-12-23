@@ -14,10 +14,10 @@ import {
 } from "../db";
 import type { ShopperWording } from "../i18n/errors";
 import { addOnCatalog, addOnName, choiceProductId, inStock, optionsToChoose, pickAddOn, renews, type AddOnOptionJson } from "./add-ons";
-import { allocate } from "./allocation";
 import { evaluateDiscounts, type DiscountEvaluation } from "./discounts";
 import { selectedRate, type QuotedRate, type ShippingQuote } from "./shipping";
-import { calculateTax, type TaxableLine } from "./tax";
+import { calculateTax } from "./tax";
+import { stripeTaxCode, taxableParts, taxByLine } from "./tax-lines";
 
 /**
  * Server-side cart pricing (§18.4).
@@ -33,16 +33,6 @@ import { calculateTax, type TaxableLine } from "./tax";
  * explicit {@link ComponentState} and the caller must surface it. A total that
  * omits an uncalculated component is `provisional`, never `final`.
  */
-
-/**
- * Stripe's product tax code for goods that are not taxed.
- *
- * Named rather than inlined because it is the one tax code this codebase ever
- * chooses on a merchant's behalf, and it is chosen only to carry a decision the
- * merchant already made (`variants.taxable: false`) into the vocabulary Stripe
- * understands. Every other code comes from the variant or the store's default.
- */
-const STRIPE_NON_TAXABLE_CODE = "txcd_00000000";
 
 /** Why a money component is what it is. Callers must render this, not just the number. */
 export type ComponentState =
@@ -161,6 +151,8 @@ export type PricedCart = {
    * an order that was never placed.
    */
   taxCalculationId: string | null;
+  /** Each line's own discount and tax, in `lines` order. Sums to `discount` and `tax`. For the order, not shown. */
+  lineMoney: Pick<CheckoutLineSnapshot, "discountMinor" | "taxMinor" | "taxReferences">[];
   /** Blocking problems — a cart with any of these cannot open a checkout. */
   issues: LineIssue[];
 };
@@ -497,19 +489,11 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
    * exactly the information Stripe cannot work from. Both are passed; the
    * provider decides which it reads.
    *
-   * **The lines go over net of discount**, apportioned with the same
-   * largest-remainder allocation an order's lines get at completion (§18.7).
-   * Tax is charged on what the shopper actually pays, so quoting list prices
-   * would over-collect on every discounted order — and reusing `allocate` is
-   * what keeps the tax base and the order's own line allocations from
-   * disagreeing by a penny.
-   */
-  const discountShares = allocate(
-    discount.amountMinor,
-    priced.map((l) => l.lineTotalMinor),
-  );
-
-  /**
+   * **The lines go over net of discount.** Tax is charged on what the shopper
+   * actually pays, so quoting list prices would over-collect on every discounted
+   * order. Each line is net of its **own** discount, which is also what its order
+   * line records, so the tax base and the order cannot disagree by a penny.
+   *
    * `variants.taxable: false` is the merchant's own statement that a variant is
    * not taxed, so it is sent as Stripe's non-taxable product code rather than
    * dropped from the calculation — a line Stripe never sees is also a line
@@ -522,25 +506,37 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
    * the flag, and pinned by an integration test, because the obvious "fix" cuts
    * what every live manual-rate store collects without anyone asking.
    */
-  const taxableLines: TaxableLine[] = priced.map((l, i) => {
-    const variant = l.variantId != null ? byVariant.get(l.variantId) : null;
-    return {
-      reference: `line:${l.id}`,
-      amountMinor: l.lineTotalMinor - discountShares[i],
+  const lineDiscounts = evaluation.lineDiscountsMinor;
+  const taxable = priced.map((l, i) =>
+    taxableParts({
+      id: l.id,
       quantity: l.quantity,
-      taxCode: variant && !variant.taxable ? STRIPE_NON_TAXABLE_CODE : (variant?.taxCode ?? null),
-    };
-  });
+      subtotalMinor: l.lineTotalMinor,
+      discountMinor: lineDiscounts[i],
+      taxCode: stripeTaxCode(l.variantId != null ? byVariant.get(l.variantId) : null),
+      addOns: l.addOns.map((a) => ({
+        productId: a.productId,
+        unitPriceMinor: a.unitPriceMinor,
+        taxCode: pickAddOn(catalog, byProduct.get(a.productId)!, a.variantId).taxCode,
+      })),
+    }),
+  );
 
   const taxResult = await calculateTax({
     siteId: cart.siteId,
     cartId: cart.id,
     address: cart.shippingAddress ?? null,
     taxableBaseMinor: subtotalMinor - discount.amountMinor + shipping.amountMinor,
-    lines: taxableLines,
+    lines: taxable.flat(),
     shippingMinor: shipping.amountMinor,
     currency: cart.currency,
   });
+  const { lineTaxes } = taxResult;
+  const taxes = taxByLine(
+    taxResult.amountMinor,
+    lineTaxes ? taxable.map((parts) => parts.reduce((n, p) => n + (lineTaxes[p.reference] ?? 0), 0)) : null,
+    priced.map((l, i) => l.lineTotalMinor - lineDiscounts[i]),
+  );
   const tax: TaxComponent = {
     amountMinor: taxResult.amountMinor,
     state: taxResult.state,
@@ -593,6 +589,11 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       subtotalMinor - discount.amountMinor + tax.amountMinor + shipping.amountMinor,
     totalState,
     taxCalculationId: taxResult.calculationId ?? null,
+    lineMoney: priced.map((_, i) => ({
+      discountMinor: lineDiscounts[i],
+      taxMinor: taxes[i],
+      ...(taxResult.calculationId ? { taxReferences: taxable[i].map((p) => p.reference) } : {}),
+    })),
     issues: priced.flatMap((l) => l.issues.filter((i) => i.code !== "price_changed")),
   };
 }
@@ -606,7 +607,8 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
  * construction — both come from the same `PricedCart`.
  */
 export function snapshotLines(priced: PricedCart): CheckoutLineSnapshot[] {
-  return priced.lines.map((l) => ({
+  return priced.lines.map((l, i) => ({
+    ...priced.lineMoney[i],
     productId: l.productId,
     variantId: l.variantId,
     title: l.title,
