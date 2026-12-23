@@ -542,12 +542,13 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
      * afterwards means a crash in between leaves a buyer charged for a file
      * they cannot reach, with nothing in the system aware it is missing.
      */
+    const items = await deliverableItems(tx, order.id);
     const delivery = await issueDelivery(tx, {
       orderId: order.id,
       orgId: site.orgId,
       customerId: current.customerId,
       email: current.email,
-      items: await deliverableItems(tx, order.id),
+      items,
     });
 
     /**
@@ -565,7 +566,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       orderId: order.id,
       siteId: site.id,
       customerId: current.customerId,
-      lines,
+      lines: items,
     });
 
     if (memberships.granted.length > 0) {
@@ -573,6 +574,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
         orderId: order.id,
         type: "placed",
         message: `Granted membership: ${memberships.granted.map((g) => g.tierName).join(", ")}.`,
+        /** Read back by a refund to take back exactly this (`./membership-grants`). */
         data: { tiers: memberships.granted },
         visibility: "customer",
         actorType: "system",

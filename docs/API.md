@@ -3152,16 +3152,20 @@ member was told the new one did not renew and could not stop it.
 
 ### Refunds
 
-A refund revokes the memberships that order conferred, scoped **two ways** so a partial refund does
-not over-revoke: only tiers granted by the *refunded lines'* products, and only memberships whose
-`orderId` is that order. Refunding a t-shirt from an order that also contained a membership therefore
-revokes nothing, and refunding an old order whose membership has since been extended by a newer
-purchase leaves the newer one alone.
+**A refund takes back the unused time the refunded lines added, and nothing else** (2026-12-22). It used
+to end the whole membership, so refunding a one-month extension also took the year bought before it.
+Now the membership ends only when nothing is left; otherwise it gets shorter. The `refunded` timeline
+entry reports both, as `membershipsRevoked` and `membershipsShortened: [{ tierName, endsAt }]`.
 
-**Known limit, stated rather than papered over:** refunding a purchase that *extended* a membership
-revokes the whole thing, including time paid for by an earlier order. Rolling back precisely would
-need the pre-extension expiry stored, which no column holds. Revoking is the merchant-favourable
-direction and `memberships.grant` restores it in one call, so this errs the way §18.8 already does.
+- **Every unit counts.** Two of a one-month membership grant two months, and refunding one takes one
+  back. Before this, two were charged for and one was granted.
+- **Only the latest purchase is taken back.** Refunding an older order whose membership a newer purchase
+  has extended leaves the membership alone. Fully refunding the latest makes the one before it refundable.
+- **A membership Stripe is renewing is shortened, never revoked**, or the shopper would go on being
+  charged for access they no longer have.
+- What each line added is recorded on the order's `placed` timeline entry (`data.tiers`,
+  `lib/commerce/membership-grants.ts`); there is no new column. **An order from before this has no record,
+  so refunding it still ends the membership whole**, unless Stripe is renewing it.
 
 ### Members-only posts and pages — ✅ LIVE (2026-11-26) · migration 0054, applied
 

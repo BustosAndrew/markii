@@ -257,7 +257,7 @@ export async function issueDelivery(
 export async function deliverableItems(
   tx: DbHandle,
   orderId: number,
-): Promise<(GrantableItem & { quantity: number })[]> {
+): Promise<(GrantableItem & { orderLineId: number; quantity: number })[]> {
   const lines = await tx
     .select({
       id: orderLines.id,

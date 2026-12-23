@@ -308,6 +308,11 @@ export const grantMembership = defineAction({
           endsAt,
           // Granting again is how a merchant reverses a revocation.
           revokedAt: null,
+          /**
+           * After a revocation this time is the merchant's own gift, so
+           * refunding the old order must not take it back.
+           */
+          ...(current?.revokedAt ? { source: "manual" as const, orderId: null } : {}),
           updatedAt: now,
         },
       })

@@ -97,6 +97,22 @@ describe("store export spec", () => {
     });
     expect(discount({ appliesToScope: "products", appliesToIds: [1, 7], eligibleCustomerIds: [] }, ids)).toMatchObject({ appliesToIds: [101] });
 
+    const event = tableSpec("orderEvents")!.remap!;
+    const grant = {
+      tierId: 3, tierName: "Gold", orderLineId: 4, quantity: 1,
+      startsAt: "2026-06-01T00:00:00.000Z", endsAt: null,
+      previous: { endsAt: "2026-06-01T00:00:00.000Z", orderId: 6, source: "purchase" },
+    };
+    const moved: IdMaps = new Map([
+      ["membershipTiers", new Map([[3, 303]])],
+      ["orderLines", new Map([[4, 404]])],
+      ["orders", new Map([[6, 606]])],
+    ]);
+    expect(event({ data: { tiers: [grant] } }, moved).data).toEqual({
+      tiers: [{ ...grant, tierId: 303, orderLineId: 404, previous: { ...grant.previous, orderId: 606 } }],
+    });
+    expect(event({ data: { refundId: 1 } }, moved).data).toEqual({ refundId: 1 });
+
     const versions = tableSpec("siteDesignVersions")!;
     const exported = versions.scrub!({ snapshot: { themeId: "studio", headHtml: "<script>x</script>", documents: [{ id: 9 }, { id: 4 }] } });
     // Scrubbed on the way out, so the file itself never holds a past version's scripts.

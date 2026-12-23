@@ -1,5 +1,6 @@
 import { is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
+import { grantsIn } from "../commerce/membership-grants";
 import * as schema from "../db/schema";
 
 /**
@@ -143,7 +144,32 @@ export const STORE_TABLES: StoreTable[] = [
   { key: "refundLines", table: schema.refundLines, scope: { kind: "parent", column: "refundId", parent: "refunds" } },
   { key: "fulfillments", table: schema.fulfillments, scope: { kind: "parent", column: "orderId", parent: "orders" }, omit: AUDIT_POINTER },
   { key: "fulfillmentLines", table: schema.fulfillmentLines, scope: { kind: "parent", column: "fulfillmentId", parent: "fulfillments" } },
-  { key: "orderEvents", table: schema.orderEvents, scope: { kind: "parent", column: "orderId", parent: "orders" }, omit: AUDIT_POINTER },
+  {
+    key: "orderEvents",
+    table: schema.orderEvents,
+    scope: { kind: "parent", column: "orderId", parent: "orders" },
+    omit: AUDIT_POINTER,
+    // A membership grant (`lib/commerce/membership-grants.ts`) is read back by a refund, so its ids must
+    // be the new store's. One that cannot be mapped is dropped, and that refund ends the membership whole.
+    remap: (row, ids) => {
+      const data = row.data as { tiers?: unknown } | null;
+      const grants = grantsIn(data);
+      if (grants.length === 0) return row;
+      return {
+        ...row,
+        data: {
+          ...data,
+          tiers: grants.flatMap((g) => {
+            const tierId = ids.get("membershipTiers")?.get(g.tierId);
+            const orderLineId = ids.get("orderLines")?.get(g.orderLineId);
+            if (tierId === undefined || orderLineId === undefined) return [];
+            const orderId = g.previous?.orderId == null ? null : (ids.get("orders")?.get(g.previous.orderId) ?? null);
+            return [{ ...g, tierId, orderLineId, previous: g.previous && { ...g.previous, orderId } }];
+          }),
+        },
+      };
+    },
+  },
   {
     key: "discounts",
     table: schema.discounts,

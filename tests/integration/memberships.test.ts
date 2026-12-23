@@ -814,6 +814,90 @@ describe("membership purchase", () => {
     expect(refused(denied)).toBe(true);
   }, 120_000);
 
+  describe("a refund takes back only what that order added", () => {
+    const DAY = 86_400_000;
+
+    async function member(label: string) {
+      const client = shopperClient();
+      const { email } = await signUpShopper(client, label);
+      const [customer] = await sql`select id from customers where site_id = ${siteId} and email = ${email}`;
+
+      const buy = async (quantity = 1) => {
+        const cart = await client.post(`/_sites/${slug}/api/cart`, { productId: grantingProductId, quantity });
+        await trackCart(cleanup, cart.json.token);
+        const session = await client.post(`/_sites/${slug}/api/checkout/session`, {
+          cartToken: cart.json.token,
+          rail: "x402",
+          email,
+        });
+        const done = await client.post(`/_sites/${slug}/api/checkout/session/${session.json.id}/complete`, {
+          paymentReference: `test-stack-${label}-${Date.now()}`,
+        });
+        expect(done.status, JSON.stringify(done.json)).toBeLessThan(400);
+        cleanup.orderIds.push(done.json.orderId);
+        return done.json.orderId as number;
+      };
+      const refund = async (orderId: number, quantity = 1) => {
+        const [line] = await sql`select id from order_lines where order_id = ${orderId}`;
+        const res = await merchant.invoke("orders.refund", {
+          orderId,
+          reason: "requested_by_customer",
+          restock: false,
+          lines: [{ orderLineId: line.id, quantity }],
+        });
+        expect(refused(res), JSON.stringify(res.json)).toBe(false);
+      };
+      const row = async () => {
+        const [m] = await sql`select * from customer_memberships
+          where customer_id = ${customer.id} and tier_id = ${tierId}`;
+        return m;
+      };
+      /** Whole days of access left, to the nearest day. */
+      const daysLeft = async () => Math.round((new Date((await row()).ends_at).getTime() - Date.now()) / DAY) + 0; // never -0
+      return { buy, refund, row, daysLeft };
+    }
+
+    it("keeps the first purchase when the extension is refunded, then ends with the first", async () => {
+      const m = await member("extend");
+      const first = await m.buy();
+      const second = await m.buy();
+      expect(await m.daysLeft()).toBe(60);
+
+      await m.refund(second);
+      expect(await m.daysLeft()).toBe(30);
+      expect(await m.row()).toMatchObject({ revoked_at: null, order_id: first });
+
+      await m.refund(first);
+      expect((await m.row()).revoked_at).not.toBeNull();
+    }, 180_000);
+
+    it("grants every unit bought, and takes back each one refunded", async () => {
+      const m = await member("units");
+      const order = await m.buy(2);
+      expect(await m.daysLeft()).toBe(60);
+
+      await m.refund(order, 1);
+      expect(await m.daysLeft()).toBe(30);
+      expect((await m.row()).revoked_at).toBeNull();
+
+      await m.refund(order, 1);
+      expect((await m.row()).revoked_at).not.toBeNull();
+    }, 180_000);
+
+    it("never cuts off a member Stripe is still charging", async () => {
+      const m = await member("renewing");
+      const order = await m.buy();
+      await sql`update customer_memberships set stripe_subscription_id = ${`sub_test_${Date.now()}`}
+        where id = ${(await m.row()).id}`;
+
+      await m.refund(order);
+      const after = await m.row();
+      expect(after.revoked_at).toBeNull();
+      expect(after.order_id).toBeNull();
+      expect(await m.daysLeft()).toBe(0);
+    }, 120_000);
+  });
+
   it("does not revoke a membership when an unrelated line is refunded", async () => {
     const shopper = shopperClient();
     const { email } = await signUpShopper(shopper, "partialrefund");

@@ -8,11 +8,14 @@ import {
   customers,
   db,
   membershipTiers,
+  orderEvents,
+  orderLines,
   products,
   siteDocuments,
   sites,
   type DbHandle,
 } from "../db";
+import { endsAtAfterRefund, grantsIn, type MembershipGrant } from "./membership-grants";
 
 /**
  * Membership gating (§18.9).
@@ -506,7 +509,8 @@ export async function grantSubscriptionMembership(
  * without the access it was sold.
  *
  * Renewal is an **upsert that extends**, never a second row: buying a one-month
- * membership twice leaves one membership with two months on it. Two rows would
+ * membership twice, or two of them at once, leaves one membership with two
+ * months on it. Two rows would
  * make "is this person a member?" a question with two answers.
  */
 export async function grantMembershipsForOrder(
@@ -515,11 +519,12 @@ export async function grantMembershipsForOrder(
     orderId: number;
     siteId: number;
     customerId: number | null;
-    lines: { productId: number }[];
+    /** From `order_lines`, the frozen record of what was sold (§18.7). */
+    lines: { orderLineId: number; productId: number; quantity: number }[];
   },
   now: Date = new Date(),
 ): Promise<{
-  granted: { tierId: number; tierName: string; endsAt: string | null }[];
+  granted: MembershipGrant[];
   unclaimed: { tierId: number; tierName: string }[];
 }> {
   const ids = [...new Set(input.lines.map((l) => l.productId))];
@@ -527,6 +532,7 @@ export async function grantMembershipsForOrder(
 
   const granting = await handle
     .select({
+      productId: products.id,
       tierId: products.grantsTierId,
       durationDays: products.grantsDurationDays,
       tierName: membershipTiers.name,
@@ -553,13 +559,20 @@ export async function grantMembershipsForOrder(
   }
 
   const customerId = input.customerId;
-  const granted: { tierId: number; tierName: string; endsAt: string | null }[] = [];
+  const granted: MembershipGrant[] = [];
 
-  for (const g of granting) {
+  for (const line of input.lines) {
+    const g = granting.find((x) => x.productId === line.productId);
+    if (!g) continue;
     const tierId = g.tierId as number;
 
     const [current] = await handle
-      .select({ endsAt: customerMemberships.endsAt, revokedAt: customerMemberships.revokedAt })
+      .select({
+        endsAt: customerMemberships.endsAt,
+        revokedAt: customerMemberships.revokedAt,
+        orderId: customerMemberships.orderId,
+        source: customerMemberships.source,
+      })
       .from(customerMemberships)
       .where(
         and(
@@ -567,9 +580,27 @@ export async function grantMembershipsForOrder(
           eq(customerMemberships.tierId, tierId),
         ),
       )
-      .limit(1);
+      .limit(1)
+      .for("update");
 
-    const endsAt = extendedEndsAt(current ?? null, g.durationDays ?? null, now);
+    const running =
+      current && current.revokedAt === null && (current.endsAt === null || current.endsAt > now)
+        ? current
+        : null;
+    /** Every unit is paid for, so every unit adds its period. */
+    const endsAt = extendedEndsAt(
+      current ?? null,
+      g.durationDays == null ? null : g.durationDays * line.quantity,
+      now,
+    );
+    /**
+     * A membership that already never expires gains nothing here, so it stays
+     * with the purchase that made it permanent: that is the refund that ends it.
+     */
+    const owner =
+      running?.endsAt === null
+        ? { orderId: running.orderId, source: running.source }
+        : { orderId: input.orderId, source: "purchase" as const };
 
     await handle
       .insert(customerMemberships)
@@ -590,13 +621,26 @@ export async function grantMembershipsForOrder(
            * taking the money and leaving it revoked — is the worse failure.
            */
           revokedAt: null,
-          source: "purchase",
-          orderId: input.orderId,
+          ...owner,
           updatedAt: now,
         },
       });
 
-    granted.push({ tierId, tierName: g.tierName, endsAt: endsAt?.toISOString() ?? null });
+    granted.push({
+      tierId,
+      tierName: g.tierName,
+      orderLineId: line.orderLineId,
+      quantity: line.quantity,
+      startsAt: (running?.endsAt ?? now).toISOString(),
+      endsAt: endsAt?.toISOString() ?? null,
+      previous: running
+        ? {
+            endsAt: running.endsAt?.toISOString() ?? null,
+            orderId: running.orderId,
+            source: running.source,
+          }
+        : null,
+    });
   }
 
   return { granted, unclaimed: [] };
@@ -701,35 +745,142 @@ export async function contentGatedByTier(tierId: number, handle: DbHandle = db):
   return { posts: Number(posts?.n ?? 0), pages: Number(pages?.n ?? 0) };
 }
 
+export type MembershipTakeBack = {
+  /** Memberships that ended. */
+  membershipsRevoked: number;
+  tierNames: string[];
+  /** Memberships that lost the refunded time and still run. */
+  shortened: { tierName: string; endsAt: string | null }[];
+};
+
 /**
- * Withdraw memberships a refunded order conferred (§18.9).
+ * Take back the membership time a refunded order line bought (§18.9).
  *
  * The mirror of `revokeDeliveryForOrder`, and for the same reason: buy, use,
  * refund, keep the access is the whole digital-goods fraud pattern, and leaving
  * it open for memberships while closing it for downloads would just move the
  * hole.
  *
- * **Scoped two ways, so a partial refund does not over-revoke.** Only tiers
- * granted by the *refunded lines'* products are considered, and only memberships
- * whose `orderId` is this order — refunding a t-shirt from an order that also
- * contained a membership revokes nothing, and refunding an old order whose
- * membership has since been extended by a newer purchase leaves the newer one
- * alone, because `orderId` then points at that later order.
+ * **It takes back what the refunded lines added and nothing else.** Until
+ * 2026-12-22 it ended the whole membership, so refunding a one-month extension
+ * also took the year bought before it. The grant recorded on the order's
+ * timeline says what was added (`./membership-grants`).
  *
- * **Known limit, stated rather than papered over:** refunding a purchase that
- * *extended* a membership revokes the whole thing, including time paid for by an
- * earlier order. Rolling back precisely would need the pre-extension expiry
- * stored, which no column holds. Revoking is the merchant-favourable direction
- * and `memberships.grant` puts it back in one call, so this errs the way the
- * digital-delivery precedent already does.
+ * **Only the latest purchase is taken back**, which is what `orderId` on the
+ * row names. Refunding an older order whose membership a newer purchase has
+ * extended leaves it alone. Once an order is fully refunded the row goes back
+ * to the purchase before it, so that one can be refunded in turn.
+ *
+ * **A membership Stripe is still renewing is shortened, never revoked.** The
+ * subscription is paid for separately, and revoking access while Stripe goes on
+ * charging for it is the fault `endRenewals` exists to prevent.
  */
-export async function revokeMembershipsForOrder(
+export async function takeBackMembershipsForOrder(
   handle: DbHandle,
-  input: { orderId: number; siteId: number; productIds: number[] },
+  input: {
+    orderId: number;
+    siteId: number;
+    /** What this refund returns. `order_lines` must already count it as refunded. */
+    lines: { orderLineId: number; productId: number | null; quantity: number }[];
+  },
   now: Date = new Date(),
-): Promise<{ membershipsRevoked: number; tierNames: string[] }> {
-  const ids = [...new Set(input.productIds.filter((id): id is number => id != null))];
-  if (ids.length === 0) return { membershipsRevoked: 0, tierNames: [] };
+): Promise<MembershipTakeBack> {
+  const out: MembershipTakeBack = { membershipsRevoked: 0, tierNames: [], shortened: [] };
+  if (input.lines.length === 0) return out;
+
+  const events = await handle
+    .select({ data: orderEvents.data })
+    .from(orderEvents)
+    .where(and(eq(orderEvents.orderId, input.orderId), eq(orderEvents.type, "placed")))
+    .orderBy(asc(orderEvents.id));
+  const grants = events.flatMap((e) => grantsIn(e.data));
+  if (grants.length === 0) return revokeUnrecordedGrants(handle, input, now);
+
+  const units = new Map(input.lines.map((l) => [l.orderLineId, l.quantity]));
+  const sold = await handle
+    .select({ id: orderLines.id, refunded: orderLines.quantityRefunded })
+    .from(orderLines)
+    .where(eq(orderLines.orderId, input.orderId));
+  const refundedOf = new Map(sold.map((l) => [l.id, l.refunded]));
+
+  const tierIds = [...new Set(grants.filter((g) => units.has(g.orderLineId)).map((g) => g.tierId))];
+  for (const tierId of tierIds) {
+    const [row] = await handle
+      .select()
+      .from(customerMemberships)
+      .where(
+        and(
+          eq(customerMemberships.orderId, input.orderId),
+          eq(customerMemberships.tierId, tierId),
+          isNull(customerMemberships.revokedAt),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!row) continue;
+
+    const ofTier = grants.filter((g) => g.tierId === tierId);
+    let endsAt = row.endsAt;
+    // Newest first: each grant was stacked on the one before it.
+    for (const grant of [...ofTier].reverse()) {
+      const returned = units.get(grant.orderLineId);
+      if (!returned) continue;
+      endsAt = endsAtAfterRefund({
+        endsAt,
+        grant,
+        units: returned,
+        unitsBefore: Math.max(0, (refundedOf.get(grant.orderLineId) ?? returned) - returned),
+        now,
+      });
+    }
+
+    const nothingLeft = ofTier.every((g) => (refundedOf.get(g.orderLineId) ?? 0) >= g.quantity);
+    const before = ofTier[0].previous;
+    const renewing = row.stripeSubscriptionId !== null && row.renewalCanceledAt === null;
+    const over = endsAt !== null && endsAt <= now;
+
+    if (over && !renewing) {
+      await handle
+        .update(customerMemberships)
+        .set({ revokedAt: now, updatedAt: now })
+        .where(eq(customerMemberships.id, row.id));
+      out.membershipsRevoked += 1;
+      out.tierNames.push(ofTier[0].tierName);
+      continue;
+    }
+
+    await handle
+      .update(customerMemberships)
+      .set({
+        endsAt,
+        ...(nothingLeft
+          ? { orderId: before?.orderId ?? null, source: before?.source ?? row.source }
+          : {}),
+        updatedAt: now,
+      })
+      .where(eq(customerMemberships.id, row.id));
+    if (endsAt?.getTime() !== row.endsAt?.getTime()) {
+      out.shortened.push({ tierName: ofTier[0].tierName, endsAt: endsAt?.toISOString() ?? null });
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Orders placed before grants were recorded (2026-12-22). What such an order
+ * added is not known, so its membership ends whole, as it always has;
+ * `memberships.grant` puts back time a merchant thinks is still owed. One that
+ * Stripe is renewing is left alone, for the reason above.
+ */
+async function revokeUnrecordedGrants(
+  handle: DbHandle,
+  input: { orderId: number; siteId: number; lines: { productId: number | null }[] },
+  now: Date,
+): Promise<MembershipTakeBack> {
+  const none: MembershipTakeBack = { membershipsRevoked: 0, tierNames: [], shortened: [] };
+  const ids = [...new Set(input.lines.map((l) => l.productId).filter((id): id is number => id != null))];
+  if (ids.length === 0) return none;
 
   const tiers = await handle
     .select({ tierId: products.grantsTierId, tierName: membershipTiers.name })
@@ -742,8 +893,7 @@ export async function revokeMembershipsForOrder(
         isNotNull(products.grantsTierId),
       ),
     );
-
-  if (tiers.length === 0) return { membershipsRevoked: 0, tierNames: [] };
+  if (tiers.length === 0) return none;
 
   const revoked = await handle
     .update(customerMemberships)
@@ -756,15 +906,21 @@ export async function revokeMembershipsForOrder(
           tiers.map((t) => t.tierId as number),
         ),
         isNull(customerMemberships.revokedAt),
+        or(
+          isNull(customerMemberships.stripeSubscriptionId),
+          isNotNull(customerMemberships.renewalCanceledAt),
+        ),
       ),
     )
     .returning({ tierId: customerMemberships.tierId });
 
-  const names = revoked
-    .map((r) => tiers.find((t) => t.tierId === r.tierId)?.tierName)
-    .filter((n): n is string => Boolean(n));
-
-  return { membershipsRevoked: revoked.length, tierNames: names };
+  return {
+    membershipsRevoked: revoked.length,
+    tierNames: revoked
+      .map((r) => tiers.find((t) => t.tierId === r.tierId)?.tierName)
+      .filter((n): n is string => Boolean(n)),
+    shortened: [],
+  };
 }
 
 /** Tiers belonging to a store, for pickers and storefront copy. */

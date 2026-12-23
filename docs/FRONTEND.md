@@ -570,6 +570,8 @@ Migration 0062 is applied. Types and clients are in `lib/api/billing.ts` and `li
 - **A lost dispute returns the fee too, and takes the sale off the meter.** No shape changed and no screen
   is needed: the order timeline gets one more internal `note`. The order still reads `paid`, and there is
   still no dispute screen (§20 stays planned).
+- **A refund shortens a membership instead of always ending it** (2026-12-22, §18.9). The `refunded` timeline
+  entry gains `membershipsShortened: [{ tierName, endsAt }]` beside `membershipsRevoked`. Nothing else moved.
 
 ### 🟢 New 2026-12-21 — card is the default payment method (D58) — screens built
 

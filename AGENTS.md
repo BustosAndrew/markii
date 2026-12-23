@@ -93,7 +93,7 @@ carries a percentage and each renewal an exact amount, set on Stripe's draft at 
 **A lost dispute gives the fee back too, as of 2026-12-22** (`charge.dispute.closed`,
 `lib/payments/reversed-sales.ts`): Stripe never returns it by itself. The sale comes off net sales as
 `chargeback_lost`; a membership payment refunded in Stripe does as well, having no order to record it on.
-**The live Connect endpoint must be subscribed to `charge.dispute.closed`**, or none of it runs.
+The live Connect endpoint is subscribed to `charge.dispute.closed` (owner, 2026-12-22); without it none of this runs.
 **If Stripe refuses the fee the sale goes through without it.** The new **Enterprise** plan has no
 published price: a Markii operator records the agreed terms (`platform.setEnterpriseTerms`, on
 `/admin/orgs/{id}`), which *offers* it; the merchant confirms and pays in Billing. Only Enterprise may
@@ -297,7 +297,9 @@ buying a granting product confers one inside the order transaction. **Membership
 per request, never stored** — **nothing expires a membership on a schedule** (the two crons that
 exist bill and chase carts; neither sweeps access), so a stored status would keep granting access
 after it ran out. A refund revokes them, mirroring digital delivery — closing *buy, use,
-refund, keep it* for files but not for memberships would only move the hole.
+refund, keep it* for files but not for memberships would only move the hole. **It takes back only the
+unused time that order added** (2026-12-22, `lib/commerce/membership-grants.ts`, recorded on the order's
+timeline), and never revokes a membership Stripe is still renewing.
 
 **Recurring memberships are half built, and the built half is the renewal machinery.** A product may
 carry `grantsRenewalInterval` (`month`/`year`), which makes the sale a Stripe Subscription **on the

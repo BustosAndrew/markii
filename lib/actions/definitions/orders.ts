@@ -23,7 +23,7 @@ import {
   type ComputedRefundLine,
 } from "../../commerce/refunds";
 import { revokeDeliveryForOrder } from "../../commerce/delivery";
-import { revokeMembershipsForOrder } from "../../commerce/memberships";
+import { takeBackMembershipsForOrder } from "../../commerce/memberships";
 import { allocate } from "../../commerce/allocation";
 import { recordUsage } from "../../commerce/orders";
 import { classifyProducts, type ProductClass } from "../../commerce/product-class";
@@ -554,8 +554,9 @@ export const refundOrder = defineAction({
      * downloads while leaving it open for memberships would only move the hole —
      * a refunded membership that keeps working is the identical trade.
      *
-     * Scoped to the refunded lines' products, so refunding a t-shirt from an
-     * order that also contained a membership revokes nothing.
+     * Scoped to the refunded lines, so refunding a t-shirt from an order that
+     * also contained a membership takes nothing back, and refunding an extension
+     * leaves the time bought before it.
      */
     const membershipRevocation =
       /*
@@ -564,14 +565,12 @@ export const refundOrder = defineAction({
        * site, so they are already gone.
        */
       computed.lines.length > 0 && order.siteId != null
-        ? await revokeMembershipsForOrder(ctx.db, {
+        ? await takeBackMembershipsForOrder(ctx.db, {
             orderId: order.id,
             siteId: order.siteId,
-            productIds: computed.lines
-              .map((l) => l.productId)
-              .filter((id): id is number => id != null),
+            lines: computed.lines,
           })
-        : { membershipsRevoked: 0, tierNames: [] };
+        : { membershipsRevoked: 0, tierNames: [], shortened: [] };
 
     await logEvent(ctx, {
       orderId: order.id,
@@ -603,6 +602,7 @@ export const refundOrder = defineAction({
         licenceKeysReturned: revocation.keysReturned,
         membershipsRevoked: membershipRevocation.membershipsRevoked,
         membershipTiersRevoked: membershipRevocation.tierNames,
+        membershipsShortened: membershipRevocation.shortened,
         method: input.method,
         rail,
         ...(executed
