@@ -67,8 +67,8 @@ merchant's own account out of their own balance. `method: "manual"` still record
 merchant issued themselves and is the only option on x402, whose settlement is irreversible.
 
 **Markii's own subscription billing is built too** (plan changes, invoices, payment methods — this
-paragraph said "all `503`" until 2026-09-13, long after §17 went live). **What is still missing** is
-**content** membership gating, which has no content model to gate until Phase D. **Stripe Tax landed 2026-08-17** — every call carries `Stripe-Account`, because the merchant
+paragraph said "all `503`" until 2026-09-13, long after §17 went live). **Content membership
+gating followed on 2026-11-26** (posts and pages, §18.9). **Stripe Tax landed 2026-08-17** — every call carries `Stripe-Account`, because the merchant
 is the seller of record and their registrations decide what is owed (§18.6).
 
 **Storage buckets are not in the migration chain.** Supabase creates them through its Storage API,
@@ -541,6 +541,13 @@ writes the discrepancy onto the order timeline and leaves the merchant to record
 holding that same lock and commits immediately after, so the event routinely arrives before the
 refund row exists — an unlocked read would see a stale `refundedMinor` and report the platform's own
 refund as one issued behind its back.
+
+**`charge.dispute.closed` does write to the ledger** (2026-12-22), because a lost dispute leaves nothing
+to guess: the bank took the money, so `lib/payments/reversed-sales.ts` takes the same share off net sales
+and returns the fee. It works from Stripe's running total less what the ledger already holds, under the
+order lock, so a redelivery writes nothing. `orders.refund` then credits only what is left of the sale,
+since a merchant may record a refund afterwards to restock. **Known limit:** Stripe can, rarely, turn a
+lost dispute into a won one later; the sale and the fee are not put back.
 
 ### 4. Phase C — commerce core
 

@@ -4,9 +4,10 @@ import { and, eq, like, sql } from "drizzle-orm";
 import { allocate } from "../commerce/allocation";
 import { recordUsage } from "../commerce/orders";
 import { db, orders, sites, usageRecords } from "../db";
+import type { ReversedCharge } from "./reversed-sales";
 
 /**
- * Giving Markii's sales fee back when a sale is refunded (D59).
+ * Giving Markii's sales fee back when a sale is refunded, or lost to a dispute (D59).
  *
  * A refund Markii issues already returns its share of the fee
  * (`refund_application_fee`, `stripe-refunds.ts`). A refund the merchant makes in
@@ -16,6 +17,9 @@ import { db, orders, sites, usageRecords } from "../db";
  * figures decide, never Markii's order row, so a merchant cannot be left paying a
  * fee on money they gave back, nor get one back for a refund that never happened.
  *
+ * A lost dispute is the same: Stripe keeps the fee with the platform whatever the
+ * outcome, so `charge.dispute.closed` comes through here too.
+ *
  * The fee lives on **Markii's platform account**, so these calls carry no
  * `Stripe-Account`.
  */
@@ -23,15 +27,6 @@ import { db, orders, sites, usageRecords } from "../db";
 const FEES = "https://api.stripe.com/v1/application_fees";
 /** Matches the version the webhook endpoints send; reasoning in `lib/billing/stripe-billing.ts`. */
 const API_VERSION = "2026-07-29.dahlia";
-
-export type RefundedCharge = {
-  id?: string;
-  payment_intent?: string | null;
-  application_fee?: string | { id?: string } | null;
-  amount?: number;
-  amount_refunded?: number;
-  currency?: string;
-};
 
 /**
  * How much of a fee is due back in total once `refundedMinor` of a charge has
@@ -65,22 +60,23 @@ async function call<T>(path: string, init: { body?: URLSearchParams; idempotency
 }
 
 /**
- * Returns what this refund makes due and records it on the usage ledger.
+ * Returns what this refund or lost dispute makes due and records it on the usage ledger.
  *
  * Throws when Stripe cannot be reached: the webhook then answers an error, and
  * Stripe delivers the event again rather than the merchant's fee being forgotten.
  */
 export async function returnSalesFee(
-  charge: RefundedCharge,
-  source: { orgId: string | null; livemode: boolean },
+  charge: ReversedCharge,
+  source: { orgId: string | null; livemode: boolean; lostMinor: number },
 ): Promise<string | null> {
   const feeId = typeof charge.application_fee === "string" ? charge.application_fee : charge.application_fee?.id;
-  if (!feeId || !charge.amount || !charge.amount_refunded) return null;
+  const goneBack = (charge.amount_refunded ?? 0) + source.lostMinor;
+  if (!feeId || !charge.amount || !goneBack) return null;
 
   const fee = await call<{ amount: number; amount_refunded: number }>(encodeURIComponent(feeId));
   if (!fee) return null;
 
-  const due = feeDueBack(fee.amount, charge.amount, charge.amount_refunded);
+  const due = feeDueBack(fee.amount, charge.amount, goneBack);
   if (due > fee.amount_refunded) {
     await call(`${encodeURIComponent(feeId)}/refunds`, {
       body: new URLSearchParams({ amount: String(due - fee.amount_refunded) }),

@@ -24,7 +24,13 @@ import {
   setInvoiceSalesFee,
 } from "@/lib/commerce/membership-billing";
 import { collectsPerSale, saleFeeFor, totalFee } from "@/lib/billing/sale-fee";
-import { returnSalesFee, type RefundedCharge } from "@/lib/payments/sales-fee-return";
+import {
+  lostToDisputes,
+  readCharge,
+  recordReversedSale,
+  type ReversedCharge,
+} from "@/lib/payments/reversed-sales";
+import { returnSalesFee } from "@/lib/payments/sales-fee-return";
 import { mirrorCancellation, mirrorSubscription } from "@/lib/billing/mirror";
 import {
   siteForCustomer,
@@ -61,8 +67,8 @@ import {
  * **Both directions of money are now handled, and they are handled apart.** The
  * merchant's money — Connect account state (`account.updated`,
  * `account.application.deauthorized`), payment outcomes (`payment_intent.*`),
- * and refunds (`charge.refunded`, `charge.refund.updated`) — moves on the
- * merchant's own account. Markii's money — `customer.subscription.*`,
+ * refunds (`charge.refunded`, `charge.refund.updated`) and lost disputes
+ * (`charge.dispute.closed`) — moves on the merchant's own account. Markii's money — `customer.subscription.*`,
  * `invoice.paid`, `invoice.payment_failed` — moves on the platform account and
  * decides what the merchant is entitled to.
  *
@@ -457,14 +463,40 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
      * Markii's sales fee goes back in proportion, whoever made the refund (D59).
      * Before the order below, because a membership payment has no order at all.
      */
-    const feeReturned = await returnSalesFee(event.data.object as RefundedCharge, {
-      orgId: event.account ? ((await integrationForAccount(event.account))?.orgId ?? null) : null,
-      livemode: event.livemode === true,
-    });
+    const settled = await settleReversedCharge(event, event.data.object as ReversedCharge);
     const reconciled = await reconcileRefund(event);
-    return feeReturned
-      ? { changed: true, detail: `${reconciled.detail} ${feeReturned}` }
-      : reconciled;
+    return settled ? { changed: true, detail: `${reconciled.detail} ${settled}` } : reconciled;
+  },
+
+  /**
+   * A dispute ended. Only a **lost** one changes anything: the bank has taken the
+   * money back for good, so the sale comes off the merchant's net sales and
+   * Markii's fee on it is returned (`docs/PRICING.md` §4.4). A won dispute, or an
+   * inquiry that went no further, leaves the sale standing.
+   *
+   * Nothing is done while a dispute is open. The money is only held then, and
+   * counting it as lost would have to be undone for every merchant who wins.
+   *
+   * The charge is read back from Stripe because the event carries the dispute,
+   * which names neither the fee nor what was already refunded.
+   */
+  "charge.dispute.closed": async (event) => {
+    const dispute = event.data.object as { id?: string; status?: string; charge?: string | { id?: string } };
+    if (!event.account) {
+      return { changed: false, detail: "A dispute on Markii's own account is not a merchant's sale." };
+    }
+    if (dispute.status !== "lost") {
+      return { changed: false, detail: `Dispute ${dispute.id} closed as "${dispute.status}"; the sale stands.` };
+    }
+    const chargeId = typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id;
+    if (!dispute.id || !chargeId) return { changed: false, detail: "Event carried no dispute or charge id." };
+    const charge = await readCharge(event.account, chargeId);
+    if (!charge) return { changed: false, detail: `Stripe has no charge ${chargeId} on ${event.account}.` };
+
+    const settled = await settleReversedCharge(event, charge, dispute.id);
+    return settled
+      ? { detail: `Dispute ${dispute.id} was lost. ${settled}` }
+      : { changed: false, detail: `Dispute ${dispute.id} was lost; no Markii sale left to reverse for ${chargeId}.` };
   },
 
   /**
@@ -568,6 +600,25 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
     return { detail: `Disconnected ${accountId}; card rail is off for org ${row.orgId}.` };
   },
 };
+
+/**
+ * Settles what a refund or a lost dispute means for Markii's own figures: its
+ * sales fee, and the merchant's net sales. Null when neither moved.
+ */
+async function settleReversedCharge(
+  event: StripeEventEnvelope,
+  charge: ReversedCharge,
+  disputeId?: string,
+): Promise<string | null> {
+  const lostMinor = await lostToDisputes(event.account, charge);
+  const feeReturned = await returnSalesFee(charge, {
+    orgId: event.account ? ((await integrationForAccount(event.account))?.orgId ?? null) : null,
+    livemode: event.livemode === true,
+    lostMinor,
+  });
+  const reversed = await recordReversedSale(charge, { account: event.account, lostMinor, disputeId });
+  return [reversed, feeReturned].filter(Boolean).join(" ") || null;
+}
 
 /** Records a refund Markii did not make, against the order it belongs to. */
 async function reconcileRefund(event: StripeEventEnvelope): Promise<HandlerResult> {

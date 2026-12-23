@@ -433,16 +433,16 @@ export const refundOrder = defineAction({
        * counted the sale, or subtracted from one that never did. Either leaves
        * the threshold permanently wrong in the merchant's disfavour or ours.
        */
-      const sales = await ctx.db
+      const ledger = await ctx.db
         .select({
+          type: usageRecords.type,
           environment: usageRecords.environment,
           productClass: usageRecords.productClass,
           amountMinor: usageRecords.amountMinor,
         })
         .from(usageRecords)
-        .where(
-          and(eq(usageRecords.orderId, order.id), eq(usageRecords.type, "sale")),
-        );
+        .where(eq(usageRecords.orderId, order.id));
+      const sales = ledger.filter((r) => r.type === "sale");
 
       /**
        * **The reversal is split the same way the sale was**, or it lands on the
@@ -498,6 +498,20 @@ export const refundOrder = defineAction({
             : [computed.netSalesMinor, 0];
         refundSplit.physical = parts[0];
         refundSplit.digital = parts[1];
+      }
+
+      /**
+       * **A lost dispute already took this money off** (`lib/payments/reversed-sales.ts`),
+       * and a merchant may still record a refund afterwards to restock the order.
+       * Only what is left of the sale comes off now.
+       */
+      if (ledger.some((r) => r.type === "chargeback_lost")) {
+        for (const cls of ["physical", "digital"] as const) {
+          const left = ledger
+            .filter((r) => (r.productClass ?? "physical") === cls)
+            .reduce((n, r) => n + r.amountMinor, 0);
+          refundSplit[cls] = Math.min(refundSplit[cls], Math.max(0, left));
+        }
       }
 
       // No sale record means the sale predates metering and was never counted;

@@ -67,6 +67,12 @@ export const REQUIRED_CONNECT_EVENTS: RequiredEvent[] = [
       "And a refunded marketplace theme keeps its licence (D54).",
   },
   {
+    type: "charge.dispute.closed",
+    reason:
+      "A merchant who loses a dispute keeps paying for it: Markii's sales fee on the payment is never " +
+      "returned, and the money their customer's bank took back still counts towards their threshold.",
+  },
+  {
     type: "charge.refund.updated",
     reason: "A refund that later fails or changes state is never reconciled.",
   },

@@ -279,8 +279,8 @@ describe.skipIf(!OPERATOR_DOMAIN)("Enterprise terms", () => {
 });
 
 describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
-  /** Buys through the real checkout with Stripe's test card, and returns the order and its PaymentIntent. */
-  async function buy(quantity: number) {
+  /** Buys through the real checkout with a Stripe test card, and returns the order and its PaymentIntent. */
+  async function buy(quantity: number, card = "pm_card_visa") {
     const cart = await shopper.post(`/_sites/${store.slug}/api/cart`, { productId: store.products[2].id, quantity });
     await trackCart(cleanup, cart.json.token);
     const path = `/_sites/${store.slug}/api/checkout/session`;
@@ -288,7 +288,7 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
     expect(session.status, JSON.stringify(session.json)).toBe(201);
     const [row] = await sql`select payment_reference, total_minor from checkout_sessions where id = ${session.json.id}`;
     const intent = await stripe(`/payment_intents/${row.payment_reference}/confirm`, {
-      payment_method: "pm_card_visa",
+      payment_method: card,
       return_url: "https://example.com",
     });
     expect(intent.status).toBe("succeeded");
@@ -298,6 +298,22 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
     return { orderId: done.json.orderId as number, intent, totalMinor: row.total_minor as number };
   }
   const charge = (id: string) => stripe(`/charges/${id}?expand[]=application_fee`);
+
+  async function until<T>(what: string, read: () => Promise<T | null | undefined | false>): Promise<T> {
+    for (let i = 0; i < 25; i++) {
+      const value = await read();
+      if (value) return value;
+      await new Promise((r) => setTimeout(r, 1_000));
+    }
+    throw new Error(`Stripe never reported ${what}.`);
+  }
+  const openDispute = (chargeId: string) =>
+    until<string>("a dispute", async () => (await stripe(`/disputes?charge=${chargeId}`)).data[0]?.id);
+  /** Stripe's test mode decides a dispute by the evidence text it is sent. */
+  async function close(dispute: string, evidence: string, outcome: string) {
+    await stripe(`/disputes/${dispute}`, { "evidence[uncategorized_text]": evidence, submit: "true" });
+    await until(`the dispute ${outcome}`, async () => (await stripe(`/disputes/${dispute}`)).status === outcome);
+  }
 
   const refundedEvent = (chargeId: string) => stripeEvent("charge.refunded", `/charges/${chargeId}`);
   const ledgerFee = async (orderId: number) =>
@@ -357,6 +373,64 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
     expect((await charge(intent.latest_charge)).application_fee.amount_refunded).toBe(57);
     expect(await ledgerFee(orderId)).toBe(0);
   }, 60_000);
+
+  describe("a disputed payment", () => {
+    /** Buys with the card whose payment is disputed at once, and waits for Stripe to open the dispute. */
+    async function buyDisputed(quantity: number) {
+      const sale = await buy(quantity, "pm_card_createDispute");
+      return { ...sale, dispute: await openDispute(sale.intent.latest_charge) };
+    }
+    const netSales = async (orderId: number) =>
+      Number((await sql`select coalesce(sum(amount_minor), 0) as n from usage_records where order_id = ${orderId}`)[0].n);
+
+    beforeAll(async () => {
+      await resetLedger();
+      await setPlan("starter");
+      await seedSale(STARTER_THRESHOLD + 50_000, 0, new Date(now.getTime() - 86_400_000));
+    });
+
+    it("gives back the fee and takes the sale off once lost, and only once", async () => {
+      const { orderId, intent, dispute } = await buyDisputed(2);
+      expect(intent.application_fee_amount).toBe(114);
+
+      /** Still open: the money is only held. */
+      await stripeEvent("charge.dispute.closed", `/disputes/${dispute}`);
+      expect(await netSales(orderId)).toBe(7_600);
+
+      await close(dispute, "losing_evidence", "lost");
+      /** The premise: Stripe leaves the fee with Markii. */
+      expect((await charge(intent.latest_charge)).application_fee.amount_refunded).toBe(0);
+      await stripeEvent("charge.dispute.closed", `/disputes/${dispute}`);
+      await stripeEvent("charge.dispute.closed", `/disputes/${dispute}`);
+
+      expect((await charge(intent.latest_charge)).application_fee.amount_refunded).toBe(114);
+      expect(await ledgerFee(orderId)).toBe(0);
+      expect(await netSales(orderId)).toBe(0);
+      const rows = await sql`select amount_minor, product_class, environment from usage_records
+        where order_id = ${orderId} and type = 'chargeback_lost'`;
+      expect(rows).toEqual([{ amount_minor: -7_600, product_class: "physical", environment: "production" }]);
+      const notes = await sql`select message from order_events
+        where order_id = ${orderId} and data->>'disputeId' = ${dispute}`;
+      expect(notes).toHaveLength(1);
+      expect(notes[0].message).toContain("$76.00");
+
+      /** Recording a refund afterwards, to restock, cannot take the same sale off twice. */
+      const [line] = await sql`select id from order_lines where order_id = ${orderId}`;
+      const refund = await merchant.invoke("orders.refund", {
+        orderId, lines: [{ orderLineId: line.id, quantity: 2 }], method: "manual",
+      });
+      expect(refund.status, JSON.stringify(refund.json)).toBe(200);
+      expect(await netSales(orderId)).toBe(0);
+    }, 90_000);
+
+    it("leaves a won dispute's sale standing", async () => {
+      const { orderId, intent, dispute } = await buyDisputed(1);
+      await close(dispute, "winning_evidence", "won");
+      await stripeEvent("charge.dispute.closed", `/disputes/${dispute}`);
+      expect(await netSales(orderId)).toBe(3_800);
+      expect((await charge(intent.latest_charge)).application_fee.amount_refunded).toBe(0);
+    }, 90_000);
+  });
 
   it("leaves the payment whole for an Enterprise merchant billed monthly", async () => {
     await setPlan("enterprise", { ...TERMS, gmvThresholdMinor: 0 }, "invoice");
@@ -446,7 +520,32 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
       expect(await paidFee(invoice.id)).toBe(60);
       await stripeEvent("invoice.paid", `/invoices/${invoice.id}`);
       expect(await renewalRow(invoice.id)).toMatchObject({ fee_minor: 60 });
+
+      /** It has no order to record a refund on, so half refunded in Stripe comes off here. */
+      const paid = await stripe(`/invoices/${invoice.id}?expand[]=payments.data.payment.payment_intent`);
+      const intent = paid.payments.data[0].payment.payment_intent;
+      await stripe("/refunds", { payment_intent: intent.id, amount: "1000" });
+      await refundedEvent(intent.latest_charge);
+      await refundedEvent(intent.latest_charge);
+      const rows = await sql`select type, amount_minor from usage_records
+        where dedupe_key like ${`renewal_reversed:${invoice.id}:%`}`;
+      expect(rows).toEqual([{ type: "refund", amount_minor: -1_000 }]);
     }, 60_000);
+
+    it("takes a renewal off net sales when the member's bank takes it back", async () => {
+      const invoice = await draft();
+      await stripe(`/invoices/${invoice.id}/finalize`, {});
+      const card = await stripe("/payment_methods/pm_card_createDispute/attach", { customer: stripeCustomerId });
+      await stripe(`/invoices/${invoice.id}/pay`, { payment_method: card.id });
+      await stripeEvent("invoice.paid", `/invoices/${invoice.id}`);
+      const paid = await stripe(`/invoices/${invoice.id}?expand[]=payments.data.payment.payment_intent`);
+      const dispute = await openDispute(paid.payments.data[0].payment.payment_intent.latest_charge);
+      await close(dispute, "losing_evidence", "lost");
+      await stripeEvent("charge.dispute.closed", `/disputes/${dispute}`);
+      const rows = await sql`select type, amount_minor from usage_records
+        where dedupe_key like ${`renewal_reversed:${invoice.id}:%`}`;
+      expect(rows).toEqual([{ type: "chargeback_lost", amount_minor: -2_000 }]);
+    }, 90_000);
 
     /** A test-mode renewal is no production sale, so its exact fee is zero, over the 3% the subscription carries. */
     it("sets each renewal's own fee before it is charged", async () => {

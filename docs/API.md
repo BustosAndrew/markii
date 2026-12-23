@@ -2219,7 +2219,8 @@ money, on the platform account):
 | `account.application.deauthorized` | Turns the card rail off the moment a merchant revokes access from their own dashboard |
 | `payment_intent.succeeded` | **The authoritative completion signal** — completes the checkout idempotently, whether or not the shopper's browser ever came back. Re-checks the amount against the frozen quote |
 | `payment_intent.payment_failed` · `payment_intent.canceled` | Releases the stock reservation. The expiry sweep is a backstop, not the mechanism |
-| `charge.refunded` | Detects a charge refunded **outside** Markii (from the merchant's own dashboard) and flags the gap on the order timeline. Deliberately writes no refund row — see §18.7 |
+| `charge.refunded` | Detects a charge refunded **outside** Markii (from the merchant's own dashboard) and flags the gap on the order timeline. Deliberately writes no refund row — see §18.7. A **membership payment** has no order to flag, so its share comes straight off net sales (2026-12-22) |
+| `charge.dispute.closed` | **2026-12-22.** Acts only on a dispute that was **lost**: returns Markii's sales fee, takes the sale off net sales (`chargeback_lost`), and adds an internal `note` to the order timeline with `data: { disputeId, lostMinor, netSalesReversedMinor }`. Won, withdrawn and inquiry-only disputes change nothing, and neither does one still open. Stock, downloads and memberships are left for the merchant. **The live Connect endpoint must be subscribed to it** — `pnpm stripe:webhooks` reports it if not |
 | `charge.refund.updated` | A previously `pending` refund that failed. Flags it on the timeline; never silently reverses the refund record |
 | `customer.subscription.created` · `.updated` | **The authoritative signal for what a merchant is entitled to.** Mirrors Stripe onto the org through `mirrorSubscription` |
 | `customer.subscription.deleted` | Drops the org to the floor plan and clears the subscription id. **The only place a merchant loses access** — never when they click cancel |
@@ -3620,6 +3621,9 @@ header opens the header.
 ---
 
 ## 20. Disputes & chargebacks 🟡 PLANNED — Phase F
+
+**Only the billing half exists** (2026-12-22): a lost dispute returns Markii's fee and comes off net sales
+(§17, `charge.dispute.closed`). None of the routes below are built.
 
 Stance and tiering in `docs/PLAN.md` §6. **Visibility is free; assisted response is the add-on;
 financial guarantees are not offered.**

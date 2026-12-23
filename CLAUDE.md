@@ -90,6 +90,10 @@ carry.** `usage_records.fee_minor` is what stops a sale being charged twice: a n
 the sale (0 included), **null means the monthly invoice still owes it**, negative is a fee returned.
 So **anything that writes a sale to the ledger decides that value**. A membership's first payment
 carries a percentage and each renewal an exact amount, set on Stripe's draft at `invoice.created`.
+**A lost dispute gives the fee back too, as of 2026-12-22** (`charge.dispute.closed`,
+`lib/payments/reversed-sales.ts`): Stripe never returns it by itself. The sale comes off net sales as
+`chargeback_lost`; a membership payment refunded in Stripe does as well, having no order to record it on.
+**The live Connect endpoint must be subscribed to `charge.dispute.closed`**, or none of it runs.
 **If Stripe refuses the fee the sale goes through without it.** The new **Enterprise** plan has no
 published price: a Markii operator records the agreed terms (`platform.setEnterpriseTerms`, on
 `/admin/orgs/{id}`), which *offers* it; the merchant confirms and pays in Billing. Only Enterprise may

@@ -79,7 +79,7 @@ Markii's own fee applies only to sales above your plan's threshold:
 - Measured over trailing 12 months of net sales.
 - Physical goods and digital goods (downloads and memberships) are counted separately, against separate thresholds, at different rates.
 - Charged only on the slice above the threshold, not on everything.
-- Taken out of each card payment, so your payout arrives with it already off. The shopper pays your normal price. The order's timeline shows the fee and how it was worked out, and refunding an order returns the same share of the fee.
+- Taken out of each card payment, so your payout arrives with it already off. The shopper pays your normal price. The order's timeline shows the fee and how it was worked out, and refunding an order, or losing a customer's dispute, returns the same share of the fee.
 - x402 orders carry no fee, and neither do sales in a currency other than your account's.
 
 Enterprise is a plan by agreement: price, threshold, rates and number of stores are set for one merchant, and it is billed monthly. Enterprise merchants can choose to pay the sales fee on their monthly Markii invoice instead of from each sale. There is no published price — contact Markii to arrange it. Once terms are agreed it appears on the Billing page to confirm.

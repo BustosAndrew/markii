@@ -277,7 +277,7 @@ that month, every month, with no threshold at all. That contrast is the product.
 | Case | Handling |
 |---|---|
 | Refund after a fee was taken | Markii returns the same share of the fee with the refund, including one made in Stripe's own dashboard (§4.6). On a monthly invoice the refund lowers net sales in the period it happens |
-| Chargeback lost | Same as refund — reduce net sales and credit the fee |
+| Chargeback lost | Same as refund — reduce net sales and return the fee, in proportion to what the bank took back. ✅ Built 2026-12-22 (`charge.dispute.closed`, `lib/payments/reversed-sales.ts`); nothing moves while a dispute is open |
 | Chargeback won | No adjustment (sale stands) |
 | Plan upgrade mid-period | New (higher) threshold applies from the change date; prorate the subscription, not the threshold |
 | Plan downgrade | New threshold applies at next period start, never retroactively |
@@ -297,8 +297,8 @@ that month, every month, with no threshold at all. That contrast is the product.
   records (authoritative), and reconciles against the rollup with an alert on drift.
   **Status (2026-08-10):** period close is implemented and now **runs monthly** —
   `GET /api/cron/billing`, `0 3 1 * *`, which closes each finished period and then bills what it
-  measured (`docs/API.md` §25, D41). The **rollup remains unbuilt on purpose**: the meter recomputes
-  from records on every request, and a cache nobody reads is worse than the query it replaces.
+  measured (`docs/API.md` §25, D41). The **nightly rollup is built too** (2026-09-08,
+  `lib/billing/rollup.ts`): the meter reads it while it is fresh and sums the records when it is not.
   `reconcileAssessment()` therefore reconciles a closed period against the *records*, and it
   **reports drift without correcting it** — a settled number that silently changes is worse than a
   wrong one somebody can see.
@@ -320,7 +320,10 @@ rest, on the merchant's own account. `lib/billing/sale-fee.ts` is the only place
   payment; or Stripe refusing the fee, in which case the sale goes through without it.
 - **Memberships:** the first payment carries a percentage, rounded down, because Stripe finalises that
   invoice at once. Every renewal gets an exact amount, zero included, while it is still a draft.
-- **Refunds** return the same share of the fee.
+- **Refunds and lost disputes** return the same share of the fee. Stripe never returns it by itself on a
+  dispute, whatever the outcome, so Markii does.
+- **A membership payment has no order to record a refund on**, so one refunded in Stripe comes off net
+  sales by itself (`renewal_reversed:{invoiceId}`).
 - **The month still closes.** An assessment records `taken_at_sale_minor` and owes only what sales did
   not settle, so no sale is charged twice. For December 2026, the month of the change, that is the fee
   on sales made before it.
