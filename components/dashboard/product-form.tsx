@@ -78,13 +78,14 @@ export function ProductForm({
   const [sku, setSku] = useState(product?.sku ?? "");
   const [stock, setStock] = useState(String(product?.stock ?? 0));
   // Once there are variants, stock is theirs (the ledger); the product's own field moves nothing.
-  const stockByVariant = product?.stockTrackedBy === "variants";
+  const stockByVariant = product?.stockTrackedBy === "variants"; // So is whether it is taxed.
   const [categoryId, setCategoryId] = useState(
     product?.categoryId != null ? String(product.categoryId) : "",
   );
   const [images, setImages] = useState<string[]>(product?.images ?? []);
   const [imageUrl, setImageUrl] = useState("");
   const [enabled, setEnabled] = useState(product?.enabled ?? true);
+  const [taxable, setTaxable] = useState(product?.taxable ?? true);
   const [requiresTierId, setRequiresTierId] = useState(
     product?.requiresTierId != null ? String(product.requiresTierId) : "",
   );
@@ -134,7 +135,7 @@ export function ProductForm({
     : ("none" as const);
   const siteTaxProvider = taxProviders[Number(siteId)];
   const recurringBlockedByManualTax =
-    effectiveRenewalInterval !== "none" && siteTaxProvider === "manual";
+    effectiveRenewalInterval !== "none" && siteTaxProvider === "manual" && (taxable || stockByVariant);
   const siteCatalog = useMemo(() => {
     const byId = new Map([...catalog, ...found].map((p) => [p.id, p]));
     return [...byId.values()].filter((p) => String(p.siteId) === siteId && p.id !== product?.id);
@@ -215,6 +216,7 @@ export function ProductForm({
         categoryId: categoryId ? Number(categoryId) : null,
         images,
         enabled,
+        taxable: stockByVariant ? undefined : taxable,
         requiresTierId: effectiveRequiresTierId
           ? Number(effectiveRequiresTierId)
           : null,
@@ -378,6 +380,26 @@ export function ProductForm({
         </Select>
       </div>
 
+      {stockByVariant ? (
+        <p className="text-xs leading-5 text-muted">Tax is set per variant, with each one&apos;s Taxable box below.</p>
+      ) : (
+        <div>
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={taxable}
+              disabled={busy}
+              onChange={(e) => setTaxable(e.target.checked)}
+              className="size-4 rounded border-border accent-[var(--brand)]"
+            />
+            Charge tax on this product
+          </label>
+          <p className="mt-1.5 text-xs leading-5 text-muted">
+            Untick it and no tax is charged, with your own rates or Stripe Tax. Options you add later start from this.
+          </p>
+        </div>
+      )}
+
       <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
         <div>
           <h2 className="text-base font-medium text-foreground">Membership access</h2>
@@ -457,8 +479,8 @@ export function ProductForm({
                   className="font-medium underline underline-offset-2"
                 >
                   Settings → Tax
-                </Link>{" "}
-                first.
+                </Link>
+                , or untick Charge tax if no tax is due on this membership.
               </p>
             ) : null}
           </div>

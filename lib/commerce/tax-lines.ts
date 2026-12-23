@@ -20,15 +20,40 @@ export type TaxableLine = {
  *
  * Named rather than inlined because it is the one tax code this codebase ever
  * chooses on a merchant's behalf, and it is chosen only to carry a decision the
- * merchant already made (`variants.taxable: false`) into the vocabulary Stripe
+ * merchant already made (`taxable: false`) into the vocabulary Stripe
  * understands. Every other code comes from the variant or the store's default.
  */
 const STRIPE_NON_TAXABLE_CODE = "txcd_00000000";
 
-/** The code a variant is taxed under. Null: the store's default. */
-export function stripeTaxCode(variant: { taxable: boolean; taxCode: string | null } | null | undefined): string | null {
-  if (!variant) return null;
-  return variant.taxable ? variant.taxCode : STRIPE_NON_TAXABLE_CODE;
+/** The code a variant, or a product without any, is taxed under. Null: the store's default. */
+export function stripeTaxCode(sold: { taxable: boolean; taxCode?: string | null }): string | null {
+  return sold.taxable ? (sold.taxCode ?? null) : STRIPE_NON_TAXABLE_CODE;
+}
+
+const untaxed = (line: Pick<TaxableLine, "taxCode">) => line.taxCode === STRIPE_NON_TAXABLE_CODE;
+
+/** Every line is one the merchant marked not taxable, so no rate or address is needed to know the tax. */
+export function nothingTaxable(lines: TaxableLine[]): boolean {
+  return lines.length > 0 && lines.every(untaxed);
+}
+
+/**
+ * What a manual rate applies to: the goods the merchant taxes, plus delivery in
+ * the proportion they make up of the basket. Delivering an untaxed item is not
+ * taxed, and one taxed item does not make the whole delivery charge taxed.
+ */
+export function manualTaxBase(lines: TaxableLine[], shippingMinor: number): number {
+  const goods = lines.reduce((n, l) => n + l.amountMinor, 0);
+  const taxed = lines.reduce((n, l) => n + (untaxed(l) ? 0 : l.amountMinor), 0);
+  // Goods that came to nothing have no proportion to give, so delivery is taxed whole.
+  if (goods === 0) return nothingTaxable(lines) ? 0 : shippingMinor;
+  return taxed + Math.floor((shippingMinor * taxed + Math.floor(goods / 2)) / goods);
+}
+
+/** A manual rate's tax by line: on the lines it was charged for, and none on the untaxed ones. */
+export function manualLineTaxes(taxMinor: number, lines: TaxableLine[]): Record<string, number> {
+  const shares = allocate(taxMinor, lines.map((l) => (untaxed(l) ? 0 : l.amountMinor)));
+  return Object.fromEntries(lines.map((l, i) => [l.reference, shares[i]]));
 }
 
 /**
@@ -74,7 +99,7 @@ export function taxableParts(line: {
 /**
  * The order's tax by line, as each line was taxed. Tax on delivery has no line of
  * its own, so it goes with the tax on the goods; when no line was taxed, or the
- * engine only answered for the whole order (a manual rate), it follows the price.
+ * engine did not itemise its answer, it follows the price.
  */
 export function taxByLine(taxMinor: number, lineTaxes: number[] | null, netTotals: number[]): number[] {
   return allocate(taxMinor, lineTaxes?.some((t) => t > 0) ? lineTaxes : netTotals);

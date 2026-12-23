@@ -5,6 +5,7 @@ import {
   inStock,
   normalizeChoices,
   optionsToChoose,
+  addOnTaxCode,
   pickAddOn,
   renews,
   sameChoices,
@@ -37,6 +38,19 @@ describe("normalizeChoices", () => {
   it("tells two options of one add-on apart", () => {
     expect(sameChoices([{ productId: 3, variantId: 31 }], [{ productId: 3, variantId: 32 }])).toBe(false);
     expect(sameChoices([3], [{ productId: 3, variantId: 32 }])).toBe(false);
+  });
+});
+
+describe("addOnTaxCode", () => {
+  const options = new Map([
+    [2, [{ id: 21, title: "S", priceMinor: 900, available: 1, continueSelling: false, taxCode: "txcd_20030000" }]],
+  ]);
+  const catalog: AddOnCatalog = { options, stock: new Map() };
+
+  it("follows the product until it has options, then the picked option", () => {
+    expect(addOnTaxCode(catalog, { id: 3, taxable: false }, null)).toBe("txcd_00000000");
+    expect(addOnTaxCode(catalog, { id: 3, taxable: true }, null)).toBeNull();
+    expect(addOnTaxCode(catalog, { id: 2, taxable: false }, 21)).toBe("txcd_20030000");
   });
 });
 

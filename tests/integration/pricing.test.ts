@@ -220,19 +220,11 @@ describe("pricing", () => {
     });
 
     /**
-     * **`variants.taxable: false` is ignored under manual rates, on purpose.**
-     *
-     * This pins a decision (2026-08-17), not an accident. Stripe Tax honours the
-     * flag; one manual rate over one base has nowhere to express a per-line
-     * exemption, and the variant editor says exactly that at the point a merchant
-     * sets it.
-     *
-     * The test exists because the asymmetry looks like a bug to anyone who finds
-     * it later. Without something asserting the current behaviour, the obvious
-     * "fix" silently reduces what every live manual-rate store collects in tax —
-     * the kind of change to money that is noticed late and painfully.
+     * Until 2026-12-23 a manual rate taxed what the merchant had marked not
+     * taxable (D46, reversed by D60). The refund is here too: it must not return
+     * tax on the item that carried none.
      */
-    it("taxes a non-taxable variant under manual rates, deliberately", async () => {
+    it("does not tax what the merchant marked not taxable, or refund tax on it", async () => {
       const rate = [{ country: "US", province: "CO", rateBps: 875, name: "CO" }];
       await sql`insert into tax_settings (site_id, provider, prices_include_tax, manual_rates)
         values (${site.id}, 'manual', false, ${sql.json(rate)})
@@ -245,13 +237,71 @@ describe("pricing", () => {
         await client.patch(cart(`/${token}`), {
           shippingRateId: rates.rates.find((r: any) => r.name === "Standard").id,
         });
+        const alone = await client.get(cart(`/${token}`));
+        expect(alone.json.tax).toMatchObject({ state: "calculated", amountMinor: 0, breakdown: [] });
+        expect(alone.json.totalMinor).toBe(4800);
 
-        const g = await client.get(cart(`/${token}`));
-        expect(g.json.tax.state).toBe("calculated");
-        // The whole base, exemption and all — identical to the taxable case above.
-        expect(g.json.tax.amountMinor).toBe(Math.floor((4800 * 875 + 5000) / 10000));
+        // A taxed product beside it: tax on that, and on its share of delivery.
+        await client.patch(cart(`/${token}`), { add: { productId: p2.id, quantity: 1 } });
+        const mixed = await client.get(cart(`/${token}`));
+        const base = p2.price_cents + Math.round((800 * p2.price_cents) / (4000 + p2.price_cents));
+        const tax = Math.floor((base * 875 + 5000) / 10000);
+        expect(mixed.json.tax.amountMinor).toBe(tax);
+        expect(mixed.json.totalState).toBe("final");
+
+        const session = await client.post(checkout("/session"), { cartToken: token, rail: "x402" });
+        expect(session.status, JSON.stringify(session.json)).toBe(201);
+        cleanup.checkoutSessionIds.push(session.json.id);
+        const paid = await client.post(checkout(`/session/${session.json.id}/complete`), {
+          paymentReference: `0xuntaxed${Date.now().toString(16)}`,
+        });
+        expect(paid.status, JSON.stringify(paid.json)).toBe(200);
+        await trackOrderCascade(cleanup, paid.json.orderId);
+        const lines = await sql`select product_id, tax_minor from order_lines where order_id = ${paid.json.orderId}`;
+        expect(Object.fromEntries(lines.map((l) => [l.product_id, l.tax_minor]))).toEqual({ [p1.id]: 0, [p2.id]: tax });
       } finally {
         await sql`update variants set taxable = true where id = ${shipVariant.id}`;
+      }
+    });
+
+    /** The same setting on products without options, alone, as an add-on, and once they gain options. */
+    it("does not tax a product without options that is marked not taxable", async () => {
+      const rate = [{ country: "US", province: "CO", rateBps: 875, name: "CO" }];
+      await sql`insert into tax_settings (site_id, provider, prices_include_tax, manual_rates)
+        values (${site.id}, 'manual', false, ${sql.json(rate)})
+        on conflict (site_id) do update set provider = 'manual', prices_include_tax = false,
+          manual_rates = ${sql.json(rate)}`;
+      const address = { country: "US", line1: "1 Test St", city: "Denver", province: "CO" };
+      const [plain] = await sql`insert into products (site_id, name, slug, price_cents, stock, taxable)
+        values (${site.id}, 'Plain untaxed', ${`plain-untaxed-${Date.now()}`}, 1000, 50, false) returning *`;
+
+      try {
+        const alone = await client.post(cart(), { productId: plain.id, quantity: 1 });
+        await trackCart(cleanup, alone.json.token);
+        await client.patch(cart(`/${alone.json.token}`), { shippingAddress: address });
+        const untaxed = await client.get(cart(`/${alone.json.token}`));
+        expect(untaxed.json.tax).toMatchObject({ state: "calculated", amountMinor: 0, breakdown: [] });
+
+        // Beside a taxed product, then as that product's add-on: tax on the taxed one only.
+        const tax = Math.floor((p2.price_cents * 875 + 5000) / 10000);
+        await client.patch(cart(`/${alone.json.token}`), { add: { productId: p2.id, quantity: 1 } });
+        expect((await client.get(cart(`/${alone.json.token}`))).json.tax.amountMinor).toBe(tax);
+
+        await sql`update products set add_ons = ${sql.json([{ productId: plain.id, mandatory: true }])} where id = ${p2.id}`;
+        const withAddOn = await client.post(cart(), { productId: p2.id, quantity: 1 });
+        await trackCart(cleanup, withAddOn.json.token);
+        await client.patch(cart(`/${withAddOn.json.token}`), { shippingAddress: address });
+        const added = await client.get(cart(`/${withAddOn.json.token}`));
+        expect(added.json.subtotalMinor).toBe(p2.price_cents + 1000);
+        expect(added.json.tax.amountMinor).toBe(tax);
+
+        // The flag, not the shape of the cart, is what decided it.
+        await sql`update products set taxable = true where id = ${plain.id}`;
+        const both = await client.get(cart(`/${withAddOn.json.token}`));
+        expect(both.json.tax.amountMinor).toBe(Math.floor(((p2.price_cents + 1000) * 875 + 5000) / 10000));
+      } finally {
+        await sql`update products set add_ons = '[]'::jsonb where id = ${p2.id}`;
+        await sql`delete from products where id = ${plain.id}`;
       }
     });
 

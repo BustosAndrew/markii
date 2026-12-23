@@ -442,6 +442,13 @@
       "when": 1797925808526,
       "tag": "0062_sale_fees_enterprise",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798020033507,
+      "tag": "0063_product_taxable",
+      "breakpoints": true
     }
   ]
 }

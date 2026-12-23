@@ -139,9 +139,12 @@ export const POST = handler(async (req, { params }) => {
    * membership anyway would tax the first month and silently stop, which is the
    * shape of failure §18.6 refuses over: the merchant would owe tax they never
    * charged, and nothing would tell them.
+   *
+   * **One marked not taxable has no tax to lose** (D60), so it sells on any store
+   * and its renewals are created without Stripe Tax.
    */
   const tax = await taxSettingsFor(site.id);
-  if (tax.provider === "manual") {
+  if (tax.provider === "manual" && !priced.nothingTaxable) {
     return NextResponse.json(
       {
         error: {
@@ -150,8 +153,8 @@ export const POST = handler(async (req, { params }) => {
           details: {
             resolution:
               "Renewals are invoiced by Stripe months later, so they can only be taxed by Stripe " +
-              "Tax. Switch this store's tax provider to Stripe Tax in Settings → Tax, or sell " +
-              "this membership as a one-off product.",
+              "Tax. Switch this store's tax provider to Stripe Tax in Settings → Tax, mark this " +
+              "membership not taxable if no tax is due on it, or sell it as a one-off product.",
           },
         },
       },
@@ -293,7 +296,9 @@ export const POST = handler(async (req, { params }) => {
    * on invoice one with the shopper watching.
    */
   const taxAddress = cart.shippingAddress ?? null;
-  if (tax.provider === "stripe" && !taxAddress?.country) {
+  /** The store's own choice, carried to the only party that can act on it. */
+  const automaticTax = tax.provider === "stripe" && !priced.nothingTaxable;
+  if (automaticTax && !taxAddress?.country) {
     return NextResponse.json(
       {
         error: {
@@ -316,7 +321,7 @@ export const POST = handler(async (req, { params }) => {
     existingStripeCustomerId: customer.stripeCustomerId,
     email: input.email ?? customer.email,
     name: [customer.firstName, customer.lastName].filter(Boolean).join(" ") || null,
-    address: tax.provider === "stripe" ? taxAddress : null,
+    address: automaticTax ? taxAddress : null,
   });
   if (!shopper.ok) return refuse(shopper, site);
 
@@ -332,9 +337,6 @@ export const POST = handler(async (req, { params }) => {
       .set({ stripeCustomerId: shopper.stripeCustomerId, updatedAt: new Date() })
       .where(eq(customers.id, customer.id));
   }
-
-  /** The store's own choice, carried to the only party that can act on it. */
-  const automaticTax = tax.provider === "stripe";
 
   /**
    * **One renewing subscription per tier.** Without this a member who bought

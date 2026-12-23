@@ -86,7 +86,6 @@ export const POST = orgHandler(
             country: input.address.country.toUpperCase(),
           }
         : null,
-      taxableBaseMinor: input.amountMinor + input.shippingMinor,
       /**
        * One synthetic line carrying the whole amount. The merchant is asking
        * "what would this cost in tax there", not pricing a basket, so inventing

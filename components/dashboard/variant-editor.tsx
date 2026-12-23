@@ -88,14 +88,11 @@ export function VariantEditor({
   siteId,
   currency,
   matrix: initialMatrix,
-  taxProvider,
 }: {
   productId: number;
   siteId: number;
   currency: string;
   matrix: VariantMatrix;
-  /** Saved tax provider for this store — `taxable: false` is honoured on Stripe Tax only. */
-  taxProvider?: "none" | "manual" | "stripe";
 }) {
   const router = useRouter();
   const [matrix, setMatrix] = useState(initialMatrix);
@@ -506,9 +503,8 @@ export function VariantEditor({
         )}
 
         <p className="mt-3 text-xs leading-5 text-muted">
-          {taxProvider === "manual"
-            ? "Untaxed variants are ignored on a manual-rate store — one rate covers the whole basket. Switch the store to Stripe Tax in Settings → Tax to honour per-variant exemptions."
-            : "Untaxed variants are honoured on Stripe Tax only. A manual rate has nowhere to express a per-line exemption."}
+          Untick Taxable and no tax is charged on that variant, with your own rates or Stripe Tax. Tax codes are used
+          by Stripe Tax only.
         </p>
 
         {error ? <FieldError>{error}</FieldError> : null}

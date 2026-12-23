@@ -122,10 +122,12 @@ Markii does not buy labels or handle fulfillment logistics; you mark orders fulf
 
 Three options per store:
 - None. No tax is charged.
-- Manual rates. One rate per country or province; the most specific match wins. Manual rates cannot exempt individual products.
+- Manual rates. One rate per country or province; the most specific match wins. The same rate applies to everything you tax.
 - Stripe Tax. Calculated on your own connected Stripe account, which Stripe bills per calculation. It only collects where you have added registrations in Stripe — with none, it calculates zero everywhere and the store looks configured while collecting nothing.
 
-Prices can be entered tax-inclusive or tax-exclusive. Recurring memberships can only be sold on a store using Stripe Tax.`,
+To sell something untaxed, untick Charge tax on this product on its page. If the product has options, untick Taxable on each variant instead. That works with both manual rates and Stripe Tax. With manual rates, delivery is taxed in proportion to how much of the order is taxable, so an order with nothing taxable in it has no tax at all.
+
+Prices can be entered tax-inclusive or tax-exclusive. A recurring membership cannot be sold on a store using manual rates, unless it is marked as not taxed.`,
       links: [{ label: "Tax settings", href: "/dashboard/settings/tax" }],
     },
     {

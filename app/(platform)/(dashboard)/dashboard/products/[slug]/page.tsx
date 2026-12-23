@@ -142,7 +142,6 @@ export default async function ProductDetailPage({
             siteId={product.siteId}
             currency={currency}
             matrix={matrixResult.data}
-            taxProvider={taxProviders[product.siteId]}
           />
         ) : (
           <FetchError

@@ -114,6 +114,34 @@ describe("live stock on the dashboard and in collection rules", () => {
     await sql`update variants set inventory_policy = 'deny' where id = ${navyId}`;
   });
 
+  it("sets tax on a product without variants, and hands it to the variants once there are any", async () => {
+    const id = products[2].id;
+    expect(await product(id)).toMatchObject({ taxable: true });
+    const off = await merchant.patch(`/api/products/${id}`, { taxable: false });
+    expect(off.status, JSON.stringify(off.json)).toBe(200);
+    expect(await product(id)).toMatchObject({ taxable: false });
+
+    const copy = await merchant.post(`/api/products/${id}/duplicate`, {});
+    expect(copy.status, JSON.stringify(copy.json)).toBe(201);
+    expect(copy.json.taxable).toBe(false);
+
+    // Gaining options must not start taxing it.
+    const options = await merchant.invoke("catalog.setProductOptions", {
+      productId: id,
+      options: [{ name: "Size", position: 0, values: ["S", "L"] }],
+    });
+    expect(options.status, JSON.stringify(options.json)).toBe(200);
+    const rows = await sql`select taxable from variants where product_id = ${id}`;
+    expect(rows.map((r) => r.taxable)).toEqual([false, false]);
+
+    // From here the product's own flag taxes nothing, so changing it is refused.
+    const changed = await merchant.patch(`/api/products/${id}`, { taxable: true });
+    expect(changed.status, JSON.stringify(changed.json)).toBe(409);
+    expect(JSON.stringify(changed.json)).toContain("each of this product's variants");
+    const same = await merchant.patch(`/api/products/${id}`, { taxable: false, name: "Renamed" });
+    expect(same.status, JSON.stringify(same.json)).toBe(200);
+  });
+
   it("refuses a change to the counter once variants own the stock, and lets an unchanged one through", async () => {
     const current = await product(products[0].id);
     const changed = await merchant.patch(`/api/products/${products[0].id}`, { stock: current.stock + 5 });

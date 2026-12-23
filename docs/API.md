@@ -630,6 +630,7 @@ zero, else `stock`), **`continueSelling`** (some variant sold past zero) and **`
 (`"variants"` | `"product"`). **`PATCH` refuses a changed `stock` with `409` when `stockTrackedBy` is
 `"variants"`** — it would save a number no shopper or checkout sees; the unchanged value is accepted,
 so a form that saves every field keeps working. Variant stock moves with `inventory.adjust`.
+**`taxable`** follows the same rule (2026-12-23, §18.6): the product's own until it has variants, then theirs.
 
 The inventory page is this endpoint with no `siteId` filter; per-site product tabs pass `siteId`.
 
@@ -2840,18 +2841,17 @@ item is its own line** (2026-12-23, `lib/commerce/tax-lines.ts`): it used to be 
 a taxed mug added to an exempt loaf went untaxed. **Shipping is quoted as its own component** rather than folded into a line, because
 whether delivery is taxable is a jurisdiction's decision Stripe already knows.
 
-**`variants.taxable: false` is honoured on the Stripe path only**, sent as Stripe's non-taxable
-product code. The manual path has never honoured it and still does not: one rate over one base has
-nowhere to express a per-line exemption. That asymmetry is real — a store with non-taxable variants
-gets a different answer from the two providers, and the Stripe one is the correct one.
+**`taxable: false` means no tax, whichever engine the store uses** (D60, 2026-12-23, reversing
+D46). Stripe Tax is sent its non-taxable product code. A manual rate applies to the rest: the taxed goods,
+plus delivery in the proportion they make up of the basket. A cart with nothing taxable in it is
+`calculated` at 0 with an empty `breakdown`, and needs no rate for its destination. One manual rate still
+covers everything that is taxed, so two different non-zero rates need Stripe Tax.
 
-**Reviewed and deliberately kept (D46).** Honouring the flag under manual rates would fix only the
-case where exempt items sit at exactly 0%, while two different non-zero rates — clothing against
-food — stay just as wrong, so it would make the manual path look more capable than it is. A merchant
-needing per-item tax treatment has outgrown a single flat rate; moving them to Stripe Tax is the
-answer, and the variant editor tells them so at the point they set the flag. **That disclosure is
-load-bearing** — remove it and the decision has to be revisited. Pinned by an integration test: the
-obvious "fix" cuts collected tax by 83% on a mixed basket, silently, on every live manual-rate store.
+**It is set on the product, or on each variant once there are any** (`products.taxable`, migration 0063,
+2026-12-23). `POST /api/products` and `PATCH /api/products/:id` take `taxable` (default `true`); every product
+read returns it. New variants start from the product's value. **Once `stockTrackedBy` is `"variants"` the
+product's own flag taxes nothing**, so `PATCH` refuses to change it with `409`, the way it refuses `stock`; use
+`catalog.updateVariant`. Duplicating a product copies it. An import sets every product taxable.
 
 **The cart's `tax` component carries a `breakdown`** — `{ name, rateBps, amountMinor }[]`, empty
 rather than absent. Both engines produce one (a manual rate has a name and a rate; Stripe Tax returns
@@ -2893,7 +2893,9 @@ there is no moment months from now at which Markii could tax a renewal — the s
 with `automatic_tax[enabled]` and the shopper's address is written to the Stripe customer, because
 that is the only place a renewal can read a location from. **A `manual`-rate store is refused with
 `409`** rather than selling a membership that is taxed once and silently never again. This changed
-2026-08-17; before it, recurring memberships were untaxed on every store.
+2026-08-17; before it, recurring memberships were untaxed on every store. **One marked not taxable is the
+exception** (2026-12-23): it has no tax to lose, so it sells on any store, is created without
+`automatic_tax`, and needs no address. Members who already renew keep the setting they joined with.
 
 **`POST /api/tax/calculate` previews Stripe Tax too**, and it is a real billed call — do not fire it
 on every keystroke. Its calculation id is deliberately never returned: a preview must not become the
@@ -2926,8 +2928,8 @@ placed before this return `itemised: false` and an empty `lines` array; nothing 
 **The discount and tax are what that line really had** (2026-12-23): a code for one product is on that
 product's lines, and Stripe Tax's per-line answer puts no tax on an exempt line. Both used to be spread
 over the order by price, so a half-price item refunded for more than was paid for it. Only what has no
-line of its own is still allocated by price: a whole-order discount, a manual tax rate, and tax on
-delivery (which goes with the taxed lines). Allocation is largest-remainder
+line of its own is still allocated by price: a whole-order discount, and tax on delivery or at a manual
+rate (over the taxed lines). Allocation is largest-remainder
 (`lib/commerce/allocation.ts`) and **sums exactly** to the order's own totals. Orders placed before keep
 the split they were written with. A partial refund of a line takes a cumulative slice of its allocation, so
 refunding a line in pieces returns precisely its total rather than stranding a rounding remainder.

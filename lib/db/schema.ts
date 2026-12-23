@@ -272,6 +272,11 @@ export const products = pgTable(
     stock: integer("stock").notNull().default(0),
     images: jsonb("images").$type<string[]>().notNull().default([]),
     enabled: boolean("enabled").notNull().default(true),
+    /**
+     * Whether tax is charged on it, **while it has no variants**: each variant has
+     * its own `taxable`, and new ones start from this (migration 0063, D60).
+     */
+    taxable: boolean("taxable").notNull().default(true),
     suggestedProductIds: jsonb("suggested_product_ids").$type<number[]>().notNull().default([]),
     addOns: jsonb("add_ons").$type<AddOn[]>().notNull().default([]),
     /**
@@ -2088,14 +2093,11 @@ export const orderLines = pgTable(
     /** `(unit + add-ons) × quantity`, matching `PricedLine.lineTotalMinor`. */
     subtotalMinor: integer("subtotal_minor").notNull(),
     /**
-     * This line's share of the order's discount and tax.
+     * This line's own discount and tax, which sum exactly to the order's.
      *
-     * Both are **allocations**, not independently calculated figures: discounts
-     * apply to an order or a set of products, and tax to a base, so neither has
-     * a natural per-line value. They are split in proportion to line subtotal
-     * with the rounding remainder given to the largest line, so the parts sum
-     * exactly to the order's own totals — an allocation that does not add up is
-     * a refund that returns the wrong money.
+     * Only what has no line of its own is allocated by price: a whole-order
+     * discount, and tax on delivery (`lib/commerce/allocation.ts`). Parts that do
+     * not add up are a refund that returns the wrong money.
      */
     discountMinor: integer("discount_minor").notNull().default(0),
     taxMinor: integer("tax_minor").notNull().default(0),

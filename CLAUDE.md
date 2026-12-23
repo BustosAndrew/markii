@@ -394,9 +394,10 @@ carries `automatic_tax` and the shopper's address is written to the Stripe custo
 renewal can read a location from. A `manual`-rate store is refused with `409` rather than selling a
 membership taxed once and silently never again. Before this they were untaxed on every store.
 
-**`variants.taxable: false` is honoured on the Stripe path only.** The manual path never has: one
-rate over one base has nowhere to express a per-line exemption. The asymmetry is real and documented
-rather than papered over.
+**`taxable: false` is never taxed, on either path** (D60, 2026-12-23, reversing D46). A manual rate
+applies to the taxed goods plus their share of delivery (`manualTaxBase`). The flag is the
+product's while it has no variants and each variant's once it does (`products.taxable`, migration 0063,
+applied); new variants copy it. An untaxed renewing membership sells on any store.
 
 **Shopper auth mail via Supabase's Send Email Hook is built too** —
 `app/api/webhooks/supabase-email/route.ts` and `lib/email/auth-hook.ts`, signature-verified, routing

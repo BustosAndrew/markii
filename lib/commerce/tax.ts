@@ -13,7 +13,7 @@ import { getIntegration } from "../integrations";
 import type { ShopperWording } from "../i18n/errors";
 import { stripeConfigured } from "../payments";
 import { createTaxCalculation, type StripeTaxLine } from "../payments/stripe-tax";
-import type { TaxableLine } from "./tax-lines";
+import { manualLineTaxes, manualTaxBase, nothingTaxable, type TaxableLine } from "./tax-lines";
 
 /**
  * Tax calculation (§18.6).
@@ -53,7 +53,7 @@ export type TaxResult = {
    * on someone else's basket.
    */
   calculationId?: string | null;
-  /** Tax on each line by its `reference`, on the Stripe path. A manual rate answers for the whole base. */
+  /** Tax on each line by its `reference`. Under a manual rate it includes the line's share of delivery's tax. */
   lineTaxes?: Record<string, number> | null;
 };
 
@@ -362,24 +362,20 @@ async function stripeTax(input: {
  * was chosen but cannot run, which is a gap someone must close — collapsing
  * either into a bare `0` tells the shopper something nobody established (D33).
  *
- * `taxableBaseMinor` drives the manual path and `lines` + `shippingMinor` drive
- * the Stripe one, and they are not interchangeable: a manual rate applies to a
- * single base, while Stripe decides per line and per jurisdiction whether
- * delivery is even taxable. A caller that supplies only a base gets `manual`
- * behaviour and an honest `not_configured` from `stripe`.
+ * **Both engines leave out what the merchant marked not taxable** (D60). Stripe
+ * decides per line and per jurisdiction; a manual rate is one rate over what is
+ * left (`manualTaxBase`).
  */
 export async function calculateTax(input: {
   siteId: number;
   address: CartAddress | null;
-  taxableBaseMinor: number;
   settings?: TaxSettings;
   /**
-   * The lines, **net of discount**, for the Stripe path. Discounts are
-   * order-level and tax is charged on what is actually paid, so quoting Stripe
-   * the pre-discount amounts would over-collect on every discounted order.
+   * The lines, **net of discount**: tax is charged on what is actually paid, so
+   * pre-discount amounts would over-collect on every discounted order.
    */
-  lines?: TaxableLine[];
-  /** Quoted to Stripe separately: whether delivery is taxable is jurisdictional. */
+  lines: TaxableLine[];
+  /** Apart from the lines: Stripe is quoted it separately, as whether delivery is taxable is jurisdictional. */
   shippingMinor?: number;
   currency?: string;
   /** Where a Stripe calculation is cached. Null for a preview, which caches none. */
@@ -412,13 +408,16 @@ export async function calculateTax(input: {
       cartId: input.cartId ?? null,
       settings,
       address: input.address,
-      lines: input.lines ?? [],
+      lines: input.lines,
       shippingMinor: input.shippingMinor ?? 0,
       currency: input.currency,
     });
   }
 
   // provider === "manual"
+  if (nothingTaxable(input.lines)) {
+    return { amountMinor: 0, state: "calculated", included: settings.pricesIncludeTax, breakdown: [] };
+  }
   const rate = rateFor(settings.manualRates, input.address);
   if (!rate) {
     return {
@@ -439,10 +438,10 @@ export async function calculateTax(input: {
    * base rather than added to it: at rate `r`, the tax inside a price `p` is
    * `p × r / (1 + r)`. Adding it instead would charge the shopper twice.
    */
+  const baseMinor = manualTaxBase(input.lines, input.shippingMinor ?? 0);
   const amountMinor = settings.pricesIncludeTax
-    ? Math.floor((input.taxableBaseMinor * rate.rateBps + (10000 + rate.rateBps) / 2) /
-        (10000 + rate.rateBps))
-    : taxOn(input.taxableBaseMinor, rate.rateBps);
+    ? Math.floor((baseMinor * rate.rateBps + (10000 + rate.rateBps) / 2) / (10000 + rate.rateBps))
+    : taxOn(baseMinor, rate.rateBps);
 
   return {
     // An included tax is not added to the total — it is already in it.
@@ -450,6 +449,7 @@ export async function calculateTax(input: {
     state: "calculated",
     included: settings.pricesIncludeTax,
     breakdown: [{ name: rate.name, rateBps: rate.rateBps, amountMinor }],
+    lineTaxes: input.lines.length > 0 ? manualLineTaxes(settings.pricesIncludeTax ? 0 : amountMinor, input.lines) : null,
     note: settings.pricesIncludeTax
       ? `Includes ${rate.name} of ${amountMinor} (prices are tax-inclusive).`
       : undefined,

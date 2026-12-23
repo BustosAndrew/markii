@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "taxable" boolean DEFAULT true NOT NULL;

@@ -64,6 +64,7 @@ export const POST = orgHandler(async (req, { params, orgId }) => {
         stock: p.stock,
         images: p.images,
         enabled: p.enabled,
+        taxable: p.taxable,
       });
     }
   }

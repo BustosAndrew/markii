@@ -389,6 +389,35 @@ describe("recurring memberships", () => {
   }, 120_000);
 
   /**
+   * The refusal above exists because renewals would silently lose their tax. One
+   * marked not taxable has none to lose, so it reaches the next gate instead:
+   * this store has no connected Stripe account. **The message is what tells them apart.**
+   */
+  it("does not ask for Stripe Tax when the membership is marked not taxable", async () => {
+    const shopper = shopperClient();
+    await signUpShopper(shopper, "untaxedmember");
+    await makeRecurring("month");
+    await sql`insert into tax_settings (site_id, provider, manual_rates)
+      values (${siteId}, 'manual',
+        ${sql.json([{ country: "US", province: "CO", rateBps: 875, name: "CO" }])})
+      on conflict (site_id) do update set provider = 'manual'`;
+    await sql`update products set taxable = false where id = ${grantingProductId}`;
+
+    try {
+      const cart = await shopper.post(`/_sites/${slug}/api/cart`, { productId: grantingProductId, quantity: 1 });
+      expect(cart.status).toBe(201);
+      await trackCart(cleanup, cart.json.token);
+      const res = await shopper.post(`/_sites/${slug}/api/checkout/subscription`, { cartToken: cart.json.token });
+      expect(res.status).toBe(409);
+      expect(JSON.stringify(res.json)).not.toMatch(/stripe tax/i);
+      expect(JSON.stringify(res.json)).toMatch(/needs to connect Stripe/);
+    } finally {
+      await sql`update products set taxable = true where id = ${grantingProductId}`;
+      await sql`update tax_settings set provider = 'none' where site_id = ${siteId}`;
+    }
+  }, 120_000);
+
+  /**
    * **A subscription needs an account.** A renewal arriving months later has no
    * browser session to attach to, so a guest subscription would be a recurring
    * charge with nobody to give the access to.
@@ -630,7 +659,7 @@ describe("shopper identity (§18.3, D32)", () => {
       email,
       password: `Sh!${stamp}bB9`,
     });
-    if (up.status >= 400 && /rate limit/i.test(JSON.stringify(up.json))) {
+    if (up.status === 429) {
       // The project caps confirmation emails per hour. Skipping is honest;
       // asserting on a refusal that is not about `user_kind` would not be.
       console.warn("[memberships] skipped: Supabase email rate limit");

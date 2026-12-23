@@ -214,7 +214,6 @@ export type PickedAddOn = {
   priceMinor: number;
   /** Null: sold past zero. */
   left: number | null;
-  taxCode: string | null;
   /** It comes in several options and none was chosen, so it cannot be sold yet. Priced at the cheapest. */
   needsOption: boolean;
 };
@@ -236,7 +235,6 @@ export function pickAddOn(
       optionTitle: null,
       priceMinor: product.priceCents,
       left: catalog.stock.get(product.id) ?? 0,
-      taxCode: null,
       needsOption: false,
     };
   }
@@ -247,7 +245,6 @@ export function pickAddOn(
       optionTitle: null,
       priceMinor: Math.min(...options.map((o) => o.priceMinor)),
       left: null,
-      taxCode: null,
       needsOption: true,
     };
   }
@@ -256,9 +253,18 @@ export function pickAddOn(
     optionTitle: options.length > 1 ? option.title : null,
     priceMinor: option.priceMinor,
     left: option.continueSelling ? null : option.available,
-    taxCode: option.taxCode,
     needsOption: false,
   };
+}
+
+/** What an add-on is taxed as: the picked option's own setting, or the product's when it has none. */
+export function addOnTaxCode(
+  catalog: AddOnCatalog,
+  product: Pick<Product, "id" | "taxable">,
+  variantId: number | null,
+): string | null {
+  const option = catalog.options.get(product.id)?.find((o) => o.id === variantId);
+  return option ? option.taxCode : stripeTaxCode(product);
 }
 
 /** The options a shopper picks between. Undefined when there is nothing to pick. */

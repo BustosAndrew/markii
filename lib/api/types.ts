@@ -131,6 +131,12 @@ export type Product = {
   grantsRenewalInterval: "none" | "month" | "year";
   images: string[];
   enabled: boolean;
+  /**
+   * Whether tax is charged on it. **Counts only while `stockTrackedBy` is
+   * `"product"`**: with variants each has its own `taxable`, and
+   * `catalog.updateProduct` refuses to change this one. 2026-12-23.
+   */
+  taxable: boolean;
   suggestedProductIds: number[];
   /**
    * Other products sold with this one. `mandatory` ones are charged with every

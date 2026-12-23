@@ -139,6 +139,8 @@ export const setProductOptions = defineAction({
                 compareAtMinor: init?.compareAtMinor ?? null,
                 sku: init?.sku ?? null,
                 position: c.position,
+                // An untaxed product stays untaxed when it gains options.
+                taxable: product.taxable,
               };
             }),
           )
@@ -289,12 +291,18 @@ export const updateProduct = defineAction({
      * product's own counter is read by nothing — so changing it would "save" a
      * number no shopper, checkout or listing ever sees. Refused rather than
      * accepted; the same value is let through, because a form that saves every
-     * field sends it back unchanged.
+     * field sends it back unchanged. Tax works the same way: each variant has its own.
      */
-    if (input.stock !== undefined && input.stock !== product.stock) {
+    const changesStock = input.stock !== undefined && input.stock !== product.stock;
+    const changesTax = input.taxable !== undefined && input.taxable !== product.taxable;
+    if (changesStock || changesTax) {
       const [hasVariant] = await ctx.db.select({ id: variants.id }).from(variants).where(eq(variants.productId, product.id)).limit(1);
       if (hasVariant) {
-        throw conflict("This product's stock is tracked per variant. Adjust each variant's stock with inventory.adjust instead.");
+        throw conflict(
+          changesStock
+            ? "This product's stock is tracked per variant. Adjust each variant's stock with inventory.adjust instead."
+            : "Tax is set on each of this product's variants. Change it with catalog.updateVariant instead.",
+        );
       }
     }
 

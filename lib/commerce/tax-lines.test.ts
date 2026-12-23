@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { reversalParts, stripeTaxCode, taxableParts, taxByLine, type FiledSale } from "./tax-lines";
+import {
+  manualLineTaxes,
+  manualTaxBase,
+  nothingTaxable,
+  reversalParts,
+  stripeTaxCode,
+  taxableParts,
+  taxByLine,
+  type FiledSale,
+} from "./tax-lines";
 
 /**
  * Which tax belongs to which line (§18.6). Pure, no Stripe. Getting it wrong
@@ -13,7 +22,9 @@ describe("stripeTaxCode", () => {
     expect(stripeTaxCode({ taxable: false, taxCode: "txcd_1" })).toBe(EXEMPT);
     expect(stripeTaxCode({ taxable: true, taxCode: "txcd_1" })).toBe("txcd_1");
     expect(stripeTaxCode({ taxable: true, taxCode: null })).toBeNull();
-    expect(stripeTaxCode(null)).toBeNull();
+    // A product without variants has no code of its own.
+    expect(stripeTaxCode({ taxable: true })).toBeNull();
+    expect(stripeTaxCode({ taxable: false })).toBe(EXEMPT);
   });
 });
 
@@ -47,6 +58,39 @@ describe("taxableParts", () => {
     });
     expect(parts.map((p) => p.amountMinor)).toEqual([3333, 1666]);
     expect(parts.reduce((n, p) => n + p.amountMinor, 0)).toBe(6000 - 1001);
+  });
+});
+
+describe("a manual rate", () => {
+  const line = (id: number, amountMinor: number, taxCode: string | null = null) => ({
+    reference: `line:${id}`, amountMinor, quantity: 1, taxCode,
+  });
+
+  it("taxes everything when nothing is marked, delivery included", () => {
+    expect(manualTaxBase([line(1, 4000), line(2, 1000, "txcd_1")], 800)).toBe(5800);
+    expect(manualTaxBase([], 0)).toBe(0);
+  });
+
+  it("leaves out what is not taxable, and its share of delivery", () => {
+    expect(manualTaxBase([line(1, 1000), line(2, 3000, EXEMPT)], 800)).toBe(1000 + 200);
+    // Rounded to the nearest minor unit: a third of 100.
+    expect(manualTaxBase([line(1, 1), line(2, 2, EXEMPT)], 100)).toBe(1 + 33);
+  });
+
+  it("taxes nothing at all when nothing is taxable, even goods that cost nothing", () => {
+    expect(manualTaxBase([line(1, 3000, EXEMPT)], 800)).toBe(0);
+    expect(manualTaxBase([line(1, 0, EXEMPT)], 800)).toBe(0);
+    expect(nothingTaxable([line(1, 0, EXEMPT)])).toBe(true);
+    expect(nothingTaxable([line(1, 0, EXEMPT), line(2, 1)])).toBe(false);
+    expect(nothingTaxable([])).toBe(false);
+  });
+
+  it("still taxes delivery when a discount took the goods to zero", () => {
+    expect(manualTaxBase([line(1, 0)], 800)).toBe(800);
+  });
+
+  it("puts its tax on the taxed lines only", () => {
+    expect(manualLineTaxes(105, [line(1, 1000), line(2, 3000, EXEMPT)])).toEqual({ "line:1": 105, "line:2": 0 });
   });
 });
 

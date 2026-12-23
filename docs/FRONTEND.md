@@ -601,6 +601,22 @@ ignores it. `agent.md` and `llms.txt` now carry the card steps, so the wizard's 
   stock hold (`docs/API.md` §18.4). New refusal `paymentStillProcessing`, worded by the server; no
   client change.
 
+### 🟢 New 2026-12-23 — a product without options can be marked not taxable — screens built
+
+- Migration 0063 (`products.taxable`, default `true`) is applied.
+- `Product.taxable` is new in `lib/api/types.ts`; `createProduct` and `updateProduct` send it. It counts only
+  while `stockTrackedBy` is `"product"`. With variants, `PATCH` answers `409` to a change: leave it out of the
+  body, as `ProductForm` does, and use each variant's own box.
+- `ProductForm` has a "Charge tax on this product" box, replaced by a pointer to the variants once there are any.
+- A renewing membership marked not taxable no longer needs Stripe Tax, so the form's warning about manual
+  rates goes away when the box is unticked.
+
+### 🟢 New 2026-12-23 — "not taxable" works with manual rates too (D60) — screens updated
+
+The variant editor said untaxed variants were ignored on a manual-rate store. They are not any more, so that
+copy and `VariantEditor`'s `taxProvider` prop are gone. No API shape changed: a cart with nothing taxable
+has `tax.state: "calculated"`, `amountMinor: 0` and an empty `breakdown`.
+
 ### 🟢 New 2026-12-23 — an order line's discount and tax are its own — nothing to build
 
 - `discountMinor` / `taxMinor` on an order's lines are now what that line really had, not a share by

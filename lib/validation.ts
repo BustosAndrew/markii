@@ -185,6 +185,8 @@ export const productCreateSchema = z.object({
   stock: z.number().int().nonnegative().optional(),
   images: z.array(z.string().max(2000)).max(20).optional(),
   enabled: z.boolean().optional(),
+  /** For a product without variants. One with them is set per variant, with `catalog.updateVariant`. */
+  taxable: z.boolean().optional(),
   suggestedProductIds: z.array(z.number().int().positive()).max(20).optional(),
   addOns: z.array(addOnSchema).max(20).optional(),
   requiresTierId: z.number().int().positive().nullish(),

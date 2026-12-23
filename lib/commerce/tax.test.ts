@@ -273,7 +273,6 @@ describe("calculateTax with Stripe Tax selected", () => {
       siteId: 1,
       settings: stripeSettings,
       address: addr("US", "CO"),
-      taxableBaseMinor: 5000,
       lines: [line],
       currency: "USD",
     });
@@ -286,7 +285,6 @@ describe("calculateTax with Stripe Tax selected", () => {
       siteId: 1,
       settings: stripeSettings,
       address: addr("US", "CO"),
-      taxableBaseMinor: 5000,
       lines: [line],
     });
     expect(result.state).toBe("not_configured");
@@ -298,7 +296,6 @@ describe("calculateTax with Stripe Tax selected", () => {
       siteId: 1,
       settings: stripeSettings,
       address: null,
-      taxableBaseMinor: 5000,
       lines: [line],
       currency: "USD",
     });
@@ -311,7 +308,6 @@ describe("calculateTax with Stripe Tax selected", () => {
       siteId: 1,
       settings: stripeSettings,
       address: addr("US", "CO"),
-      taxableBaseMinor: 0,
       lines: [],
       currency: "USD",
     });
@@ -325,10 +321,42 @@ describe("calculateTax with Stripe Tax selected", () => {
       siteId: 1,
       settings: { ...stripeSettings, pricesIncludeTax: true },
       address: null,
-      taxableBaseMinor: 5000,
       lines: [line],
       currency: "USD",
     });
     expect(result.included).toBe(true);
+  });
+});
+
+describe("calculateTax with the merchant's own rates", () => {
+  const settings: TaxSettings = {
+    siteId: 1,
+    provider: "manual",
+    pricesIncludeTax: false,
+    manualRates: [{ country: "US", province: "CO", rateBps: 1000, name: "CO" }],
+    defaultTaxCode: null,
+    registrations: [],
+    updatedAt: new Date("2026-08-01T00:00:00Z"),
+  };
+  const shirt = { reference: "line:1", amountMinor: 1000, quantity: 1, taxCode: null };
+  const loaf = { reference: "line:2", amountMinor: 3000, quantity: 1, taxCode: "txcd_00000000" };
+  const run = (lines: (typeof shirt | typeof loaf)[], over: object = {}, address = addr("US", "CO")) =>
+    calculateTax({ siteId: 1, settings: { ...settings, ...over }, address, lines, shippingMinor: 800 });
+
+  it("does not tax what the merchant marked not taxable (D60)", async () => {
+    // 10% of the shirt and its quarter of delivery.
+    expect(await run([shirt, loaf])).toMatchObject({ amountMinor: 120, lineTaxes: { "line:1": 120, "line:2": 0 } });
+    expect(await run([shirt])).toMatchObject({ amountMinor: 180 });
+  });
+
+  it("counts only taxed goods as holding tax when prices include it", async () => {
+    const result = await run([shirt, loaf], { pricesIncludeTax: true });
+    expect(result.amountMinor).toBe(0);
+    expect(result.breakdown).toEqual([{ name: "CO", rateBps: 1000, amountMinor: 109 }]);
+  });
+
+  it("needs no rate for the destination when nothing is taxable", async () => {
+    expect(await run([loaf], {}, addr("JP", "13"))).toMatchObject({ state: "calculated", amountMinor: 0, breakdown: [] });
+    expect((await run([shirt, loaf], {}, addr("JP", "13"))).state).toBe("not_configured");
   });
 });

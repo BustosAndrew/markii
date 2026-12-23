@@ -13,11 +13,11 @@ import {
   type Variant,
 } from "../db";
 import type { ShopperWording } from "../i18n/errors";
-import { addOnCatalog, addOnName, choiceProductId, inStock, optionsToChoose, pickAddOn, renews, type AddOnOptionJson } from "./add-ons";
+import { addOnCatalog, addOnName, addOnTaxCode, choiceProductId, inStock, optionsToChoose, pickAddOn, renews, type AddOnOptionJson } from "./add-ons";
 import { evaluateDiscounts, type DiscountEvaluation } from "./discounts";
 import { selectedRate, type QuotedRate, type ShippingQuote } from "./shipping";
 import { calculateTax } from "./tax";
-import { stripeTaxCode, taxableParts, taxByLine } from "./tax-lines";
+import { nothingTaxable, stripeTaxCode, taxableParts, taxByLine } from "./tax-lines";
 
 /**
  * Server-side cart pricing (§18.4).
@@ -151,6 +151,8 @@ export type PricedCart = {
    * an order that was never placed.
    */
   taxCalculationId: string | null;
+  /** Everything in it is marked not taxable, so no tax will ever be due on it. */
+  nothingTaxable: boolean;
   /** Each line's own discount and tax, in `lines` order. Sums to `discount` and `tax`. For the order, not shown. */
   lineMoney: Pick<CheckoutLineSnapshot, "discountMinor" | "taxMinor" | "taxReferences">[];
   /** Blocking problems — a cart with any of these cannot open a checkout. */
@@ -479,32 +481,20 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
    * nothing gets `none` with its listed prices treated as tax-inclusive — the
    * D33 default, now an explicit setting rather than a hardcoded assumption.
    *
-   * Shipping is included in the taxable base only when tax is actually being
-   * added; most jurisdictions tax delivery charges, and leaving it out would
-   * under-collect on every shipped order.
-   *
-   * **Stripe Tax needs the lines, not the base.** Whether a jurisdiction taxes
-   * delivery, and at what rate a given kind of good is taxed, are decisions
-   * Stripe makes per line — so the taxable base a manual rate multiplies is
-   * exactly the information Stripe cannot work from. Both are passed; the
-   * provider decides which it reads.
+   * Delivery is passed beside the lines rather than inside them: Stripe decides
+   * whether a jurisdiction taxes it, and a manual rate taxes it in proportion to
+   * the goods it taxes. Leaving it out would under-collect on every shipped order.
    *
    * **The lines go over net of discount.** Tax is charged on what the shopper
    * actually pays, so quoting list prices would over-collect on every discounted
    * order. Each line is net of its **own** discount, which is also what its order
    * line records, so the tax base and the order cannot disagree by a penny.
    *
-   * `variants.taxable: false` is the merchant's own statement that a variant is
-   * not taxed, so it is sent as Stripe's non-taxable product code rather than
-   * dropped from the calculation — a line Stripe never sees is also a line
-   * missing from the transaction that backs the merchant's filing.
-   *
-   * The manual path has no equivalent: one rate over one base has nowhere to
-   * express a per-line exemption, and it has never honoured this flag. **That
-   * asymmetry was reviewed and kept** (D46) — it is documented in `docs/API.md`
-   * §18.6, disclosed to the merchant in the variant editor at the point they set
-   * the flag, and pinned by an integration test, because the obvious "fix" cuts
-   * what every live manual-rate store collects without anyone asking.
+   * `taxable: false` (the variant's, or the product's when it has none) is the merchant's own statement that a variant is
+   * not taxed, and both engines honour it (D60). It travels as Stripe's
+   * non-taxable product code rather than by dropping the line — a line Stripe
+   * never sees is also a line missing from the transaction that backs the
+   * merchant's filing.
    */
   const lineDiscounts = evaluation.lineDiscountsMinor;
   const taxable = priced.map((l, i) =>
@@ -513,11 +503,12 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       quantity: l.quantity,
       subtotalMinor: l.lineTotalMinor,
       discountMinor: lineDiscounts[i],
-      taxCode: stripeTaxCode(l.variantId != null ? byVariant.get(l.variantId) : null),
+      // A line whose product is gone costs nothing, so how it is taxed does not matter.
+      taxCode: stripeTaxCode(byVariant.get(l.variantId ?? -1) ?? byProduct.get(l.productId) ?? { taxable: true }),
       addOns: l.addOns.map((a) => ({
         productId: a.productId,
         unitPriceMinor: a.unitPriceMinor,
-        taxCode: pickAddOn(catalog, byProduct.get(a.productId)!, a.variantId).taxCode,
+        taxCode: addOnTaxCode(catalog, byProduct.get(a.productId)!, a.variantId),
       })),
     }),
   );
@@ -526,7 +517,6 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     siteId: cart.siteId,
     cartId: cart.id,
     address: cart.shippingAddress ?? null,
-    taxableBaseMinor: subtotalMinor - discount.amountMinor + shipping.amountMinor,
     lines: taxable.flat(),
     shippingMinor: shipping.amountMinor,
     currency: cart.currency,
@@ -589,6 +579,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       subtotalMinor - discount.amountMinor + tax.amountMinor + shipping.amountMinor,
     totalState,
     taxCalculationId: taxResult.calculationId ?? null,
+    nothingTaxable: nothingTaxable(taxable.flat()),
     lineMoney: priced.map((_, i) => ({
       discountMinor: lineDiscounts[i],
       taxMinor: taxes[i],
