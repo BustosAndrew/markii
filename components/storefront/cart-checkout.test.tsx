@@ -457,6 +457,14 @@ describe("storefront cart issues", () => {
     ]);
   });
 
+  it("names the add-on when that is what ran short, not the item it is on", () => {
+    const cart = withIssues([{ code: "insufficient_stock", available: 0, requested: 1, addOnId: 9 }]);
+    cart.lines[0].addOns = [{ productId: 9, name: "Papier cadeau", unitPriceMinor: 500, mandatory: true }];
+    expect(issueMessages(cart, labelsFor("fr").cart)).toEqual([
+      "Il ne reste que 0 « Papier cadeau » — vous en avez 1 dans votre panier.",
+    ]);
+  });
+
   it("says why an item is unavailable from its cause, not the English reason", () => {
     const l = labelsFor("fr").cart;
     expect(issueMessages(withIssues([{ code: "unavailable", reason: "no longer for sale", cause: "not_for_sale" }]), l)[0]).toContain("Chemise en lin");

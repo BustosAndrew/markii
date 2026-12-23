@@ -283,7 +283,7 @@ that month, every month, with no threshold at all. That contrast is the product.
 | Plan downgrade | New threshold applies at next period start, never retroactively |
 | Cancellation | Assess final period on close; no exit fee |
 | Trial | Subscription free; **the sales fee still applies**, taken from each card sale above the threshold as on any other day (D59). A merchant doing $1M during a free trial is not free |
-| Product class | Every metered event carries `physical` or `digital`, frozen at write time from whether the product delivers a file (§18.8) or confers a membership (§18.9). Reclassifying later must never move money between thresholds retroactively |
+| Product class | Every metered event carries `physical` or `digital`, frozen at write time from whether the product delivers a file (§18.8) or confers a membership (§18.9). An add-on is classed by its own product, not by the item it was added to. Reclassifying later must never move money between thresholds retroactively |
 | Multi-store org | Threshold is **per organization**, aggregated across stores — otherwise splitting stores becomes a fee-avoidance loophole |
 | Currency swing | Rate locked at settlement date, stored per order; never retro-recompute |
 | Backdated/imported orders | Excluded from metering by default; flag `origin: "imported"` |

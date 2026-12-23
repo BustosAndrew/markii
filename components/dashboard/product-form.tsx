@@ -22,7 +22,10 @@ import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/fiel
 import { Toggle } from "@/components/ui/toggle";
 
 type TierOption = Pick<MembershipTier, "id" | "name" | "siteId">;
-type CatalogProduct = Pick<Product, "id" | "name" | "slug" | "siteId" | "enabled" | "requiresTierId">;
+type CatalogProduct = Pick<
+  Product,
+  "id" | "name" | "slug" | "siteId" | "enabled" | "requiresTierId" | "grantsRenewalInterval" | "stockTrackedBy"
+>;
 type AddOnDraft = { productId: number; mandatory: boolean };
 
 const MAX_ADD_ONS = 20;
@@ -571,7 +574,8 @@ export function ProductForm({
           <ul className="mt-4 space-y-2">
             {effectiveAddOns.map((addOn) => {
               const nested = product?.addOns.find((a) => a.productId === addOn.productId)?.product;
-              const listed = siteCatalog.find((p) => p.id === addOn.productId) ?? nested;
+              const inCatalog = siteCatalog.find((p) => p.id === addOn.productId);
+              const listed = inCatalog ?? nested;
               return (
                 <li
                   key={addOn.productId}
@@ -583,12 +587,20 @@ export function ProductForm({
                     </p>
                     {listed && !listed.enabled ? (
                       <p className="text-xs text-muted">Hidden from the store — dropped at checkout.</p>
+                    ) : listed && listed.grantsRenewalInterval !== "none" ? (
+                      <p className="text-xs text-warning-text">
+                        Renews automatically — never sold as an add-on. Shoppers buy it on its own.
+                      </p>
                     ) : listed?.requiresTierId != null ? (
                       // What `addOnsFor` and checkout's access check do with a gated add-on.
                       <p className="text-xs text-warning-text">
                         {addOn.mandatory
                           ? "Members-only — shoppers without its membership cannot check out with this product."
                           : "Members-only — never offered to shoppers as an optional add-on."}
+                      </p>
+                    ) : inCatalog?.stockTrackedBy === "variants" ? (
+                      <p className="text-xs text-warning-text">
+                        Has options — sold at its own price without one chosen, and its stock is not counted.
                       </p>
                     ) : null}
                   </div>
@@ -628,7 +640,12 @@ export function ProductForm({
           </ul>
         ) : null}
 
-        {effectiveAddOns.length > 0 ? (
+        {effectiveAddOns.length > 0 && effectiveRenewalInterval !== "none" ? (
+          <p className="mt-2 text-xs leading-5 text-warning-text">
+            This product renews automatically, so it is sold on its own and these add-ons are not
+            offered.
+          </p>
+        ) : effectiveAddOns.length > 0 ? (
           <p className="mt-2 text-xs leading-5 text-muted">
             Required: charged with every unit and shown on the product page.
           </p>

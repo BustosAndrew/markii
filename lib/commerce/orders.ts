@@ -10,7 +10,6 @@ import {
   orderLines,
   orders,
   organizations,
-  products,
   sites,
   usageRecords,
   type CheckoutSession,
@@ -24,7 +23,8 @@ import { allocate } from "./allocation";
 import { deliverableItems, issueDelivery } from "./delivery";
 import { recordRedemptions } from "./discounts";
 import { grantMembershipsForOrder } from "./memberships";
-import { classifyProducts, splitNetSales, type ProductClass } from "./product-class";
+import { netSalesByClass, type ProductClass } from "./product-class";
+import { takeCountedStock } from "./add-ons";
 import { consumeForSession, releaseForSession } from "./reservations";
 import { sendCompletionMail } from "../email/receipts";
 
@@ -381,19 +381,12 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
 
     await writeOrderLines(tx, order.id, current);
 
-    // Variant-backed stock leaves here; variant-less products still decrement
-    // their own counter until the catalog finishes migrating to variants.
+    // Variant-backed stock leaves here; variant-less products and add-ons still
+    // decrement their own counter until the catalog finishes migrating to variants.
     await consumeForSession(tx, current.id);
-    for (const line of lines) {
-      if (line.variantId != null) continue;
-      await tx
-        .update(products)
-        .set({
-          stock: sql`greatest(${products.stock} - ${line.quantity}, 0)`,
-          updatedAt: new Date(),
-        })
-        .where(eq(products.id, line.productId));
-    }
+    // From the frozen snapshot, not the cart: it is what was paid for, and a cart line only holds the
+    // ids of the add-ons a shopper chose, not the required ones.
+    await takeCountedStock(tx, current.lineSnapshot.length > 0 ? current.lineSnapshot : lines);
 
     /**
      * **Net sales, not the order total** (`docs/PRICING.md` §4.1):
@@ -452,12 +445,13 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
         productId: orderLines.productId,
         subtotalMinor: orderLines.subtotalMinor,
         discountMinor: orderLines.discountMinor,
+        quantity: orderLines.quantity,
+        addOns: orderLines.addOns,
       })
       .from(orderLines)
       .where(eq(orderLines.orderId, order.id));
 
-    const classOf = await classifyProducts(tx, meteredLines.map((l) => l.productId));
-    const split = splitNetSales(meteredLines, classOf);
+    const split = await netSalesByClass(tx, meteredLines);
 
     /**
      * Un-itemised orders — the direct x402 one-shot writes no lines — have

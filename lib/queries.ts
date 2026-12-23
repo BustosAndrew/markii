@@ -247,7 +247,14 @@ export async function serializeProductDetail(p: Product) {
       const prod = related.get(a.productId);
       return {
         ...a,
-        product: prod ? { ...productRef(prod), enabled: prod.enabled, requiresTierId: prod.requiresTierId } : null,
+        product: prod
+          ? {
+              ...productRef(prod),
+              enabled: prod.enabled,
+              requiresTierId: prod.requiresTierId,
+              grantsRenewalInterval: prod.grantsRenewalInterval,
+            }
+          : null,
       };
     }),
   };

@@ -13,6 +13,7 @@ import {
   type Variant,
 } from "../db";
 import type { ShopperWording } from "../i18n/errors";
+import { addOnStock, renews } from "./add-ons";
 import { allocate } from "./allocation";
 import { evaluateDiscounts, type DiscountEvaluation } from "./discounts";
 import { selectedRate, type QuotedRate, type ShippingQuote } from "./shipping";
@@ -92,7 +93,8 @@ export type LineIssue =
    * words from its own labels in the shopper's language (D55).
    */
   | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" }
-  | { code: "insufficient_stock"; available: number; requested: number };
+  /** `addOnId`: the line itself is in stock and this add-on on it is not. */
+  | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number };
 
 export type PricedLine = {
   id: number;
@@ -109,7 +111,8 @@ export type PricedLine = {
    * The optional add-ons this line could carry, chosen or not, in the
    * merchant's order — what the cart offers as a checkbox per line (a chosen
    * one is also in `addOns`). The same rule as the product page (`addOnsFor`):
-   * enabled, this store's, never members-only. Display only; nothing is charged
+   * enabled, this store's, in stock, never members-only — except that a chosen
+   * one which has since sold out stays, so it can be unticked. Display only; nothing is charged
    * from it.
    */
   optionalAddOns: { productId: number; name: string; unitPriceMinor: number }[];
@@ -248,6 +251,9 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     : [];
 
   const byProduct = new Map(prods.map((p) => [p.id, p]));
+  const addOnsLeft = await addOnStock(db, [
+    ...new Set(prods.flatMap((p) => p.addOns.map((a) => a.productId))),
+  ]);
   const byVariant = new Map(vars.map((v) => [v.id, v]));
 
   const priced: PricedLine[] = [];
@@ -310,13 +316,14 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
 
     // Mandatory add-ons are part of the item, whether or not the client asked
     // for them. Leaving one out would quote a price that cannot be fulfilled.
+    const listed = renews(product) ? [] : product.addOns;
     const chosen = new Set(line.addOnIds);
-    for (const a of product.addOns) if (a.mandatory) chosen.add(a.productId);
+    for (const a of listed) if (a.mandatory) chosen.add(a.productId);
     const addOns = [...chosen]
       .map((id) => {
-        const spec = product.addOns.find((a) => a.productId === id);
+        const spec = listed.find((a) => a.productId === id);
         const p = byProduct.get(id);
-        if (!spec || !p || !p.enabled) return null;
+        if (!spec || !p || !p.enabled || renews(p)) return null;
         return {
           productId: id,
           name: p.name,
@@ -328,12 +335,25 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
 
     const perUnit = unitPriceMinor + addOns.reduce((s, a) => s + a.unitPriceMinor, 0);
 
-    const optionalAddOns = product.addOns
+    // Sold with every unit of the line, so a line needs as many of each as of itself.
+    for (const a of addOns) {
+      const left = addOnsLeft.get(a.productId);
+      if (left !== undefined && left < line.quantity) {
+        issues.push({ code: "insufficient_stock", available: left, requested: line.quantity, addOnId: a.productId });
+      }
+    }
+
+    const optionalAddOns = listed
       .filter((a) => !a.mandatory)
       .map((a) => byProduct.get(a.productId))
       .filter(
         (p): p is NonNullable<typeof p> =>
-          p !== undefined && p.enabled && p.siteId === cart.siteId && p.requiresTierId == null,
+          p !== undefined &&
+          p.enabled &&
+          p.siteId === cart.siteId &&
+          p.requiresTierId == null &&
+          !renews(p) &&
+          (chosen.has(p.id) || (addOnsLeft.get(p.id) ?? 1) > 0),
       )
       .map((p) => ({ productId: p.id, name: p.name, unitPriceMinor: p.priceCents }));
 

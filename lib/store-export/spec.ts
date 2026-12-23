@@ -139,7 +139,18 @@ export const STORE_TABLES: StoreTable[] = [
   { key: "customerAddresses", table: schema.customerAddresses, scope: { kind: "parent", column: "customerId", parent: "customers" } },
   { key: "orders", table: schema.orders, scope: { kind: "site", column: "siteId" } },
   { key: "customerMemberships", table: schema.customerMemberships, scope: { kind: "parent", column: "customerId", parent: "customers" } },
-  { key: "orderLines", table: schema.orderLines, scope: { kind: "parent", column: "orderId", parent: "orders" } },
+  {
+    key: "orderLines",
+    table: schema.orderLines,
+    scope: { kind: "parent", column: "orderId", parent: "orders" },
+    // A refund restocks a line's add-ons by id. One whose product is gone keeps its name and price, under an id no row has.
+    remap: (row, ids) => ({
+      ...row,
+      addOns: Array.isArray(row.addOns)
+        ? row.addOns.map((a: { productId: number }) => ({ ...a, productId: ids.get("products")?.get(a.productId) ?? -1 }))
+        : [],
+    }),
+  },
   { key: "refunds", table: schema.refunds, scope: { kind: "parent", column: "orderId", parent: "orders" }, omit: AUDIT_POINTER },
   { key: "refundLines", table: schema.refundLines, scope: { kind: "parent", column: "refundId", parent: "refunds" } },
   { key: "fulfillments", table: schema.fulfillments, scope: { kind: "parent", column: "orderId", parent: "orders" }, omit: AUDIT_POINTER },

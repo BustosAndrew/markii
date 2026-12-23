@@ -601,6 +601,17 @@ ignores it. `agent.md` and `llms.txt` now carry the card steps, so the wizard's 
   stock hold (`docs/API.md` §18.4). New refusal `paymentStillProcessing`, worded by the server; no
   client change.
 
+### 🟢 New 2026-12-22 — add-ons are delivered, counted and can sell out — screens built
+
+- An add-on's downloads, licence keys and membership now arrive with the order (nothing did before).
+  They sit on the line the add-on was bought with, so refunding that line withdraws them. No new fields.
+- `CartIssue` `insufficient_stock` gained **`addOnId?`**: the item is in stock and that add-on is not.
+  Name the add-on (`line.addOns`), not `line.title`; the cart island does.
+- `optionalAddOns` leaves out sold-out ones, except one already ticked, which stays so it can be unticked.
+- `Product.addOns[].product` gained **`grantsRenewalInterval`**. The add-ons editor warns when an add-on
+  renews automatically (never sold as an add-on) or has options (sold without one chosen, stock not
+  counted), and when the product itself renews (its add-ons are not offered).
+
 ### 🟢 New 2026-12-14 — required add-ons are charged and shown — screens built
 
 A product's **mandatory add-ons are now really charged in the cart** (they never were — `priceCart`

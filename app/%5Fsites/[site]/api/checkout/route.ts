@@ -26,6 +26,7 @@ import {
 import { checkoutSchema } from "@/lib/validation";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { addOnsFor } from "@/lib/storefront/add-ons";
+import { addOnStock } from "@/lib/commerce/add-ons";
 import { chosenAddOnIds } from "@/lib/commerce/cart";
 
 /**
@@ -204,6 +205,15 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     ...offered.required.map((a) => ({ ...a, mandatory: true })),
     ...offered.optional.filter((a) => chosenIds.includes(a.productId)).map((a) => ({ ...a, mandatory: false })),
   ].map((a) => ({ productId: a.productId, name: a.name, unitPriceMinor: a.priceMinor, mandatory: a.mandatory }));
+  // The cart refuses a line whose add-on has run out, so this does too, before the challenge.
+  const addOnsLeft = await addOnStock(db, addOns.map((a) => a.productId));
+  const short = addOns.find((a) => (addOnsLeft.get(a.productId) ?? quantity) < quantity);
+  if (short) {
+    return NextResponse.json(
+      { error: `insufficient stock of add-on "${short.name}": ${addOnsLeft.get(short.productId)} left, ${quantity} requested` },
+      { status: 409 },
+    );
+  }
   const perUnitMinor = unitPriceMinor + addOns.reduce((s, a) => s + a.unitPriceMinor, 0);
 
   const amountCents = perUnitMinor * quantity;

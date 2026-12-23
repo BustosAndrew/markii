@@ -73,4 +73,26 @@ describe("splitNetSales", () => {
     );
     expect(split.digital).toBe(0);
   });
+
+  it("classes an add-on by its own product, not by the line it is on", () => {
+    // Two $20 shirts, each with a $5 ebook.
+    const line = { subtotalMinor: 5_000, discountMinor: 0, quantity: 2 };
+    expect(splitNetSales([{ ...line, productId: 1, addOns: [{ productId: 2, unitPriceMinor: 500 }] }], classOf)).toEqual({
+      physical: 4_000,
+      digital: 1_000,
+    });
+    // And the other way round: a printed copy added to a course.
+    expect(splitNetSales([{ ...line, productId: 2, addOns: [{ productId: 1, unitPriceMinor: 500 }] }], classOf)).toEqual({
+      physical: 1_000,
+      digital: 4_000,
+    });
+  });
+
+  it("spreads a line's discount over its add-ons without losing a unit", () => {
+    const line = { productId: 1, subtotalMinor: 1_000, discountMinor: 101, quantity: 1, addOns: [{ productId: 2, unitPriceMinor: 333 }] };
+    const split = splitNetSales([line], classOf);
+    // 101 × 333/1000 = 33.6, so the larger remainder takes the odd unit.
+    expect(split).toEqual({ physical: 600, digital: 299 });
+    expect(split.physical + split.digital).toBe(899);
+  });
 });

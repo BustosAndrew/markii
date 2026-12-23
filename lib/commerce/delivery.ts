@@ -253,6 +253,10 @@ export async function issueDelivery(
  * Read from `order_lines` rather than the cart, because the lines are the
  * frozen record of what was actually sold (§18.7) and the cart may already have
  * been converted.
+ *
+ * **Each add-on is an item too**, on the line it was bought with, so refunding
+ * that line takes back what the add-on delivered. It has no variant, because
+ * none was chosen: files and keys kept for one particular variant are not in it.
  */
 export async function deliverableItems(
   tx: DbHandle,
@@ -264,18 +268,18 @@ export async function deliverableItems(
       productId: orderLines.productId,
       variantId: orderLines.variantId,
       quantity: orderLines.quantity,
+      addOns: orderLines.addOns,
     })
     .from(orderLines)
-    .where(eq(orderLines.orderId, orderId));
+    .where(eq(orderLines.orderId, orderId))
+    .orderBy(orderLines.id);
 
-  return lines
-    .filter((l): l is typeof l & { productId: number } => l.productId != null)
-    .map((l) => ({
-      orderLineId: l.id,
-      productId: l.productId,
-      variantId: l.variantId,
-      quantity: l.quantity,
-    }));
+  return lines.flatMap((l) => [
+    ...(l.productId != null
+      ? [{ orderLineId: l.id, productId: l.productId, variantId: l.variantId, quantity: l.quantity }]
+      : []),
+    ...l.addOns.map((a) => ({ orderLineId: l.id, productId: a.productId, variantId: null, quantity: l.quantity })),
+  ]);
 }
 
 export type DeliveryPayload = {

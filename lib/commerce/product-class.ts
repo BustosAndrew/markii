@@ -1,5 +1,6 @@
 import { inArray } from "drizzle-orm";
 import { productDigitalAssets, products, type DbHandle } from "../db";
+import { allocate } from "./allocation";
 
 /**
  * Physical or digital, for billing (`docs/PRICING.md` §3).
@@ -64,16 +65,43 @@ export type ClassifiableLine = {
   productId: number | null;
   subtotalMinor: number;
   discountMinor: number;
+  /** With `addOns`: units the line's money covers. */
+  quantity?: number;
+  /** Inside `subtotalMinor`, once per unit. Each is its own product, so each has its own class. */
+  addOns?: { productId: number; unitPriceMinor: number }[] | null;
 };
+
+/**
+ * A line as the products its money paid for: its own, then each add-on. An ebook
+ * added to a t-shirt is a digital sale of the ebook, not a dearer t-shirt.
+ *
+ * The line's discount is spread over the parts by the allocation that spread the
+ * order's over the lines, so the parts sum to the line exactly.
+ */
+function partsOf(line: ClassifiableLine): { productId: number | null; netMinor: number }[] {
+  const own = { productId: line.productId, netMinor: line.subtotalMinor - line.discountMinor };
+  const addOns = (line.addOns ?? []).map((a) => ({
+    productId: a.productId,
+    subtotalMinor: a.unitPriceMinor * (line.quantity ?? 1),
+  }));
+  const ownSubtotal = line.subtotalMinor - addOns.reduce((n, a) => n + a.subtotalMinor, 0);
+  // Add-ons dearer than the line they are in cannot be itemised, so the line stays whole.
+  if (addOns.length === 0 || ownSubtotal < 0) return [own];
+
+  const parts = [{ productId: line.productId, subtotalMinor: ownSubtotal }, ...addOns];
+  const discounts = allocate(line.discountMinor, parts.map((p) => p.subtotalMinor));
+  return parts.map((p, i) => ({ productId: p.productId, netMinor: p.subtotalMinor - discounts[i] }));
+}
 
 /**
  * Splits net sales across the two classes.
  *
- * Net sales is `subtotal − discounts` (§4.1), and this splits it **per line**
- * rather than apportioning the order total, because `order_lines.discountMinor`
- * is already allocated to sum back exactly to the order's own discount
- * (`lib/commerce/allocation.ts`). Re-apportioning would introduce a second
- * rounding step whose parts need not agree with the first.
+ * Net sales is `subtotal − discounts` (§4.1), and this splits it **per line**,
+ * and within a line per add-on, rather than apportioning the order total,
+ * because `order_lines.discountMinor` is already allocated to sum back exactly
+ * to the order's own discount (`lib/commerce/allocation.ts`). Re-apportioning
+ * would introduce a second rounding step whose parts need not agree with the
+ * first.
  *
  * Returns whole minor units per class; the two always sum to the order's net
  * sales, so no money falls between the thresholds.
@@ -83,9 +111,22 @@ export function splitNetSales(
   classOf: Map<number, ProductClass>,
 ): Record<ProductClass, number> {
   const out: Record<ProductClass, number> = { physical: 0, digital: 0 };
-  for (const line of lines) {
-    const cls = (line.productId != null && classOf.get(line.productId)) || "physical";
-    out[cls] += line.subtotalMinor - line.discountMinor;
+  for (const part of lines.flatMap(partsOf)) {
+    const cls = (part.productId != null && classOf.get(part.productId)) || "physical";
+    out[cls] += part.netMinor;
   }
   return out;
+}
+
+/**
+ * {@link splitNetSales} against the catalog as it is now — what the fee quote,
+ * the sale and its refund all call, so none of the three can class a line, or
+ * forget its add-ons, differently from the others.
+ */
+export async function netSalesByClass(
+  handle: DbHandle,
+  lines: ClassifiableLine[],
+): Promise<Record<ProductClass, number>> {
+  const ids = lines.flatMap((l) => [l.productId, ...(l.addOns ?? []).map((a) => a.productId)]);
+  return splitNetSales(lines, await classifyProducts(handle, ids));
 }

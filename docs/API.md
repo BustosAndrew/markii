@@ -2551,7 +2551,7 @@ type MoneyComponent = {
 type LineIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
   | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" }   // `reason` is English; word from `cause`
-  | { code: "insufficient_stock"; available: number; requested: number };
+  | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number };   // `addOnId`: that add-on ran out, not the item
 ```
 
 **Required add-ons are on every line, chosen or not (fixed 2026-12-14).** A product's `mandatory`
@@ -2586,6 +2586,25 @@ another line of the same item already carries that choice **the two merge** — 
 this line is deleted, so a client must re-read `lines` rather than keep the line id. The cart page
 draws each as a checkbox under the line (label `cart.addOn`). Nothing priced moves except the add-ons
 themselves, which are always charged at today's price.
+
+**An add-on is a product that was sold (fixed 2026-12-22, `lib/commerce/add-ons.ts`).** It was charged
+and nothing else: a shopper who ticked "Add the ebook" received no file. An add-on still has no order
+line of its own — it is `order_lines.addOns` on the line it was bought with — but now:
+
+- **It delivers.** Its files, one licence key per unit and any membership it grants are issued with the
+  order, on that line, so refunding the line takes them back (§18.8, §18.9).
+- **Its stock counts.** `products.stock` goes down with the sale and back up with a restocked refund.
+  An add-on that is short is an `insufficient_stock` issue carrying `addOnId`; a sold-out optional one is
+  no longer offered, and the x402 checkout answers `409` before the challenge.
+- **Its money is metered in its own fee class** — an ebook added to a t-shirt is a digital sale
+  (`docs/PRICING.md` §4.1). The fee quote, the sale and the refund share one split (`netSalesByClass`).
+- **A renewing membership is never an add-on and has none.** It settles through its own Stripe
+  subscription, so it would have been charged once and never renewed. It is left out wherever add-ons
+  are read, required or not.
+
+*Limit:* an add-on is sold without choosing a variant. One that has variants sells at the product's own
+price, delivers only files and keys not tied to a variant, and its stock is neither checked nor moved.
+The product form says so.
 
 **Routes are under the site tree, not `/api/storefront/*`.** On a storefront host `proxy.ts`
 rewrites every path to `/_sites/{slug}/…`, so a platform-shaped path is unreachable from the store
@@ -3415,7 +3434,7 @@ a store moving house takes its unpublished work and its history with it.
   already exists there (the source store is in the same database) — then copies sold files and
   images into its own storage and writes every row in **one transaction**. Ids are allocated up front
   and every foreign key is remapped from Drizzle's metadata; ids inside JSON (suggested products,
-  add-ons, discount targets and eligible customers, version snapshots' document ids) are remapped by
+  add-ons, including those on past order lines, discount targets and eligible customers, version snapshots' document ids) are remapped by
   hooks beside the table. It writes directly, like `db:seed`, because it restores history no action
   creates. Stripe ids are kept — they are on the merchant's own account — so recurring memberships
   keep renewing wherever that account's Connect webhook points.

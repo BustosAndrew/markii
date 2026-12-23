@@ -301,6 +301,11 @@ refund, keep it* for files but not for memberships would only move the hole. **I
 unused time that order added** (2026-12-22, `lib/commerce/membership-grants.ts`, recorded on the order's
 timeline), and never revokes a membership Stripe is still renewing.
 
+**An add-on is a product that was sold, not only a price** (2026-12-22, `lib/commerce/add-ons.ts`). It has
+no order line of its own (`order_lines.addOns` on its parent's), so **anything that acts on a line's product
+must act on its add-ons too**: delivery, licence keys, memberships, stock and fee class all missed them.
+Split money by class only through `netSalesByClass`, and a renewing membership is never an add-on (`renews`).
+
 **Recurring memberships are half built, and the built half is the renewal machinery.** A product may
 carry `grantsRenewalInterval` (`month`/`year`), which makes the sale a Stripe Subscription **on the
 merchant's own Connect account** — shopper pays merchant, less Markii's sales fee (D4, D59).

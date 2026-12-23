@@ -46,7 +46,9 @@ export function issueMessages(cart: StorefrontCart, l: CartLabels): string[] {
   const out: string[] = [];
   for (const line of cart.lines) {
     for (const issue of line.issues ?? []) {
-      const message = issueMessage(issue, line.title, l);
+      const addOnId = issue.code === "insufficient_stock" ? issue.addOnId : undefined;
+      const addOn = line.addOns?.find((a) => a.productId === addOnId);
+      const message = issueMessage(issue, addOn?.name ?? line.title, l);
       if (message) out.push(message);
     }
   }

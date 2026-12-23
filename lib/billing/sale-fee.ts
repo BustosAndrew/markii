@@ -2,7 +2,7 @@ import type { DbHandle, FeeCollection, PlanId, SaleFee } from "../db";
 import { organizations } from "../db";
 import { eq } from "drizzle-orm";
 import { allocate } from "../commerce/allocation";
-import { classifyProducts, splitNetSales, type ProductClass } from "../commerce/product-class";
+import { netSalesByClass, type ClassifiableLine, type ProductClass } from "../commerce/product-class";
 import { entitlementsFor, type Entitlements } from "../plans";
 import { computeThresholdFee } from "./fees";
 import { computeT12 } from "./rollup";
@@ -116,13 +116,13 @@ export async function saleFeeFor(
  */
 export async function splitSale(
   handle: DbHandle,
-  lines: { productId: number | null; subtotalMinor: number }[],
+  lines: Omit<ClassifiableLine, "discountMinor">[],
   discountMinor: number,
 ): Promise<Record<ProductClass, number>> {
   const discounts = allocate(discountMinor, lines.map((l) => l.subtotalMinor));
-  return splitNetSales(
+  return netSalesByClass(
+    handle,
     lines.map((l, i) => ({ ...l, discountMinor: discounts[i] })),
-    await classifyProducts(handle, lines.map((l) => l.productId)),
   );
 }
 

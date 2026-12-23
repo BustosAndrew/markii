@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, conflict, notFound } from "../../api";
 import {
@@ -26,7 +26,7 @@ import { revokeDeliveryForOrder } from "../../commerce/delivery";
 import { takeBackMembershipsForOrder } from "../../commerce/memberships";
 import { allocate } from "../../commerce/allocation";
 import { recordUsage } from "../../commerce/orders";
-import { classifyProducts, type ProductClass } from "../../commerce/product-class";
+import { netSalesByClass, type ProductClass } from "../../commerce/product-class";
 import { sendMerchantMail } from "../../email";
 import { localizedOrderLines, orderMailContext, storeIdentity } from "../../email/context";
 import {
@@ -454,23 +454,7 @@ export const refundOrder = defineAction({
       const refundSplit: Record<ProductClass, number> = { physical: 0, digital: 0 };
 
       if (computed.lines.length > 0) {
-        const lineRows = await ctx.db
-          .select({ id: orderLines.id, productId: orderLines.productId })
-          .from(orderLines)
-          .where(
-            inArray(
-              orderLines.id,
-              computed.lines.map((l: ComputedRefundLine) => l.orderLineId),
-            ),
-          );
-        const productByLine = new Map(lineRows.map((r) => [r.id, r.productId]));
-        const classOf = await classifyProducts(ctx.db, lineRows.map((r) => r.productId));
-
-        for (const l of computed.lines as ComputedRefundLine[]) {
-          const productId = productByLine.get(l.orderLineId) ?? null;
-          const cls = (productId != null && classOf.get(productId)) || "physical";
-          refundSplit[cls] += l.subtotalMinor - l.discountMinor;
-        }
+        Object.assign(refundSplit, await netSalesByClass(ctx.db, computed.lines));
         /**
          * Shipping-only and amount-based components carry no line, so whatever
          * the computed net sales figure holds beyond the lines is apportioned
@@ -778,6 +762,7 @@ export const cancelOrder = defineAction({
           variantId: l.variantId,
           productId: l.productId,
           locationId: l.locationId,
+          addOns: l.addOns,
         }));
       ({ restocked, unrestockable } = await restockRefundLines(
         ctx.db,

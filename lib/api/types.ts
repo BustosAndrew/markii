@@ -147,6 +147,8 @@ export type Product = {
       images: string[];
       enabled: boolean;
       requiresTierId: number | null;
+      /** Not `"none"`: a renewing membership, which is never sold as an add-on. */
+      grantsRenewalInterval: "none" | "month" | "year";
     } | null;
   }[];
   /**

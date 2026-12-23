@@ -83,7 +83,8 @@ export type CartLine = {
 export type CartIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
   | { code: "unavailable"; reason: string; cause?: "removed" | "not_for_sale" | "option_gone" }
-  | { code: "insufficient_stock"; available: number; requested: number };
+  /** `addOnId` is the add-on that ran out, when it is not the item itself: name that one. */
+  | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number };
 
 export type StorefrontCart = {
   token: string;

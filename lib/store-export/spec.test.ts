@@ -90,6 +90,14 @@ describe("store export spec", () => {
     );
     expect(product).toMatchObject({ suggestedProductIds: [102], addOns: [{ productId: 101, mandatory: true }] });
 
+    // A refund restocks by these ids. A sold add-on whose product is gone keeps its record, under an id no row has.
+    expect(
+      tableSpec("orderLines")!.remap!(
+        { addOns: [{ productId: 2, name: "Ebook", unitPriceMinor: 500 }, { productId: 98, name: "Gone", unitPriceMinor: 100 }] },
+        ids,
+      ),
+    ).toMatchObject({ addOns: [{ productId: 102, name: "Ebook" }, { productId: -1, name: "Gone" }] });
+
     const discount = tableSpec("discounts")!.remap!;
     expect(discount({ appliesToScope: "collections", appliesToIds: [7], eligibleCustomerIds: [5, 6] }, ids)).toMatchObject({
       appliesToIds: [707],

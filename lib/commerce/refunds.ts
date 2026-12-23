@@ -8,6 +8,7 @@ import {
   type Order,
   type OrderLine,
 } from "../db";
+import { returnAddOnStock } from "./add-ons";
 import { shareOfUnits } from "./allocation";
 
 /**
@@ -47,6 +48,8 @@ export type ComputedRefundLine = {
   variantId: number | null;
   productId: number | null;
   locationId: number | null;
+  /** Bought with every unit of the line, so returned with every unit of it. */
+  addOns: OrderLine["addOns"];
 };
 
 export type ComputedRefund = {
@@ -178,6 +181,7 @@ export function computeRefund(
       variantId: line.variantId,
       productId: line.productId,
       locationId: line.locationId,
+      addOns: line.addOns,
     });
   }
 
@@ -227,6 +231,9 @@ function assertWithinRemaining(ctx: RefundContext, amountMinor: number): void {
  * `products.stock` counter, so that is what moves; a line with neither is
  * reported back rather than silently skipped, because "we restocked it" and
  * "there was nowhere to restock it to" are different facts.
+ *
+ * A line's add-ons go back with it. The two lists are about the line's own
+ * product, which is what a merchant reads them as.
  */
 export async function restockRefundLines(
   tx: DbHandle,
@@ -261,6 +268,8 @@ export async function restockRefundLines(
       unrestockable.push(line.orderLineId);
     }
   }
+
+  await returnAddOnStock(tx, lines.filter((l) => l.restock));
 
   return { restocked, unrestockable };
 }
