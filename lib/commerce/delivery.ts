@@ -255,8 +255,8 @@ export async function issueDelivery(
  * been converted.
  *
  * **Each add-on is an item too**, on the line it was bought with, so refunding
- * that line takes back what the add-on delivered. It has no variant, because
- * none was chosen: files and keys kept for one particular variant are not in it.
+ * that line takes back what the add-on delivered. Its variant is the option the
+ * shopper chose, so files and keys kept for that option are included.
  */
 export async function deliverableItems(
   tx: DbHandle,
@@ -278,7 +278,7 @@ export async function deliverableItems(
     ...(l.productId != null
       ? [{ orderLineId: l.id, productId: l.productId, variantId: l.variantId, quantity: l.quantity }]
       : []),
-    ...l.addOns.map((a) => ({ orderLineId: l.id, productId: a.productId, variantId: null, quantity: l.quantity })),
+    ...l.addOns.map((a) => ({ orderLineId: l.id, productId: a.productId, variantId: a.variantId ?? null, quantity: l.quantity })),
   ]);
 }
 

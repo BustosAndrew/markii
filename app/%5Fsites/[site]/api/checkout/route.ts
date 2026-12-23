@@ -11,6 +11,7 @@ import { availableToSell } from "@/lib/commerce/pricing";
 import {
   RESERVATION_TTL_MS,
   locationForVariant,
+  reservationsFor,
   reserveForSession,
   sweepExpiredReservations,
 } from "@/lib/commerce/reservations";
@@ -26,8 +27,14 @@ import {
 import { checkoutSchema } from "@/lib/validation";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { addOnsFor } from "@/lib/storefront/add-ons";
-import { addOnStock } from "@/lib/commerce/add-ons";
-import { chosenAddOnIds } from "@/lib/commerce/cart";
+import {
+  addOnCatalog,
+  addOnName,
+  choiceProductId,
+  namedChoices,
+  normalizeChoices,
+  pickAddOn,
+} from "@/lib/commerce/add-ons";
 
 /**
  * The x402 agent checkout — one shot: challenge, pay, present the hash.
@@ -60,7 +67,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     return NextResponse.json({ error: "purchases are disabled on this store" }, { status: 403 });
   }
 
-  const { productId, productSlug, variantId, quantity, addOnIds } = checkoutSchema.parse(input);
+  const { productId, productSlug, variantId, quantity, addOnIds, addOnVariantIds } = checkoutSchema.parse(input);
   if (productId == null && !productSlug) throw badRequest("productId or productSlug is required");
   const product = data.prods.find(
     (p) => (productId != null ? p.id === productId : p.slug === productSlug) && p.enabled,
@@ -185,35 +192,64 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
    * charge an agent for less than it asked for and let it believe otherwise.
    */
   const offered = await addOnsFor(site.id, product);
-  const unknownAddOns = (addOnIds ?? []).filter(
-    (id) => !offered.optional.some((a) => a.productId === id) && !offered.required.some((a) => a.productId === id),
-  );
+  const listAddOns = () =>
+    [...offered.required.map((a) => ({ ...a, required: true })), ...offered.optional.map((a) => ({ ...a, required: false }))].map(
+      ({ productId, name, priceMinor, required, variants }) => ({ productId, name, priceMinor, required, ...(variants ? { variants } : {}) }),
+    );
+  const named = await namedChoices(addOnIds, addOnVariantIds);
+  const isOffered = (id: number) => [...offered.required, ...offered.optional].some((a) => a.productId === id);
+  const unknownAddOns = [
+    ...(addOnIds ?? []).filter((id) => !isOffered(id)),
+    ...named.choices.flatMap((c) => (typeof c !== "number" && !isOffered(c.productId) ? [c.variantId] : [])),
+    ...named.unknownVariantIds,
+  ];
   if (unknownAddOns.length) {
     return NextResponse.json(
+      { error: `add-on ${unknownAddOns.join(", ")} is not offered with this product`, addOns: listAddOns() },
+      { status: 409 },
+    );
+  }
+  const chosen = normalizeChoices(product.addOns, named.choices);
+  const catalog = await addOnCatalog(product.addOns.map((a) => a.productId));
+  const picked = [
+    ...offered.required.map((a) => ({ ...a, mandatory: true })),
+    ...offered.optional.filter((a) => chosen.some((c) => choiceProductId(c) === a.productId)).map((a) => ({ ...a, mandatory: false })),
+  ].map((a) => {
+    const choice = chosen.find((c) => choiceProductId(c) === a.productId);
+    const pick = pickAddOn(catalog, { id: a.productId, priceCents: a.priceMinor }, typeof choice === "object" ? choice.variantId : null);
+    return { ...a, ...pick, name: addOnName(a, pick) };
+  });
+  // Never guessed, as the item's own variant is not: the agent would pay for an option it did not pick.
+  const unpicked = picked.filter((a) => a.needsOption);
+  if (unpicked.length) {
+    return NextResponse.json(
       {
-        error: `add-on ${unknownAddOns.join(", ")} is not offered with this product`,
-        addOns: [
-          ...offered.required.map((a) => ({ productId: a.productId, name: a.name, priceMinor: a.priceMinor, required: true })),
-          ...offered.optional.map((a) => ({ productId: a.productId, name: a.name, priceMinor: a.priceMinor, required: false })),
-        ],
+        error: `add-on ${unpicked.map((a) => `"${a.name}"`).join(", ")} comes in options — send the variant you want in addOnVariantIds`,
+        addOns: listAddOns(),
       },
       { status: 409 },
     );
   }
-  const chosenIds = chosenAddOnIds(product.addOns, addOnIds).filter((id) => offered.optional.some((a) => a.productId === id));
-  const addOns = [
-    ...offered.required.map((a) => ({ ...a, mandatory: true })),
-    ...offered.optional.filter((a) => chosenIds.includes(a.productId)).map((a) => ({ ...a, mandatory: false })),
-  ].map((a) => ({ productId: a.productId, name: a.name, unitPriceMinor: a.priceMinor, mandatory: a.mandatory }));
   // The cart refuses a line whose add-on has run out, so this does too, before the challenge.
-  const addOnsLeft = await addOnStock(db, addOns.map((a) => a.productId));
-  const short = addOns.find((a) => (addOnsLeft.get(a.productId) ?? quantity) < quantity);
+  const short = picked.find((a) => a.left !== null && a.left < quantity);
   if (short) {
     return NextResponse.json(
-      { error: `insufficient stock of add-on "${short.name}": ${addOnsLeft.get(short.productId)} left, ${quantity} requested` },
+      { error: `insufficient stock of add-on "${short.name}": ${Math.max(short.left ?? 0, 0)} left, ${quantity} requested` },
       { status: 409 },
     );
   }
+  for (const a of picked) {
+    if (a.variantId != null && (await locationForVariant(a.variantId)) == null) {
+      return NextResponse.json({ error: `store has no stock location configured for add-on "${a.name}"` }, { status: 503 });
+    }
+  }
+  const addOns = picked.map((a) => ({
+    productId: a.productId,
+    variantId: a.variantId,
+    name: a.name,
+    unitPriceMinor: a.priceMinor,
+    mandatory: a.mandatory,
+  }));
   const perUnitMinor = unitPriceMinor + addOns.reduce((s, a) => s + a.unitPriceMinor, 0);
 
   const amountCents = perUnitMinor * quantity;
@@ -225,7 +261,13 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     currency: product.currency,
     quantity,
     unitPriceMinor,
-    addOns: addOns.map(({ productId, name, unitPriceMinor, mandatory }) => ({ productId, name, unitPriceMinor, required: mandatory })),
+    addOns: addOns.map(({ productId, variantId, name, unitPriceMinor, mandatory }) => ({
+      productId,
+      ...(variantId != null ? { variantId } : {}),
+      name,
+      unitPriceMinor,
+      required: mandatory,
+    })),
     totalMinor: amountCents,
   };
   const challenge = () => ({
@@ -318,9 +360,14 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
       variantId: defaultVariant?.id ?? null,
       quantity,
       unitPriceMinorAtAdd: unitPriceMinor,
-      // Only the chosen optional ones — a line stores those; `priceCart` adds the required ones itself.
-      addOnIds: chosenIds,
+      addOnIds: chosen,
     });
+    const sold = {
+      productId: product.id,
+      variantId: defaultVariant?.id ?? null,
+      quantity,
+      addOns: addOns.map(({ productId, variantId, name, unitPriceMinor }) => ({ productId, variantId, name, unitPriceMinor })),
+    };
     await tx.insert(checkoutSessions).values({
       id: sessionId,
       cartId: cart.id,
@@ -337,28 +384,18 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
        */
       lineSnapshot: [
         {
-          productId: product.id,
-          variantId: defaultVariant?.id ?? null,
+          ...sold,
           // Named as `priceCart` names a line, so the order reads the same whichever rail took it.
           title: defaultVariant ? `${product.name} — ${defaultVariant.title}` : product.name,
           variantTitle: defaultVariant?.title ?? null,
           sku: defaultVariant?.sku ?? product.sku,
-          quantity,
           unitPriceMinor,
           subtotalMinor: amountCents,
-          addOns,
         },
       ],
       expiresAt,
     });
-    if (defaultVariant) {
-      await reserveForSession(
-        tx,
-        sessionId,
-        [{ variantId: defaultVariant.id, quantity }],
-        expiresAt,
-      );
-    }
+    await reserveForSession(tx, sessionId, reservationsFor([sold]), expiresAt);
   });
 
   const [session] = await db

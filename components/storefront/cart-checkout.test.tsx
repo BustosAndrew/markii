@@ -308,6 +308,38 @@ describe("storefront cart add-ons", () => {
       expect(patchCart).toHaveBeenCalledWith("test-cart-token", { setAddOns: { lineId: 1, addOnIds: [] } }),
     );
   });
+
+  it("picks an add-on's option on the line, resending the options already picked", async () => {
+    const size = (id: number, title: string, priceMinor: number) => ({ id, title, priceMinor, sellable: true });
+    const cap = [size(601, "Red", 700), size(602, "Blue", 800)];
+    const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800);
+    cart.lines = [
+      {
+        ...cart.lines[0],
+        quantity: 1,
+        addOns: [
+          { productId: 50, variantId: null, name: "Mug", unitPriceMinor: 500, mandatory: true, variants: [size(501, "S", 500), size(502, "L", 900)] },
+          { productId: 60, variantId: 601, name: "Cap — Red", unitPriceMinor: 700, mandatory: false, variants: cap },
+        ],
+        optionalAddOns: [{ productId: 60, name: "Cap", unitPriceMinor: 700, variants: cap }],
+        issues: [{ code: "add_on_option", addOnId: 50 }],
+      },
+    ];
+    cart.issues = [{ code: "add_on_option", addOnId: 50 }];
+    patchCart.mockResolvedValue(cart);
+    await renderCart(cart);
+    // Said as the blocker, and shown where it is fixed.
+    expect(issueMessages(cart, labelsFor("en").cart)).toEqual(["Choose an option for “Mug”."]);
+    const mug = screen.getByLabelText("Mug") as HTMLSelectElement;
+    expect(mug.value).toBe("");
+    expect(mug.selectedOptions[0].textContent).toBe("Choose…");
+    fireEvent.change(mug, { target: { value: "502" } });
+    await waitFor(() =>
+      expect(patchCart).toHaveBeenCalledWith("test-cart-token", {
+        setAddOns: { lineId: 1, addOnIds: [60], addOnVariantIds: [601, 502] },
+      }),
+    );
+  });
 });
 
 /**

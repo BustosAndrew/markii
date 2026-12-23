@@ -21,6 +21,8 @@ const createSchema = z.object({
   variantId: z.number().int().positive().nullish(),
   quantity: z.number().int().positive().max(999).default(1),
   addOnIds: z.array(z.number().int().positive()).max(20).optional(),
+  /** The option (variant) of each add-on that comes in several. Naming one chooses its add-on. */
+  addOnVariantIds: z.array(z.number().int().positive()).max(20).optional(),
 });
 
 export const POST = handler(async (req, { params }) => {
@@ -41,6 +43,7 @@ export const POST = handler(async (req, { params }) => {
       variantId: input.variantId,
       quantity: input.quantity,
       addOnIds: input.addOnIds,
+      addOnVariantIds: input.addOnVariantIds,
     });
   }
 

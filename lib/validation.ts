@@ -304,4 +304,6 @@ export const checkoutSchema = z.object({
   quantity: z.number().int().positive().max(1000).default(1),
   /** Optional add-ons to buy with it — product ids the product lists. Required ones are always included. */
   addOnIds: z.array(z.number().int().positive()).max(20).optional(),
+  /** The option of each add-on that comes in several — variant ids. Naming one buys its add-on. */
+  addOnVariantIds: z.array(z.number().int().positive()).max(20).optional(),
 });

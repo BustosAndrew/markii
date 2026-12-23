@@ -1,16 +1,34 @@
-import { and, eq, inArray, notExists, sql } from "drizzle-orm";
-import { products, variants, type DbHandle, type Product } from "../db";
+import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
+import {
+  checkoutSessions,
+  db,
+  inventoryLedger,
+  inventoryReservations,
+  locations,
+  products,
+  variants,
+  type AddOnChoice,
+  type DbHandle,
+  type Product,
+  type SoldAddOn,
+} from "../db";
 
 /**
  * Add-ons as things that are **sold**, not only priced (§18.4).
  *
  * An add-on has no order line of its own: it rides on the line it was bought
- * with, as `{ productId, name, unitPriceMinor }`. Everything that happens to a
- * line's product — a download, a licence key, a membership, a stock movement, a
- * fee class — has to happen to its add-ons as well, and none of it did until
- * 2026-12-22: a shopper who ticked "Add the ebook" paid for it and got nothing.
+ * with (`SoldAddOn`). Everything that happens to a line's product — a download,
+ * a licence key, a membership, a stock movement, shipping weight, a fee class —
+ * has to happen to its add-ons as well, and none of it did until 2026-12-22: a
+ * shopper who ticked "Add the ebook" paid for it and got nothing.
+ *
+ * **One that comes in options is sold as the option the shopper chose**
+ * (2026-12-23), at that variant's price and out of that variant's stock.
  */
-export type LineWithAddOns = { quantity: number; addOns?: { productId: number }[] | null };
+export type LineWithAddOns = {
+  quantity: number;
+  addOns?: { productId: number; variantId?: number | null; locationId?: number | null }[] | null;
+};
 type SoldLine = LineWithAddOns & { productId: number; variantId: number | null };
 
 /**
@@ -25,47 +43,321 @@ export function renews(p: Pick<Product, "grantsRenewalInterval">): boolean {
   return p.grantsRenewalInterval !== "none";
 }
 
-/** Units of each add-on product a set of lines sold: one per unit of the line it rides on. */
-export function addOnUnits(lines: LineWithAddOns[]): Map<number, number> {
+// ---------------------------------------------------------------------------
+// Choosing
+// ---------------------------------------------------------------------------
+
+/** One way an add-on is sold: a variant of its product. */
+export type AddOnOption = {
+  id: number;
+  title: string;
+  priceMinor: number;
+  /** Left to sell, less what other shoppers' open checkouts hold. */
+  available: number;
+  /** Inventory policy `continue`: sold past zero. */
+  continueSelling: boolean;
+};
+
+/** An option as a storefront lists it. `sellable` false: sold out, shown but not choosable. */
+export type AddOnOptionJson = { id: number; title: string; priceMinor: number; sellable: boolean };
+
+export function choiceProductId(choice: AddOnChoice): number {
+  return typeof choice === "number" ? choice : choice.productId;
+}
+
+function choiceVariantId(choice: AddOnChoice): number | null {
+  return typeof choice === "number" ? null : choice.variantId;
+}
+
+/**
+ * A line's add-on choice as it is stored: one entry per product, sorted, because
+ * the line's identity includes it — `[3, 2]` and `[2, 3]` must be the same line.
+ *
+ * An id the product does not list was never on offer and is dropped. A required
+ * add-on rides on every line whatever is stored, so it is kept only when an
+ * option of it was chosen.
+ */
+export function normalizeChoices(
+  listed: { productId: number; mandatory: boolean }[],
+  choices: AddOnChoice[],
+): AddOnChoice[] {
+  const chosen = new Map<number, number | null>();
+  for (const choice of choices) {
+    const productId = choiceProductId(choice);
+    const variantId = choiceVariantId(choice);
+    const spec = listed.find((a) => a.productId === productId);
+    if (!spec || chosen.get(productId) != null) continue;
+    if (variantId === null && spec.mandatory) continue;
+    chosen.set(productId, variantId);
+  }
+  return [...chosen]
+    .sort((a, b) => a[0] - b[0])
+    .map(([productId, variantId]) => (variantId === null ? productId : { productId, variantId }));
+}
+
+/** Whether two stored choices are the same one. Both must be normalised. */
+export function sameChoices(a: AddOnChoice[], b: AddOnChoice[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((c, i) => choiceProductId(c) === choiceProductId(b[i]) && choiceVariantId(c) === choiceVariantId(b[i]))
+  );
+}
+
+/**
+ * What a request named. A variant id is enough to choose its add-on, so a client
+ * sends `addOnIds` for add-ons without options and `addOnVariantIds` for the rest.
+ */
+export async function namedChoices(
+  addOnIds: number[] = [],
+  addOnVariantIds: number[] = [],
+): Promise<{ choices: AddOnChoice[]; unknownVariantIds: number[] }> {
+  const rows = addOnVariantIds.length
+    ? await db
+        .select({ id: variants.id, productId: variants.productId })
+        .from(variants)
+        .where(inArray(variants.id, addOnVariantIds))
+    : [];
+  return {
+    choices: [...rows.map((r) => ({ productId: r.productId, variantId: r.id })), ...addOnIds],
+    unknownVariantIds: addOnVariantIds.filter((id) => !rows.some((r) => r.id === id)),
+  };
+}
+
+/** What add-on products can be sold as: their options, or a plain stock count for one that has none. */
+export type AddOnCatalog = { options: Map<number, AddOnOption[]>; stock: Map<number, number> };
+
+/** Reads it. `forCartId`'s own held stock counts as available to it, as it does for a line. */
+export async function addOnCatalog(productIds: number[], forCartId?: number): Promise<AddOnCatalog> {
+  const catalog: AddOnCatalog = { options: new Map(), stock: new Map() };
+  const ids = [...new Set(productIds)];
+  if (ids.length === 0) return catalog;
+
+  const [productRows, variantRows] = await Promise.all([
+    db.select({ id: products.id, stock: products.stock }).from(products).where(inArray(products.id, ids)),
+    db
+      .select({
+        id: variants.id,
+        productId: variants.productId,
+        title: variants.title,
+        priceMinor: variants.priceMinor,
+        policy: variants.inventoryPolicy,
+      })
+      .from(variants)
+      .where(inArray(variants.productId, ids))
+      .orderBy(asc(variants.position), asc(variants.id)),
+  ]);
+
+  const free = await freeStock(variantRows.map((v) => v.id), forCartId);
+  for (const v of variantRows) {
+    catalog.options.set(v.productId, [
+      ...(catalog.options.get(v.productId) ?? []),
+      {
+        id: v.id,
+        title: v.title,
+        priceMinor: v.priceMinor,
+        available: free.get(v.id) ?? 0,
+        continueSelling: v.policy === "continue",
+      },
+    ]);
+  }
+  for (const p of productRows) if (!catalog.options.has(p.id)) catalog.stock.set(p.id, p.stock);
+  return catalog;
+}
+
+/** `availableToSell` for many variants in one query. */
+async function freeStock(variantIds: number[], forCartId?: number): Promise<Map<number, number>> {
+  const free = new Map<number, number>();
+  if (variantIds.length === 0) return free;
+  const [levels, held] = await Promise.all([
+    db
+      .select({
+        id: inventoryLedger.variantId,
+        free: sql<string>`coalesce(sum(${inventoryLedger.availableDelta} - ${inventoryLedger.committedDelta}), 0)`,
+      })
+      .from(inventoryLedger)
+      .where(inArray(inventoryLedger.variantId, variantIds))
+      .groupBy(inventoryLedger.variantId),
+    forCartId === undefined
+      ? Promise.resolve([])
+      : db
+          .select({
+            id: inventoryReservations.variantId,
+            held: sql<string>`coalesce(sum(${inventoryReservations.quantity}), 0)`,
+          })
+          .from(inventoryReservations)
+          .innerJoin(checkoutSessions, eq(checkoutSessions.id, inventoryReservations.checkoutSessionId))
+          .where(
+            and(
+              eq(checkoutSessions.cartId, forCartId),
+              eq(inventoryReservations.status, "held"),
+              inArray(inventoryReservations.variantId, variantIds),
+            ),
+          )
+          .groupBy(inventoryReservations.variantId),
+  ]);
+  for (const r of levels) free.set(r.id, Number(r.free));
+  for (const r of held) free.set(r.id, (free.get(r.id) ?? 0) + Number(r.held));
+  return free;
+}
+
+/** One add-on resolved against what was chosen: which option, its price, and what is left. */
+export type PickedAddOn = {
+  variantId: number | null;
+  /** Null when the add-on has a single option: its title says nothing a shopper chose. */
+  optionTitle: string | null;
+  priceMinor: number;
+  /** Null: sold past zero. */
+  left: number | null;
+  /** It comes in several options and none was chosen, so it cannot be sold yet. Priced at the cheapest. */
+  needsOption: boolean;
+};
+
+/**
+ * Which option a sale uses. **A lone option needs no choosing**; with several and
+ * none chosen (or the chosen one since removed) the answer is `needsOption`,
+ * never a guess — the shopper would be sent a size they never picked.
+ */
+export function pickAddOn(
+  catalog: AddOnCatalog,
+  product: { id: number; priceCents: number },
+  variantId: number | null | undefined,
+): PickedAddOn {
+  const options = catalog.options.get(product.id) ?? [];
+  if (options.length === 0) {
+    return {
+      variantId: null,
+      optionTitle: null,
+      priceMinor: product.priceCents,
+      left: catalog.stock.get(product.id) ?? 0,
+      needsOption: false,
+    };
+  }
+  const option = options.length === 1 ? options[0] : options.find((o) => o.id === variantId);
+  if (!option) {
+    return {
+      variantId: null,
+      optionTitle: null,
+      priceMinor: Math.min(...options.map((o) => o.priceMinor)),
+      left: null,
+      needsOption: true,
+    };
+  }
+  return {
+    variantId: option.id,
+    optionTitle: options.length > 1 ? option.title : null,
+    priceMinor: option.priceMinor,
+    left: option.continueSelling ? null : option.available,
+    needsOption: false,
+  };
+}
+
+/** The options a shopper picks between. Undefined when there is nothing to pick. */
+export function optionsToChoose(catalog: AddOnCatalog, productId: number): AddOnOptionJson[] | undefined {
+  const options = catalog.options.get(productId) ?? [];
+  if (options.length < 2) return undefined;
+  return options.map((o) => ({
+    id: o.id,
+    title: o.title,
+    priceMinor: o.priceMinor,
+    sellable: o.continueSelling || o.available > 0,
+  }));
+}
+
+/** Whether any of it can be sold now. */
+export function inStock(catalog: AddOnCatalog, productId: number): boolean {
+  const options = catalog.options.get(productId);
+  return options
+    ? options.some((o) => o.continueSelling || o.available > 0)
+    : (catalog.stock.get(productId) ?? 0) > 0;
+}
+
+/** How an order names it, in the shape a line's title has. */
+export function addOnName(product: { name: string }, picked: Pick<PickedAddOn, "optionTitle">): string {
+  return picked.optionTitle ? `${product.name} — ${picked.optionTitle}` : product.name;
+}
+
+// ---------------------------------------------------------------------------
+// Selling
+// ---------------------------------------------------------------------------
+
+/** Every variant a set of lines sells, the lines' own and their add-ons', with units. Null: sold without one. */
+export function soldVariants(
+  lines: (LineWithAddOns & { variantId: number | null })[],
+): { variantId: number | null; quantity: number }[] {
+  return lines.flatMap((l) => [
+    { variantId: l.variantId, quantity: l.quantity },
+    ...(l.addOns ?? []).map((a) => ({ variantId: a.variantId ?? null, quantity: l.quantity })),
+  ]);
+}
+
+/** Units of each add-on sold **without a variant**, which `products.stock` counts: one per unit of its line. */
+export function countedAddOnUnits(lines: LineWithAddOns[]): Map<number, number> {
   const units = new Map<number, number>();
   for (const line of lines) {
     for (const a of line.addOns ?? []) {
-      units.set(a.productId, (units.get(a.productId) ?? 0) + line.quantity);
+      if (a.variantId == null) units.set(a.productId, (units.get(a.productId) ?? 0) + line.quantity);
     }
   }
   return units;
 }
 
 /**
- * What is left of each add-on product. **One with variants is absent**, which
- * means "not counted": its stock belongs to its variants, and an add-on is sold
- * without choosing one, so there is no right number to read or to move.
- */
-export async function addOnStock(handle: DbHandle, productIds: number[]): Promise<Map<number, number>> {
-  if (productIds.length === 0) return new Map();
-  const rows = await handle
-    .select({ id: products.id, stock: products.stock })
-    .from(products)
-    .where(and(inArray(products.id, productIds), withoutVariants(handle)));
-  return new Map(rows.map((r) => [r.id, r.stock]));
-}
-
-/**
- * Takes a sale out of `products.stock`: every line sold without a variant, and
- * every add-on. A line with a variant leaves through the ledger instead
+ * Takes a sale out of `products.stock`: every line and every add-on sold without
+ * a variant. One with a variant leaves through the ledger instead
  * (`consumeForSession`).
  */
 export async function takeCountedStock(tx: DbHandle, lines: SoldLine[]): Promise<void> {
-  const units = addOnUnits(lines);
+  const units = countedAddOnUnits(lines);
   for (const line of lines) {
     if (line.variantId == null) units.set(line.productId, (units.get(line.productId) ?? 0) + line.quantity);
   }
   await moveStock(tx, units, "sold");
 }
 
-/** Puts a refunded line's add-ons back. */
-export async function returnAddOnStock(tx: DbHandle, lines: LineWithAddOns[]): Promise<void> {
-  await moveStock(tx, addOnUnits(lines), "returned");
+/**
+ * Puts a refunded line's add-ons back: to the ledger, at the location they left
+ * from, or to `products.stock`. The ids are held in JSON with no foreign key, so
+ * a variant or location deleted since the sale is checked for and skipped.
+ */
+export async function returnAddOnStock(
+  tx: DbHandle,
+  lines: LineWithAddOns[],
+  reason: string,
+  actor: { type: "user" | "agent" | "token" | "system" | "operator"; id: string | null },
+): Promise<void> {
+  await moveStock(tx, countedAddOnUnits(lines), "returned");
+
+  const moves = lines.flatMap((l) =>
+    (l.addOns ?? []).flatMap((a) =>
+      a.variantId != null && a.locationId != null
+        ? [{ variantId: a.variantId, locationId: a.locationId, quantity: l.quantity }]
+        : [],
+    ),
+  );
+  if (moves.length === 0) return;
+  const [variantRows, locationRows] = await Promise.all([
+    tx.select({ id: variants.id }).from(variants).where(inArray(variants.id, moves.map((m) => m.variantId))),
+    tx.select({ id: locations.id }).from(locations).where(inArray(locations.id, moves.map((m) => m.locationId))),
+  ]);
+  for (const m of moves) {
+    if (!variantRows.some((v) => v.id === m.variantId) || !locationRows.some((l) => l.id === m.locationId)) continue;
+    await tx.insert(inventoryLedger).values({
+      variantId: m.variantId,
+      locationId: m.locationId,
+      availableDelta: m.quantity,
+      reason,
+      actorType: actor.type,
+      actorId: actor.id,
+    });
+  }
+}
+
+/** Add-ons as an order line records them: what was sold, and where its stock left from. */
+export function recordedAddOns(addOns: SoldAddOn[], locationByVariant: Map<number, number>): SoldAddOn[] {
+  return addOns.map((a) => ({
+    ...a,
+    locationId: a.variantId != null ? (locationByVariant.get(a.variantId) ?? null) : null,
+  }));
 }
 
 async function moveStock(tx: DbHandle, units: Map<number, number>, direction: "sold" | "returned"): Promise<void> {
@@ -80,10 +372,12 @@ async function moveStock(tx: DbHandle, units: Map<number, number>, direction: "s
             : sql`${products.stock} + ${count}`,
         updatedAt: new Date(),
       })
-      .where(and(eq(products.id, productId), withoutVariants(tx)));
+      // A product with variants keeps its stock on them; its own counter is stale.
+      .where(
+        and(
+          eq(products.id, productId),
+          notExists(tx.select({ one: sql`1` }).from(variants).where(eq(variants.productId, products.id))),
+        ),
+      );
   }
-}
-
-function withoutVariants(handle: DbHandle) {
-  return notExists(handle.select({ one: sql`1` }).from(variants).where(eq(variants.productId, products.id)));
 }

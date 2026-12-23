@@ -126,3 +126,26 @@ label.sf-addon-choice {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+.sf-addon-option {
+  margin-top: 0.25rem;
+  max-width: 100%;
+  border: 1px solid var(--sf-border);
+  background: var(--sf-surface);
+  color: inherit;
+  border-radius: var(--sf-radius);
+  padding: 0.3rem 0.5rem;
+  font: inherit;
+  font-size: 0.9rem;
+}
+/* Columns keep their share: a long option name would otherwise widen the cart
+   past a phone's screen. */
+.sf-cart-layout > * {
+  min-width: 0;
+}
+/* The item takes the room that is left, so a long add-on option never pushes the
+   price or Remove onto a line of their own. */
+.sf-cart-layout .sf-list li > span:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}

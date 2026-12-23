@@ -147,7 +147,12 @@ export const STORE_TABLES: StoreTable[] = [
     remap: (row, ids) => ({
       ...row,
       addOns: Array.isArray(row.addOns)
-        ? row.addOns.map((a: { productId: number }) => ({ ...a, productId: ids.get("products")?.get(a.productId) ?? -1 }))
+        ? row.addOns.map((a: { productId: number; variantId?: number | null; locationId?: number | null }) => ({
+            ...a,
+            productId: ids.get("products")?.get(a.productId) ?? -1,
+            variantId: a.variantId == null ? null : (ids.get("variants")?.get(a.variantId) ?? null),
+            locationId: a.locationId == null ? null : (ids.get("locations")?.get(a.locationId) ?? null),
+          }))
         : [],
     }),
   },

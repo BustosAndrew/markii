@@ -58,7 +58,7 @@ export const POST = handler(async (req, { params }) => {
   const priced = await priceCart(cart);
   const quote = await quoteShipping({
     siteId: site.id,
-    cartId: cart.id,
+    lines: priced.lines,
     address,
     subtotalMinor: priced.subtotalMinor,
   });

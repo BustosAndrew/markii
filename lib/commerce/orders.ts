@@ -24,7 +24,7 @@ import { deliverableItems, issueDelivery } from "./delivery";
 import { recordRedemptions } from "./discounts";
 import { grantMembershipsForOrder } from "./memberships";
 import { netSalesByClass, type ProductClass } from "./product-class";
-import { takeCountedStock } from "./add-ons";
+import { recordedAddOns, takeCountedStock } from "./add-ons";
 import { consumeForSession, releaseForSession } from "./reservations";
 import { sendCompletionMail } from "../email/receipts";
 
@@ -220,7 +220,7 @@ async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession
       discountMinor: discounts[i],
       taxMinor: taxes[i],
       totalMinor: line.subtotalMinor - discounts[i] + taxes[i],
-      addOns: line.addOns,
+      addOns: recordedAddOns(line.addOns, locationByVariant),
       locationId: line.variantId != null ? (locationByVariant.get(line.variantId) ?? null) : null,
     })),
   );
@@ -384,8 +384,8 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
     // Variant-backed stock leaves here; variant-less products and add-ons still
     // decrement their own counter until the catalog finishes migrating to variants.
     await consumeForSession(tx, current.id);
-    // From the frozen snapshot, not the cart: it is what was paid for, and a cart line only holds the
-    // ids of the add-ons a shopper chose, not the required ones.
+    // From the frozen snapshot, not the cart: it is what was paid for, and a cart line holds only the
+    // add-ons a shopper chose, not the required ones.
     await takeCountedStock(tx, current.lineSnapshot.length > 0 ? current.lineSnapshot : lines);
 
     /**

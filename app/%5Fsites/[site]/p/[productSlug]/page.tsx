@@ -90,15 +90,25 @@ export default async function ProductPage({ params }: Props) {
    * beside the button, and the JSON-LD prices them in — without them both
    * quoted less than checkout charges. Named in the shopper's language.
    */
-  const addOns = await addOnsFor(site.id, dbProduct, prods);
+  const addOns = await addOnsFor(site.id, dbProduct, prods, contentLanguage(data));
   const requiredAddOns: RequiredAddOn[] = addOns.required.map((a) => ({
     productId: a.productId,
     name: a.name,
     priceMinor: a.priceMinor,
+    priceMaxMinor: a.priceMaxMinor,
     href: `${baseUrl}/p/${a.slug}`,
   }));
   /** Ticked in the island, sent as `addOnIds`; the JSON-LD lists them as `addOn` offers. */
-  const optionalAddOns = addOns.optional.map((a) => ({ productId: a.productId, name: a.name, priceMinor: a.priceMinor }));
+  const optionalAddOns = addOns.optional.map((a) => ({
+    productId: a.productId,
+    name: a.name,
+    priceMinor: a.priceMinor,
+    ...(a.variants ? { variants: a.variants } : {}),
+  }));
+  /** Required ones a shopper must pick an option of. */
+  const requiredChoices = addOns.required.flatMap((a) =>
+    a.variants ? [{ productId: a.productId, name: a.name, variants: a.variants }] : [],
+  );
   // Each variant at its own price — what the cart and the agent checkout charge.
   const jsonLd = productJsonLd(
     bundle,
@@ -142,6 +152,7 @@ export default async function ProductPage({ params }: Props) {
     labels: addToCartLabels(data.labels.product),
     locale: data.locale,
     optionalAddOns,
+    requiredAddOns: requiredChoices,
     options: shownOptions,
     variants: variantRows.map((v) => ({
       id: v.id,
@@ -167,6 +178,10 @@ export default async function ProductPage({ params }: Props) {
     x402SettlesCurrency(product.currency)
       ? `POST ${baseUrl}/api/checkout\n{"productSlug": "${product.slug}", ${
           variantRows.length > 1 ? `"variantId": ${variantRows[0].id}, ` : ""
+        }${
+          requiredChoices.length
+            ? `"addOnVariantIds": [${requiredChoices.map((a) => (a.variants.find((v) => v.sellable) ?? a.variants[0]).id).join(", ")}], `
+            : ""
         }"quantity": 1}`
       : null;
   const productLd = (

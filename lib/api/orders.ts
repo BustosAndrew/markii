@@ -87,7 +87,8 @@ export type OrderLine = {
   discountMinor: number;
   taxMinor: number;
   totalMinor: number;
-  addOns: { productId: number; name: string; unitPriceMinor: number }[];
+  /** `name` carries the option bought ("Mug — Blue"); `variantId` is absent on orders from before 2026-12-23. */
+  addOns: { productId: number; variantId?: number | null; name: string; unitPriceMinor: number }[];
   quantityRefunded: number;
   quantityFulfilled: number;
   /** Pre-derived by the API so a screen cannot compute them differently. */

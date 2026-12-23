@@ -39,6 +39,24 @@ export const DEFAULT_PAYMENT_PROVIDERS: PaymentProviders = { x402: false, stripe
 
 export type AddOn = { productId: number; mandatory: boolean };
 
+/** An add-on chosen on a cart line: its product id, or with the option (variant) picked when it comes in several. */
+export type AddOnChoice = number | { productId: number; variantId: number };
+
+/**
+ * An add-on as it was sold, frozen on a checkout and then on its order line.
+ * `variantId` is absent on orders from before 2026-12-23. The ids are in JSON,
+ * so nothing nulls them when the row they name is deleted.
+ */
+export type SoldAddOn = {
+  productId: number;
+  variantId?: number | null;
+  /** With the option in it, as a line's title has: "Mug — Blue". */
+  name: string;
+  unitPriceMinor: number;
+  /** Where a variant's stock left from, so a restock returns it there. Order lines only. */
+  locationId?: number | null;
+};
+
 /** A merchant's billing address (G3). Stripe's own field names, camel-cased. */
 export type BillingAddress = {
   line1: string;
@@ -1582,12 +1600,12 @@ export const cartLines = pgTable(
     variantId: integer("variant_id").references(() => variants.id, { onDelete: "cascade" }),
     quantity: integer("quantity").notNull().default(1),
     /**
-     * Product ids of the **optional** add-ons chosen, matching
-     * `products.addOns[].productId` — sorted and unique (`addLine`), because the
-     * line's identity includes them. Required add-ons are never stored here:
-     * `priceCart` adds them to every line whatever this holds.
+     * The add-ons chosen, matching `products.addOns[].productId` — sorted and
+     * unique (`normalizeChoices`), because the line's identity includes them. A
+     * required add-on is here only to say which option of it was picked:
+     * `priceCart` adds it to every line whatever this holds.
      */
-    addOnIds: jsonb("add_on_ids").$type<number[]>().notNull().default([]),
+    addOnIds: jsonb("add_on_ids").$type<AddOnChoice[]>().notNull().default([]),
     /**
      * What the item cost when it went in the cart. **Never used to charge** —
      * it exists so the shopper can be *told* the price changed under them.
@@ -2084,7 +2102,7 @@ export const orderLines = pgTable(
     /** `subtotal − discount + tax`. Shipping is order-level and never allocated. */
     totalMinor: integer("total_minor").notNull(),
     addOns: jsonb("add_ons")
-      .$type<{ productId: number; name: string; unitPriceMinor: number }[]>()
+      .$type<SoldAddOn[]>()
       .notNull()
       .default([]),
     /** Units refunded so far. Derived state, but the cap a refund is checked against. */
@@ -3061,7 +3079,7 @@ export type CheckoutLineSnapshot = {
   unitPriceMinor: number;
   /** `(unit + add-ons) × quantity`. */
   subtotalMinor: number;
-  addOns: { productId: number; name: string; unitPriceMinor: number }[];
+  addOns: SoldAddOn[];
 };
 
 /** A postal address on a cart or checkout. Shape mirrors `customer_addresses`. */

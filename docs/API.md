@@ -2551,7 +2551,8 @@ type MoneyComponent = {
 type LineIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
   | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" }   // `reason` is English; word from `cause`
-  | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number };   // `addOnId`: that add-on ran out, not the item
+  | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }   // `addOnId`: that add-on ran out, not the item
+  | { code: "add_on_option"; addOnId: number };   // comes in several options, none picked
 ```
 
 **Required add-ons are on every line, chosen or not (fixed 2026-12-14).** A product's `mandatory`
@@ -2602,9 +2603,25 @@ line of its own — it is `order_lines.addOns` on the line it was bought with �
   subscription, so it would have been charged once and never renewed. It is left out wherever add-ons
   are read, required or not.
 
-*Limit:* an add-on is sold without choosing a variant. One that has variants sells at the product's own
-price, delivers only files and keys not tied to a variant, and its stock is neither checked nor moved.
-The product form says so.
+**An add-on that comes in options is sold as the one picked (2026-12-23, no migration).** It used to sell
+at its product's own price with no variant recorded.
+
+- **Naming a variant picks it.** `addOnVariantIds` — beside `addOnIds` on `POST /api/cart`, `PATCH` `add`
+  and `setAddOns`, and `POST /api/checkout` — takes variant ids, for required and optional add-ons alike,
+  and is enough to choose an optional one. A product with **one** variant needs no choice.
+- **Several and none picked is refused, never guessed.** The cart line carries
+  `{ code: "add_on_option"; addOnId }`, which blocks checkout; the x402 route answers `409` with
+  `addOns[].variants` before the challenge.
+- `variants?: { id, title, priceMinor, sellable }[]` is on every add-on with several options: the cart's
+  `addOns` and `optionalAddOns`, and `requiredAddOns` / `optionalAddOns` on the read API, where
+  `priceMinor` is then the cheapest option's and `priceMaxMinor?` the dearest's. The cart's `addOns` also
+  carry `variantId`, and `name` includes the option ("Mug — L").
+- **The variant is real everywhere after that**: its price, its stock (held during payment, taken on
+  completion, returned to the same location by a restocked refund), its weight and shipping requirement,
+  and files or keys kept for that variant.
+- A line stores the choice in `cart_lines.add_on_ids` as `{ productId, variantId }` beside plain product
+  ids, so two options of one add-on are two lines. Orders record `variantId` and `locationId` in
+  `order_lines.addOns`.
 
 **Routes are under the site tree, not `/api/storefront/*`.** On a storefront host `proxy.ts`
 rewrites every path to `/_sites/{slug}/…`, so a platform-shaped path is unreachable from the store

@@ -13,7 +13,7 @@ import {
   type Variant,
 } from "../db";
 import type { ShopperWording } from "../i18n/errors";
-import { addOnStock, renews } from "./add-ons";
+import { addOnCatalog, addOnName, choiceProductId, inStock, optionsToChoose, pickAddOn, renews, type AddOnOptionJson } from "./add-ons";
 import { allocate } from "./allocation";
 import { evaluateDiscounts, type DiscountEvaluation } from "./discounts";
 import { selectedRate, type QuotedRate, type ShippingQuote } from "./shipping";
@@ -94,7 +94,9 @@ export type LineIssue =
    */
   | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" }
   /** `addOnId`: the line itself is in stock and this add-on on it is not. */
-  | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number };
+  | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }
+  /** An add-on that comes in several options, with none chosen. Its options are on the line. */
+  | { code: "add_on_option"; addOnId: number };
 
 export type PricedLine = {
   id: number;
@@ -106,7 +108,15 @@ export type PricedLine = {
   sku: string | null;
   quantity: number;
   unitPriceMinor: number;
-  addOns: { productId: number; name: string; unitPriceMinor: number; mandatory: boolean }[];
+  /** `variants`: the options to pick between, when there are several. `variantId` is the one picked. */
+  addOns: {
+    productId: number;
+    variantId: number | null;
+    name: string;
+    unitPriceMinor: number;
+    mandatory: boolean;
+    variants?: AddOnOptionJson[];
+  }[];
   /**
    * The optional add-ons this line could carry, chosen or not, in the
    * merchant's order — what the cart offers as a checkbox per line (a chosen
@@ -115,7 +125,7 @@ export type PricedLine = {
    * one which has since sold out stays, so it can be unticked. Display only; nothing is charged
    * from it.
    */
-  optionalAddOns: { productId: number; name: string; unitPriceMinor: number }[];
+  optionalAddOns: { productId: number; name: string; unitPriceMinor: number; variants?: AddOnOptionJson[] }[];
   /** `(unit + add-ons) × quantity`. */
   lineTotalMinor: number;
   currency: string;
@@ -217,7 +227,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
   const productIds = new Set<number>();
   for (const l of rows) {
     productIds.add(l.productId);
-    for (const id of l.addOnIds) productIds.add(id);
+    for (const c of l.addOnIds) productIds.add(choiceProductId(c));
   }
   const prods = productIds.size
     ? await db.select().from(products).where(inArray(products.id, [...productIds]))
@@ -251,9 +261,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     : [];
 
   const byProduct = new Map(prods.map((p) => [p.id, p]));
-  const addOnsLeft = await addOnStock(db, [
-    ...new Set(prods.flatMap((p) => p.addOns.map((a) => a.productId))),
-  ]);
+  const catalog = await addOnCatalog(prods.flatMap((p) => p.addOns.map((a) => a.productId)), cart.id);
   const byVariant = new Map(vars.map((v) => [v.id, v]));
 
   const priced: PricedLine[] = [];
@@ -317,31 +325,34 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     // Mandatory add-ons are part of the item, whether or not the client asked
     // for them. Leaving one out would quote a price that cannot be fulfilled.
     const listed = renews(product) ? [] : product.addOns;
-    const chosen = new Set(line.addOnIds);
-    for (const a of listed) if (a.mandatory) chosen.add(a.productId);
+    const chosen = new Map<number, number | null>(
+      line.addOnIds.map((c) => (typeof c === "number" ? [c, null] : [c.productId, c.variantId])),
+    );
+    for (const a of listed) if (a.mandatory && !chosen.has(a.productId)) chosen.set(a.productId, null);
     const addOns = [...chosen]
-      .map((id) => {
+      .map(([id, variantId]) => {
         const spec = listed.find((a) => a.productId === id);
         const p = byProduct.get(id);
         if (!spec || !p || !p.enabled || renews(p)) return null;
+        const picked = pickAddOn(catalog, p, variantId);
+        // Sold with every unit of the line, so a line needs as many of each as of itself.
+        if (picked.needsOption) issues.push({ code: "add_on_option", addOnId: id });
+        else if (picked.left !== null && picked.left < line.quantity) {
+          issues.push({ code: "insufficient_stock", available: Math.max(picked.left, 0), requested: line.quantity, addOnId: id });
+        }
+        const options = optionsToChoose(catalog, id);
         return {
           productId: id,
-          name: p.name,
-          unitPriceMinor: p.priceCents,
+          variantId: picked.variantId,
+          name: addOnName(p, picked),
+          unitPriceMinor: picked.priceMinor,
           mandatory: spec.mandatory,
+          ...(options ? { variants: options } : {}),
         };
       })
       .filter((a): a is NonNullable<typeof a> => a !== null);
 
     const perUnit = unitPriceMinor + addOns.reduce((s, a) => s + a.unitPriceMinor, 0);
-
-    // Sold with every unit of the line, so a line needs as many of each as of itself.
-    for (const a of addOns) {
-      const left = addOnsLeft.get(a.productId);
-      if (left !== undefined && left < line.quantity) {
-        issues.push({ code: "insufficient_stock", available: left, requested: line.quantity, addOnId: a.productId });
-      }
-    }
 
     const optionalAddOns = listed
       .filter((a) => !a.mandatory)
@@ -353,9 +364,17 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
           p.siteId === cart.siteId &&
           p.requiresTierId == null &&
           !renews(p) &&
-          (chosen.has(p.id) || (addOnsLeft.get(p.id) ?? 1) > 0),
+          (chosen.has(p.id) || inStock(catalog, p.id)),
       )
-      .map((p) => ({ productId: p.id, name: p.name, unitPriceMinor: p.priceCents }));
+      .map((p) => {
+        const options = optionsToChoose(catalog, p.id);
+        return {
+          productId: p.id,
+          name: p.name,
+          unitPriceMinor: pickAddOn(catalog, p, null).priceMinor,
+          ...(options ? { variants: options } : {}),
+        };
+      });
 
     const stock = variant ? await availableToSell(variant.id, cart.id) : product.stock;
     const policy = variant?.inventoryPolicy ?? "deny";
@@ -413,7 +432,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
    */
   const { rate, quote } = await selectedRate({
     siteId: cart.siteId,
-    cartId: cart.id,
+    lines: priced,
     address: cart.shippingAddress ?? null,
     subtotalMinor,
     shippingRateId: cart.shippingRateId,
@@ -598,6 +617,7 @@ export function snapshotLines(priced: PricedCart): CheckoutLineSnapshot[] {
     subtotalMinor: l.lineTotalMinor,
     addOns: l.addOns.map((a) => ({
       productId: a.productId,
+      variantId: a.variantId,
       name: a.name,
       unitPriceMinor: a.unitPriceMinor,
     })),

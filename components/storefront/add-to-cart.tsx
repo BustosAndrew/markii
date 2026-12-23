@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ensureCart } from "@/lib/api/storefront-cart";
 import { fill, labelsFor } from "@markii/renderer/i18n";
+import { AddOnOptionSelect, firstOption, type AddOnOption } from "./add-on-option";
 import type { AddToCartLabels } from "./island-labels";
 import { formatMinor } from "@markii/renderer/money";
 import "./cart-island.css";
@@ -52,6 +53,7 @@ export function AddToCart({
   labels: l = labelsFor(undefined).product,
   locale,
   optionalAddOns = [],
+  requiredAddOns = [],
 }: {
   productId: number;
   currency: string;
@@ -72,7 +74,9 @@ export function AddToCart({
    * a separate line. Required add-ons are not here: the page states them, and
    * the cart adds them without being asked.
    */
-  optionalAddOns?: { productId: number; name: string; priceMinor: number }[];
+  optionalAddOns?: { productId: number; name: string; priceMinor: number; variants?: AddOnOption[] }[];
+  /** Required add-ons that come in several options: one must be picked. The page states the rest itself. */
+  requiredAddOns?: { productId: number; name: string; variants: AddOnOption[] }[];
 }) {
   const [selected, setSelected] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
@@ -83,6 +87,9 @@ export function AddToCart({
   });
   const [qty, setQty] = useState(1);
   const [chosenAddOns, setChosenAddOns] = useState<number[]>([]);
+  /** Option picked per add-on, by product. Absent: its first that can be bought. */
+  const [addOnOptions, setAddOnOptions] = useState<Record<number, number>>({});
+  const optionOf = (a: { productId: number; variants: AddOnOption[] }) => addOnOptions[a.productId] ?? firstOption(a.variants);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -105,12 +112,19 @@ export function AddToCart({
     setBusy(true);
     setError(null);
     setMessage(null);
+    const addOnVariantIds = [
+      ...requiredAddOns.map(optionOf),
+      ...optionalAddOns.flatMap((a) =>
+        a.variants && chosenAddOns.includes(a.productId) ? [optionOf({ ...a, variants: a.variants })] : [],
+      ),
+    ];
     try {
       await ensureCart({
         productId,
         variantId: variant?.id ?? null,
         quantity: qty,
         addOnIds: chosenAddOns,
+        ...(addOnVariantIds.length ? { addOnVariantIds } : {}),
       });
       setMessage(l.added);
     } catch (err) {
@@ -155,6 +169,23 @@ export function AddToCart({
         </p>
       ) : null}
 
+      {requiredAddOns.map((a) => (
+        <div key={a.productId} className="sf-field">
+          <label>
+            {a.name}{" "}
+            <AddOnOptionSelect
+              name={a.name}
+              options={a.variants}
+              value={optionOf(a)}
+              onChange={(id) => setAddOnOptions((prev) => ({ ...prev, [a.productId]: id }))}
+              currency={currency}
+              locale={locale}
+              outOfStock={l.outOfStock}
+            />
+          </label>
+        </div>
+      ))}
+
       {optionalAddOns.map((a) => (
         <div key={a.productId} className="sf-addon-choice">
           <label>
@@ -167,8 +198,26 @@ export function AddToCart({
                 )
               }
             />{" "}
-            {fill(l.optionalAddOn, { name: a.name, price: formatMinor(a.priceMinor, currency, locale) })}
+            {fill(l.optionalAddOn, {
+              name: a.name,
+              price: formatMinor(
+                a.variants?.find((o) => o.id === optionOf({ ...a, variants: a.variants ?? [] }))?.priceMinor ?? a.priceMinor,
+                currency,
+                locale,
+              ),
+            })}
           </label>
+          {a.variants && chosenAddOns.includes(a.productId) ? (
+            <AddOnOptionSelect
+              name={a.name}
+              options={a.variants}
+              value={optionOf({ ...a, variants: a.variants })}
+              onChange={(id) => setAddOnOptions((prev) => ({ ...prev, [a.productId]: id }))}
+              currency={currency}
+              locale={locale}
+              outOfStock={l.outOfStock}
+            />
+          ) : null}
         </div>
       ))}
 

@@ -1,7 +1,6 @@
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { shopperConflict } from "../api";
 import {
-  cartLines,
   checkoutSessions,
   db,
   inventoryLedger,
@@ -10,6 +9,7 @@ import {
   products,
   variants,
 } from "../db";
+import { soldVariants } from "./add-ons";
 
 /**
  * Inventory reservation for in-flight checkouts (§18.4).
@@ -227,14 +227,11 @@ export async function consumeForSession(tx: Tx, sessionId: string): Promise<numb
 }
 
 /**
- * What a cart needs to reserve. Only lines with a variant appear — see
- * {@link reserveForSession} on why variant-less products are handled elsewhere.
+ * What a checkout needs to reserve: each variant its lines sell, their add-ons'
+ * included. Variant-less products are absent — see {@link reserveForSession}.
  */
-export async function reservationsForCart(cartId: number): Promise<ReservationRequest[]> {
-  const rows = await db
-    .select({ variantId: cartLines.variantId, quantity: cartLines.quantity })
-    .from(cartLines)
-    .where(eq(cartLines.cartId, cartId));
+export function reservationsFor(lines: Parameters<typeof soldVariants>[0]): ReservationRequest[] {
+  const rows = soldVariants(lines);
 
   const merged = new Map<number, number>();
   for (const r of rows) {

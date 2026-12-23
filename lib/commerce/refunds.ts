@@ -269,7 +269,7 @@ export async function restockRefundLines(
     }
   }
 
-  await returnAddOnStock(tx, lines.filter((l) => l.restock));
+  await returnAddOnStock(tx, lines.filter((l) => l.restock), reason, actor);
 
   return { restocked, unrestockable };
 }

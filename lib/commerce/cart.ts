@@ -5,6 +5,7 @@ import { currentCustomerId } from "../auth/shopper";
 import { storefrontHeld } from "../billing/standing";
 import { standingFor } from "../billing/standing-guard";
 import { cartLines, carts, db, sites, type Cart, type Site } from "../db";
+import { namedChoices, normalizeChoices, sameChoices } from "./add-ons";
 import { assertAccess } from "./memberships";
 import { priceCart, productOnSite, unitPriceOf, type PricedCart } from "./pricing";
 import { variants } from "../db";
@@ -107,7 +108,7 @@ async function touch(cartId: number): Promise<Cart> {
 export async function addLine(
   site: Site,
   cart: Cart,
-  input: { productId: number; variantId?: number | null; quantity: number; addOnIds?: number[] },
+  input: { productId: number; variantId?: number | null; quantity: number; addOnIds?: number[]; addOnVariantIds?: number[] },
 ): Promise<Cart> {
   const product = await productOnSite(site.id, input.productId);
   if (!product) throw shopperNotFound("productNotFound");
@@ -164,13 +165,14 @@ export async function addLine(
   }
 
   const unitPriceMinorAtAdd = unitPriceOf(product, variant);
-  const addOnIds = chosenAddOnIds(product.addOns, input.addOnIds);
+  const named = await namedChoices(input.addOnIds, input.addOnVariantIds);
+  const addOnIds = normalizeChoices(product.addOns, named.choices);
   // The same item with the same add-ons is one line; a different choice is another (migration 0059).
   const match = existingLines.find(
     (l) =>
       l.productId === product.id &&
       l.variantId === (input.variantId ?? null) &&
-      sameIds(chosenAddOnIds(product.addOns, l.addOnIds), addOnIds),
+      sameChoices(normalizeChoices(product.addOns, l.addOnIds), addOnIds),
   );
 
   if (match) {
@@ -192,25 +194,11 @@ export async function addLine(
 }
 
 /**
- * The optional add-ons a shopper chose, as a line stores them: only ids the
- * product lists as optional (a required one rides on every line anyway, and an
- * unlisted id was never on offer), unique and sorted — the line's identity
- * includes them, so `[3, 2]` and `[2, 3]` must be the same line.
- */
-export function chosenAddOnIds(listed: { productId: number; mandatory: boolean }[], chosen: number[] | undefined): number[] {
-  const optional = new Set(listed.filter((a) => !a.mandatory).map((a) => a.productId));
-  return [...new Set((chosen ?? []).filter((id) => optional.has(id)))].sort((a, b) => a - b);
-}
-
-function sameIds(a: number[], b: number[]): boolean {
-  return a.length === b.length && a.every((id, i) => id === b[i]);
-}
-
-/**
- * Changes which optional add-ons a line carries — the cart's checkbox per line.
+ * Changes which add-ons a line carries, and which option of each — the cart's
+ * checkbox and picker per line.
  *
- * `addOnIds` is the whole new choice, normalised as `addLine` normalises it, so
- * a required add-on or an unlisted id is ignored rather than refused. The line's
+ * `chosen` is the whole new choice, normalised as `addLine` normalises it, so
+ * an unlisted id is ignored rather than refused. The line's
  * identity includes its add-ons (migration 0059), so if another line of the same
  * item already carries the new choice the two **merge**: its quantity grows and
  * this line goes, in one transaction. Updating in place would break the unique
@@ -223,7 +211,7 @@ export async function setLineAddOns(
   site: Site,
   cart: Cart,
   lineId: number,
-  chosen: number[],
+  chosen: { addOnIds?: number[]; addOnVariantIds?: number[] },
 ): Promise<Cart> {
   const [line] = await db
     .select()
@@ -236,8 +224,9 @@ export async function setLineAddOns(
   if (!product) throw shopperNotFound("productNotFound");
   if (!product.enabled) throw shopperConflict("productNotForSale", { product: product.name });
 
-  const addOnIds = chosenAddOnIds(product.addOns, chosen);
-  if (sameIds(chosenAddOnIds(product.addOns, line.addOnIds), addOnIds)) return touch(cart.id);
+  const named = await namedChoices(chosen.addOnIds, chosen.addOnVariantIds);
+  const addOnIds = normalizeChoices(product.addOns, named.choices);
+  if (sameChoices(normalizeChoices(product.addOns, line.addOnIds), addOnIds)) return touch(cart.id);
 
   await db.transaction(async (tx) => {
     const others = await tx
@@ -248,7 +237,7 @@ export async function setLineAddOns(
       (l) =>
         l.id !== line.id &&
         l.variantId === line.variantId &&
-        sameIds(chosenAddOnIds(product.addOns, l.addOnIds), addOnIds),
+        sameChoices(normalizeChoices(product.addOns, l.addOnIds), addOnIds),
     );
     if (twin) {
       await tx

@@ -110,6 +110,31 @@ describe("productStructuredData required add-ons", () => {
     });
   });
 
+  it("lists each option of an optional add-on with the id checkout takes", () => {
+    const variants = [
+      { id: 7, title: "S", priceMinor: 500, sellable: true },
+      { id: 8, title: "L", priceMinor: 900, sellable: false },
+    ];
+    const { offers } = productStructuredData(
+      { ...base, optionalAddOns: [{ productId: 42, name: "Mug", priceMinor: 500, variants }] },
+      "Shop",
+      "https://s.test",
+    );
+    expect((offers as unknown as { addOn: unknown[] }).addOn).toMatchObject([
+      { name: "Mug — S", identifier: "7", price: "5.00", itemOffered: { productID: "42" } },
+      { name: "Mug — L", identifier: "8", price: "9.00", availability: expect.stringContaining("OutOfStock") },
+    ]);
+  });
+
+  it("states the range when a required add-on's options differ in price", () => {
+    const { offers } = productStructuredData(
+      { ...base, requiredAddOns: [{ name: "Mug", priceMinor: 500, priceMaxMinor: 900 }] },
+      "Shop",
+      "https://s.test",
+    );
+    expect(offers).toMatchObject({ price: "19.00", priceSpecification: { minPrice: "19.00", maxPrice: "23.00" } });
+  });
+
   it("carries no price specification without them", () => {
     const { offers } = productStructuredData(base, "Shop", "https://s.test");
     expect(JSON.parse(JSON.stringify(offers))).not.toHaveProperty("priceSpecification");

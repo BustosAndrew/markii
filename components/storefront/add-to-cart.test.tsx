@@ -154,6 +154,35 @@ describe("optional add-ons", () => {
     );
   });
 
+  it("sends the option picked of each add-on that comes in several, required ones unasked", async () => {
+    const size = (id: number, title: string, priceMinor: number, sellable = true) => ({ id, title, priceMinor, sellable });
+    render(
+      <AddToCart
+        productId={2}
+        currency="USD"
+        basePriceMinor={2000}
+        cartHref="/cart"
+        options={[]}
+        variants={[]}
+        requiredAddOns={[{ productId: 50, name: "Mug", variants: [size(501, "S", 500, false), size(502, "L", 900)] }]}
+        optionalAddOns={[{ productId: 60, name: "Cap", priceMinor: 700, variants: [size(601, "Red", 700), size(602, "Blue", 800)] }]}
+      />,
+    );
+    // Starts on the first that can be bought, not on a sold-out one.
+    expect((screen.getByLabelText("Mug") as HTMLSelectElement).value).toBe("502");
+    // Nothing to pick for an add-on that is not ticked.
+    expect(screen.queryByLabelText("Cap")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Add Cap (+$7.00)"));
+    fireEvent.change(screen.getByLabelText("Cap"), { target: { value: "602" } });
+    expect(screen.getByLabelText("Add Cap (+$8.00)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    await waitFor(() =>
+      expect(ensureCart).toHaveBeenCalledWith({
+        productId: 2, variantId: null, quantity: 1, addOnIds: [60], addOnVariantIds: [502, 602],
+      }),
+    );
+  });
+
   it("words the choice in the page's language", () => {
     render(
       <AddToCart

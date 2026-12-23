@@ -114,6 +114,21 @@ export type StorefrontVariantJson = {
   continueSelling: boolean;
 };
 
+/**
+ * An add-on. **With `variants` it comes in several options and one must be
+ * picked**, required or not: send its `id` in `addOnVariantIds` (that alone
+ * chooses the add-on). Then `priceMinor` is the cheapest option's, and
+ * `priceMaxMinor` the dearest's when they differ. `sellable: false` is sold out.
+ */
+export type StorefrontAddOnJson = {
+  productId: number;
+  slug: string;
+  name: string;
+  priceMinor: number;
+  priceMaxMinor?: number;
+  variants?: { id: number; title: string; priceMinor: number; sellable: boolean }[];
+};
+
 export type StorefrontProductDetailJson = StorefrontProductJson & {
   /** The tier's name, as the product page's lock shows it. Null when ungated, or the tier is gone. */
   requiresTier: { id: number; name: string } | null;
@@ -131,13 +146,13 @@ export type StorefrontProductDetailJson = StorefrontProductJson & {
    * the variant's) **plus all of these**. Show them beside the buy button.
    * `name` is in the request's language; `slug` is the add-on's own product.
    */
-  requiredAddOns: { productId: number; slug: string; name: string; priceMinor: number }[];
+  requiredAddOns: StorefrontAddOnJson[];
   /**
    * Add-ons a buyer may choose, each at `priceMinor` per unit — send the chosen
    * `productId`s as `addOnIds` when adding to a cart (`POST /api/cart`, or
    * `PATCH /api/cart/{token}` `add`). Members-only products are never offered here.
    */
-  optionalAddOns: { productId: number; slug: string; name: string; priceMinor: number }[];
+  optionalAddOns: StorefrontAddOnJson[];
 };
 
 export type StorefrontStoreJson = {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   Elements,
   PaymentElement,
@@ -33,6 +33,7 @@ import {
   type StorefrontCart,
   setCartLanguage,
 } from "@/lib/api/storefront-cart";
+import { AddOnOptionSelect, firstOption } from "./add-on-option";
 import "./cart-island.css";
 
 /**
@@ -46,7 +47,7 @@ export function issueMessages(cart: StorefrontCart, l: CartLabels): string[] {
   const out: string[] = [];
   for (const line of cart.lines) {
     for (const issue of line.issues ?? []) {
-      const addOnId = issue.code === "insufficient_stock" ? issue.addOnId : undefined;
+      const addOnId = "addOnId" in issue ? issue.addOnId : undefined;
       const addOn = line.addOns?.find((a) => a.productId === addOnId);
       const message = issueMessage(issue, addOn?.name ?? line.title, l);
       if (message) out.push(message);
@@ -62,11 +63,35 @@ function issueMessage(issue: CartIssue, item: string, l: CartLabels): string | n
       return null;
     case "insufficient_stock":
       return fill(l.issueStock, { item, available: issue.available, requested: issue.requested });
+    case "add_on_option":
+      return fill(l.issueAddOnOption, { item });
     case "unavailable":
       if (issue.cause === "removed" || !item) return l.issueRemoved;
       if (issue.cause === "option_gone") return fill(l.issueOptionGone, { item });
       return fill(l.issueNotForSale, { item });
   }
+}
+
+type LineAddOn = NonNullable<StorefrontCart["lines"][number]["addOns"]>[number];
+
+/**
+ * A line's add-on choice as `setAddOns` takes it: the whole of it, so one change
+ * must resend the rest. A required add-on is in it only for its option.
+ */
+function choiceOf(addOns: LineAddOn[], change: { productId: number; variantId?: number; remove?: boolean }) {
+  const optional = addOns.filter((a) => !a.mandatory).map((a) => a.productId);
+  const listed = optional.includes(change.productId);
+  const required = addOns.some((a) => a.mandatory && a.productId === change.productId);
+  const addOnIds = change.remove
+    ? optional.filter((id) => id !== change.productId)
+    : listed || required
+      ? optional
+      : [...optional, change.productId];
+  const addOnVariantIds = [
+    ...addOns.flatMap((a) => (a.productId !== change.productId && a.variants && a.variantId != null ? [a.variantId] : [])),
+    ...(change.variantId !== undefined && !change.remove ? [change.variantId] : []),
+  ];
+  return { addOnIds, ...(addOnVariantIds.length ? { addOnVariantIds } : {}) };
 }
 
 const stripeCache = new Map<string, Promise<Stripe | null>>();
@@ -193,6 +218,7 @@ export function CartCheckout({
   setCartLanguage(contentLanguage);
   /** Amounts in the page language's format — what the product page shows (`formatPrice`). */
   const locale = languageInfo(lang).locale;
+  const words = labelsFor(lang);
   const formatMinor = (amountMinor: number, currency: string) => formatMinorIn(amountMinor, currency, locale);
   const [cart, setCart] = useState<StorefrontCart | null>(null);
   const [loading, setLoading] = useState(true);
@@ -387,6 +413,23 @@ export function CartCheckout({
   const paymentOpen = stripePay != null || x402Pay != null;
   const locked = busy || paymentOpen;
 
+  const setAddOn = (line: StorefrontCart["lines"][number], change: Parameters<typeof choiceOf>[1]) =>
+    void run(() => patchCart(cart.token, { setAddOns: { lineId: line.id, ...choiceOf(line.addOns ?? [], change) } }));
+  const optionPicker = (line: StorefrontCart["lines"][number], a: LineAddOn | undefined) =>
+    a?.variants ? (
+      <AddOnOptionSelect
+        name={a.name}
+        options={a.variants}
+        value={a.variantId ?? null}
+        placeholder={words.forms.choose}
+        locale={locale}
+        outOfStock={words.product.outOfStock}
+        onChange={(variantId) => setAddOn(line, { productId: a.productId, variantId })}
+        currency={cart.currency}
+        disabled={locked}
+      />
+    ) : null;
+
   return (
     <div className="sf-cart-island sf-cart-layout">
       <div>
@@ -406,31 +449,31 @@ export function CartCheckout({
                   .filter((a) => a.mandatory || !(line.optionalAddOns ?? []).some((o) => o.productId === a.productId))
                   .map((a) => (
                     <span key={a.productId} className="sf-muted sf-addon">
-                      <br />+ {a.name} ({formatMinor(a.unitPriceMinor, cart.currency)})
+                      <br />+ {a.name} ({formatMinor(a.unitPriceMinor, cart.currency)}) {optionPicker(line, a)}
                     </span>
                   ))}
                 {(line.optionalAddOns ?? []).map((o) => {
-                  const chosen = (line.addOns ?? []).filter((a) => !a.mandatory).map((a) => a.productId);
-                  const on = chosen.includes(o.productId);
+                  const added = (line.addOns ?? []).find((a) => !a.mandatory && a.productId === o.productId);
+                  const on = added !== undefined;
                   return (
-                    <label key={o.productId} className="sf-muted sf-addon sf-addon-choice">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        disabled={locked}
-                        onChange={() =>
-                          void run(() =>
-                            patchCart(cart.token, {
-                              setAddOns: {
-                                lineId: line.id,
-                                addOnIds: on ? chosen.filter((id) => id !== o.productId) : [...chosen, o.productId],
-                              },
-                            }),
-                          )
-                        }
-                      />{" "}
-                      {fill(l.addOn, { name: o.name, price: formatMinor(o.unitPriceMinor, cart.currency) })}
-                    </label>
+                    <Fragment key={o.productId}>
+                      <label className="sf-muted sf-addon sf-addon-choice">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          disabled={locked}
+                          onChange={() =>
+                            setAddOn(line, {
+                              productId: o.productId,
+                              remove: on,
+                              variantId: o.variants ? firstOption(o.variants) : undefined,
+                            })
+                          }
+                        />{" "}
+                        {fill(l.addOn, { name: o.name, price: formatMinor(added?.unitPriceMinor ?? o.unitPriceMinor, cart.currency) })}
+                      </label>
+                      {optionPicker(line, added)}
+                    </Fragment>
                   );
                 })}
               </span>

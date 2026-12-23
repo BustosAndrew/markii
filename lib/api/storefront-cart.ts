@@ -61,20 +61,31 @@ export type CartLine = {
    * `unitPriceMinor` per unit. `lineTotalMinor` already includes them, so a
    * line costs more than `unitPriceMinor × quantity` when there are any.
    */
-  addOns?: { productId: number; name: string; unitPriceMinor: number; mandatory: boolean }[];
+  addOns?: {
+    productId: number;
+    /** The option picked; null when it has none, or several and none picked yet (`variants`). */
+    variantId?: number | null;
+    name: string;
+    unitPriceMinor: number;
+    mandatory: boolean;
+    variants?: CartAddOnOption[];
+  }[];
   /**
    * The optional add-ons this line could carry, chosen or not (a chosen one is
    * also in `addOns`). Change the choice with `patchCart(token, { setAddOns })`;
    * the same item with another choice is another line, so the server may merge
    * this one into it.
    */
-  optionalAddOns?: { productId: number; name: string; unitPriceMinor: number }[];
+  optionalAddOns?: { productId: number; name: string; unitPriceMinor: number; variants?: CartAddOnOption[] }[];
   lineTotalMinor: number;
   requiresShipping?: boolean;
   imageUrl?: string | null;
   /** What the shopper must be told about this line (see `CartIssue`). */
   issues?: CartIssue[];
 };
+
+/** One option of an add-on. `sellable: false` is sold out. */
+export type CartAddOnOption = { id: number; title: string; priceMinor: number; sellable: boolean };
 
 /**
  * A problem with one line. `reason` is English; a storefront words the issue
@@ -84,7 +95,9 @@ export type CartIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
   | { code: "unavailable"; reason: string; cause?: "removed" | "not_for_sale" | "option_gone" }
   /** `addOnId` is the add-on that ran out, when it is not the item itself: name that one. */
-  | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number };
+  | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }
+  /** An add-on that comes in several options, with none picked: checkout is refused until one is. */
+  | { code: "add_on_option"; addOnId: number };
 
 export type StorefrontCart = {
   token: string;
@@ -211,6 +224,8 @@ export function createCart(body?: {
   quantity?: number;
   /** Optional add-ons chosen (`optionalAddOns` on the product). Required ones are added by the cart itself. */
   addOnIds?: number[];
+  /** The option of each add-on that comes in several (`variants[].id`). Naming one chooses its add-on. */
+  addOnVariantIds?: number[];
 }) {
   return sfFetch<StorefrontCart>("/api/cart", {
     method: "POST",
@@ -225,10 +240,10 @@ export function getCart(token: string) {
 export function patchCart(
   token: string,
   body: {
-    add?: { productId: number; variantId?: number | null; quantity?: number; addOnIds?: number[] };
+    add?: { productId: number; variantId?: number | null; quantity?: number; addOnIds?: number[]; addOnVariantIds?: number[] };
     setQuantity?: { lineId: number; quantity: number };
-    /** The line's whole new choice of optional add-ons; `[]` removes them all. */
-    setAddOns?: { lineId: number; addOnIds: number[] };
+    /** The line's whole new choice of add-ons and their options; `[]` removes every optional one. */
+    setAddOns?: { lineId: number; addOnIds: number[]; addOnVariantIds?: number[] };
     email?: string;
     shippingAddress?: Record<string, string>;
     shippingRateId?: number | null;
@@ -348,6 +363,7 @@ export async function ensureCart(seed?: {
   variantId?: number | null;
   quantity?: number;
   addOnIds?: number[];
+  addOnVariantIds?: number[];
 }): Promise<StorefrontCart> {
   const existing = readCartToken();
   if (existing && !seed) {
@@ -365,6 +381,7 @@ export async function ensureCart(seed?: {
           variantId: seed.variantId,
           quantity: seed.quantity ?? 1,
           addOnIds: seed.addOnIds,
+          addOnVariantIds: seed.addOnVariantIds,
         },
       });
       writeCartToken(cart.token);

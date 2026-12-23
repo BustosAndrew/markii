@@ -87,6 +87,17 @@ type ProductJson = {
   requiresTierId: number | null;
 };
 
+/** With `variants` it comes in several options, and one is picked — posted as `addOnVariantIds`. */
+export type AddOnJson = {
+  productId: number;
+  slug: string;
+  name: string;
+  priceMinor: number;
+  /** The dearest option's price, when they differ; `priceMinor` is then the cheapest's. */
+  priceMaxMinor?: number;
+  variants?: { id: number; title: string; priceMinor: number; sellable: boolean }[];
+};
+
 export type ProductDetailJson = ProductJson & {
   requiresTier: { id: number; name: string } | null;
   /** `name` / `values` are what a variant matches on; `label` / `valueLabels` are what to show, when translated. */
@@ -101,9 +112,9 @@ export type ProductDetailJson = ProductJson & {
    * Charged with every unit, chosen or not — show them beside the buy button.
    * Absent from a Markii that predates it, which still charged them.
    */
-  requiredAddOns?: { productId: number; slug: string; name: string; priceMinor: number }[];
+  requiredAddOns?: AddOnJson[];
   /** On offer: the buy form ticks them and posts their ids as `addOnIds`. Absent from a Markii that predates it. */
-  optionalAddOns?: { productId: number; slug: string; name: string; priceMinor: number }[];
+  optionalAddOns?: AddOnJson[];
 };
 
 /** The API's product as the renderer draws it — the one place the two shapes meet. */

@@ -601,6 +601,20 @@ ignores it. `agent.md` and `llms.txt` now carry the card steps, so the wizard's 
   stock hold (`docs/API.md` §18.4). New refusal `paymentStillProcessing`, worded by the server; no
   client change.
 
+### 🟢 New 2026-12-23 — shoppers pick an add-on's option — screens built
+
+An add-on whose product has several variants shows a picker (`components/storefront/add-on-option.tsx`) on
+the product page and on its cart line; the exported storefront's buy form has one too.
+
+- `variants?` on cart `addOns` / `optionalAddOns` and on the read API's add-ons: present only when there is
+  something to pick. Send the chosen ids as **`addOnVariantIds`** (`createCart`, `ensureCart`, `patchCart`'s
+  `add` and `setAddOns`). **`setAddOns` replaces the whole choice**, so resend every option already picked,
+  required add-ons' included, or it is lost (`choiceOf` in the cart island does this).
+- New blocking `CartIssue` **`add_on_option`** (`addOnId`), worded by `cart.issueAddOnOption` in all seven
+  catalogues.
+- `name` on a chosen add-on includes the option ("Mug — L"), on the cart and on the order page.
+- The product form notes that an add-on has options; nothing there needs setting.
+
 ### 🟢 New 2026-12-22 — add-ons are delivered, counted and can sell out — screens built
 
 - An add-on's downloads, licence keys and membership now arrive with the order (nothing did before).
@@ -609,8 +623,7 @@ ignores it. `agent.md` and `llms.txt` now carry the card steps, so the wizard's 
   Name the add-on (`line.addOns`), not `line.title`; the cart island does.
 - `optionalAddOns` leaves out sold-out ones, except one already ticked, which stays so it can be unticked.
 - `Product.addOns[].product` gained **`grantsRenewalInterval`**. The add-ons editor warns when an add-on
-  renews automatically (never sold as an add-on) or has options (sold without one chosen, stock not
-  counted), and when the product itself renews (its add-ons are not offered).
+  renews automatically (never sold as an add-on), and when the product itself renews (its add-ons are not offered).
 
 ### 🟢 New 2026-12-14 — required add-ons are charged and shown — screens built
 

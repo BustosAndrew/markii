@@ -1,7 +1,6 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import type { ShopperWording } from "../i18n/errors";
 import {
-  cartLines,
   db,
   shippingRates,
   shippingZones,
@@ -10,6 +9,7 @@ import {
   type ShippingRate,
   type ShippingZone,
 } from "../db";
+import { soldVariants } from "./add-ons";
 
 /**
  * Shipping rate quoting (§18.6).
@@ -111,12 +111,11 @@ export function priceOf(rate: ShippingRate): number {
   return rate.type === "free_over_threshold" ? 0 : rate.priceMinor;
 }
 
-/** Line weights and shipping requirements for a cart, from the variants. */
-export async function shippableLines(cartId: number) {
-  const rows = await db
-    .select({ quantity: cartLines.quantity, variantId: cartLines.variantId })
-    .from(cartLines)
-    .where(eq(cartLines.cartId, cartId));
+type ShippedLines = Parameters<typeof soldVariants>[0];
+
+/** Weights and shipping requirements of what the lines sell, add-ons included, from the variants. */
+export async function shippableLines(lines: ShippedLines) {
+  const rows = soldVariants(lines);
 
   const ids = rows.map((r) => r.variantId).filter((v): v is number => v != null);
   const vars = ids.length
@@ -161,11 +160,12 @@ export type ShippingQuote =
  */
 export async function quoteShipping(input: {
   siteId: number;
-  cartId: number;
+  /** The priced lines (`priceCart`). */
+  lines: ShippedLines;
   address: CartAddress | null;
   subtotalMinor: number;
 }): Promise<ShippingQuote> {
-  const lines = await shippableLines(input.cartId);
+  const lines = await shippableLines(input.lines);
   if (!lines.some((l) => l.requiresShipping)) return { state: "not_required", rates: [] };
 
   const zones = await db
@@ -251,7 +251,8 @@ export async function quoteShipping(input: {
  */
 export async function selectedRate(input: {
   siteId: number;
-  cartId: number;
+  /** The priced lines (`priceCart`). */
+  lines: ShippedLines;
   address: CartAddress | null;
   subtotalMinor: number;
   shippingRateId: string | null;

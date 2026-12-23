@@ -39,17 +39,20 @@ const patchSchema = z.object({
       variantId: z.number().int().positive().nullish(),
       quantity: z.number().int().positive().max(999).default(1),
       addOnIds: z.array(z.number().int().positive()).max(20).optional(),
+      /** The option (variant) of each add-on that comes in several. Naming one chooses its add-on. */
+      addOnVariantIds: z.array(z.number().int().positive()).max(20).optional(),
     })
     .optional(),
   /** Quantity 0 removes the line. */
   setQuantity: z
     .object({ lineId: z.number().int().positive(), quantity: z.number().int().min(0).max(999) })
     .optional(),
-  /** The line's whole new choice of optional add-ons; `[]` removes them all. */
+  /** The line's whole new choice of add-ons and their options; `[]` removes every optional one. */
   setAddOns: z
     .object({
       lineId: z.number().int().positive(),
       addOnIds: z.array(z.number().int().positive()).max(20),
+      addOnVariantIds: z.array(z.number().int().positive()).max(20).optional(),
     })
     .optional(),
   email: z.email().max(255).nullish(),
@@ -80,10 +83,11 @@ export const PATCH = handler(async (req, { params }) => {
       variantId: input.add.variantId,
       quantity: input.add.quantity,
       addOnIds: input.add.addOnIds,
+      addOnVariantIds: input.add.addOnVariantIds,
     });
   }
   if (input.setAddOns) {
-    cart = await setLineAddOns(site, cart, input.setAddOns.lineId, input.setAddOns.addOnIds);
+    cart = await setLineAddOns(site, cart, input.setAddOns.lineId, input.setAddOns);
   }
   if (input.setQuantity) {
     cart = await setLineQuantity(cart, input.setQuantity.lineId, input.setQuantity.quantity);

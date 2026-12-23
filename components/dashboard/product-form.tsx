@@ -599,9 +599,7 @@ export function ProductForm({
                           : "Members-only — never offered to shoppers as an optional add-on."}
                       </p>
                     ) : inCatalog?.stockTrackedBy === "variants" ? (
-                      <p className="text-xs text-warning-text">
-                        Has options — sold at its own price without one chosen, and its stock is not counted.
-                      </p>
+                      <p className="text-xs text-muted">Has options — the shopper picks one, at that option&apos;s price and stock.</p>
                     ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-3">

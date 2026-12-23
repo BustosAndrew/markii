@@ -164,6 +164,141 @@ describe("what an add-on delivers", () => {
     for (const u of await sql`select id from usage_records where order_id = ${paid.orderId}`) cleanup.usageRecordIds.push(u.id);
   }, 120_000);
 
+  describe("that comes in options", () => {
+    let mug: any;
+    let small: number;
+    let large: number;
+
+    const free = async (id: number) =>
+      Number(
+        (await sql`select coalesce(sum(available_delta - committed_delta), 0) n from inventory_ledger where variant_id = ${id}`)[0].n,
+      );
+    const choose = (token: string, lineId: number, addOnVariantIds: number[]) =>
+      shopper.patch(`/_sites/${slug}/api/cart/${token}`, { setAddOns: { lineId, addOnIds: [], addOnVariantIds } });
+
+    beforeAll(async () => {
+      [mug] = await sql`insert into products (site_id, name, slug, price_cents, currency, stock, enabled)
+        values (${siteId}, 'Mug', 'mug', 100, 'USD', 0, true) returning *`;
+      const set = await merchant.invoke("catalog.setProductOptions", {
+        productId: mug.id,
+        options: [{ name: "Size", position: 0, values: ["S", "L"] }],
+        defaultPriceMinor: 500,
+      });
+      expect(set.status, JSON.stringify(set.json)).toBe(200);
+      const rows = await sql`select id from variants where product_id = ${mug.id} order by position, id`;
+      [small, large] = rows.map((r) => r.id);
+      cleanup.variantIds.push(small, large);
+      // Digital, so no shipping zone is needed; the shipping test turns it on.
+      await sql`update variants set requires_shipping = false where product_id = ${mug.id}`;
+      await sql`update variants set price_minor = 900 where id = ${large}`;
+      const [loc] = await sql`insert into locations (site_id, name, is_default) values (${siteId}, 'Shelf', true) returning id`;
+      cleanup.locationIds.push(loc.id);
+      for (const id of [small, large]) {
+        await sql`insert into inventory_ledger (variant_id, location_id, available_delta, reason, actor_type)
+          values (${id}, ${loc.id}, 4, 'test seed', 'system')`;
+      }
+      // A key only the large one comes with.
+      const keys = await merchant.invoke("delivery.addLicenceKeys", { productId: mug.id, variantId: large, keys: ["LARGE-1", "LARGE-2"] });
+      expect(keys.status, JSON.stringify(keys.json)).toBe(200);
+    }, 120_000);
+
+    it("blocks checkout until one is picked, then sells, delivers and restocks that one", async () => {
+      await setAddOns([{ productId: mug.id, mandatory: true }]);
+      const cart = await fill(shopper, 2, []);
+      const [line] = cart.lines;
+      expect(line.issues).toEqual([{ code: "add_on_option", addOnId: mug.id }]);
+      expect(line.addOns[0]).toMatchObject({ variantId: null, unitPriceMinor: 500 });
+      expect(line.addOns[0].variants.map((v: any) => [v.id, v.title, v.priceMinor, v.sellable])).toEqual([
+        [small, "S", 500, true],
+        [large, "L", 900, true],
+      ]);
+      const early = await shopper.post(`/_sites/${slug}/api/checkout/session`, { cartToken: cart.token, rail: "x402" });
+      expect(early.status, JSON.stringify(early.json)).toBe(409);
+
+      const picked = await choose(cart.token, line.id, [large]);
+      expect(picked.status, JSON.stringify(picked.json)).toBe(200);
+      expect(picked.json.issues).toEqual([]);
+      expect(picked.json.lines[0]).toMatchObject({
+        lineTotalMinor: 2 * (1400 + 900),
+        addOns: [{ variantId: large, name: "Mug — L", unitPriceMinor: 900 }],
+      });
+
+      const session = await shopper.post(`/_sites/${slug}/api/checkout/session`, { cartToken: cart.token, rail: "x402" });
+      expect(session.status, JSON.stringify(session.json)).toBe(201);
+      cleanup.checkoutSessionIds.push(session.json.id);
+      // Held while the shopper pays, so nobody else can buy it.
+      expect(await free(large)).toBe(2);
+      const paid = await shopper.post(`/_sites/${slug}/api/checkout/session/${session.json.id}/complete`, {
+        paymentReference: `0xoption${Date.now().toString(16)}`,
+      });
+      expect(paid.status, JSON.stringify(paid.json)).toBe(200);
+      await trackOrderCascade(cleanup, paid.json.orderId);
+      expect([await free(small), await free(large)]).toEqual([4, 2]);
+      expect(paid.json.delivery.licenceKeys.map((k: any) => k.key).sort()).toEqual(["LARGE-1", "LARGE-2"]);
+
+      await refundAll(paid.json.orderId, 2);
+      expect([await free(small), await free(large)]).toEqual([4, 4]);
+      for (const u of await sql`select id from usage_records where order_id = ${paid.json.orderId}`) cleanup.usageRecordIds.push(u.id);
+    }, 120_000);
+
+    it("keeps two options as two lines, and refuses more than an option has left", async () => {
+      await setAddOns([{ productId: mug.id, mandatory: false }]);
+      const cart = await fill(shopper, 1, []);
+      expect(cart.lines[0].issues).toEqual([]);
+      const add = (addOnVariantIds: number[], quantity = 1) =>
+        shopper.patch(`/_sites/${slug}/api/cart/${cart.token}`, { add: { productId: shirt.id, quantity, addOnVariantIds } });
+      await add([small]);
+      const two = await add([large], 5);
+      expect(two.json.lines.map((l: any) => l.addOns.map((a: any) => a.name)).sort()).toEqual([[], ["Mug — L"], ["Mug — S"]]);
+      expect(two.json.issues).toEqual([{ code: "insufficient_stock", available: 4, requested: 5, addOnId: mug.id }]);
+    }, 120_000);
+
+    it("counts toward shipping when the option chosen has to be sent", async () => {
+      await setAddOns([{ productId: mug.id, mandatory: true }]);
+      const cart = await fill(shopper, 1, []);
+      expect((await choose(cart.token, cart.lines[0].id, [small])).json.shippingState).toBe("not_required");
+      await sql`update variants set requires_shipping = true where id = ${small}`;
+      try {
+        const now = await shopper.get(`/_sites/${slug}/api/cart/${cart.token}`);
+        expect(now.json.shippingState).toBe("not_configured");
+      } finally {
+        await sql`update variants set requires_shipping = false where id = ${small}`;
+      }
+    }, 120_000);
+
+    it("lists the options on the page and the read API, and never guesses for an agent", async () => {
+      await setAddOns([{ productId: mug.id, mandatory: true }]);
+      const page = await shopper.getRaw(`/_sites/${slug}/p/${shirt.slug}`);
+      expect(page.text.replace(/<!-- -->/g, "")).toContain("(+$5.00 – $9.00)");
+      expect(page.text).toContain('aria-label="Mug"');
+      const read = await shopper.get(`/_sites/${slug}/api/products/${shirt.slug}`);
+      expect(read.json.requiredAddOns).toMatchObject([{ productId: mug.id, priceMinor: 500, priceMaxMinor: 900, variants: [{ id: small }, { id: large }] }]);
+
+      const body = { productId: shirt.id, quantity: 1 };
+      const asked = await shopper.post(`/_sites/${slug}/api/checkout`, body);
+      expect(asked.status, JSON.stringify(asked.json)).toBe(409);
+      expect(asked.json.addOns[0].variants.map((v: any) => v.id)).toEqual([small, large]);
+      expect((await shopper.post(`/_sites/${slug}/api/checkout`, { ...body, addOnVariantIds: [999_999_999] })).status).toBe(409);
+
+      const chosen = { ...body, addOnVariantIds: [large] };
+      const quote = await shopper.post(`/_sites/${slug}/api/checkout`, chosen);
+      expect(quote.status, JSON.stringify(quote.json)).toBe(402);
+      expect(quote.json.quote).toMatchObject({ totalMinor: 2300, addOns: [{ variantId: large, name: "Mug — L" }] });
+      const before = await free(large);
+      const paid = await fetch(`${BASE_URL}/_sites/${slug}/api/checkout`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-payment": Buffer.from(JSON.stringify({ txHash: `0xagentoption${Date.now().toString(16)}`, from: "0xagent" })).toString("base64"),
+        },
+        body: JSON.stringify(chosen),
+      }).then((r) => r.json());
+      expect(paid.success, JSON.stringify(paid)).toBe(true);
+      await trackOrderCascade(cleanup, paid.order.id);
+      expect(await free(large)).toBe(before - 1);
+    }, 120_000);
+  });
+
   it("never sells a renewing membership as an add-on, required or not", async () => {
     // Charged once, it would never have renewed.
     await sql`update products set grants_renewal_interval = 'month' where id = ${club.id}`;

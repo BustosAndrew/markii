@@ -46,16 +46,24 @@ export function productStructuredData(
     /**
      * Add-ons the cart always charges with this product (`./add-ons`). Each
      * offer's price includes them, as checkout does, and a
-     * `CompoundPriceSpecification` names the parts.
+     * `CompoundPriceSpecification` names the parts. One that comes in options at
+     * different prices counts at its cheapest, and the specification says the range.
      */
-    requiredAddOns?: { name: string; priceMinor: number }[];
+    requiredAddOns?: { name: string; priceMinor: number; priceMaxMinor?: number }[];
     /**
      * Add-ons a buyer may choose, listed as Schema.org `addOn` offers ("can
      * only be obtained in combination with the first base offer"), each naming
      * its product id as `itemOffered.productID` — what checkout's `addOnIds`
-     * takes. Not in any offer's price: nobody is charged one unasked.
+     * takes. One that comes in several options is an offer per option, whose
+     * `identifier` is what `addOnVariantIds` takes. Not in any offer's price:
+     * nobody is charged one unasked.
      */
-    optionalAddOns?: { productId: number; name: string; priceMinor: number }[];
+    optionalAddOns?: {
+      productId: number;
+      name: string;
+      priceMinor: number;
+      variants?: { id: number; title: string; priceMinor: number; sellable: boolean }[];
+    }[];
   },
   storeName: string,
   baseUrl: string,
@@ -65,6 +73,7 @@ export function productStructuredData(
   const variants = product.variants ?? [];
   const addOns = product.requiredAddOns ?? [];
   const addOnMinor = addOns.reduce((sum, a) => sum + a.priceMinor, 0);
+  const addOnMaxMinor = addOns.reduce((sum, a) => sum + (a.priceMaxMinor ?? a.priceMinor), 0);
   const money = (minor: number) => decimalMinor(minor, product.currency);
   /** What one is charged at — the item and every required add-on — and, with add-ons, its parts. */
   const priced = (itemMinor: number, itemName: string) => ({
@@ -73,6 +82,9 @@ export function productStructuredData(
       ? {
           "@type": "CompoundPriceSpecification" as const,
           price: money(itemMinor + addOnMinor),
+          ...(addOnMaxMinor > addOnMinor
+            ? { minPrice: money(itemMinor + addOnMinor), maxPrice: money(itemMinor + addOnMaxMinor) }
+            : {}),
           priceCurrency: product.currency,
           priceComponent: [
             { "@type": "UnitPriceSpecification" as const, name: itemName, price: money(itemMinor), priceCurrency: product.currency },
@@ -80,6 +92,9 @@ export function productStructuredData(
               "@type": "UnitPriceSpecification" as const,
               name: a.name,
               price: money(a.priceMinor),
+              ...(a.priceMaxMinor != null && a.priceMaxMinor > a.priceMinor
+                ? { minPrice: money(a.priceMinor), maxPrice: money(a.priceMaxMinor) }
+                : {}),
               priceCurrency: product.currency,
             })),
           ],
@@ -115,7 +130,7 @@ export function productStructuredData(
         : {
             "@type": "AggregateOffer" as const,
             lowPrice: money(Math.min(...prices) + addOnMinor),
-            highPrice: money(Math.max(...prices) + addOnMinor),
+            highPrice: money(Math.max(...prices) + addOnMaxMinor),
             priceCurrency: product.currency,
             offerCount: variants.length,
             availability: schemaAvailability(product),
@@ -123,13 +138,19 @@ export function productStructuredData(
             seller,
             offers: variants.map(offerFor),
           };
-  const optional = (product.optionalAddOns ?? []).map((a) => ({
-    "@type": "Offer" as const,
-    name: a.name,
-    price: money(a.priceMinor),
-    priceCurrency: product.currency,
-    itemOffered: { "@type": "Product" as const, name: a.name, productID: String(a.productId) },
-  }));
+  const optional = (product.optionalAddOns ?? []).flatMap((a) =>
+    (a.variants ?? [null]).map((v) => {
+      const name = v ? `${a.name} — ${v.title}` : a.name;
+      return {
+        "@type": "Offer" as const,
+        name,
+        ...(v ? { identifier: String(v.id), availability: schemaAvailability({ stock: v.sellable ? 1 : 0 }) } : {}),
+        price: money(v?.priceMinor ?? a.priceMinor),
+        priceCurrency: product.currency,
+        itemOffered: { "@type": "Product" as const, name, productID: String(a.productId) },
+      };
+    }),
+  );
   if (optional.length) Object.assign(offers, { addOn: optional });
   return {
     "@context": "https://schema.org" as const,

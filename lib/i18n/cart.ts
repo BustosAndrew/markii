@@ -82,7 +82,25 @@ async function productNamer(siteId: number, language: string, items: { productId
   };
 }
 
-type AddOnName = { productId: number; name: string };
+type AddOnOptions = { productId: number; variants?: { id: number; title: string }[] };
+type AddOnName = AddOnOptions & { name: string; variantId?: number | null };
+type Namer = NonNullable<Awaited<ReturnType<typeof productNamer>>>;
+
+const optionItems = (a: AddOnOptions) => (a.variants ?? []).map((v) => ({ productId: a.productId, variantId: v.id }));
+
+function titleOptions<A extends AddOnOptions>(names: Namer, a: A): A {
+  if (!a.variants) return a;
+  return { ...a, variants: a.variants.map((v) => ({ ...v, title: names.variant(a.productId, v.id)?.translated ?? v.title })) };
+}
+
+/** Add-ons with their options' titles in the shopper's language. Their names are the caller's. */
+export async function translateAddOnOptions<A extends AddOnOptions>(siteId: number, language: string | null, addOns: A[]): Promise<A[]> {
+  const items = addOns.flatMap(optionItems);
+  if (!language || items.length === 0) return addOns;
+  const names = await productNamer(siteId, language, items);
+  return names ? addOns.map((a) => titleOptions(names, a)) : addOns;
+}
+
 type Line = { productId: number; variantId: number | null; title: string; addOns?: AddOnName[]; optionalAddOns?: AddOnName[] };
 
 /**
@@ -99,7 +117,10 @@ export async function translateCartLines<L extends Line>(siteId: number, languag
   if (!language || lines.length === 0) return lines;
   // Add-ons are products too, and are named beside the line they ride on.
   const addOnItems = lines.flatMap((l) =>
-    [...(l.addOns ?? []), ...(l.optionalAddOns ?? [])].map((a) => ({ productId: a.productId, variantId: null })),
+    [...(l.addOns ?? []), ...(l.optionalAddOns ?? [])].flatMap((a) => [
+      { productId: a.productId, variantId: a.variantId ?? null },
+      ...optionItems(a),
+    ]),
   );
   const names = await productNamer(siteId, language, [...lines, ...addOnItems]);
   if (!names) return lines;
@@ -109,7 +130,8 @@ export async function translateCartLines<L extends Line>(siteId: number, languag
     // Renamed only while the name is still the product's own, as a title is.
     const rename = <A extends AddOnName>(a: A): A => {
       const named = names.product(a.productId);
-      return named && a.name === named.original ? { ...a, name: named.translated } : a;
+      const titled = titleOptions(names, a);
+      return named ? { ...titled, name: renamedTitle(a.name, named, names.variant(a.productId, a.variantId ?? null)) } : titled;
     };
     const addOns = line.addOns?.map(rename);
     const optionalAddOns = line.optionalAddOns?.map(rename);

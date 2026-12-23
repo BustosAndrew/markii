@@ -278,6 +278,9 @@ Prices are charged in the product's own currency.
    **Optional add-ons** are bought by adding \`"addOnIds": [456]\` to the body — product ids from
    the JSON-LD's \`addOn\` offers (\`itemOffered.productID\`). An id the product does not offer
    answers \`409\` listing the ones it does, before you are asked to pay.
+   An add-on that comes in **several options** needs one picked, required or not: send
+   \`"addOnVariantIds": [789]\`, which also chooses the add-on. Without it the answer is \`409\`
+   listing each option's \`id\`, \`title\` and \`priceMinor\` under \`addOns[].variants\`.
 2. Without payment you receive \`402 Payment Required\` with an \`accepts\` array:
    scheme \`exact\`, network \`base-sepolia\`, asset USDC
    (\`0x036CbD53842c5426634e7929541eC2318f3dCF7e\`), \`payTo\` ${opts.payTo ?? "(store wallet)"} and
@@ -351,9 +354,9 @@ export function productJsonLd(
   /** The product's variants in store order — they, not the product, carry the price checkout charges. */
   variants: OfferVariant[] = [],
   /** Charged with every one (`addOnsFor`), so each offer's price includes them. */
-  requiredAddOns: { name: string; priceMinor: number }[] = [],
+  requiredAddOns: NonNullable<Parameters<typeof productStructuredData>[0]["requiredAddOns"]> = [],
   /** On offer beside it, listed as `addOn` offers. */
-  optionalAddOns: { productId: number; name: string; priceMinor: number }[] = [],
+  optionalAddOns: NonNullable<Parameters<typeof productStructuredData>[0]["optionalAddOns"]> = [],
 ): WithContext<SchemaProduct> {
   // The renderer's, so an exported store emits the same structured data (D53).
   return productStructuredData({ ...product, variants, requiredAddOns, optionalAddOns }, bundle.site.name, baseUrl) as WithContext<SchemaProduct>;

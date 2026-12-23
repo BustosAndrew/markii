@@ -83,6 +83,8 @@ describe("store export spec", () => {
       ["collections", new Map([[7, 707]])],
       ["customers", new Map([[5, 505]])],
       ["siteDocuments", new Map([[9, 909]])],
+      ["variants", new Map([[6, 606]])],
+      ["locations", new Map([[8, 808]])],
     ]);
     const product = tableSpec("products")!.remap!(
       { suggestedProductIds: [2, 99], addOns: [{ productId: 1, mandatory: true }, { productId: 98, mandatory: false }] },
@@ -93,10 +95,13 @@ describe("store export spec", () => {
     // A refund restocks by these ids. A sold add-on whose product is gone keeps its record, under an id no row has.
     expect(
       tableSpec("orderLines")!.remap!(
-        { addOns: [{ productId: 2, name: "Ebook", unitPriceMinor: 500 }, { productId: 98, name: "Gone", unitPriceMinor: 100 }] },
+        { addOns: [{ productId: 2, variantId: 6, locationId: 8, name: "Ebook", unitPriceMinor: 500 }, { productId: 98, variantId: 61, locationId: 8, name: "Gone", unitPriceMinor: 100 }] },
         ids,
       ),
-    ).toMatchObject({ addOns: [{ productId: 102, name: "Ebook" }, { productId: -1, name: "Gone" }] });
+    ).toMatchObject({ addOns: [
+      { productId: 102, variantId: 606, locationId: 808, name: "Ebook" },
+      { productId: -1, variantId: null, name: "Gone" },
+    ] });
 
     const discount = tableSpec("discounts")!.remap!;
     expect(discount({ appliesToScope: "collections", appliesToIds: [7], eligibleCustomerIds: [5, 6] }, ids)).toMatchObject({

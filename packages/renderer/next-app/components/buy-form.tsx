@@ -1,7 +1,7 @@
 import { formatPrice } from "@markii/renderer/format";
 import { fill, type StoreLabels } from "@markii/renderer/i18n";
 import { languagePrefix } from "../lib/language";
-import type { ProductDetailJson } from "../lib/markii";
+import type { AddOnJson, ProductDetailJson } from "../lib/markii";
 
 /**
  * Add to cart, as a plain form — no client JavaScript. It posts to this
@@ -34,6 +34,18 @@ export function BuyForm({
   const soldOut = sellable ? sellable.length === 0 : product.stock <= 0;
   // One option names the choice ("Couleur"); several are a combination, under a plain "Option".
   const optionLabel = product.options.length === 1 ? (product.options[0].label ?? product.options[0].name) : labels.product.option;
+  const addOnOptions = (a: AddOnJson, name: string) =>
+    a.variants ? (
+      <select name={name} aria-label={a.name} defaultValue={(a.variants.find((v) => v.sellable) ?? a.variants[0])?.id}>
+        {a.variants.map((v) => (
+          <option key={v.id} value={v.id} disabled={!v.sellable}>
+            {v.title}
+            {a.priceMaxMinor != null ? ` (+${formatPrice(v.priceMinor, product.currency, locale)})` : ""}
+            {v.sellable ? "" : ` — ${labels.product.outOfStock}`}
+          </option>
+        ))}
+      </select>
+    ) : null;
   return (
     <form className="sf-buy" method="post" action={`${languagePrefix(lang)}/cart/add`}>
       <input type="hidden" name="productId" value={product.id} />
@@ -53,12 +65,27 @@ export function BuyForm({
       ) : sellable?.[0] ? (
         <input type="hidden" name="variantId" value={sellable[0].id} />
       ) : null}
-      {/* Ticked ones post as repeated `addOnIds`; the cart charges them per unit. */}
+      {/* Charged whatever is posted; one that comes in options needs one picked. */}
+      {(product.requiredAddOns ?? []).map((a) =>
+        a.variants ? (
+          <label key={a.productId}>
+            {a.name} {addOnOptions(a, "addOnVariantIds")}
+          </label>
+        ) : null,
+      )}
+      {/*
+        Ticked ones post as repeated `addOnIds`; the cart charges them per unit. An
+        unticked one's option still posts, so it has its own name and the route
+        reads it only for a ticked add-on.
+      */}
       {(product.optionalAddOns ?? []).map((a) => (
-        <label key={a.productId}>
-          <input type="checkbox" name="addOnIds" value={a.productId} />{" "}
-          {fill(labels.product.optionalAddOn, { name: a.name, price: formatPrice(a.priceMinor, product.currency, locale) })}
-        </label>
+        <div key={a.productId}>
+          <label>
+            <input type="checkbox" name="addOnIds" value={a.productId} />{" "}
+            {fill(labels.product.optionalAddOn, { name: a.name, price: formatPrice(a.priceMinor, product.currency, locale) })}
+          </label>{" "}
+          {addOnOptions(a, `addOnVariant-${a.productId}`)}
+        </div>
       ))}
       <label>
         {labels.product.quantity} <input type="number" name="quantity" min={1} max={99} defaultValue={1} />

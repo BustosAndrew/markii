@@ -305,6 +305,8 @@ timeline), and never revokes a membership Stripe is still renewing.
 no order line of its own (`order_lines.addOns` on its parent's), so **anything that acts on a line's product
 must act on its add-ons too**: delivery, licence keys, memberships, stock and fee class all missed them.
 Split money by class only through `netSalesByClass`, and a renewing membership is never an add-on (`renews`).
+**One with several variants is sold as the one picked** (2026-12-23): `addOnVariantIds` names it, `pickAddOn` is
+the only place it is resolved, and none picked blocks checkout (`add_on_option`), never a guess.
 
 **Recurring memberships are half built, and the built half is the renewal machinery.** A product may
 carry `grantsRenewalInterval` (`month`/`year`), which makes the sale a Stripe Subscription **on the

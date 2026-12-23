@@ -43,7 +43,7 @@ export const GET = handler(async (_req, { params }) => {
     fields,
   );
   // What the cart charges with it, named as `data.prods` is — in the request's language.
-  const addOns = await addOnsFor(data.site.id, product, data.prods);
+  const addOns = await addOnsFor(data.site.id, product, data.prods, language);
   const body: StorefrontProductDetailJson = {
     ...productJson(data, product),
     requiresTier: tier ?? null,

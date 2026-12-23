@@ -18,7 +18,7 @@ import { priceCart, snapshotLines } from "@/lib/commerce/pricing";
 import { callOffEarlierCheckouts, releaseReplaced } from "@/lib/commerce/replaced-checkouts";
 import {
   RESERVATION_TTL_MS,
-  reservationsForCart,
+  reservationsFor,
   reserveForSession,
   sweepExpiredReservations,
 } from "@/lib/commerce/reservations";
@@ -229,7 +229,7 @@ export const POST = handler(async (req, { params }) => {
   await sweepExpiredReservations();
 
   const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS);
-  const requests = await reservationsForCart(cart.id);
+  const requests = reservationsFor(lines);
 
   await db.transaction(async (tx) => {
     await tx.insert(checkoutSessions).values({
