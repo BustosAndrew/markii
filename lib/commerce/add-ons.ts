@@ -127,16 +127,22 @@ export async function namedChoices(
 }
 
 /** What add-on products can be sold as: their options, or a plain stock count for one that has none. */
-export type AddOnCatalog = { options: Map<number, AddOnOption[]>; stock: Map<number, number> };
+export type AddOnCatalog = {
+  options: Map<number, AddOnOption[]>;
+  stock: Map<number, number>;
+  /** Products whose stock is not counted (D61): never short, and held at no location. */
+  uncounted?: Set<number>;
+};
 
 /** Reads it. `forCartId`'s own held stock counts as available to it, as it does for a line. */
 export async function addOnCatalog(productIds: number[], forCartId?: number): Promise<AddOnCatalog> {
-  const catalog: AddOnCatalog = { options: new Map(), stock: new Map() };
+  const uncounted = new Set<number>();
+  const catalog: AddOnCatalog = { options: new Map(), stock: new Map(), uncounted };
   const ids = [...new Set(productIds)];
   if (ids.length === 0) return catalog;
 
   const [productRows, variantRows] = await Promise.all([
-    db.select({ id: products.id, stock: products.stock }).from(products).where(inArray(products.id, ids)),
+    db.select({ id: products.id, stock: products.stock, trackStock: products.trackStock }).from(products).where(inArray(products.id, ids)),
     db
       .select({
         id: variants.id,
@@ -152,6 +158,7 @@ export async function addOnCatalog(productIds: number[], forCartId?: number): Pr
       .orderBy(asc(variants.position), asc(variants.id)),
   ]);
 
+  for (const p of productRows) if (!p.trackStock) uncounted.add(p.id);
   const free = await freeStock(variantRows.map((v) => v.id), forCartId);
   for (const v of variantRows) {
     catalog.options.set(v.productId, [
@@ -161,7 +168,7 @@ export async function addOnCatalog(productIds: number[], forCartId?: number): Pr
         title: v.title,
         priceMinor: v.priceMinor,
         available: free.get(v.id) ?? 0,
-        continueSelling: v.policy === "continue",
+        continueSelling: v.policy === "continue" || uncounted.has(v.productId),
         taxCode: stripeTaxCode(v),
       },
     ]);
@@ -212,7 +219,7 @@ export type PickedAddOn = {
   /** Null when the add-on has a single option: its title says nothing a shopper chose. */
   optionTitle: string | null;
   priceMinor: number;
-  /** Null: sold past zero. */
+  /** Null: sold past zero, or not counted. */
   left: number | null;
   /** It comes in several options and none was chosen, so it cannot be sold yet. Priced at the cheapest. */
   needsOption: boolean;
@@ -234,7 +241,7 @@ export function pickAddOn(
       variantId: null,
       optionTitle: null,
       priceMinor: product.priceCents,
-      left: catalog.stock.get(product.id) ?? 0,
+      left: catalog.uncounted?.has(product.id) ? null : (catalog.stock.get(product.id) ?? 0),
       needsOption: false,
     };
   }
@@ -281,6 +288,7 @@ export function optionsToChoose(catalog: AddOnCatalog, productId: number): AddOn
 
 /** Whether any of it can be sold now. */
 export function inStock(catalog: AddOnCatalog, productId: number): boolean {
+  if (catalog.uncounted?.has(productId)) return true;
   const options = catalog.options.get(productId);
   return options
     ? options.some((o) => o.continueSelling || o.available > 0)
@@ -388,10 +396,11 @@ async function moveStock(tx: DbHandle, units: Map<number, number>, direction: "s
             : sql`${products.stock} + ${count}`,
         updatedAt: new Date(),
       })
-      // A product with variants keeps its stock on them; its own counter is stale.
+      // A product with variants keeps its stock on them; its own counter is stale. An uncounted one has none to move.
       .where(
         and(
           eq(products.id, productId),
+          eq(products.trackStock, true),
           notExists(tx.select({ one: sql`1` }).from(variants).where(eq(variants.productId, products.id))),
         ),
       );

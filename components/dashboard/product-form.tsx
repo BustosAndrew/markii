@@ -133,6 +133,16 @@ export function ProductForm({
   /** Drop stale selections when the storefront changes — derived, no effect. */
   const effectiveRequiresTierId = tierIds.has(requiresTierId) ? requiresTierId : "";
   const effectiveGrantsTierId = tierIds.has(grantsTierId) ? grantsTierId : "";
+  /**
+   * Null until the merchant ticks or unticks: a product that becomes a membership
+   * stops counting stock unless it has a number, as the server decides it (D61).
+   */
+  const [trackStockChoice, setTrackStockChoice] = useState<boolean | null>(null);
+  const becomesMembership = effectiveGrantsTierId !== "" && product?.grantsTierId == null;
+  const trackStock =
+    trackStockChoice ??
+    (becomesMembership && !stockByVariant && !(Number(stock) > 0) ? false : (product?.trackStock ?? true));
+  const [showStock, setShowStock] = useState(product?.showStock ?? true);
   const effectiveRenewalInterval = effectiveGrantsTierId
     ? grantsRenewalInterval
     : ("none" as const);
@@ -216,6 +226,8 @@ export function ProductForm({
         currency,
         sku: sku.trim() || null,
         stock: stockByVariant ? undefined : Number(stock) || 0,
+        trackStock,
+        showStock,
         categoryId: categoryId ? Number(categoryId) : null,
         images,
         enabled,
@@ -349,7 +361,9 @@ export function ProductForm({
           </div>
           <div>
             <Label htmlFor="stock">Stock</Label>
-            {stockByVariant && product ? (
+            {!trackStock ? (
+              <p id="stock" className="py-2 text-sm text-muted">Not counted. Always available.</p>
+            ) : stockByVariant && product ? (
               <>
                 <Input id="stock" value={String(product.availableStock)} readOnly disabled />
                 <p className="mt-1.5 text-xs leading-5 text-muted">
@@ -366,6 +380,36 @@ export function ProductForm({
               />
             )}
           </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={trackStock}
+              disabled={busy}
+              onChange={(e) => setTrackStockChoice(e.target.checked)}
+              className="size-4 rounded border-border accent-[var(--brand)]"
+            />
+            Keep count of stock
+          </label>
+          {trackStock ? (
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={showStock}
+                disabled={busy}
+                onChange={(e) => setShowStock(e.target.checked)}
+                className="size-4 rounded border-border accent-[var(--brand)]"
+              />
+              Show shoppers how many are left
+            </label>
+          ) : null}
+          <p className="text-xs leading-5 text-muted">
+            {trackStock
+              ? "The product sells out at zero. Downloads and memberships usually don’t need a count, unless you want to sell a limited number."
+              : `The product never sells out, and shoppers see nothing about stock.${stockByVariant ? " Each variant’s stock below is kept but limits nothing." : ""}`}
+          </p>
         </div>
 
         <div>

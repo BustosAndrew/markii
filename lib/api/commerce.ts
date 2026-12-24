@@ -494,6 +494,8 @@ export type InventoryLevelRow = {
   title: string;
   sku: string | null;
   inventoryPolicy: "deny" | "continue";
+  /** False: the product's stock is not counted, so these levels limit nothing. Never in a `lowStock` answer. */
+  trackStock: boolean;
   levels: { locationId: number; available: number; committed: number }[];
   /** Summed across locations, or across the one location when filtered. */
   totalAvailable: number;

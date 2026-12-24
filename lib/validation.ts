@@ -187,6 +187,10 @@ export const productCreateSchema = z.object({
   enabled: z.boolean().optional(),
   /** For a product without variants. One with them is set per variant, with `catalog.updateVariant`. */
   taxable: z.boolean().optional(),
+  /** False: no stock is counted, variants included, so it never sells out (D61). */
+  trackStock: z.boolean().optional(),
+  /** False: shoppers are not told how many are left. */
+  showStock: z.boolean().optional(),
   suggestedProductIds: z.array(z.number().int().positive()).max(20).optional(),
   addOns: z.array(addOnSchema).max(20).optional(),
   requiresTierId: z.number().int().positive().nullish(),

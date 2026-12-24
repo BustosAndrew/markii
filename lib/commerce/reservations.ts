@@ -99,12 +99,15 @@ export async function reserveForSession(
      * on the next line cannot be stale by the time the hold is written.
      */
     const [locked] = await tx
-      .select({ id: variants.id, policy: variants.inventoryPolicy, title: variants.title })
+      .select({ id: variants.id, policy: variants.inventoryPolicy, title: variants.title, productId: variants.productId })
       .from(variants)
       .where(eq(variants.id, req.variantId))
       .limit(1)
       .for("update");
     if (!locked) throw shopperConflict("variantGone", { variant: req.variantId });
+    // Nothing is counted (D61), so there is nothing to hold and no location to hold it at.
+    const [product] = await tx.select({ counted: products.trackStock }).from(products).where(eq(products.id, locked.productId)).limit(1);
+    if (product?.counted === false) continue;
 
     const level = await lockedLevel(tx, req.variantId);
     // `continue` is a merchant's explicit choice to oversell, so it is honoured.

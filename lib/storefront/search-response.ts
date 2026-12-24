@@ -1,5 +1,5 @@
 import type { StorefrontProduct } from "@/lib/commerce/live-stock";
-import { isSellable } from "@markii/renderer/stock";
+import { isSellable, publicStock } from "@markii/renderer/stock";
 import type { SiteData } from "@/lib/storefront";
 import type { SearchResult } from "./search";
 
@@ -26,10 +26,11 @@ export type SearchResultJson = {
   priceMinor: number;
   priceMaxMinor: number | null;
   currency: string;
-  stock: number;
-  /** Buyable: `stock > 0 || continueSelling`, as on the read API (§23). */
+  /** Null when no count is kept or the merchant keeps it private, as on the read API (§23). */
+  stock: number | null;
   inStock: boolean;
   continueSelling: boolean;
+  trackStock: boolean;
   category: { name: string; slug: string } | null;
   membersOnly: boolean;
 };
@@ -57,9 +58,10 @@ export function searchResultJson(data: SiteData, product: StorefrontProduct): Se
     priceMinor: product.priceCents,
     priceMaxMinor: product.priceMaxCents,
     currency: product.currency,
-    stock: product.stock,
+    stock: publicStock(product),
     inStock: isSellable(product),
     continueSelling: product.continueSelling,
+    trackStock: product.trackStock,
     category: category && category.enabled ? { name: category.name, slug: category.slug } : null,
     membersOnly: product.requiresTierId != null,
   };

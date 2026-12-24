@@ -74,10 +74,9 @@ export default async function CategoryPage({ params }: Props) {
                 <strong className="sf-price">
                   {formatPriceRange(p.priceCents, p.priceMaxCents, p.currency, data.locale)}
                 </strong>
-                <span className="sf-muted">
-                  {" "}
-                  — {stockLine(p, data.labels.product)}
-                </span>
+                {stockLine(p, data.labels.product) ? (
+                  <span className="sf-muted"> — {stockLine(p, data.labels.product)}</span>
+                ) : null}
               </span>
             </li>
           ))}

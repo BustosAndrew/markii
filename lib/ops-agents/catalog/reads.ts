@@ -47,9 +47,16 @@ function clip(text: string | null, max: number): string | null {
  * product with variants), and where it is changed — the product's own counter
  * moves nothing once variants exist, so proposing an edit to it would be refused.
  */
-function stockFacts(p: { id: number; stock: number }, live: Map<number, LiveStock>) {
+function stockFacts(p: { id: number; stock: number; trackStock: boolean; showStock: boolean }, live: Map<number, LiveStock>) {
   const l = live.get(p.id);
-  return { stock: l?.stock ?? p.stock, continueSelling: l?.continueSelling ?? false, stockTrackedBy: l ? ("variants" as const) : ("product" as const) };
+  return {
+    stock: l?.stock ?? p.stock,
+    // False: always available, and `stock` is a number nothing reads.
+    trackStock: p.trackStock,
+    showStock: p.showStock,
+    continueSelling: !p.trackStock || (l?.continueSelling ?? false),
+    stockTrackedBy: l ? ("variants" as const) : ("product" as const),
+  };
 }
 
 function productScope(scope: ReadScope): SQL {

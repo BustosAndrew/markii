@@ -5,6 +5,7 @@ import { categories, products, productOptions, sites, variants } from "../../db"
 import { assertTiersOnSite, uniqueProductSlug } from "../../queries";
 import { ownSites, siteScope } from "../../tenancy";
 import { productUpdateSchema } from "../../validation";
+import { stockNeverCounted } from "../../commerce/live-stock";
 import { optionKey, planMatrix, type OptionSpec } from "../../commerce/variants";
 import { movedPathDiffs, redirectMovedPath } from "../../storefront/redirect-moves";
 import { patchInverse } from "../inverse";
@@ -254,6 +255,8 @@ export const updateProduct = defineAction({
   description:
     "Update a product's fields: name, description, price (priceCents, minor units of the store's " +
     "currency), SKU, stock (only for a product without variants — theirs is adjusted with inventory.adjust), " +
+    "trackStock (false: no stock is counted, variants included, so it is always available — usual for " +
+    "downloads and memberships), showStock (false: shoppers are not told how many are left), " +
     "images, category, slug, enabled, suggested products, add-ons, and " +
     "membership tiers. Only the fields supplied change. Passing siteId moves the product to " +
     "another of the organization's stores, which clears its category unless one on the target " +
@@ -345,6 +348,14 @@ export const updateProduct = defineAction({
       input.grantsTierId !== undefined ? input.grantsTierId : product.grantsTierId,
     ]);
 
+    /** Becoming a membership stops a count nobody ever set (D61). In the diff, so an undo turns it back on. */
+    const becomesMembership = input.grantsTierId != null && product.grantsTierId == null;
+    const trackStock =
+      input.trackStock ??
+      (becomesMembership && product.trackStock && !input.stock && (await stockNeverCounted(ctx.db, product.id))
+        ? false
+        : product.trackStock);
+
     let slug = input.slug ?? product.slug;
     if (input.slug && (input.slug !== product.slug || siteChanged)) {
       const [taken] = await ctx.db
@@ -364,6 +375,7 @@ export const updateProduct = defineAction({
       siteId: targetSiteId,
       categoryId,
       slug,
+      trackStock,
     };
 
     const current = product as Record<string, unknown>;

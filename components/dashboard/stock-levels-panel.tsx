@@ -87,7 +87,7 @@ export function StockLevelsPanel({
                   <td className="px-4 py-3 text-muted">{item.title}</td>
                   <td className="px-4 py-3 tabular-nums text-foreground">{item.totalAvailable}</td>
                   <td className="px-4 py-3 text-muted">
-                    {item.inventoryPolicy === "continue" ? "Continue selling" : "Stop at zero"}
+                    {!item.trackStock ? "Not counted" : item.inventoryPolicy === "continue" ? "Continue selling" : "Stop at zero"}
                   </td>
                 </tr>
               ))}

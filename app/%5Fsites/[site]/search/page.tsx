@@ -86,8 +86,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
                 <span>
                   <strong className="sf-price">{formatPriceRange(p.priceCents, p.priceMaxCents, p.currency, data.locale)}</strong>
                   <span className="sf-muted">
-                    {" "}
-                    — {stockLine(p, data.labels.product)}
+                    {stockLine(p, data.labels.product) ? ` — ${stockLine(p, data.labels.product)}` : ""}
                     {p.requiresTierId != null ? ` — ${data.labels.members.membersOnly}` : ""}
                   </span>
                 </span>

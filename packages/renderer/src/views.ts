@@ -37,7 +37,8 @@ export function productView(
     image: p.images[0] ?? "",
     url: `${trimBase(ctx.baseUrl)}/p/${p.slug}`,
     sku: p.sku ?? "",
-    stock: p.stock,
+    // Only visibility conditions read this. No number to compare means there is enough of it.
+    stock: p.trackStock === false || p.stock == null ? Infinity : p.stock,
     inStock: isSellable(p),
     stockStatus: stockLine(p, labels),
     category: category?.name ?? "",

@@ -98,6 +98,16 @@ describe("pickAddOn", () => {
   });
 });
 
+describe("an add-on whose stock is not counted", () => {
+  it("is never short and never sold out", () => {
+    const catalog: AddOnCatalog = { options: new Map(), stock: new Map([[7, 0], [8, 0]]), uncounted: new Set([7]) };
+    expect(pickAddOn(catalog, { id: 7, priceCents: 500 }, null).left).toBeNull();
+    expect(inStock(catalog, 7)).toBe(true);
+    expect(pickAddOn(catalog, { id: 8, priceCents: 500 }, null).left).toBe(0);
+    expect(inStock(catalog, 8)).toBe(false);
+  });
+});
+
 describe("what a sale moves", () => {
   const lines = [
     { variantId: 5, quantity: 2, addOns: [{ productId: 7 }, { productId: 8, variantId: 81 }] },

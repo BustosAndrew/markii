@@ -267,7 +267,9 @@ export default async function CatalogPage({
                         </td>
                         <td className="px-4 py-3">
                           {/* What can sell, as the storefront shows it — the variants' ledger stock when there are variants. */}
-                          {product.availableStock <= 0 ? (
+                          {!product.trackStock ? (
+                            <span className="text-muted">Not counted</span>
+                          ) : product.availableStock <= 0 ? (
                             product.continueSelling ? (
                               <Badge>Selling past zero</Badge>
                             ) : (

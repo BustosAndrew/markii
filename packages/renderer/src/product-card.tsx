@@ -1,6 +1,6 @@
 import { formatPriceRange } from "./format";
 import { labelsFor, type StoreLabels } from "./i18n";
-import { stockLine } from "./stock";
+import { stockLine, type StockFacts } from "./stock";
 
 /**
  * A product as a card in a grid — the fixed storefront's listings and the
@@ -14,8 +14,7 @@ export function ProductCard({
   priceCents,
   priceMaxCents,
   currency,
-  stock,
-  continueSelling,
+  availability,
   imageUrl,
   showPrice = true,
   labels = labelsFor(undefined).product,
@@ -27,9 +26,8 @@ export function ProductCard({
   /** The dearest variant's price when they differ — the card shows the range. */
   priceMaxCents?: number | null;
   currency: string;
-  stock: number;
-  /** Sold past zero — reads "Available to order" rather than "Out of stock" at zero. */
-  continueSelling?: boolean;
+  /** The product itself, for its stock line: whether it can be bought, and what it says about it. */
+  availability: StockFacts;
   imageUrl?: string | null;
   /** A builder product grid may hide prices (D51); every other caller shows them. */
   showPrice?: boolean;
@@ -38,6 +36,7 @@ export function ProductCard({
   /** The page language's `Intl` locale, for the price (`formatPrice`). */
   locale?: string;
 }) {
+  const stock = stockLine(availability, labels);
   return (
     <li>
       <a className="sf-card" href={href}>
@@ -47,9 +46,7 @@ export function ProductCard({
         ) : null}
         <h2>{name}</h2>
         {showPrice ? <p className="sf-price">{formatPriceRange(priceCents, priceMaxCents, currency, locale)}</p> : null}
-        <p className="sf-muted">
-          {stockLine({ stock, continueSelling }, labels)}
-        </p>
+        {stock ? <p className="sf-muted">{stock}</p> : null}
       </a>
     </li>
   );

@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { handler, notFound } from "@/lib/api";
+import { variantStockJson } from "@/lib/commerce/live-stock";
 import { levelsForVariants } from "@/lib/commerce/queries";
 import { db, membershipTiers, productOptions, variants } from "@/lib/db";
 import { productJson, READ_API_HEADERS, type StorefrontProductDetailJson } from "@/lib/storefront/read-api";
@@ -53,8 +54,7 @@ export const GET = handler(async (_req, { params }) => {
       title: fields ? translatedVariantTitle(v.optionValues, shownOptions, v.title) : v.title,
       optionValues: v.optionValues,
       priceMinor: v.priceMinor,
-      available: (levels.get(v.id) ?? []).reduce((sum, row) => sum + row.available, 0),
-      continueSelling: v.inventoryPolicy === "continue",
+      ...variantStockJson(product, v, (levels.get(v.id) ?? []).reduce((sum, row) => sum + row.available, 0)),
     })),
     requiredAddOns: addOns.required,
     optionalAddOns: addOns.optional,

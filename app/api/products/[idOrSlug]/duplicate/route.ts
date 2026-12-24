@@ -56,6 +56,8 @@ export const POST = orgHandler(async (req, { params, orgId }) => {
       images: product.images,
       enabled: product.enabled,
       taxable: product.taxable,
+      trackStock: product.trackStock,
+      showStock: product.showStock,
       suggestedProductIds: targetSiteId === product.siteId ? product.suggestedProductIds : [],
       addOns: targetSiteId === product.siteId ? product.addOns : [],
     })

@@ -115,6 +115,7 @@ export default function MembershipsPage() {
           ["More than one level", "Create several memberships and choose which one opens each post, page or product."],
           ["Lessons on a schedule", "Write a month of posts in one sitting and pick the day each one goes live."],
           ["Members-only products", "Keep a recipe book or a small batch for members to buy."],
+          ["A limited number of places", "Memberships never sell out unless you want them to. Set how many you’ll sell, and choose whether visitors see how many are left."],
           ["Video lessons", "Add a YouTube or Vimeo video to a members-only page."],
         ],
       }}
@@ -123,7 +124,6 @@ export default function MembershipsPage() {
         facts: [
           ["It isn’t a course player", "Lessons are posts and pages. There are no quizzes, certificates or progress tracking."],
           ["Tax on renewals", "If you charge tax on a membership that renews, you’ll need Stripe Tax. Rates you enter in Markii only work for one-time sales."],
-          ["Memberships have a stock count too", "Give each one a number above zero, or shoppers see it as sold out."],
           ["Canceling isn’t a refund", "Stopping a renewal prevents the next charge. Money back is a separate step, and it’s your decision."],
         ],
       }}

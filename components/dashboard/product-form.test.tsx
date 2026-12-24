@@ -62,3 +62,41 @@ it("warns that a renewing membership needs Stripe Tax only while it is taxed", (
   fireEvent.click(screen.getByRole("checkbox", { name: "Charge tax on this product" }));
   expect(screen.queryByText(/checkout will refuse the sale/)).toBeNull();
 });
+
+const count = () => screen.queryByRole<HTMLInputElement>("checkbox", { name: "Keep count of stock" })!;
+const shown = () => screen.queryByRole<HTMLInputElement>("checkbox", { name: "Show shoppers how many are left" });
+
+it("lets a merchant stop counting stock, or keep the count to themselves", async () => {
+  const save = show({ trackStock: true, showStock: true });
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Stock" }).value).toBe("3");
+  fireEvent.click(shown()!);
+  save();
+  await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  expect(update.mock.calls[0][1]).toMatchObject({ trackStock: true, showStock: false, stock: 3 });
+
+  await vi.waitFor(() => expect(count().disabled).toBe(false));
+  fireEvent.click(count());
+  // Nothing to count, so nothing to type and nothing to show.
+  expect(screen.queryByRole("textbox", { name: "Stock" })).toBeNull();
+  expect(shown()).toBeNull();
+  expect(screen.getByText(/Not counted/)).toBeTruthy();
+  save();
+  await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  expect(update.mock.calls[1][1]).toMatchObject({ trackStock: false });
+});
+
+it("stops counting when a product with no stock becomes a membership, unless the merchant says otherwise", () => {
+  show({ trackStock: true, showStock: true, stock: 0, availableStock: 0 });
+  expect(count().checked).toBe(true);
+  fireEvent.change(screen.getByLabelText("Grants tier"), { target: { value: "9" } });
+  expect(count().checked).toBe(false);
+  fireEvent.click(count());
+  expect(count().checked).toBe(true);
+  expect(screen.getByRole("textbox", { name: "Stock" })).toBeTruthy();
+});
+
+it("keeps counting a membership that has a number of places", () => {
+  show({ trackStock: true, showStock: true, stock: 20 });
+  fireEvent.change(screen.getByLabelText("Grants tier"), { target: { value: "9" } });
+  expect(count().checked).toBe(true);
+});

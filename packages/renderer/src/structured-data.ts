@@ -9,10 +9,12 @@ export type OfferVariant = {
   sku?: string | null;
   /** The currency's own minor unit — what the cart and the agent checkout charge for it. */
   priceMinor: number;
-  /** What it can still sell; negative when oversold. */
-  available: number;
+  /** What it can still sell; negative when oversold, null where the count is kept back. */
+  available: number | null;
   /** Inventory policy `continue` — buyable at any stock. */
   continueSelling: boolean;
+  /** The store's own answer (`./stock`), in an exported store. */
+  inStock?: boolean;
 };
 
 /**
@@ -39,8 +41,11 @@ export function productStructuredData(
     /** The currency's own minor unit (D50). */
     priceCents: number;
     currency: string;
-    stock: number;
+    stock: number | null;
     continueSelling?: boolean;
+    /** False: nothing is counted, variants included, so every offer is in stock. */
+    trackStock?: boolean;
+    inStock?: boolean;
     /** In the order the store lists them. Absent or empty: the product's own price is the offer. */
     variants?: OfferVariant[];
     /**
@@ -108,7 +113,12 @@ export function productStructuredData(
     sku: v.sku ?? undefined,
     ...priced(v.priceMinor, variants.length === 1 ? product.name : `${product.name} — ${v.title}`),
     priceCurrency: product.currency,
-    availability: schemaAvailability({ stock: Math.max(0, v.available), continueSelling: v.continueSelling }),
+    availability: schemaAvailability({
+      stock: v.available == null ? null : Math.max(0, v.available),
+      continueSelling: v.continueSelling,
+      trackStock: product.trackStock,
+      inStock: v.inStock,
+    }),
     url,
     seller,
   });

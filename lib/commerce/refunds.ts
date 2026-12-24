@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { badRequest, conflict } from "../api";
 import {
   inventoryLedger,
@@ -258,11 +258,13 @@ export async function restockRefundLines(
       });
       restocked.push(line.orderLineId);
     } else if (line.productId != null) {
-      await tx
+      const counted = await tx
         .update(products)
         .set({ stock: sql`${products.stock} + ${line.quantity}`, updatedAt: new Date() })
-        .where(eq(products.id, line.productId));
-      restocked.push(line.orderLineId);
+        .where(and(eq(products.id, line.productId), eq(products.trackStock, true)))
+        .returning({ id: products.id });
+      // Not counted (D61): the sale took nothing out, so nothing goes back and nothing failed to.
+      if (counted.length > 0) restocked.push(line.orderLineId);
     } else {
       // The product was deleted after the sale. Nothing to put stock back into.
       unrestockable.push(line.orderLineId);

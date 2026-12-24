@@ -145,21 +145,23 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
    * reservation below honours that, and refusing here instead turned agents
    * away from a sale the store takes from shoppers.
    */
-  const available = defaultVariant ? await availableToSell(defaultVariant.id) : product.stock;
-  if (defaultVariant?.inventoryPolicy !== "continue" && available < quantity) {
-    return NextResponse.json(
-      { error: `insufficient stock: ${available} left, ${quantity} requested` },
-      { status: 409 },
-    );
+  if (product.trackStock && defaultVariant?.inventoryPolicy !== "continue") {
+    const available = defaultVariant ? await availableToSell(defaultVariant.id) : product.stock;
+    if (available < quantity) {
+      return NextResponse.json(
+        { error: `insufficient stock: ${available} left, ${quantity} requested` },
+        { status: 409 },
+      );
+    }
   }
 
   /**
    * Checked *before* the challenge is issued, not at reservation time. A
    * variant with nowhere to hold stock cannot be reserved, and discovering that
    * after the agent has already settled on-chain would take their money for an
-   * order the store cannot record.
+   * order the store cannot record. Stock that is not counted is not held anywhere.
    */
-  if (defaultVariant && (await locationForVariant(defaultVariant.id)) == null) {
+  if (product.trackStock && defaultVariant && (await locationForVariant(defaultVariant.id)) == null) {
     return NextResponse.json(
       { error: "store has no stock location configured for this product" },
       { status: 503 },
@@ -239,7 +241,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     );
   }
   for (const a of picked) {
-    if (a.variantId != null && (await locationForVariant(a.variantId)) == null) {
+    if (a.variantId != null && !catalog.uncounted?.has(a.productId) && (await locationForVariant(a.variantId)) == null) {
       return NextResponse.json({ error: `store has no stock location configured for add-on "${a.name}"` }, { status: 503 });
     }
   }

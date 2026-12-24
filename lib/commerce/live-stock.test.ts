@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLiveStock, liveStockByProduct } from "./live-stock";
+import { applyLiveStock, liveStockByProduct, variantStockJson } from "./live-stock";
 
 describe("live stock — the storefront's number for a product with variants", () => {
   it("sums what each variant can sell, never letting an oversold one cancel another's", () => {
@@ -40,6 +40,20 @@ describe("live stock — the storefront's number for a product with variants", (
     expect(single).toMatchObject({ priceCents: 1600, priceMaxCents: null });
     // No variants: the product's own price is what checkout charges.
     expect(plain).toMatchObject({ priceCents: 1400, priceMaxCents: null });
+  });
+
+  it("never refuses a product whose stock is not counted, with variants or without", () => {
+    const live = liveStockByProduct([{ productId: 1, inventoryPolicy: "deny", available: 0 }]);
+    const rows = applyLiveStock([{ id: 1, stock: 0, trackStock: false }, { id: 2, stock: 0, trackStock: false }, { id: 3, stock: 0, trackStock: true }], live);
+    expect(rows.map((r) => r.continueSelling)).toEqual([true, true, false]);
+  });
+
+  it("publishes a variant's stock as the merchant chose, and always whether it can be bought", () => {
+    const deny = { inventoryPolicy: "deny" as const };
+    expect(variantStockJson({ trackStock: true, showStock: true }, deny, 4)).toEqual({ available: 4, continueSelling: false, inStock: true });
+    expect(variantStockJson({ trackStock: true, showStock: false }, deny, 4)).toEqual({ available: null, continueSelling: false, inStock: true });
+    expect(variantStockJson({ trackStock: true, showStock: false }, deny, 0)).toEqual({ available: 0, continueSelling: false, inStock: false });
+    expect(variantStockJson({ trackStock: false, showStock: true }, deny, 0)).toEqual({ available: null, continueSelling: true, inStock: true });
   });
 
   it("leaves the price alone when the rows carry none", () => {

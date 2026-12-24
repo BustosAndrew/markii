@@ -6,6 +6,7 @@ import { fill, labelsFor } from "@markii/renderer/i18n";
 import { AddOnOptionSelect, firstOption, type AddOnOption } from "./add-on-option";
 import type { AddToCartLabels } from "./island-labels";
 import { formatMinor } from "@markii/renderer/money";
+import { isSellable } from "@markii/renderer/stock";
 import "./cart-island.css";
 
 export type StorefrontVariantOption = {
@@ -23,7 +24,9 @@ export type StorefrontVariant = {
   title: string;
   optionValues: Record<string, string>;
   priceMinor: number;
-  available: number;
+  /** Null: no count is kept, or the merchant keeps it private. `inStock` answers instead. */
+  available: number | null;
+  inStock?: boolean;
   /**
    * The merchant sells this variant past zero (inventory policy `continue`).
    * Then `available` at or below zero is not "out of stock": the cart and
@@ -33,8 +36,8 @@ export type StorefrontVariant = {
 };
 
 /** Whether a variant can be added now — what the cart itself will accept. */
-export function variantSellable(v: Pick<StorefrontVariant, "available" | "continueSelling">): boolean {
-  return v.available > 0 || v.continueSelling;
+export function variantSellable(v: Pick<StorefrontVariant, "available" | "continueSelling" | "inStock">): boolean {
+  return isSellable({ stock: v.available, continueSelling: v.continueSelling, inStock: v.inStock });
 }
 
 /**

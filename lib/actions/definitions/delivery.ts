@@ -1,4 +1,4 @@
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, notExists, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, conflict, forbidden, notFound } from "../../api";
 import {
@@ -11,6 +11,7 @@ import {
   variants,
 } from "../../db";
 import { expiryFor } from "../../commerce/delivery";
+import { stockNeverCounted } from "../../commerce/live-stock";
 import { deleteFile, PRIVATE_BUCKET } from "../../storage";
 import { currentStoreScope } from "../../store-scope";
 import { siteScope } from "../../tenancy";
@@ -30,12 +31,22 @@ import type { ActionContext } from "../types";
 async function ownedProduct(ctx: ActionContext, productId: number) {
   if (!ctx.actor.orgId) throw notFound("Product");
   const [row] = await ctx.db
-    .select({ id: products.id, siteId: products.siteId })
+    .select({ id: products.id, siteId: products.siteId, trackStock: products.trackStock })
     .from(products)
     .where(and(eq(products.id, productId), siteScope(ctx.actor.orgId, products.siteId)))
     .limit(1);
   if (!row) throw notFound("Product");
   return row;
+}
+
+async function hasLicenceKeys(ctx: ActionContext, productId: number): Promise<boolean> {
+  const [row] = await ctx.db.select({ id: licenceKeys.id }).from(licenceKeys).where(eq(licenceKeys.productId, productId)).limit(1);
+  return row !== undefined;
+}
+
+async function setTrackStock(ctx: ActionContext, productId: number, trackStock: boolean): Promise<void> {
+  await ctx.db.update(products).set({ trackStock, updatedAt: new Date() }).where(eq(products.id, productId));
+  ctx.recordDiff({ entity: "product", entityId: String(productId), path: "trackStock", before: !trackStock, after: trackStock });
 }
 
 async function ownedAsset(ctx: ActionContext, assetId: number) {
@@ -65,7 +76,9 @@ export const attachDigitalAsset = defineAction({
   id: "delivery.attachAsset",
   description:
     "Attach an uploaded file to a product, so buying it delivers a download. Omit variantId to " +
-    "deliver the file for every variant — the usual case for a single ebook or template.",
+    "deliver the file for every variant — the usual case for a single ebook or template. A product " +
+    "whose stock was never set stops counting it, so the download can be bought straight away; one " +
+    "with a stock number, or with licence keys, keeps its count.",
   input: z
     .object({
       productId: z.number().int().positive(),
@@ -98,7 +111,7 @@ export const attachDigitalAsset = defineAction({
     };
   },
   async run(input, ctx) {
-    await ownedProduct(ctx, input.productId);
+    const product = await ownedProduct(ctx, input.productId);
     const asset = await ownedAsset(ctx, input.assetId);
 
     if (input.variantId != null) {
@@ -132,6 +145,15 @@ export const attachDigitalAsset = defineAction({
       before: null,
       after: asset.fileName,
     });
+
+    /**
+     * A file has nothing to run out of, so a count nobody ever set stops here
+     * (D61) — it would have shown the download as sold out. Licence keys *can*
+     * run out, so a product with those keeps counting.
+     */
+    if (product.trackStock && (await stockNeverCounted(ctx.db, product.id)) && !(await hasLicenceKeys(ctx, product.id))) {
+      await setTrackStock(ctx, product.id, false);
+    }
     return row;
   },
 });
@@ -168,6 +190,26 @@ export const detachDigitalAsset = defineAction({
       before: existing.attachment.assetId,
       after: null,
     });
+
+    /**
+     * The other half of attaching, and what makes undoing one safe: a product
+     * left with no file, no membership and no stock ever set would otherwise
+     * stay on sale and deliver nothing.
+     */
+    const { productId } = existing.attachment;
+    const [bare] = await ctx.db
+      .select({ id: products.id })
+      .from(products)
+      .where(
+        and(
+          eq(products.id, productId),
+          eq(products.trackStock, false),
+          isNull(products.grantsTierId),
+          notExists(ctx.db.select({ one: sql`1` }).from(productDigitalAssets).where(eq(productDigitalAssets.productId, productId))),
+        ),
+      )
+      .limit(1);
+    if (bare && (await stockNeverCounted(ctx.db, productId))) await setTrackStock(ctx, productId, true);
     return { detached: true, id: input.attachmentId };
   },
 });

@@ -2,6 +2,8 @@ import type { Product as SchemaProduct, WithContext } from "schema-dts";
 import { slugify, tenantBaseUrl } from "@/lib/api";
 import { productStructuredData, type OfferVariant } from "@markii/renderer/structured-data";
 import { formatPrice, formatPriceRange } from "@markii/renderer/format";
+import { labelsFor } from "@markii/renderer/i18n";
+import { publicStock, stockLine, type StockFacts } from "@markii/renderer/stock";
 import type { Category, Collection, Product, Site } from "@/lib/db";
 import { getTheme, themeDocumentStylesheet } from "@markii/renderer/themes";
 import { languagePath } from "@markii/renderer/languages";
@@ -51,6 +53,9 @@ export type Bundle = {
     stock: number;
     /** Sold past zero — buyable at any stock (`@markii/renderer/stock`). */
     continueSelling?: boolean;
+    /** The merchant's two choices about stock (D61). Absent: counted, and shown. */
+    trackStock?: boolean;
+    showStock?: boolean;
     images: string[];
   }[];
 };
@@ -97,6 +102,8 @@ export function bundleFromDb(
         sku: p.sku,
         stock: p.stock,
         continueSelling: p.continueSelling ?? false,
+        trackStock: p.trackStock,
+        showStock: p.showStock,
         images: p.images,
       })),
   };
@@ -111,6 +118,16 @@ export function bundleFromDb(
  */
 /** One definition, kept with the builder's drawing code (D53) so every surface shows the same price. */
 export { formatPrice, formatPriceRange };
+
+/** The English stock line, as the storefront words it. Empty when there is nothing to say (`@markii/renderer/stock`). */
+const stockText = (p: StockFacts) => stockLine(p, labelsFor(undefined).product);
+
+/** `agent.md`'s: a number where there is one to publish. */
+function agentStock(p: Bundle["products"][number]): string {
+  if (p.trackStock === false) return " — always available";
+  const count = publicStock(p);
+  return ` — ${count == null ? "in stock" : `stock ${count}`}${p.continueSelling ? " (orders accepted past zero)" : ""}`;
+}
 
 export function escapeHtml(s: string): string {
   return s
@@ -219,7 +236,7 @@ export function generateLlmsTxt(
     const desc = strip(p.description).slice(0, 160);
     lines.push(
       `- [${p.name}](${baseUrl}/p/${p.slug}) — ${formatPriceRange(p.priceCents, p.priceMaxCents, p.currency)}${
-        p.stock > 0 ? ` (${p.stock} in stock)` : p.continueSelling ? " (available to order)" : " (out of stock)"
+        stockText(p) ? ` (${stockText(p).toLowerCase()})` : ""
       }${desc ? ` — ${desc}` : ""}`,
     );
   }
@@ -325,7 +342,7 @@ product page. \`q\` accepts quoted phrases and \`-excluded\` words. Answers JSON
 { "query": "...", "limit": 20, "count": 1,
   "results": [ { "name": "...", "slug": "...", "url": "${baseUrl}/p/{slug}", "sku": null,
                  "description": "...", "priceMinor": 1200, "priceMaxMinor": null, "currency": "USD",
-                 "stock": 3, "inStock": true, "continueSelling": false, "category": { "name": "...", "slug": "..." },
+                 "stock": 3, "inStock": true, "continueSelling": false, "trackStock": true, "category": { "name": "...", "slug": "..." },
                  "membersOnly": false } ] }
 \`\`\`
 
@@ -334,13 +351,14 @@ cheapest variant's, with \`priceMaxMinor\` the dearest when they differ (null ot
 in this document and \`llms.txt\` follow the same rule, shown as a range. \`membersOnly\` products need a
 signed-in member of the store and cannot be bought through the x402 checkout, and neither can a
 recurring membership; your customer can buy both on the store itself. A product with variants is priced per variant — read its product page's
-JSON-LD, where each variant is an \`Offer\` at its own price.
+JSON-LD, where each variant is an \`Offer\` at its own price. \`inStock\` says whether a product can be bought;
+\`stock\` is null when the store keeps no count of it or does not publish one.
 
 ${purchaseSection}
 ## Catalog
 
 ${products
-  .map((p) => `- \`${p.slug}\` — ${p.name} — ${formatPriceRange(p.priceCents, p.priceMaxCents, p.currency)} — stock ${p.stock}${p.continueSelling ? " (orders accepted past zero)" : ""}`)
+  .map((p) => `- \`${p.slug}\` — ${p.name} — ${formatPriceRange(p.priceCents, p.priceMaxCents, p.currency)}${agentStock(p)}`)
   .join("\n")}
 `;
 }
@@ -501,7 +519,7 @@ export function generateStorefrontHtml(bundle: Bundle, baseUrl: string): string 
 ${p.images[0] ? `<img src="${escapeHtml(p.images[0])}" alt="${escapeHtml(p.name)}" loading="lazy">` : ""}
 <h2>${escapeHtml(p.name)}</h2>
 <p class="sf-price">${formatPriceRange(p.priceCents, p.priceMaxCents, p.currency)}</p>
-<p class="sf-muted">${p.stock > 0 ? `${p.stock} in stock` : p.continueSelling ? "Available to order" : "Out of stock"}</p>
+${stockText(p) ? `<p class="sf-muted">${stockText(p)}</p>` : ""}
 </a></li>`,
     )
     .join("\n");

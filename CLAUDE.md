@@ -395,6 +395,12 @@ carries `automatic_tax` and the shopper's address is written to the Stripe custo
 renewal can read a location from. A `manual`-rate store is refused with `409` rather than selling a
 membership taxed once and silently never again. Before this they were untaxed on every store.
 
+**Counting stock is the merchant's choice, and so is showing it** (D61, 2026-12-24; **migration 0064 must be
+applied first**). `products.trackStock: false` never sells out, variants included, and shows nothing about stock; a
+download or membership nobody gave a number starts that way. **Anything that refuses or displays on stock asks
+`isSellable` / `stockLine` (`@markii/renderer/stock`) or `lib/commerce/live-stock.ts`, never `stock > 0`**, and a
+public surface publishes `publicStock`, which is null for a private count.
+
 **`taxable: false` is never taxed, on either path** (D60, 2026-12-23, reversing D46). A manual rate
 applies to the taxed goods plus their share of delivery (`manualTaxBase`). The flag is the
 product's while it has no variants and each variant's once it does (`products.taxable`, migration 0063,

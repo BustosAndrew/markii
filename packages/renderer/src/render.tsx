@@ -263,8 +263,7 @@ function ProductItems({ items, ctx, showPrice }: { items: Product[]; ctx: Render
       priceCents={p.priceCents}
       priceMaxCents={p.priceMaxCents}
       currency={p.currency}
-      stock={p.stock}
-      continueSelling={p.continueSelling}
+      availability={p}
       imageUrl={p.images[0]}
       showPrice={showPrice}
       labels={labelsOf(ctx).product}

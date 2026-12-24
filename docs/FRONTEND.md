@@ -602,6 +602,18 @@ ignores it. `agent.md` and `llms.txt` now carry the card steps, so the wizard's 
   stock hold (`docs/API.md` §18.4). New refusal `paymentStillProcessing`, worded by the server; no
   client change.
 
+### 🟢 New 2026-12-24 — counting stock is optional (D61) — screens built
+
+- **Migration 0064 (`products.track_stock`, `products.show_stock`, both default `true`) must be applied before
+  this code runs.** Without it every product read fails.
+- `Product.trackStock` and `Product.showStock` are new in `lib/api/types.ts`; `createProduct` and
+  `updateProduct` send them, with variants or without. `ProductForm` has a box for each.
+- **`trackStock: false` means `stock` and `availableStock` are not to be shown.** The catalog and the low-stock
+  list say "Not counted". `InventoryLevelRow` carries `trackStock` too, and `lowStock` leaves those out.
+- **On a storefront, use `stockLine(product, labels)` and draw nothing when it is empty.** `ProductCard` takes the
+  product as `availability` in place of `stock` and `continueSelling`.
+- A variant's `available` can be `null` in the read API and in `AddToCart`: decide on `inStock`.
+
 ### 🟢 New 2026-12-23 — a product without options can be marked not taxable — screens built
 
 - Migration 0063 (`products.taxable`, default `true`) is applied.

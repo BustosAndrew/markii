@@ -119,8 +119,16 @@ export type Product = {
   stock: number;
   /** What can sell now: the variants' ledger stock summed (none below zero), else `stock`. 2026-12-12. */
   availableStock: number;
-  /** Some variant is sold past zero — buyable at any stock ("Available to order"). */
+  /** Buyable at any stock: `trackStock` is false, or some variant is sold past zero ("Available to order"). */
   continueSelling: boolean;
+  /**
+   * Whether stock is counted, variants included (D61). False: always available,
+   * and `stock` / `availableStock` are numbers nothing reads. A download or a
+   * membership whose stock was never set starts this way. 2026-12-24.
+   */
+  trackStock: boolean;
+  /** Whether shoppers see how many are left. Sold out is always said. 2026-12-24. */
+  showStock: boolean;
   /** Where stock is changed: the product's own field, or each variant's levels (`inventory.adjust`). */
   stockTrackedBy: "product" | "variants";
   downloadLimit: number | null;

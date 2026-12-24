@@ -43,7 +43,7 @@ it.each(pages)("explains $name from scratch by default and a move when asked, ke
 /** Someone who closes the old store on our say-so must know what does not come with them. */
 it.each([
   ["physical products", PhysicalProductsPage, [/doesn’t include past orders, customer accounts or subscriptions/, /If any photos couldn’t be copied/]],
-  ["digital downloads", DigitalDownloadsPage, [/can’t bring the files behind your listings/, /Past orders stay behind/, /start at zero/]],
+  ["digital downloads", DigitalDownloadsPage, [/can’t bring the files behind your listings/, /Past orders stay behind/, /usually shows as sold out/]],
   ["memberships", MembershipsPage, [/can’t import customer accounts, saved cards or subscriptions/, /Posts and pages don’t come over/]],
 ] as const)("tells someone moving %s what the import does not bring", (_name, Page, warnings) => {
   window.history.replaceState(null, "", "?store=moving");

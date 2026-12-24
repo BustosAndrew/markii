@@ -22,9 +22,16 @@ export type RenderProduct = {
   priceMaxCents?: number | null;
   currency: string;
   sku: string | null;
-  stock: number;
+  /** Null in an exported store, when Markii kept the number back (`./stock`). */
+  stock: number | null;
   /** Sold past zero (`./stock`): buyable at any stock level. Absent is `false`. */
   continueSelling?: boolean;
+  /** False: no count is kept, so it is always available. Absent is `true`. */
+  trackStock?: boolean;
+  /** False: counted, but shoppers are not told the number. Absent is `true`. */
+  showStock?: boolean;
+  /** The store's own answer (`./stock`), in an exported store. */
+  inStock?: boolean;
   images: string[];
   suggestedProductIds: number[];
 };

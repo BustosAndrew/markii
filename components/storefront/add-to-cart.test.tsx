@@ -200,3 +200,30 @@ describe("optional add-ons", () => {
     expect(screen.getByText(/Ajouter Papier cadeau/)).toBeTruthy();
   });
 });
+
+describe("stock the merchant does not count, or does not show", () => {
+  const picker = (v: { available: number | null; inStock: boolean }) =>
+    render(
+      <AddToCart
+        productId={1}
+        currency="USD"
+        basePriceMinor={2000}
+        cartHref="/cart"
+        options={[{ name: "Color", position: 0, values: ["Navy"] }]}
+        variants={[{ ...variants[0], ...v }]}
+      />,
+    );
+  const button = () => screen.getByRole<HTMLButtonElement>("button");
+
+  it("can be bought and says nothing about stock", () => {
+    picker({ available: null, inStock: true });
+    expect(button().disabled).toBe(false);
+    expect(screen.queryByText(/stock/i)).toBeNull();
+  });
+
+  it("still says sold out, and cannot be bought", () => {
+    picker({ available: 0, inStock: false });
+    expect(button().disabled).toBe(true);
+    expect(screen.getByText("Out of stock")).toBeTruthy();
+  });
+});

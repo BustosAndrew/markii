@@ -67,7 +67,7 @@ export type ProductFacts = {
   stock: number;
   /** Available-to-sell across variants, when there are any — each variant's, none below zero, summed. */
   variantStock: number | null;
-  /** Some variant is sold past zero, so the product is buyable at any stock. */
+  /** Its stock is not counted, or some variant is sold past zero: buyable at any stock. */
   continueSelling: boolean;
 };
 
@@ -203,7 +203,7 @@ export function productFindings(p: ProductFacts): RuleFinding[] {
 
   // Stock. Variant-backed products read the ledger; the rest still read the
   // legacy counter, and that difference is itself worth surfacing.
-  // A variant sold past zero is buyable at any stock, so nothing is refused at checkout.
+  // Uncounted, or sold past zero: buyable at any stock, so nothing is refused at checkout.
   const available = p.variantStock ?? p.stock;
   if (available <= 0 && !p.continueSelling) {
     findings.push({
@@ -213,7 +213,9 @@ export function productFindings(p: ProductFacts): RuleFinding[] {
       title: `"${p.name}" is listed but out of stock`,
       affectedFields: ["stock"],
       evidence: [{ field: "stock", current: String(available), expected: "greater than 0" }],
-      recommendation: "Restock it, or disable the product while it is unavailable.",
+      recommendation:
+        "Restock it, or disable the product while it is unavailable. A download or membership that " +
+        "cannot run out can stop counting stock instead: untick Keep count of stock on the product.",
       expectedImpact:
         "An agent can find and attempt to buy this, then be refused at checkout — a worse " +
         "outcome than not listing it.",

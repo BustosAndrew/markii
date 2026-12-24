@@ -56,7 +56,7 @@ export const POST = orgHandler(async (_req, { orgId }) => {
            * A product sold past zero still reports "out of stock" at zero: Google's
            * "backorder" requires an availability date, which Markii does not have.
            */
-          availability: p.stock > 0 ? "in stock" : "out of stock",
+          availability: !p.trackStock || p.stock > 0 ? "in stock" : "out of stock",
           condition: "new",
           price: { value: decimalMinor(p.priceCents, p.currency), currency: p.currency },
         },

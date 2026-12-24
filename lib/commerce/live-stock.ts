@@ -1,5 +1,6 @@
-import { inArray, sql } from "drizzle-orm";
-import { db, inventoryLedger, products, variants, type Product } from "../db";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
+import { publicStock } from "@markii/renderer/stock";
+import { db, inventoryLedger, orderLines, products, variants, type DbHandle, type Product } from "../db";
 
 /**
  * A product's stock as the storefront shows it.
@@ -62,20 +63,22 @@ export function liveStockByProduct(rows: VariantStockRow[]): Map<number, LiveSto
 
 /**
  * Overlays live stock — and a variant product's price range — on product rows.
- * A product with no variants is left as it is.
+ * A product with no variants is left as it is. One whose stock is not counted
+ * (`trackStock: false`, D61) is never refused, which is what `continueSelling` says.
  */
-export function applyLiveStock<P extends { id: number; stock: number; priceCents?: number }>(
+export function applyLiveStock<P extends { id: number; stock: number; priceCents?: number; trackStock?: boolean }>(
   rows: P[],
   live: Map<number, LiveStock>,
 ): WithLiveStock<P>[] {
   return rows.map((p) => {
     const l = live.get(p.id);
-    if (!l) return { ...p, continueSelling: false, priceMaxCents: null };
+    const uncounted = p.trackStock === false;
+    if (!l) return { ...p, continueSelling: uncounted, priceMaxCents: null };
     const priced = l.minPriceMinor != null && l.maxPriceMinor != null;
     return {
       ...p,
       stock: l.stock,
-      continueSelling: l.continueSelling,
+      continueSelling: uncounted || l.continueSelling,
       ...(priced && "priceCents" in p ? { priceCents: l.minPriceMinor } : {}),
       priceMaxCents: priced && l.maxPriceMinor! > l.minPriceMinor! ? l.maxPriceMinor : null,
     };
@@ -115,10 +118,16 @@ export const liveStockSql = sql<number>`coalesce((
   ) as per_variant
 ), ${products.stock})::int`;
 
-/** Some variant is sold past zero — `continueSelling`, as SQL. */
-export const continueSellingSql = sql<boolean>`exists (
+/**
+ * Stock as an automated collection's rule compares it. A product with no count
+ * has enough of it: "stock more than 0" includes it, "stock less than 5" does not.
+ */
+export const ruleStockSql = sql<number>`(case when ${products.trackStock} then ${liveStockSql} else 2147483647 end)`;
+
+/** Not counted, or some variant is sold past zero — `continueSelling`, as SQL. */
+export const continueSellingSql = sql<boolean>`(not ${products.trackStock} or exists (
   select 1 from ${variants} where ${variants.productId} = ${products.id} and ${variants.inventoryPolicy} = 'continue'
-)`;
+))`;
 
 /** Buyable (`stock > 0 || continueSelling`), as SQL. */
 export const sellableSql = sql<boolean>`(${liveStockSql} > 0 or ${continueSellingSql})`;
@@ -129,6 +138,47 @@ export async function liveStockFor(productIds: number[]): Promise<Map<number, Li
 }
 
 /** Product rows with their stock read from the ledger where they have variants. */
-export async function withLiveStock<P extends { id: number; stock: number }>(rows: P[]): Promise<WithLiveStock<P>[]> {
+export async function withLiveStock<P extends { id: number; stock: number; trackStock?: boolean }>(rows: P[]): Promise<WithLiveStock<P>[]> {
   return applyLiveStock(rows, await liveStockFor(rows.map((p) => p.id)));
+}
+
+/** A variant's stock as a store may publish it: the picker, and the read API (§23). */
+export function variantStockJson(
+  product: Pick<Product, "trackStock" | "showStock">,
+  variant: { inventoryPolicy: "deny" | "continue" },
+  available: number,
+): { available: number | null; continueSelling: boolean; inStock: boolean } {
+  const continueSelling = !product.trackStock || variant.inventoryPolicy === "continue";
+  return {
+    available: publicStock({ stock: available, trackStock: product.trackStock, showStock: product.showStock }),
+    continueSelling,
+    inStock: available > 0 || continueSelling,
+  };
+}
+
+/**
+ * Whether nobody has ever put a number on this product: no stock, no stock
+ * movements, no sales. **Only then does becoming a download or a membership stop
+ * its count by itself** (D61). A record that comes with a download, or an ebook
+ * that sold out its hundred copies, was counted on purpose and stays counted.
+ */
+export async function stockNeverCounted(handle: DbHandle, productId: number): Promise<boolean> {
+  const [row] = await handle
+    .select({ id: products.id })
+    .from(products)
+    .where(
+      and(
+        eq(products.id, productId),
+        eq(products.stock, 0),
+        notExists(
+          handle
+            .select({ one: sql`1` })
+            .from(inventoryLedger)
+            .innerJoin(variants, eq(variants.id, inventoryLedger.variantId))
+            .where(eq(variants.productId, productId)),
+        ),
+        notExists(handle.select({ one: sql`1` }).from(orderLines).where(eq(orderLines.productId, productId))),
+      ),
+    );
+  return row !== undefined;
 }

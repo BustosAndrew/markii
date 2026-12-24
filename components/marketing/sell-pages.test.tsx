@@ -40,12 +40,12 @@ it("says what each kind of store does not include", () => {
   cleanup();
   render(<DigitalDownloadsPage />);
   expect(screen.getByText(/can’t stop someone passing on a file/)).toBeTruthy();
-  // Stock is checked for files and memberships as well; at zero, nobody can buy one.
-  expect(screen.getByText(/shoppers see it as sold out/)).toBeTruthy();
+  // Counting stock is the merchant's choice for a file or a membership (D61).
+  expect(screen.getByText(/Files never sell out unless you want them to/)).toBeTruthy();
   cleanup();
   render(<MembershipsPage />);
   expect(screen.getByText(/you’ll need Stripe Tax/)).toBeTruthy();
-  expect(screen.getByText(/shoppers see it as sold out/)).toBeTruthy();
+  expect(screen.getByText(/Memberships never sell out unless you want them to/)).toBeTruthy();
 });
 
 it("shows a visitor how to join and only a member the lesson", () => {

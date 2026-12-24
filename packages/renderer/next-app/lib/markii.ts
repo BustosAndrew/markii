@@ -77,9 +77,13 @@ type ProductJson = {
   /** The dearest variant's price when variants differ. Absent from a Markii that predates it — one price. */
   priceMaxMinor?: number | null;
   currency: string;
-  stock: number;
+  /** Null: the store keeps no count of it, or keeps the count to itself. `inStock` says whether it can be bought. */
+  stock: number | null;
+  inStock?: boolean;
   /** Sold past zero: buyable at any stock. Absent from a Markii that predates it — read as false. */
   continueSelling?: boolean;
+  /** False: nothing is counted, so there is no stock line to show. Absent from a Markii that predates it. */
+  trackStock?: boolean;
   images: string[];
   categoryId: number | null;
   suggestedProductIds: number[];
@@ -107,7 +111,7 @@ export type ProductDetailJson = ProductJson & {
    * `continueSelling`: the merchant sells it past zero, so it can be bought whatever `available` says.
    * Absent from a Markii that predates it — read as false, which is what that Markii's own page showed.
    */
-  variants: { id: number; title: string; optionValues: Record<string, string>; priceMinor: number; available: number; continueSelling?: boolean }[];
+  variants: { id: number; title: string; optionValues: Record<string, string>; priceMinor: number; available: number | null; continueSelling?: boolean; inStock?: boolean }[];
   /**
    * Charged with every unit, chosen or not — show them beside the buy button.
    * Absent from a Markii that predates it, which still charged them.
@@ -132,6 +136,8 @@ export function toRenderProduct(p: ProductJson): RenderProduct {
     sku: p.sku,
     stock: p.stock,
     continueSelling: p.continueSelling === true,
+    trackStock: p.trackStock,
+    inStock: p.inStock,
     images: p.images,
     suggestedProductIds: p.suggestedProductIds,
   };

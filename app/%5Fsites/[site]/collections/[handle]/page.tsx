@@ -114,8 +114,7 @@ export default async function CollectionPage({ params }: Props) {
                 priceCents={p.priceCents}
                 priceMaxCents={p.priceMaxCents}
                 currency={p.currency}
-                stock={p.stock}
-                continueSelling={p.continueSelling}
+                availability={p}
                 imageUrl={p.images[0]}
               />
             ))}

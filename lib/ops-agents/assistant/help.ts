@@ -163,6 +163,8 @@ Abandoned-cart reminders are off by default and switched on per store — one re
       summary: "Adding products, variants and stock, collections, categories, and imports.",
       body: `Products can have options and variants (size, colour), each with its own price, SKU and stock. Stock is tracked per location as a ledger, so every change has a reason and can be reversed. Once a product has variants, its stock is the variants' added together — change it in each variant's Adjust stock, not on the product. A variant set to keep selling at zero stays buyable and shows as "Available to order" in the store; automated collections with a stock rule, the catalog list and its In stock filter all use the same numbers the store shows.
 
+Counting stock is a choice, made on the product with Keep count of stock. Untick it and the product never sells out and says nothing about stock; its variants, if it has any, never run out either. While it is counted, Show shoppers how many are left decides whether the store displays the number. With that off, shoppers see only when it is sold out, or how many are left if they ask for more than you have. In an automated collection's stock rule, a product that is not counted is treated as having plenty.
+
 A product can sell other products as add-ons, set on the product itself. A required add-on is charged with every unit and shown on the product page beside Add to cart; an optional one is a checkbox there, charged only when the shopper ticks it, and the shopper can tick or untick it again in the cart until they open payment, which fixes the total (Change cart goes back). A members-only product is never offered as an optional add-on; as a required one, it stops shoppers without that membership from checking out. What an add-on delivers (a download, a licence key, a membership) arrives with the order and is withdrawn when the item it was bought with is refunded. An add-on has its own stock: a sold-out optional one is not offered, and a sold-out required one stops the item from being bought. A membership that renews automatically is never sold as an add-on. When an add-on comes in options such as sizes, the shopper picks one on the product page or in the cart, and pays that option's price; its own stock is counted. Checkout waits until one is picked.
 
 Categories organise a store's catalog; collections are curated (manual) or rule-based groups that appear on the storefront once published.
@@ -170,7 +172,7 @@ Categories organise a store's catalog; collections are curated (manual) or rule-
 You can import a catalog from a CSV file, a Shopify or WooCommerce store, or a site's product pages — when creating a store or from the Catalog page. What an import brings across:
 - Shopify products keep all their variants (sizes, colours) with their own prices and SKUs. Option combinations the original store never sold are created too, with no stock.
 - WooCommerce products keep their variations too, up to 500 variations per import. A product whose variations cannot all be read — or that uses WooCommerce's "any" option value — comes in as the base product, and the import names it.
-- Stock counts usually are not published by the source store, so those products come in at 0 and cannot be bought until you set the real quantity. The import tells you which ones.
+- Stock counts usually are not published by the source store, so those products come in at 0 and cannot be bought until you set the real quantity or attach the file they deliver. The import tells you which ones.
 - Product photos are copied to Markii, so they keep working after the old store closes. A photo that cannot be copied (over 5 MB, or not a PNG, JPG or WebP) keeps loading from the old store, and the import names the product so you can upload it yourself.
 - Prices keep the source store's currency, including currencies without decimal places such as yen. A price more precise than its currency allows is not rounded; that product is listed as not imported.
 - Up to 1,000 products per store import; for more, use a CSV export.
@@ -190,6 +192,8 @@ The Catalog agent can review your catalog and propose fixes — descriptions, pr
       summary: "Selling downloads and licence keys.",
       body: `Attach files or licence keys to a product and it becomes digital: buyers get a download link by email after paying, and nothing ships.
 
+A download does not need a stock count. When you attach a file to a product whose stock was never set and that has never sold, Markii stops counting its stock, so it can be bought straight away. To sell a limited number, tick Keep count of stock on the product and enter it. A product that already has a stock number, or licence keys, keeps its count when you attach a file.
+
 Files are stored privately and each download link is signed, limited, and throttled, so download limits mean something. You can reissue or revoke a buyer's access from the order. A refund revokes access too.
 
 Licence keys are loaded on the product's page, under Licence keys, one per line. They are keys your own system issued — Markii never generates them. Each unit sold takes one and a refund puts it back. Keys cannot be removed once added. If a product runs out it still sells, but the buyer gets no key: the order's timeline says so, and you send that key yourself, because keys added later go to new orders only.`,
@@ -202,6 +206,8 @@ Licence keys are loaded on the product's page, under Licence keys, one per line.
       body: `Membership tiers gate products, blog posts and website pages. Buying a product that grants a tier gives the shopper that membership, for as many periods as they buy; a refund takes back the unused time that order added, and ends the membership if nothing else is left. Revoking a membership, or deleting its tier, customer or store, also cancels a recurring one so the shopper is not charged again; payments already made are not refunded automatically.
 
 A members-only post or page shows everyone else its title, cover and your excerpt, with links to the products that grant the tier — never its content. Give a members-only post an excerpt, because it is all non-members see. A page's access is set under Who can read this on the Pages tab of the design editor and goes live when you publish; a post's is set on the post under Who can read this and is live when saved. A tier that still gates a post or page cannot be deleted.
+
+A new membership product has no stock count unless you give it one: tick Keep count of stock on the product to sell a limited number of places.
 
 A membership product can renew monthly or yearly. Renewals are a subscription on your Stripe account, so the shopper pays you directly; shoppers must sign in to buy one, and can cancel their own renewal (access runs to the end of what they paid for). Recurring memberships require Stripe Tax on the store.`,
       links: [{ label: "Memberships", href: "/dashboard/memberships" }],

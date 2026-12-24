@@ -1,5 +1,6 @@
 import { formatPrice } from "@markii/renderer/format";
 import { fill, type StoreLabels } from "@markii/renderer/i18n";
+import { isSellable } from "@markii/renderer/stock";
 import { languagePrefix } from "../lib/language";
 import type { AddOnJson, ProductDetailJson } from "../lib/markii";
 
@@ -28,10 +29,10 @@ export function BuyForm({
   /** The page language's `Intl` locale, for the add-on prices. */
   locale?: string;
 }) {
-  // A variant the merchant sells past zero can be bought at any stock level — the cart accepts it.
-  const canSell = (v: ProductDetailJson["variants"][number]) => v.available > 0 || v.continueSelling === true;
+  // What the cart accepts, whether or not the store tells us how many are left.
+  const canSell = (v: ProductDetailJson["variants"][number]) => isSellable({ ...v, stock: v.available });
   const sellable = product.variants.length > 0 ? product.variants.filter(canSell) : null;
-  const soldOut = sellable ? sellable.length === 0 : product.stock <= 0;
+  const soldOut = sellable ? sellable.length === 0 : !isSellable(product);
   // One option names the choice ("Couleur"); several are a combination, under a plain "Option".
   const optionLabel = product.options.length === 1 ? (product.options[0].label ?? product.options[0].name) : labels.product.option;
   const addOnOptions = (a: AddOnJson, name: string) =>

@@ -31,6 +31,7 @@ export const GET = orgHandler(async (req, { orgId }) => {
       sku: variants.sku,
       inventoryPolicy: variants.inventoryPolicy,
       productName: products.name,
+      trackStock: products.trackStock,
     })
     .from(variants)
     .innerJoin(products, eq(products.id, variants.productId))
@@ -54,6 +55,7 @@ export const GET = orgHandler(async (req, { orgId }) => {
       title: r.title,
       sku: r.sku,
       inventoryPolicy: r.inventoryPolicy,
+      trackStock: r.trackStock,
       levels: scoped,
       totalAvailable: scoped.reduce((n, l) => n + l.available, 0),
       totalCommitted: scoped.reduce((n, l) => n + l.committed, 0),
@@ -62,7 +64,8 @@ export const GET = orgHandler(async (req, { orgId }) => {
 
   // Applied after summing, because "low stock" is a property of the total across
   // locations, not of any single ledger row.
-  if (lowStock != null) items = items.filter((i) => i.totalAvailable <= lowStock);
+  // Stock that is not counted cannot run low.
+  if (lowStock != null) items = items.filter((i) => i.trackStock && i.totalAvailable <= lowStock);
 
   return NextResponse.json({ items, page, limit });
 });

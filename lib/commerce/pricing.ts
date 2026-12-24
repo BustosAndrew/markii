@@ -370,10 +370,11 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
         };
       });
 
-    const stock = variant ? await availableToSell(variant.id, cart.id) : product.stock;
-    const policy = variant?.inventoryPolicy ?? "deny";
-    if (policy === "deny" && stock < line.quantity) {
-      issues.push({ code: "insufficient_stock", available: stock, requested: line.quantity });
+    if (product.trackStock && variant?.inventoryPolicy !== "continue") {
+      const stock = variant ? await availableToSell(variant.id, cart.id) : product.stock;
+      if (stock < line.quantity) {
+        issues.push({ code: "insufficient_stock", available: stock, requested: line.quantity });
+      }
     }
 
     priced.push({

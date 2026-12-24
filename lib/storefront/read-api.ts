@@ -6,7 +6,7 @@ import { languageInfo } from "@markii/renderer/languages";
 import type { ThemePackage } from "@markii/renderer/theme-package";
 import type { SiteData } from "@/lib/storefront";
 import type { StorefrontProduct } from "@/lib/commerce/live-stock";
-import { isSellable } from "@markii/renderer/stock";
+import { isSellable, publicStock } from "@markii/renderer/stock";
 
 /**
  * The storefront read API (D53) — what a headless storefront, an exported
@@ -74,14 +74,19 @@ export type StorefrontProductJson = {
   /** The dearest variant's price when they differ; null otherwise. Show the two as a range. */
   priceMaxMinor: number | null;
   currency: string;
-  stock: number;
   /**
-   * Buyable: `stock > 0 || continueSelling`. `stock` is the ledger's for a
-   * product with variants (summed, never below zero per variant).
+   * The ledger's for a product with variants (summed, never below zero per
+   * variant). **Null when there is no number to show** (D61): `trackStock` is
+   * false, or the merchant keeps the count private. Read `inStock`, not this, to
+   * decide whether it can be bought.
    */
+  stock: number | null;
+  /** Buyable. What the cart answers, whatever `stock` says. */
   inStock: boolean;
-  /** Some variant is sold past zero, so the product is buyable at any stock — "Available to order". */
+  /** Buyable at any stock: nothing is counted, or some variant is sold past zero ("Available to order"). */
   continueSelling: boolean;
+  /** False: no count is kept — most downloads and memberships. Always available; say nothing about stock. */
+  trackStock: boolean;
   images: string[];
   categoryId: number | null;
   /** Enabled ones only — a disabled product is not on the storefront to suggest. */
@@ -104,12 +109,14 @@ export type StorefrontVariantJson = {
   title: string;
   optionValues: Record<string, string>;
   priceMinor: number;
-  /** Sellable now, summed across locations — what the product page's picker shows. */
-  available: number;
+  /** Sellable now, summed across locations — what the product page's picker shows. Null as `stock` is. */
+  available: number | null;
+  /** It can be added to a cart. Decide on this. */
+  inStock: boolean;
   /**
    * The merchant sells this variant past zero (inventory policy `continue`):
-   * it can be added to a cart however low `available` is. Sellable is
-   * `available > 0 || continueSelling` — exactly what the cart accepts.
+   * it can be added to a cart however low `available` is. Also true when the
+   * product's stock is not counted.
    */
   continueSelling: boolean;
 };
@@ -228,9 +235,10 @@ export function productJson(data: Pick<SiteData, "baseUrl" | "prods">, p: Storef
     priceMinor: p.priceCents,
     priceMaxMinor: p.priceMaxCents,
     currency: p.currency,
-    stock: p.stock,
+    stock: publicStock(p),
     inStock: isSellable(p),
     continueSelling: p.continueSelling,
+    trackStock: p.trackStock,
     images: p.images ?? [],
     categoryId: p.categoryId ?? null,
     suggestedProductIds: (p.suggestedProductIds ?? []).filter((id) => enabledIds.has(id)),

@@ -8,6 +8,7 @@ import { addToCartLabels } from "@/components/storefront/island-labels";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
+import { variantStockJson } from "@/lib/commerce/live-stock";
 import { levelsForVariants } from "@/lib/commerce/queries";
 import { membershipGateFor } from "@/lib/commerce/memberships";
 import { db, productOptions, variants } from "@/lib/db";
@@ -159,8 +160,8 @@ export default async function ProductPage({ params }: Props) {
       title: v.title,
       optionValues: v.optionValues,
       priceMinor: v.priceMinor,
-      available: availableOf(v.id),
-      continueSelling: v.inventoryPolicy === "continue",
+      // Island props are readable in the page source, so a private count is not among them.
+      ...variantStockJson(dbProduct, v, availableOf(v.id)),
     })),
   };
   /**
@@ -251,8 +252,7 @@ export default async function ProductPage({ params }: Props) {
                 {formatPriceRange(product.priceCents, product.priceMaxCents, product.currency, data.locale)}
               </strong>
               <span className="sf-muted">
-                {" — "}
-                {stockLine(product, data.labels.product)}
+                {stockLine(product, data.labels.product) ? ` — ${stockLine(product, data.labels.product)}` : ""}
                 {product.sku ? ` — SKU ${product.sku}` : ""}
               </span>
             </p>

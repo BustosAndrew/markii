@@ -162,7 +162,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
         const live = liveStockByProduct(
           vs.map((v) => ({ productId: p.id, inventoryPolicy: v.inventoryPolicy, available: levelByVariant.get(v.id) ?? 0 })),
         ).get(p.id);
-        return { variantStock: live ? live.stock : null, continueSelling: live?.continueSelling ?? false };
+        return { variantStock: live ? live.stock : null, continueSelling: !p.trackStock || (live?.continueSelling ?? false) };
       })(),
     };
   });

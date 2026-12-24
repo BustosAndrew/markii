@@ -48,7 +48,7 @@ const movingStore: Step[] = [
       <MovingListVisual
         caption={`Example move · ${store}`}
         comes={["Names and descriptions", "Prices", "Photos"]}
-        again={["The files you sell", "Unused license keys", "Stock counts"]}
+        again={["The files you sell", "Unused license keys", "Download limits"]}
       />
     ),
     body: "Paste your Shopify or WooCommerce store address, or upload a CSV, then review the listings before saving. The import reads what any shopper can see, so it can’t bring the files behind your listings.",
@@ -58,7 +58,7 @@ const movingStore: Step[] = [
   {
     title: "Upload each file again",
     visual: <FileProductVisual />,
-    body: "Attach the original file to each listing. Then give the listing a stock count, because imported products usually start at zero and show as sold out until you do.",
+    body: "Attach the original file to each listing. Until you do, an imported listing usually shows as sold out, so nobody can pay for a file that isn’t there.",
     link: "File delivery",
     href: "/features#digital",
   },
@@ -114,12 +114,12 @@ export default function DigitalDownloadsPage() {
           ["License keys", "Selling software? Paste in the keys your own system made. Each sale hands out one."],
           ["An extra with something you ship", "Offer a sewing pattern beside the fabric. The fabric ships and the pattern arrives by email."],
           ["Only for members", "Keep a file for people who hold one of your memberships."],
+          ["A limited number", "Files never sell out unless you want them to. Set how many you’ll sell, and choose whether shoppers see how many are left."],
         ],
       }}
       limits={{
         title: "Before you start",
         facts: [
-          ["Files have a stock count too", "Give each one a number above zero, or shoppers see it as sold out. Raise it whenever you like."],
           ["Saved copies can be shared", "Limits apply to the link. Markii can’t stop someone passing on a file they’ve already saved."],
           ["Video needs a video service", "Markii doesn’t stream video. Host it on YouTube or Vimeo and add it to a page."],
           ["Keep license keys topped up", "If you run out, the product still sells but the buyer gets no key. The order tells you, and you send that one yourself."],

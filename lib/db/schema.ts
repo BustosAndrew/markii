@@ -277,6 +277,14 @@ export const products = pgTable(
      * its own `taxable`, and new ones start from this (migration 0063, D60).
      */
     taxable: boolean("taxable").notNull().default(true),
+    /**
+     * Whether stock is counted, variants included (migration 0064, D61). False:
+     * always available, nothing to run out of — what a download or a membership
+     * starts as. Read it through `lib/commerce/live-stock.ts`.
+     */
+    trackStock: boolean("track_stock").notNull().default(true),
+    /** Whether shoppers see how many are left. Sold out is said either way. */
+    showStock: boolean("show_stock").notNull().default(true),
     suggestedProductIds: jsonb("suggested_product_ids").$type<number[]>().notNull().default([]),
     addOns: jsonb("add_ons").$type<AddOn[]>().notNull().default([]),
     /**

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, ilike, lt, or, type SQL, type SQLWrapper } from "drizzle-orm";
 import { products, type Collection, type CollectionRule } from "../db";
-import { liveStockSql } from "./live-stock";
+import { ruleStockSql } from "./live-stock";
 
 /**
  * Automated-collection rule evaluation (§18.2).
@@ -24,12 +24,13 @@ export const UNSUPPORTED_RULE_FIELDS = ["tag", "vendor", "type"] as const;
  * the storefront's number** (`lib/commerce/live-stock.ts`): the ledger's for a
  * product with variants, never the legacy counter variant stock does not move —
  * or an "In stock" collection would show a sold-out product and hide a restocked
- * one. It stays a number: a variant sold past zero still has stock 0 here.
+ * one. It stays a number: a variant sold past zero still has stock 0 here, and a
+ * product with no count (D61) more than any rule asks for.
  */
 const COLUMN = {
   title: products.name,
   price: products.priceCents,
-  stock: liveStockSql,
+  stock: ruleStockSql,
   sku: products.sku,
 } as const;
 

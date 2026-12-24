@@ -632,6 +632,23 @@ zero, else `stock`), **`continueSelling`** (some variant sold past zero) and **`
 so a form that saves every field keeps working. Variant stock moves with `inventory.adjust`.
 **`taxable`** follows the same rule (2026-12-23, §18.6): the product's own until it has variants, then theirs.
 
+**Counting stock is optional, and so is showing the count (2026-12-24, D61, migration 0064).** `POST` and
+`PATCH` take two booleans, both on every Product:
+
+- **`trackStock: false`** — nothing is counted, variants included. The product never sells out: no cart
+  issue, no hold, no stock location needed, nothing taken out by a sale or put back by a refund, and
+  `continueSelling` is `true`. `stock` keeps its number and nothing reads it. It can be changed on a product
+  with variants, unlike `stock`.
+- **`showStock: false`** — counted as usual, but shoppers are not told how many are left. Sold out is still
+  said, and a cart asking for more than there is still answers with how many there are.
+
+**A download or a membership starts uncounted.** `trackStock` left out of a `POST` is `false` when
+`grantsTierId` is set and `stock` is not, else `true`. On an existing product, being given a tier or its first
+file (`delivery.attachAsset`) turns it off **only if nobody ever put a number on it**: no stock, no stock
+movements, no sales. A product that sold out keeps its count, and so does one with licence keys, which can run
+out. Detaching the last file from a never-counted product turns it back on, so an undo cannot leave one on
+sale that delivers nothing. Existing products were not changed by the migration.
+
 The inventory page is this endpoint with no `siteId` filter; per-site product tabs pass `siteId`.
 
 ### `POST /api/products`
@@ -666,7 +683,7 @@ Also removes it from other products' `suggestedProductIds`/`addOns`. → `{ "del
 
 ### `POST /api/products/:idOrSlug/duplicate`
 Optional body: `{ "siteId": 2, "categoryId": 8 }`. Slug gets `-copy` suffix, SKU cleared,
-stock copied. → `201` **Product**.
+stock and the two stock settings copied. → `201` **Product**.
 
 ### `POST /api/uploads`
 Image upload for the product form. `multipart/form-data` with field `file` (png/jpg/webp,
@@ -2434,7 +2451,7 @@ it, and so does the Agent Ops undo path.
 > column, so rules on those fields are **rejected with an explanatory error** rather than accepted
 > and silently matching nothing. Supported today: `title`, `price`, `stock`, `sku`. **`stock` is the
 > storefront's number** (2026-12-12): the variants' ledger stock for a product with variants, not the
-> stored counter they never move — so `stock gt 0` drops a sold-out product and picks up a restocked one
+> stored counter they never move, and a product that is not counted (`trackStock: false`) has more than any rule asks for — so `stock gt 0` drops a sold-out product and picks up a restocked one
 > with no edit. A variant sold past zero still counts as 0 there. Numeric fields
 > take `eq`/`gt`/`lt`; text fields take `eq`/`contains`/`starts_with` — a mismatched pair is also
 > refused. The other three become available when the product model grows those fields.
@@ -4107,11 +4124,11 @@ store); its `design` carries translated document text, members-only trees still 
 |---|---|
 | `GET /api/store` | `{ store: { name, slug, url, themeId, agentDiscovery, purchasesEnabled, rails: { stripe, x402 } }, categories[], collections[], design }` — `design` is the **published** theme package (§19, `format: "markii.theme"`) with `savedBlocks: []` and no head code, or `null` when nothing is published (render the fixed layout) |
 | `GET /api/products?limit=&offset=` | `{ total, limit, offset, next, products[] }` — enabled, oldest first; `limit` default 50, max 250, a bad value clamps rather than 400s |
-| `GET /api/products/{slug}` | the product plus `options[]` and `variants[] { id, title, optionValues, priceMinor, available, continueSelling }` — the product page's own reads, plus **`requiredAddOns[] { productId, slug, name, priceMinor }`**
+| `GET /api/products/{slug}` | the product plus `options[]` and `variants[] { id, title, optionValues, priceMinor, available, inStock, continueSelling }` — the product page's own reads, plus **`requiredAddOns[] { productId, slug, name, priceMinor }`**
 (2026-12-14) — add-ons the cart adds to every unit whether chosen or not, so one costs `priceMinor` (or
 the variant's) **plus each of these**; show them beside the buy button. `name` is in the request's
 language. **`optionalAddOns[]`** (same shape, 2026-12-17) are on offer: send the chosen ids as
-`addOnIds` when adding to a cart (§18.4). **A variant is sellable when `available > 0 || continueSelling`** (2026-12-08): `continueSelling` is the merchant's `continue` inventory policy, which the cart has always honoured past zero while the storefront's picker called the variant out of stock; `404` for unknown or disabled |
+`addOnIds` when adding to a cart (§18.4). **A variant is sellable when `inStock`** (2026-12-24; it was `available > 0 || continueSelling`, which is wrong for a private count): `continueSelling` is the merchant's `continue` inventory policy, which the cart has always honoured past zero while the storefront's picker called the variant out of stock; `404` for unknown or disabled |
 | `GET /api/collections/{handle}?limit=` | `{ collection, products[] }` in the merchant's order, rules evaluated, enabled only; `404` unless published |
 | `GET /api/forms/{handle}` | `{ handle, name, fields[], submitLabel, successMessage, url, submitUrl }` — what the form's page shows; **never `notifyEmail`**. `404` for an unknown form. Post to `submitUrl` (§19 "Storefront forms") |
 | `GET /api/blog/posts?page=&limit=` | `{ posts[], page, pages, total }` — **live** posts, newest first, as `/blog` lists them; `limit` default 20, max 50, a bad value clamps; a `page` past the last is an empty list with the real `pages`. Added 2026-11-25 |
@@ -4119,13 +4136,16 @@ language. **`optionalAddOns[]`** (same shape, 2026-12-17) are on offer: send the
 | `GET /api/pages/{handle}` | 2026-11-26. One published builder page: `{ handle, title, seo, url, membersOnly, requiresTierId, locked, gate, tree }`. For a members-only page `tree` is `null` and `locked: true` unless the caller holds the tier (as above), `private, no-store`. `404` for no such published page |
 
 A product is `{ id, slug, name, url, description, summary, sku, priceMinor, priceMaxMinor, currency, stock,
-inStock, continueSelling, images, categoryId, suggestedProductIds, membersOnly, requiresTierId }`; the single-product
+inStock, continueSelling, trackStock, images, categoryId, suggestedProductIds, membersOnly, requiresTierId }`; the single-product
 route adds `requiresTier: { id, name } | null`. **Stock is the ledger's for a product with variants**
 (2026-12-09, `lib/commerce/live-stock.ts`) — each variant's available-to-sell, summed, none below zero —
 because the legacy `products.stock` counter is never moved by variant stock and had every storefront surface,
 JSON-LD and Google sync included, reading a stale number. `continueSelling` is any variant sold past zero;
-**`inStock` is `stock > 0 || continueSelling`**, the same rule as the cart. `/api/search` results carry the
-same three fields. Pages say "Available to order" and the JSON-LD says `BackOrder` for such a product at zero
+**`inStock` is what the cart will answer, and the only field to decide on** (2026-12-24, D61): `stock`, and a
+variant's `available`, are **`null`** when the product is not counted (`trackStock: false`) or has stock the
+merchant keeps private. **A store exported before that date reads `stock` as a number and shows a private count
+as sold out: export it again before turning the display off.** `/api/search` results carry the
+same four fields. Pages say "Available to order" and the JSON-LD says `BackOrder` for such a product at zero
 (`@markii/renderer/stock`); Google sync still says out of stock there, because Google's backorder needs a date.
 **Price follows the same rule (2026-12-13):** a product with variants is priced at its **cheapest variant's**
 `priceMinor`, with **`priceMaxMinor`** its dearest when they differ (else `null`, as for a product without

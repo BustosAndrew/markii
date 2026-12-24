@@ -200,7 +200,7 @@ export async function serializeProducts(list: Product[]) {
        * product has variants nothing reads it, so screens show this instead.
        */
       availableStock: l?.stock ?? p.stock,
-      continueSelling: l?.continueSelling ?? false,
+      continueSelling: !p.trackStock || (l?.continueSelling ?? false),
       stockTrackedBy: l ? ("variants" as const) : ("product" as const),
       site: site ? siteRef(site) : null,
       category: cat ? categoryRef(cat) : null,

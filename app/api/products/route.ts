@@ -88,7 +88,12 @@ export const POST = orgHandler(async (req, { orgId }) => {
 
   const [row] = await db
     .insert(products)
-    .values({ ...input, slug })
+    .values({
+      ...input,
+      slug,
+      // A membership has nothing to run out of, unless the merchant gave it a number (D61).
+      trackStock: input.trackStock ?? !(input.grantsTierId != null && !input.stock),
+    })
     .returning();
   return NextResponse.json(await serializeProductDetail(row), { status: 201 });
 }, { permission: "catalog.write" });

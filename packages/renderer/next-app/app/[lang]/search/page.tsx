@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: store ? labelsOf(store.store).search.title : "Search", robots: { index: false } };
 }
 
-type Result = { name: string; slug: string; priceMinor: number; priceMaxMinor?: number | null; currency: string; stock: number; continueSelling?: boolean; membersOnly: boolean };
+type Result = { name: string; slug: string; priceMinor: number; priceMaxMinor?: number | null; currency: string; stock: number | null; inStock?: boolean; trackStock?: boolean; continueSelling?: boolean; membersOnly: boolean };
 
 /**
  * Search, answered by the store's own `/api/search` in the page's language —
@@ -57,8 +57,7 @@ export default async function SearchRoute({ params, searchParams }: Props) {
                 <span>
                   <strong className="sf-price">{formatPriceRange(p.priceMinor, p.priceMaxMinor, p.currency, locale)}</strong>
                   <span className="sf-muted">
-                    {" "}
-                    — {stockLine(p, labels.product)}
+                    {stockLine(p, labels.product) ? ` — ${stockLine(p, labels.product)}` : ""}
                     {p.membersOnly ? ` — ${labels.members.membersOnly}` : ""}
                   </span>
                 </span>
