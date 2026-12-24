@@ -52,8 +52,8 @@ that reaches an accountant. It also refuses §13's speculative filters (`channel
 `exception`, `paymentRail`, `paymentStatus`) **by name**: those have no columns, and an ignored
 filter returns everything, which reads as a match.
 
-**§18.8 digital delivery landed** — the D5 beachhead, and with it Supabase Storage
-(`lib/storage/`, §0 task 8). A paid order issues `download_grants` inside the completion
+**§18.8 digital delivery landed** — the D5 beachhead, and with it file storage
+(`lib/storage/`, on Vercel Blob since D62). A paid order issues `download_grants` inside the completion
 transaction; `/_sites/:site/download/:token` authorises, meters, and **302s to a five-minute signed
 URL** rather than serving bytes, because G5 forbids proxying. Licence keys come from a
 merchant-supplied pool — Markii never generates one — and a refund revokes the downloads and
@@ -71,10 +71,10 @@ paragraph said "all `503`" until 2026-09-13, long after §17 went live). **Conte
 gating followed on 2026-11-26** (posts and pages, §18.9). **Stripe Tax landed 2026-08-17** — every call carries `Stripe-Account`, because the merchant
 is the seller of record and their registrations decide what is owed (§18.6).
 
-**Storage buckets are not in the migration chain.** Supabase creates them through its Storage API,
-not DDL, so a fresh environment has none and uploads fail until `pnpm storage:init` runs. It is
-idempotent, and it fails loudly if `digital-assets` is ever public — which would make every download
-limit in §18.8 decoration.
+**The two file stores are made in Vercel, not here** (D62). `.env.example` has the steps. Run
+`pnpm storage:check` once they are connected: it tries both for real, and fails loudly if the private one
+ever answers without a signature, which would make every download limit in §18.8 decoration.
+`pnpm blob:local` stands in for both when there are none, which is what CI uses.
 
 **The metering rule refunds are built on:** the `UsageRecord` meters **net sales**
 (`subtotal − discounts`), never the order total, because `docs/PRICING.md` §4.1 excludes tax and
@@ -129,11 +129,8 @@ this is a driver and services swap. Full task list in `docs/DECISIONS.md` §"Dat
 > sweep that could un-verify a live storefront on a resolver blip.
 > ✅ Seed script closes its connection; `.env.example` rewritten to match what the code reads.
 >
-> ✅ **Task 8 done — uploads are on Supabase Storage** (`lib/storage/`). Two buckets: `public-media`
-> for product images, private `digital-assets` for files merchants sell. The Vercel Blob and
-> local-filesystem paths are gone; the filesystem fallback silently broke every deployment, since
-> Vercel's filesystem is ephemeral. Buckets are provisioned by `pnpm storage:init`, **not** by the
-> migration chain — Supabase creates them through its Storage API, not DDL.
+> ✅ **Task 8 was done on Supabase Storage and moved to Vercel Blob on 2026-12-24** (D62,
+> `lib/storage/`): a public store for images and a private one for files merchants sell.
 >
 > ✅ **The three credential leftovers, checked 2026-10-08.** *Seed data* is on the hosted project
 > (`markii-demo` and its three stores, created 2026-08-01). *SMTP* is superseded: the Send Email
@@ -152,7 +149,7 @@ Ten tasks in brief: swap `@neondatabase/serverless` → `postgres.js` and `drizz
 `drizzle-orm/postgres-js` · **transaction pooler (6543) for queries, session mode (5432) for
 migrations** (a pooled connection cannot run DDL) · **fix, don't port, the proxy lookup** · update
 the seed script · new env vars · move to `drizzle-kit generate` + reviewed SQL · Supabase Auth ·
-uploads → Supabase Storage · SMTP config · drop the Neon project.
+uploads → Supabase Storage (since moved to Vercel Blob, D62) · SMTP config · drop the Neon project.
 
 **One schema change is already outstanding.** `sites.themeId` (D29) landed in `lib/db/schema.ts`
 with the theme work, so any database provisioned before it is missing the column — and every sites
@@ -738,7 +735,7 @@ Contract `docs/API.md` §18. The largest phase. Order within it:
   x402 path, which must flow into the same order pipeline.
 
 **Digital delivery matters more than usual** — it is the beachhead (D5). Serve files with **signed,
-expiring URLs directly from Supabase Storage, never proxied through a route handler**: proxying pays
+expiring URLs directly from storage, never proxied through a route handler**: proxying pays
 bandwidth twice and risks function timeouts on large files. Signed URLs also give download-limit
 enforcement for free. Meter storage and egress per org against the G5 quotas.
 

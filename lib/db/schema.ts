@@ -3,6 +3,7 @@ import type { DesignTokens } from "@markii/renderer/tokens";
 import type { FormField } from "@markii/renderer/forms";
 import type { PageNode, PageSeo } from "@markii/renderer/types";
 import {
+  bigint,
   boolean,
   customType,
   index,
@@ -2331,8 +2332,8 @@ export const orderEvents = pgTable(
 /**
  * A file a merchant sells.
  *
- * Stored in the **private** `digital-assets` bucket and reachable only through a
- * signed URL minted per download. `storagePath` is the object key, never a URL:
+ * Stored in the **private** file store and reachable only through a signed URL
+ * minted per download. `storagePath` is the file's path there, never a URL:
  * a durable address stored in a row is one leak away from being the product.
  *
  * `sizeBytes` is recorded at upload because it is what the G5 storage quota
@@ -2346,12 +2347,12 @@ export const digitalAssets = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     siteId: integer("site_id").references(() => sites.id, { onDelete: "set null" }),
-    /** Object key in the private bucket. Not a URL, and never rendered as one. */
+    /** Path in the private store. Not a URL, and never rendered as one. */
     storagePath: text("storage_path").notNull(),
-    /** What the shopper's browser saves it as. */
+    /** The merchant's own name for the file. The browser saves it under the end of `storagePath`. */
     fileName: text("file_name").notNull(),
     contentType: text("content_type").notNull(),
-    sizeBytes: integer("size_bytes").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     /** Merchant-facing label, when the filename is not descriptive enough. */
     label: text("label"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2363,6 +2364,44 @@ export const digitalAssets = pgTable(
     uniqueIndex("digital_assets_path_uq").on(t.storagePath),
   ],
 );
+
+/**
+ * A sold file on its way from a browser to the private store (D62).
+ *
+ * The bytes never pass through Markii, so this row is what connects the
+ * permission given at the start to the file that turns up: it is written before
+ * the permission is issued and removed in the same transaction that creates the
+ * `digital_assets` row. While it exists its `sizeBytes` counts against the
+ * plan's storage allowance, or starting ten uploads at once would pass a check
+ * that each one passes alone.
+ *
+ * `abandoned` hands that allowance back when an upload is cancelled. **The row
+ * stays**, because the permission already issued cannot be withdrawn and a file
+ * may still arrive; the nightly sweep deletes the file and the row after
+ * `expiresAt`, when none can.
+ */
+export const fileUploads = pgTable(
+  "file_uploads",
+  {
+    /** Also the random part of `storagePath`. */
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    siteId: integer("site_id").references(() => sites.id, { onDelete: "set null" }),
+    storagePath: text("storage_path").notNull(),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    /** What the browser said, and the most the store will accept. */
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    label: text("label"),
+    abandoned: boolean("abandoned").notNull().default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("file_uploads_org_idx").on(t.orgId), index("file_uploads_expires_idx").on(t.expiresAt)],
+);
+export type FileUpload = typeof fileUploads.$inferSelect;
 
 /**
  * Which assets a product (or one of its variants) delivers.
@@ -2452,7 +2491,7 @@ export const downloadGrants = pgTable(
  *
  * This table is both the audit trail and the **egress meter** (G5): bytes
  * delivered is what costs money, and it cannot be recovered later because the
- * transfer happens between the shopper and Supabase without touching us.
+ * transfer happens between the shopper and the file store without touching us.
  *
  * `bytes` is the asset's recorded size, and the honest caveat is that this
  * counts bytes we **authorised**, not bytes that arrived — a cancelled download
@@ -2471,7 +2510,7 @@ export const downloadEvents = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     /** Authorised, not confirmed delivered. See the note above. */
-    bytes: integer("bytes").notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
     ip: text("ip"),
     userAgent: text("user_agent"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

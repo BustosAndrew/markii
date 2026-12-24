@@ -20,10 +20,11 @@ function PhonePlans({ yearly }: { yearly: boolean }) {
     [yearly ? "Price per month, billed yearly" : "Price per month", (p) => planPrice(yearly ? p.annualPerMonthMinor : p.monthlyPriceMinor)],
     ...(yearly ? [["Yearly total", (p) => planPrice(expectedUnitAmountMinor(p.planId, "year"))] as [string, (plan: (typeof plans)[number]) => string]] : []),
     ["Stores", (p) => String(p.storeLimit)],
-    ["Storage", (p) => `${p.media.storageGb} GB`],
-    ["No sales fee until (12 months)*", (p) => planPrice(p.gmvThresholdMinor)],
-    ["Fee above it, physical goods", (p) => feePercent(p.overageRateBps.physical)],
-    ["Fee above it, digital and memberships", (p) => feePercent(p.overageRateBps.digital)],
+    ["Storage for files you sell", (p) => `${p.media.storageGb} GB`],
+    ["Physical goods: no fee up to", (p) => planPrice(p.gmvThresholdMinor)],
+    ["Physical goods: fee after that", (p) => feePercent(p.overageRateBps.physical)],
+    ["Downloads and memberships: no fee up to", (p) => planPrice(p.gmvThresholdMinor)],
+    ["Downloads and memberships: fee after that", (p) => feePercent(p.overageRateBps.digital)],
   ];
   return (
     <div className="mt-7 rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-md md:hidden">
@@ -39,7 +40,7 @@ function PhonePlans({ yearly }: { yearly: boolean }) {
           </tbody>
         ))}
       </table>
-      <p className="border-t border-border pt-3 text-sm leading-6 text-foreground/75">*Physical and digital sales are counted separately, each with its own limit.</p>
+      <p className="border-t border-border pt-3 text-sm leading-6 text-foreground/75">The sales fee looks at your last 12 months of sales. You only pay it on the part above the limit.</p>
       <ButtonLink href="/sign-up" className="mt-4 w-full py-3">Start free <ArrowRight size={16} /></ButtonLink>
       <p className="mt-2 text-center text-sm text-foreground/75">You choose a plan later.</p>
     </div>
@@ -74,10 +75,7 @@ export function PlanComparison() {
             <article key={planId} className="flex flex-col p-6 md:p-5 lg:p-8">
               <h2 className="text-xl font-semibold tracking-tight">{planNames[planId]}</h2>
               <p className="mt-2 text-sm leading-5 text-foreground/75 md:min-h-20 lg:min-h-15">{fit[planId]}</p>
-              <p className="mt-3 text-sm text-foreground/75">
-                {storeLimit} {storeLimit === 1 ? "store" : "stores"} · {plan.media.storageGb} GB storage
-              </p>
-              <div aria-live="polite" aria-atomic="true" className="mt-6">
+              <div aria-live="polite" aria-atomic="true" className="mt-4">
                 <p className="flex flex-wrap items-baseline gap-x-1.5">
                   <span className="text-4xl font-semibold tracking-[-0.04em] lg:text-[2.75rem]">{planPrice(price)}</span>
                   <span className="text-sm text-foreground/75">/ month</span>
@@ -87,21 +85,16 @@ export function PlanComparison() {
                 </p>
               </div>
               <div className="my-6 flex-1 border-t border-border pt-5 text-sm leading-6">
-                <p className="text-foreground/75">12-month sales thresholds</p>
-                <p className="text-lg font-semibold tracking-tight">
-                  <span>{planPrice(plan.gmvThresholdMinor)}</span> each
-                </p>
-                <p className="text-foreground/75">Physical and digital sales count separately.</p>
-                <p className="mt-4 font-medium">Fee above each threshold</p>
-                <dl className="mt-1 space-y-1">
-                  <div className="flex justify-between gap-2">
-                    <dt>Physical goods</dt>
-                    <dd className="font-medium">{feePercent(overageRateBps.physical)}</dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt>Digital, incl. memberships</dt>
-                    <dd className="font-medium">{feePercent(overageRateBps.digital)}</dd>
-                  </div>
+                <p className="font-medium">{storeLimit} {storeLimit === 1 ? "store" : "stores"}</p>
+                <p className="font-medium">{plan.media.storageGb} GB for the files you sell</p>
+                <p className="mt-5 text-foreground/75">Sales fee, counted over 12 months</p>
+                <dl className="mt-2 space-y-3">
+                  {([["Physical goods", overageRateBps.physical], ["Downloads and memberships", overageRateBps.digital]] as const).map(([kind, rate]) => (
+                    <div key={kind}>
+                      <dt className="font-medium">{kind}</dt>
+                      <dd className="text-foreground/75">No fee up to {planPrice(plan.gmvThresholdMinor)}, then {feePercent(rate)}</dd>
+                    </div>
+                  ))}
                 </dl>
               </div>
               <ButtonLink href="/sign-up" variant="secondary" className="py-3">
@@ -115,7 +108,7 @@ export function PlanComparison() {
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Enterprise</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/75">
-            For high-volume sellers. Agree your own price, sales thresholds, fee rates and number of stores, and choose to pay the sales fee on a monthly invoice instead of from each sale.
+            For high-volume sellers. Agree your own price, sales fee and number of stores. You can pay the sales fee on a monthly invoice instead of from each sale.
           </p>
         </div>
         <ButtonLink href="/contact" variant="secondary" className="shrink-0 py-3">

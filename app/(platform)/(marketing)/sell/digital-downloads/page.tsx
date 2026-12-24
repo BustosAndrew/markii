@@ -6,6 +6,8 @@ import { SellPage } from "@/components/marketing/sell-page";
 import { StoreTypePhoto } from "@/components/marketing/store-type-photo";
 import { ChecklistVisual } from "@/components/marketing/store-visuals";
 import { HeroPhoto, type Step } from "@/components/marketing/tour";
+import { planCatalog } from "@/lib/plans";
+import { MAX_FILE_BYTES, limitLabel } from "@/lib/upload-limits";
 
 export const metadata: Metadata = {
   title: "Sell digital downloads with Markii",
@@ -13,12 +15,14 @@ export const metadata: Metadata = {
 };
 
 const { store, downloads, days } = examplePrint;
+const largestFile = limitLabel(MAX_FILE_BYTES);
+const storage = planCatalog().map((plan) => plan.media.storageGb);
 
 const firstStore: Step[] = [
   {
     title: "Add the file you sell",
     visual: <FileProductVisual />,
-    body: `${store} sells one photograph for people to print at home. The owner adds a listing with a picture, a description and a price, then attaches the file. Anyone can see the listing. The file stays private until someone pays.`,
+    body: `${store} sells one photograph for people to print at home. The owner adds a listing with a picture, a description and a price, then attaches the file. Anyone can see the listing. The file stays private until someone pays. Each file can be up to ${largestFile}.`,
   },
   {
     title: "Decide how long the link lasts",
@@ -58,7 +62,7 @@ const movingStore: Step[] = [
   {
     title: "Upload each file again",
     visual: <FileProductVisual />,
-    body: "Attach the original file to each listing. Until you do, an imported listing usually shows as sold out, so nobody can pay for a file that isn’t there.",
+    body: `Attach the original file to each listing, up to ${largestFile} per file. Until you do, an imported listing usually shows as sold out, so nobody can pay for a file that isn’t there.`,
     link: "File delivery",
     href: "/features#digital",
   },
@@ -120,6 +124,7 @@ export default function DigitalDownloadsPage() {
       limits={{
         title: "Before you start",
         facts: [
+          [`Files up to ${largestFile} each`, `Your plan sets how much you can store in all, from ${storage[0]} GB to ${storage.at(-1)} GB.`],
           ["Saved copies can be shared", "Limits apply to the link. Markii can’t stop someone passing on a file they’ve already saved."],
           ["Video needs a video service", "Markii doesn’t stream video. Host it on YouTube or Vimeo and add it to a page."],
           ["Keep license keys topped up", "If you run out, the product still sells but the buyer gets no key. The order tells you, and you send that one yourself."],

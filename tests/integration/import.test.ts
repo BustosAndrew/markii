@@ -1,5 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PUBLIC_BUCKET, deleteFile, publicMediaPathOf, publicMediaUrl, uploadFile } from "@/lib/storage/blob";
 import { Cleanup, Client, createTestStore, signUpMerchant, sql, STORAGE_IS_PUBLIC } from "./helpers";
 
 /**
@@ -24,16 +24,11 @@ describe("import commit", () => {
     siteSlug = store.slug;
   }, 180_000);
 
-  const bucket = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false },
-  }).storage.from("public-media");
+  const stored: string[] = [];
   const oldStore = `test-old-store-${Date.now()}`;
 
   afterAll(async () => {
-    for (const folder of [oldStore, `${orgId}/product-photos`]) {
-      const { data } = await bucket.list(folder);
-      if (data?.length) await bucket.remove(data.map((f) => `${folder}/${f.name}`));
-    }
+    for (const path of stored) await deleteFile(PUBLIC_BUCKET, path);
     await cleanup.run();
   }, 120_000);
 
@@ -247,7 +242,7 @@ describe("import commit", () => {
   /**
    * The point of copying (§5): once imported, the photo must outlive the store it
    * came from — so the source file is deleted before the copy is read back. The
-   * "old store" is another prefix in our own bucket: a public https address that
+   * "old store" is another folder in our own public store: a public https address that
    * is not this org's, without depending on anyone else's server.
    *
    * Hosted storage only: the local stack CI runs serves files from `127.0.0.1`,
@@ -256,10 +251,11 @@ describe("import commit", () => {
   it.skipIf(!STORAGE_IS_PUBLIC)("copies photos so they outlive the old store, and reports the ones it cannot", async () => {
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
     for (const [name, data] of [["lamp.png", png], ["fake.png", Buffer.from("<svg onload='alert(1)'/>")]] as const) {
-      const { error } = await bucket.upload(`${oldStore}/${name}`, data, { contentType: "image/png" });
-      expect(error).toBeNull();
+      const path = `${oldStore}/${name}`;
+      stored.push(path);
+      expect(await uploadFile({ bucket: PUBLIC_BUCKET, path, body: data, contentType: "image/png" })).toMatchObject({ ok: true });
     }
-    const at = (name: string) => bucket.getPublicUrl(`${oldStore}/${name}`).data.publicUrl;
+    const at = (name: string) => publicMediaUrl(`${oldStore}/${name}`)!;
     const inside = "http://localhost:3000/icon.svg";
 
     const res = await merchant.post("/api/import/commit", {
@@ -271,6 +267,7 @@ describe("import commit", () => {
     const [product] = res.json.createdProducts;
     const [copied, ...kept] = product.images;
     expect(copied).toContain(`/${orgId}/product-photos/`);
+    stored.push(publicMediaPathOf(copied)!);
     expect(kept).toEqual([at("fake.png"), inside]);
     expect(res.json.photos.copied).toBe(1);
     expect(res.json.photos.notCopied.map((p: { url: string }) => p.url)).toEqual(kept);
@@ -279,7 +276,7 @@ describe("import commit", () => {
     const [row] = await sql`select images from products where id = ${product.id}`;
     expect(row.images).toEqual(product.images);
 
-    await bucket.remove([`${oldStore}/lamp.png`]);
+    await deleteFile(PUBLIC_BUCKET, `${oldStore}/lamp.png`);
     const photo = await fetch(copied);
     expect(photo.status).toBe(200);
     expect(photo.headers.get("content-type")).toBe("image/png");

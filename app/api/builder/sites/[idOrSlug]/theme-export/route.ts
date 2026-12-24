@@ -17,7 +17,7 @@ import { resolveSite } from "@/lib/queries";
  * **Written to storage, never streamed back**: a design with a few hero images
  * is past the 4.5 MB a function may return, and serving files through a
  * function is what G5 forbids. One file per store — each export replaces the
- * last — so exports cannot pile up in the private bucket.
+ * last — so exports cannot pile up in the private store.
  *
  * **A route, not an action**: it changes nothing anyone sees, and its result
  * is a download link, which does not belong in the audit log. `cms.read`,
@@ -51,7 +51,7 @@ export const POST = orgHandler(
     }
 
     const { file, report } = await bundleImages(pkg, orgId);
-    const path = `${orgId}/theme-exports/${site.id}.json`;
+    const path = `${orgId}/theme-exports/${site.id}/${site.slug}-theme.json`;
     const stored = await uploadFile({
       bucket: PRIVATE_BUCKET,
       path,
@@ -67,7 +67,7 @@ export const POST = orgHandler(
         { reason: stored.code },
       );
     }
-    const link = await signedDownloadUrl({ path, downloadAs: `${site.slug}-theme.json` });
+    const link = await signedDownloadUrl({ path, fresh: true });
     if (!link.ok) throw new ApiError("UPSTREAM_ERROR", 502, "The theme package was stored but no download link could be made. Try again.", { reason: link.code });
 
     const headHtml = source === "published" ? rows.design.publishedHeadHtml : rows.design.draftHeadHtml;

@@ -21,7 +21,8 @@ vi.mock("@/lib/storage", () => ({
   }),
 }));
 
-const { copyPhotos, MAX_PHOTO_BYTES, photoSource } = await import("./import-photos");
+const { copyPhotos, photoSource } = await import("./import-photos");
+const { MAX_PHOTO_BYTES } = await import("./upload-limits");
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const later = () => Date.now() + 60_000;

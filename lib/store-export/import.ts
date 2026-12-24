@@ -3,6 +3,7 @@ import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import type { DbHandle } from "../db";
 import { customerMemberships, downloadGrants, organizations, sites } from "../db/schema";
+import { soldFilePath } from "../storage/blob";
 import { StoreImportError, type StoreExportDocument } from "./format";
 import { STORE_TABLES, type IdMaps, type Row, type StoreTable } from "./spec";
 
@@ -91,7 +92,7 @@ function hasSerialId(table: PgTable): boolean {
   return Boolean(id && id.columnType === "PgSerial");
 }
 
-/** Replaces every exported public-media address in a value with its copy here. */
+/** Replaces every exported public photo address in a value with its copy here. */
 function rewriteUrls(value: unknown, swap: (s: string) => string): unknown {
   if (typeof value === "string") return swap(value);
   if (Array.isArray(value)) return value.map((v) => rewriteUrls(v, swap));
@@ -161,7 +162,7 @@ export async function importStore(input: {
     if (got.bytes.byteLength !== f.sizeBytes) {
       throw new StoreImportError(`${f.fileName} arrived as ${got.bytes.byteLength} bytes, not ${f.sizeBytes}. Export again.`);
     }
-    const path = `${orgId}/${randomUUID()}${extOf(f.fileName)}`;
+    const path = soldFilePath(orgId, f.fileName);
     await input.storage.putPrivate(path, got.bytes, f.contentType);
     assetPath.set(f.assetId, path);
     fileBytes += got.bytes.byteLength;

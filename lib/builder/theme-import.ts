@@ -4,30 +4,24 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api";
 import type { Actor } from "@/lib/actions/types";
 import { PRIVATE_BUCKET, downloadFile } from "@/lib/storage";
+import { MAX_THEME_FILE_BYTES, limitLabel } from "@/lib/upload-limits";
 import { themeFileSchema, type ThemeFile } from "@markii/renderer/theme-package";
 
 /**
  * Where an uploaded theme package waits to be imported (D53), in the private
- * bucket. Under the actor's own prefix, so the import step can only ever read
+ * store. Under the actor's own prefix, so the import step can only ever read
  * what the same person uploaded.
  *
- * **A new path for every upload, never a reused slot.** A read of an object
- * URL can be answered with bytes the object no longer holds — verified
- * 2026-11-19: after a successful delete, a `GET` of the same URL from the
- * server still returned the old file, with `cache: "no-store"` and
- * `cache-control: no-cache` both set, while the same URL with a query string
- * answered "not found". With one slot per person, uploading a corrected file
- * could import the previous one. A fresh id per upload makes every read a URL
- * nothing has ever cached.
+ * **A new path for every upload, never a reused slot.** A cache in front of the
+ * store can answer with bytes a path no longer holds, so with one slot per
+ * person, uploading a corrected file could import the previous one. A fresh id
+ * per upload makes every read an address nothing has ever cached.
  */
 export const uploadIdSchema = z.string().uuid();
 
 export function themeImportPath(orgId: string, siteId: number, actor: Pick<Actor, "type" | "id">, uploadId: string): string {
   return `${orgId}/theme-imports/${siteId}/${actor.type}-${actor.id}/${uploadIdSchema.parse(uploadId)}.json`;
 }
-
-/** 25 MB of images is ~34 MB as base64, plus the trees. */
-const MAX_FILE_BYTES = 40 * 1024 * 1024;
 
 /** Read and check an uploaded theme file. Its images are verified separately, when stored. */
 export async function readThemeFile(path: string): Promise<ThemeFile> {
@@ -42,8 +36,8 @@ export async function readThemeFile(path: string): Promise<ThemeFile> {
       reason: "no_upload",
     });
   }
-  if (got.bytes.length > MAX_FILE_BYTES) {
-    throw new ApiError("CONFLICT", 409, "This theme package file is too large.", { reason: "package_too_large" });
+  if (got.bytes.length > MAX_THEME_FILE_BYTES) {
+    throw new ApiError("CONFLICT", 409, `This theme file is over the ${limitLabel(MAX_THEME_FILE_BYTES)} limit.`, { reason: "package_too_large" });
   }
   let json: unknown;
   try {

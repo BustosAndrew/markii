@@ -1,7 +1,8 @@
 import { invokeAction } from "./actions";
-import { apiGet } from "./client";
+import { apiDelete, apiGet, apiPost } from "./client";
 import { callWhenLive } from "./planned";
 import { ApiClientError } from "./types";
+import { MAX_FILE_BYTES, limitLabel } from "../upload-limits";
 
 const DELIVERY_SECTION = "API §18.8";
 
@@ -23,15 +24,15 @@ const DELIVERY_SECTION = "API §18.8";
  * telling the truth about the backend.
  *
  * **The split between route and action is deliberate and load-bearing.** Bytes
- * go to `POST /api/digital-assets` because an action writes its input to an
- * audit table, and a 2 GB course file base64'd into a JSON audit row is absurd.
- * Everything a merchant then *does* with an asset is an action (§22 rule 1).
+ * go straight from the browser to storage (D62), never through an action, which
+ * writes its input to an audit table. Everything a merchant then *does* with an
+ * asset is an action (§22 rule 1).
  */
 
 const DELIVERY_API_LIVE = true;
 
 /**
- * **No `url` field, and it is not an oversight.** The bucket is private; a
+ * **No `url` field, and it is not an oversight.** The store is private; a
  * durable address for a paid file is one leak away from being the product.
  * Shoppers get a short-lived signed URL minted per paid download instead.
  */
@@ -71,10 +72,12 @@ export type MediaUsage = {
 /**
  * `details` on a `409 QUOTA_EXCEEDED` from {@link uploadDigitalAsset}. Show
  * `resolution`; `overByBytes` is how much must be freed for this file to fit.
+ * `arrivingBytes` is what uploads still in progress will take.
  */
 export type StorageQuotaExceeded = {
   quota: "storage";
   storageBytes: number;
+  arrivingBytes: number;
   quotaBytes: number;
   fileBytes: number;
   overByBytes: number;
@@ -98,55 +101,59 @@ export function listDigitalAssets(
   );
 }
 
+type StartedUpload = { uploadId: string; pathname: string; expiresAt: string };
+
 /**
- * Uploads a file a merchant sells.
+ * Uploads a file a merchant sells, straight from the browser to storage (D62).
  *
- * `FormData`, not JSON, and **not** `invokeAction` — see the module note. The
- * response carries the asset row plus refreshed usage, so a screen can show the
- * new total without a second request.
+ * Three calls and the transfer: start (every check, so a file that will be
+ * refused is refused before it is sent), the SDK's own request for permission,
+ * then finish, which creates the asset. `onProgress` gets 0–100. Aborting
+ * `signal`, or any failure, hands the reserved allowance back.
  *
  * Deliberately **no client-side type allowlist**, unlike `uploadProductImage`:
- * a merchant may sell any file type, and guessing a list here would block a
- * legitimate product with a client-side rule the server never asked for. Size
- * is left to the server too, since the ceiling is a plan entitlement rather
- * than a constant: a file that would not fit the plan's storage allowance is
- * refused `409 QUOTA_EXCEEDED` with {@link StorageQuotaExceeded} in `details`.
+ * a merchant may sell any file type. The size limit is checked here only to
+ * answer at once — the server holds it, along with the plan's storage
+ * allowance (`409 QUOTA_EXCEEDED`, {@link StorageQuotaExceeded} in `details`).
+ * `503 CONFIGURATION_REQUIRED` reaches the caller intact: no storage on this
+ * deployment is an operator's problem, and `isConfigurationRequired` is how a
+ * screen tells that apart from a failed upload.
  */
 export async function uploadDigitalAsset(
   file: File,
-  opts: { siteId?: number; label?: string } = {},
-  init?: RequestInit,
+  opts: { siteId?: number; label?: string; onProgress?: (percent: number) => void; signal?: AbortSignal } = {},
 ): Promise<DigitalAsset & { usage: MediaUsage }> {
-  const form = new FormData();
-  form.append("file", file);
-  if (opts.siteId != null) form.append("siteId", String(opts.siteId));
-  if (opts.label) form.append("label", opts.label);
-
-  const res = await fetch("/api/digital-assets", { ...init, method: "POST", body: form });
-
-  if (!res.ok) {
-    let code = "INTERNAL";
-    let message = res.statusText || "Upload failed";
-    let details: unknown;
-    try {
-      const body = await res.json();
-      code = body?.error?.code ?? code;
-      message = body?.error?.message ?? message;
-      // Carried so a `QUOTA_EXCEEDED` refusal can show its `resolution`.
-      details = body?.error?.details;
-    } catch {
-      // Non-JSON body — keep the status text.
-    }
-    /**
-     * `503 CONFIGURATION_REQUIRED` reaches the caller intact rather than being
-     * flattened into a generic failure: Supabase Storage being unconfigured is
-     * an operator's problem, and `isConfigurationRequired` is how a screen tells
-     * that apart from "not built yet" (`./planned`).
-     */
-    throw new ApiClientError(res.status, code, message, details);
+  if (file.size === 0) throw new ApiClientError(400, "VALIDATION_ERROR", "This file is empty.");
+  if (file.size > MAX_FILE_BYTES) {
+    throw new ApiClientError(400, "VALIDATION_ERROR", `Files can be up to ${limitLabel(MAX_FILE_BYTES)} each. This one is larger.`);
   }
-
-  return (await res.json()) as DigitalAsset & { usage: MediaUsage };
+  const contentType = file.type || "application/octet-stream";
+  const { uploadId, pathname } = await apiPost<StartedUpload>("/api/digital-assets/uploads", {
+    fileName: file.name || "download",
+    contentType,
+    sizeBytes: file.size,
+    siteId: opts.siteId ?? null,
+    label: opts.label ?? null,
+  });
+  const base = `/api/digital-assets/uploads/${uploadId}`;
+  try {
+    // Loaded on use: only someone uploading a file needs it.
+    const { uploadPresigned } = await import("@vercel/blob/client");
+    await uploadPresigned(pathname, file, {
+      access: "private",
+      handleUploadUrl: `${base}/permit`,
+      contentType,
+      multipart: true,
+      abortSignal: opts.signal,
+      onUploadProgress: ({ percentage }) => opts.onProgress?.(percentage),
+    });
+  } catch {
+    // Best effort: an upload nobody cancels is cleared by the nightly sweep.
+    await apiDelete(base).catch(() => {});
+    if (opts.signal?.aborted) throw new ApiClientError(0, "UPLOAD_CANCELED", "Upload canceled.");
+    throw new ApiClientError(502, "UPLOAD_FAILED", "The upload was interrupted. Check your connection and try again.");
+  }
+  return apiPost<DigitalAsset & { usage: MediaUsage }>(`${base}/finish`, {});
 }
 
 export type LicenceKeysAdded = {

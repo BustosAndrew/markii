@@ -14,6 +14,7 @@ import {
 import type { TaxProvider } from "@/lib/api/tax-shipping";
 import { currencyExponent, decimalMinor, parseDecimalToMinor } from "@markii/renderer/money";
 import { uploadProductImage } from "@/lib/api/uploads";
+import { PHOTO_LIMIT_TEXT } from "@/lib/upload-limits";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { ApiClientError, type Category, type Product, type Site } from "@/lib/api/types";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -610,6 +611,7 @@ export function ProductForm({
           ) : images.length === 0 ? (
             <p className="text-sm text-muted">No images yet.</p>
           ) : null}
+          {canEdit ? <p className="mt-1.5 text-xs text-muted">{PHOTO_LIMIT_TEXT}</p> : null}
           {images.length > 0 ? (
             <ul className="mt-3 space-y-2">
               {images.map((url) => (

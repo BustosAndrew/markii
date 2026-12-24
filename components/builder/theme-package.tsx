@@ -12,6 +12,8 @@ import {
   type ImageReport,
 } from "@/lib/api/builder";
 import { publicErrorMessage } from "@/lib/api/public-copy";
+import { MAX_THEME_FILE_BYTES, limitLabel } from "@/lib/upload-limits";
+import { PACKAGE_LIMITS } from "@markii/renderer/theme-package";
 import { listSites } from "@/lib/api/sites";
 import { ApiClientError } from "@/lib/api/types";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -286,6 +288,10 @@ export function ThemePackagePanel({
 
   async function uploadThemeFile(file: File) {
     setImportPreview(null);
+    if (file.size > MAX_THEME_FILE_BYTES) {
+      setError(`This theme file is over the ${limitLabel(MAX_THEME_FILE_BYTES)} limit.`);
+      return;
+    }
     await withBusy("theme-upload", async () => {
       const slot = await createThemeUpload(siteId);
       const put = await fetch(slot.uploadUrl, {
@@ -542,6 +548,12 @@ export function ThemePackagePanel({
               </label>
             ) : null}
           </div>
+          {canEdit ? (
+            <p className="text-xs text-muted">
+              Theme files can be up to {limitLabel(MAX_THEME_FILE_BYTES)}, with up to {PACKAGE_LIMITS.maxAssets} images of{" "}
+              {limitLabel(PACKAGE_LIMITS.maxAssetBytes)} each and {limitLabel(PACKAGE_LIMITS.maxTotalAssetBytes)} in all.
+            </p>
+          ) : null}
         </div>
 
         {importPreview ? (

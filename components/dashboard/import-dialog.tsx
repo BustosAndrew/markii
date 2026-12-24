@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/import";
 import { ApiClientError, type Site } from "@/lib/api/types";
 import { formatCents } from "@markii/renderer/money";
+import { MAX_CSV_BYTES, limitLabel } from "@/lib/upload-limits";
 import { assertCsvFile, assertPublicHttpsUrl } from "@/lib/validate-import";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -312,7 +313,7 @@ export function ImportDialog({
                   <span className="mt-1 text-xs text-muted">
                     Needs a header row with at least{" "}
                     <span className="font-mono">name</span> and{" "}
-                    <span className="font-mono">price</span> · max 10 MB
+                    <span className="font-mono">price</span> · max {limitLabel(MAX_CSV_BYTES)}
                   </span>
                 </label>
                 <input

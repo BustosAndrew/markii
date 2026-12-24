@@ -136,7 +136,7 @@ describe.skipIf(!OPERATOR_DOMAIN || !CONNECT_SECRET)("theme marketplace", () => 
     expect(queue).toContain(listingId);
     const detail = (await operator.get(`/api/admin/marketplace/${listingId}`)).json;
     expect(detail.latest).toMatchObject({ version: 1, themeId: "noir" });
-    expect(detail.latest.packageUrl).toMatch(/^https:\/\//);
+    expect(detail.latest.packageUrl).toMatch(/^https?:\/\//);
 
     expect((await operator.post(`/api/admin/marketplace/${listingId}/review`, { decision: "reject" })).status).toBe(400);
     const rejected = await operator.post(`/api/admin/marketplace/${listingId}/review`, { decision: "reject", note: "Add a footer before listing." });

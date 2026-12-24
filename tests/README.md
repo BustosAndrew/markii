@@ -89,14 +89,18 @@ stack the same 61 tests take **12s**, a ~37× difference that is worth the one
 -time Docker setup if you run these more than occasionally:
 
 ```bash
-# storage-api is required: the digital-delivery suite (§18.8) uploads real files
-# and redeems real signed URLs. Stubbing storage would test the stub.
-supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,mailpit,postgres-meta,supavisor
+supabase start -x studio,storage-api,imgproxy,edge-runtime,logflare,vector,realtime,mailpit,postgres-meta,supavisor
 pnpm db:migrate
-pnpm storage:init                           # buckets are not in the migration chain
+pnpm blob:local                             # in its own terminal: file storage, see below
 DEMO_SKIP_PAYMENT_VERIFICATION=1 pnpm dev
 pnpm test:integration
 ```
+
+**File storage has a stand-in** (`scripts/blob-emulator.ts`), because Vercel Blob has no local version
+and the digital-delivery suite (§18.8) uploads real files and redeems real signed links. It checks
+signatures the way Vercel does, so the app and its SDK run unchanged. Set the three variables at the end
+of the storage section in `.env.example` for both the server and the tests, before starting the server.
+It cannot prove Vercel's own side: `pnpm storage:check` against real stores does that.
 
 Adding a service to an already-running stack needs `supabase stop` first — `start`
 sees the containers as up and will not reconcile the set.

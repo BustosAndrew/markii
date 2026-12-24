@@ -13,6 +13,7 @@ import {
   type PostStatus,
 } from "@/lib/api/blog";
 import { uploadProductImage } from "@/lib/api/uploads";
+import { PHOTO_LIMIT_TEXT } from "@/lib/upload-limits";
 import { ApiClientError } from "@/lib/api/types";
 import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
@@ -270,6 +271,7 @@ export function BlogPostForm({
               </label>
             ) : null}
           </div>
+          {canWrite ? <p className="mt-1.5 text-xs text-muted">{PHOTO_LIMIT_TEXT}</p> : null}
         </div>
         <div>
           <Label htmlFor="cover-alt">Cover alt text</Label>

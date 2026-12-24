@@ -4,8 +4,10 @@ import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import { BrushUnderline } from "@/components/marketing/brush-underline";
 import { FeeEstimate } from "@/components/marketing/fee-estimate";
 import { NextStep } from "@/components/marketing/next-step";
-import { planPrice } from "@/components/marketing/price";
+import { planNames, planPrice } from "@/components/marketing/price";
 import { PlanComparison } from "@/components/marketing/plan-comparison";
+import { planCatalog } from "@/lib/plans";
+import { MAX_FILE_BYTES, MAX_PHOTO_BYTES, limitLabel } from "@/lib/upload-limits";
 
 export const metadata: Metadata = {
   title: "Pricing — Markii",
@@ -17,9 +19,11 @@ const included = [
   "API and MCP access",
   "Digital delivery and memberships",
   "Product listings AI agents can read",
-  "Separate sales meters for physical and digital goods",
+  `Files for sale up to ${limitLabel(MAX_FILE_BYTES)} each`,
   "Visual store builder with optional AI (beta, monthly usage limits)",
 ];
+
+const storage = planCatalog().map((plan) => `${plan.media.storageGb} GB on ${planNames[plan.planId]}`);
 
 const questions = [
   ["What happens when my free month ends?", "You won’t be charged automatically if you haven’t subscribed. Your storefront stops taking orders and goes offline. You can still sign in, read your data and choose a plan to reopen it."],
@@ -27,12 +31,14 @@ const questions = [
   ["Who pays the sales fee?", "You do, out of the payout. Shoppers pay your normal price. When a card sale goes above your threshold, Stripe sends Markii its fee and pays you the rest. If you refund the order, Markii returns the same share of its fee."],
   ["What counts toward each threshold?", "Use product sales after discounts and refunds, excluding shipping and taxes. Downloads, memberships and membership renewals count as digital sales. Stores on the same account share the two thresholds."],
   ["Does crossing a threshold change my plan?", "No. Markii looks at your past 12 months of sales. Only the part of a sale above the relevant threshold carries a fee. Older sales drop out of the calculation as the window moves."],
+  ["How large can my uploads be?", `Each file you sell can be up to ${limitLabel(MAX_FILE_BYTES)}. Together your files can use ${storage.slice(0, -1).join(", ")} and ${storage.at(-1)}. Product photos can be up to ${limitLabel(MAX_PHOTO_BYTES)} each and don’t use up that storage.`],
   ["What does Enterprise include?", "A price, sales thresholds, fee rates and store limit agreed for your business. You can also pay the sales fee on a monthly invoice instead of from each sale. Enterprise is billed monthly."],
 ];
 
 export default function PricingPage() {
   const physicalMinor = 106_800;
   const digitalMinor = 50_000;
+  const starterThresholdMinor = planCatalog()[0].gmvThresholdMinor;
   return (
     <>
       <section className="mx-auto max-w-5xl px-6 pt-14 pb-16 sm:pt-20">
@@ -42,7 +48,7 @@ export default function PricingPage() {
             <BrushUnderline>free month</BrushUnderline>
           </h1>
           <p className="mx-auto mt-7 max-w-xl text-lg leading-8 text-pretty text-foreground/75">
-            No card required. Choose a paid plan to stay online after your trial. Every plan includes unlimited staff and separate sales thresholds for physical and digital products.
+            No card required. Choose a paid plan to stay online after your trial. Every plan includes unlimited staff.
           </p>
         </div>
         <PlanComparison />
@@ -63,10 +69,10 @@ export default function PricingPage() {
               When does Markii charge a sales fee?
             </h2>
             <p className="mt-5 leading-7 text-foreground/75">
-              Imagine an artist earns {planPrice(physicalMinor)} from framed prints and {planPrice(digitalMinor)} from digital artwork in their first month. Only the prints cross Starter’s physical sales threshold. The downloads carry no Markii sales fee.
+              Imagine an artist earns {planPrice(physicalMinor)} from framed prints and {planPrice(digitalMinor)} from digital artwork in their first month. Starter has no sales fee on the first {planPrice(starterThresholdMinor)} of each. Only the prints go past that, so the downloads carry no Markii sales fee.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
-              Markii counts physical and digital net sales separately over the past 12 months. The fee applies only to new sales above each threshold and comes out of your payout from each card sale. Shoppers pay your normal price.
+              That limit is called the threshold. Markii counts physical and digital sales separately over the past 12 months. The fee applies only to new sales above the threshold and comes out of your payout from each card sale. Shoppers pay your normal price.
             </p>
             <p className="mt-4 leading-7 text-foreground/75">
               Try your own monthly sales after discounts and refunds, excluding tax and shipping. Switch plans to compare the fees.

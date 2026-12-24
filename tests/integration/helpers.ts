@@ -12,10 +12,12 @@ import { BASE_URL } from "./setup";
  * would only prove the code agrees with itself.
  */
 
+import { PUBLIC_BUCKET, isStorageConfigured } from "@/lib/storage/blob";
+
 export const sql = postgres(process.env.DATABASE_URL!, { prepare: false });
 
-/** Hosted Supabase serves files over `https`; the local stack CI runs serves them from `http://127.0.0.1`. */
-export const STORAGE_IS_PUBLIC = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").startsWith("https://");
+/** Real Vercel Blob serves files over `https`; the stand-in CI runs (`pnpm blob:local`) serves them from `http://127.0.0.1`. */
+export const STORAGE_IS_PUBLIC = isStorageConfigured(PUBLIC_BUCKET) && !process.env.NEXT_PUBLIC_VERCEL_BLOB_API_URL;
 
 export type ApiResult<T = any> = { status: number; json: T };
 

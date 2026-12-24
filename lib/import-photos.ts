@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { ASSET_TYPES } from "@markii/renderer/theme-package";
 import { ownImagePath, sniffType } from "./builder/theme-assets";
 import { mapLimit, safeFetch } from "./importer";
+import { MAX_PHOTO_BYTES, limitLabel } from "./upload-limits";
 import { isStorageConfigured, PUBLIC_BUCKET, publicMediaUrl, uploadFile } from "./storage";
 
 /**
@@ -20,8 +21,6 @@ import { isStorageConfigured, PUBLIC_BUCKET, publicMediaUrl, uploadFile } from "
  * against the storage allowance (G5, `lib/commerce/media-usage.ts`).
  */
 
-/** As `POST /api/uploads`. */
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const CONCURRENCY = 8;
 
 /** Only what storage takes, so an image server that negotiates (Shopify's does) never answers AVIF. */
@@ -63,7 +62,7 @@ async function copyPhoto(url: string, orgId: string): Promise<PhotoCopy> {
     const res = await safeFetch(photoSource(url), { accept: ACCEPT });
     if (!res) return { ok: false, reason: "the original store did not return it" };
     const bytes = await readUpTo(res, MAX_PHOTO_BYTES);
-    if (!bytes) return { ok: false, reason: "it is larger than 5 MB" };
+    if (!bytes) return { ok: false, reason: `it is larger than ${limitLabel(MAX_PHOTO_BYTES)}` };
     const type = sniffType(bytes);
     if (!type) return { ok: false, reason: "it is not a PNG, JPG or WebP image" };
 
@@ -91,7 +90,7 @@ export async function copyPhotos(
   opts: { orgId: string; deadline: number },
 ): Promise<Map<string, PhotoCopy>> {
   const wanted = [...new Set(urls)].filter((url) => !ownImagePath(url, opts.orgId));
-  const configured = isStorageConfigured();
+  const configured = isStorageConfigured(PUBLIC_BUCKET);
   const results = await mapLimit(wanted, CONCURRENCY, async (url): Promise<PhotoCopy> => {
     if (!configured) return { ok: false, reason: "file storage is not set up on this deployment" };
     if (Date.now() >= opts.deadline) return { ok: false, reason: "the import ran out of time" };

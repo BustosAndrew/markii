@@ -70,9 +70,9 @@ export const exportStore = defineAction({
       storeUrl: storefrontUrl(site),
       publicMediaBase: publicMediaUrl(""),
       // A dry run reaches no further than the database.
-      signAsset: async (path, fileName) => {
+      signAsset: async (path) => {
         if (ctx.dryRun) return "https://dry-run.invalid/";
-        const link = await signedDownloadUrl({ path, ttlSeconds: STORE_EXPORT_FILE_TTL_SECONDS, downloadAs: fileName });
+        const link = await signedDownloadUrl({ path, ttlSeconds: STORE_EXPORT_FILE_TTL_SECONDS });
         return link.ok ? link.url : null;
       },
       headCode: Boolean(design && (design.draft || design.published)),
@@ -93,7 +93,7 @@ export const exportStore = defineAction({
       { path: "store.json", data: JSON.stringify(doc) },
       { path: "README.md", data: storeExportReadme(doc) },
     ]);
-    const path = `${orgId}/store-exports/${site.id}.zip`;
+    const path = `${orgId}/store-exports/${site.id}/${site.slug}-store.zip`;
     const stored = await uploadFile({ bucket: PRIVATE_BUCKET, path, body: archive, contentType: "application/zip", upsert: true });
     if (!stored.ok) {
       throw new ApiError(
@@ -103,7 +103,7 @@ export const exportStore = defineAction({
         { reason: stored.code },
       );
     }
-    const link = await signedDownloadUrl({ path, downloadAs: `${site.slug}-store.zip` });
+    const link = await signedDownloadUrl({ path, fresh: true });
     if (!link.ok) throw new ApiError("UPSTREAM_ERROR", 502, "The export was stored but no download link could be made. Try again.", { reason: link.code });
 
     ctx.recordDiff({ entity: "site", entityId: String(site.id), path: "exported", before: null, after: { bytes: archive.length, ...summary.files } });

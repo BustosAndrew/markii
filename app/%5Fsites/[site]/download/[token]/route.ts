@@ -9,18 +9,17 @@ import { LANGUAGE_HEADER } from "@/lib/i18n/header";
 import { isLanguageCode, languageInfo } from "@markii/renderer/languages";
 import { DOWNLOAD_RATE_LIMIT, rateLimitHeaders } from "@/lib/rate-limit";
 import { consumeRateLimit } from "@/lib/rate-limit-store";
-import { isStorageConfigured, signedDownloadUrl } from "@/lib/storage";
+import { PRIVATE_BUCKET, isStorageConfigured, signedDownloadUrl } from "@/lib/storage";
 import { downloadLimitKey, retryWindowWording } from "@/lib/storefront/fair-use";
 
 /**
  * `GET /_sites/:site/download/:token` (§18.8) — redeem a download grant.
  *
  * **This route never serves bytes.** It authorises, meters, and then 302s to a
- * five-minute signed Supabase URL. G5 makes that structural rather than a
- * preference: proxying a 2 GB course video would pay egress twice (Supabase's
- * *and* Vercel's) and blow the function timeout, and the bandwidth line is the
- * one D2 identified as most likely to break the model for a digital-goods
- * beachhead.
+ * five-minute signed link to the file store. G5 makes that structural rather
+ * than a preference: proxying a 2 GB course would pay for the transfer twice
+ * and blow the function timeout, and the bandwidth line is the one D2
+ * identified as most likely to break the model for a digital-goods beachhead.
  *
  * The token is the shopper's only credential — guests have no account, and the
  * emailed link *is* their access. So it is a random 256-bit value, and an
@@ -79,7 +78,7 @@ export const GET = handler(async (req, { params }) => {
     );
   }
 
-  if (!isStorageConfigured()) {
+  if (!isStorageConfigured(PRIVATE_BUCKET)) {
     return NextResponse.json(
       {
         error: {
@@ -179,7 +178,7 @@ export const GET = handler(async (req, { params }) => {
 
     /**
      * The G5 egress meter, written with the authorisation rather than after the
-     * transfer — the transfer happens between the shopper and Supabase and is
+     * transfer — the transfer happens between the shopper and the store and is
      * never observable from here. It counts bytes *authorised*, which
      * over-counts an abandoned download. The over-count falls on Markii's own
      * cost accounting, never on a merchant's bill, which is why it is the
@@ -228,10 +227,7 @@ export const GET = handler(async (req, { params }) => {
     );
   }
 
-  const signed = await signedDownloadUrl({
-    path: outcome.asset.storagePath,
-    downloadAs: outcome.asset.fileName,
-  });
+  const signed = await signedDownloadUrl({ path: outcome.asset.storagePath });
 
   if (!signed.ok) {
     /**

@@ -19,14 +19,14 @@ import {
  * A theme package's images, carried inside the file (D53).
  *
  * **Export** copies every image that is the store's own upload — a
- * `public-media` object under the org's prefix — into the file and rewrites
+ * file in the public store under the org's prefix — into the file and rewrites
  * each reference to `asset:{sha256}`. Images hosted anywhere else, another
  * org's uploads included, stay as links and are reported, because they are
  * not the store's to hand over.
  *
  * **Import** checks each image is what it claims (the hash, the size, the file
  * signature), stores it at `{orgId}/theme-assets/{sha256}.{ext}` in the
- * importing org's `public-media`, and rewrites the tokens to those URLs. The
+ * importing org's part of the public store, and rewrites the tokens to those URLs. The
  * path is the content, so importing the same theme twice stores each image
  * once, and a refused import leaves files a retry simply reuses.
  *

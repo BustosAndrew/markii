@@ -15,6 +15,7 @@ import {
 import { conflictDetails, conflictReason, validationIssueMessage } from "@/lib/api/conflict";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { uploadProductImage } from "@/lib/api/uploads";
+import { PHOTO_LIMIT_TEXT } from "@/lib/upload-limits";
 import { ApiClientError } from "@/lib/api/types";
 import {
   canSubmit,
@@ -344,7 +345,7 @@ export function ThemeListingForm({
             </label>
           ) : null}
         </div>
-        <p className="mt-1 text-xs text-muted">Your own uploads only, up to {LISTING_PREVIEW_IMAGES_MAX}.</p>
+        <p className="mt-1 text-xs text-muted">Your own uploads only, up to {LISTING_PREVIEW_IMAGES_MAX} images. {PHOTO_LIMIT_TEXT}</p>
       </div>
 
       {canWrite && listing && canSubmit(listing.status) ? (

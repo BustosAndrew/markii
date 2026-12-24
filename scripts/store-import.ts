@@ -15,13 +15,11 @@
  * connecting a payment rail and proving a custom domain are the merchant's,
  * in the dashboard, as on any new store.
  *
- * The storage client is built here, as in `ensure-buckets.ts`, because
- * `lib/storage` is `server-only`.
+ * Uses `lib/storage/blob` directly because `lib/storage` is `server-only`.
  */
 import { readFileSync } from "node:fs";
-import { createClient } from "@supabase/supabase-js";
 import { db } from "../lib/db";
-import { PRIVATE_BUCKET, PUBLIC_BUCKET } from "../lib/storage/buckets";
+import { PRIVATE_BUCKET, PUBLIC_BUCKET, isStorageConfigured, uploadFile } from "../lib/storage/blob";
 import { parseStoreExport } from "../lib/store-export/format";
 import { importStore, StoreImportError } from "../lib/store-export/import";
 import { unzip } from "../lib/zip";
@@ -39,13 +37,10 @@ async function main() {
     process.exit(1);
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) {
-    console.error("✖ Storage is not configured: set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. Sold files have nowhere to go.");
+  if (!isStorageConfigured(PRIVATE_BUCKET) || !isStorageConfigured(PUBLIC_BUCKET)) {
+    console.error("✖ Storage is not configured: set PUBLIC_BLOB_READ_WRITE_TOKEN and PRIVATE_BLOB_READ_WRITE_TOKEN. Sold files have nowhere to go.");
     process.exit(1);
   }
-  const client = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
   let entries: Map<string, Buffer>;
   try {
@@ -67,13 +62,13 @@ async function main() {
     log: (line) => console.log(line),
     storage: {
       async putPrivate(path, bytes, contentType) {
-        const { error } = await client.storage.from(PRIVATE_BUCKET).upload(path, bytes, { contentType });
-        if (error) throw new StoreImportError(`Could not store a sold file: ${error.message}`);
+        const put = await uploadFile({ bucket: PRIVATE_BUCKET, path, body: Buffer.from(bytes), contentType });
+        if (!put.ok) throw new StoreImportError(`Could not store a sold file: ${put.message}`);
       },
       async putPublic(path, bytes, contentType) {
-        const { error } = await client.storage.from(PUBLIC_BUCKET).upload(path, bytes, { contentType });
-        if (error) throw new Error(error.message);
-        return client.storage.from(PUBLIC_BUCKET).getPublicUrl(path).data.publicUrl;
+        const put = await uploadFile({ bucket: PUBLIC_BUCKET, path, body: Buffer.from(bytes), contentType });
+        if (!put.ok) throw new Error(put.message);
+        return put.url!;
       },
     },
   });

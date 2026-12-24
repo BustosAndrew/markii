@@ -455,7 +455,7 @@ Phase F with the chat UI.
     `seo.ogImage`, custom HTML `<img src>`, theme CSS `url()` — and one walker covers all four. A
     same-org copy keeps the URLs; an export copies the store's own uploads in as `asset:{sha256}`;
     import checks hash, size and file signature and stores them content-addressed in the importing
-    org's `public-media`. Bounded by the package's own limits (100 images, 5 MB each, 25 MB), **not
+    org's folder in the public file store. Bounded by the package's own limits (100 images, 5 MB each, 25 MB), **not
     the storage quota**, which meters only files merchants sell (G5). External URLs are kept and
     reported; a marketplace submission will refuse them until bundled. Product images are not theme
     assets — they come from the importing store's catalog through bindings. **A new place that can

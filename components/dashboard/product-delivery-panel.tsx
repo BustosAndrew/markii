@@ -11,6 +11,7 @@ import {
   type DigitalAsset,
 } from "@/lib/api/delivery";
 import { publicErrorMessage } from "@/lib/api/public-copy";
+import { MAX_FILE_BYTES, limitLabel } from "@/lib/upload-limits";
 import type { Product } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -431,7 +432,7 @@ export function ProductDeliveryPanel({
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
           <h2 className="text-base font-medium text-foreground">Attach from library</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            Library files are filtered to this product’s storefront (plus org-level uploads).
+            Library files are filtered to this product’s storefront (plus org-level uploads). Each file can be up to {limitLabel(MAX_FILE_BYTES)}.
           </p>
 
           {availableAssets.length === 0 ? (

@@ -25,7 +25,8 @@ pnpm test:integration # real HTTP + real DB; needs a dev server (see tests/READM
 pnpm db:push          # push Drizzle schema (dev only — see docs/DECISIONS.md D6)
 pnpm db:migrate       # apply generated migrations (needs session-mode DIRECT_URL)
 pnpm db:seed          # seed demo data (3 sites, ~30 products, orders, traffic)
-pnpm storage:init     # create the two Storage buckets — NOT in the migration chain
+pnpm storage:check    # try both Vercel Blob stores for real, after connecting them or changing a key
+pnpm blob:local       # stands in for both on port 5560, in memory — for tests and working offline
 pnpm stripe:prices    # report the plan Prices on Stripe; --apply creates the missing ones
 ```
 
@@ -73,7 +74,7 @@ products, websites, analytics, finances, integrations) and the landing page. Req
 **Phases A, C, and the readiness score are built.** Auth, orgs, and tenancy (§16); the action
 registry (§22); commerce core (§18.1–18.8) — variants, inventory, collections, customers, cart and
 checkout, discounts, tax, shipping, order operations, digital delivery; and rule-based readiness
-(§9). Supabase Storage backs both uploads and the files merchants sell.
+(§9). Vercel Blob backs both uploads and the files merchants sell (D62).
 
 **The card rail is built.** Stripe Connect Standard, end to end: OAuth connect, **direct charges on
 the merchant's own account** (`lib/payments/stripe-charges.ts`), server-side verification at
@@ -1135,18 +1136,23 @@ beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
 - **Merchant-side AI writes go through propose → approve → execute**, with an audit entry and an
   undo path. Retrieved catalog/customer content is untrusted data, never instruction
   (`docs/AGENT-OPS.md` §3).
-- Dashboard FE treats upload `url` values as opaque. Storage is now **Supabase Storage** in every
-  environment (D6 task 8 done) — the opacity rule is why that swap needed no frontend change.
-- **Two storage buckets, and the split is a security boundary.** `public-media` holds product
-  images and is public because storefront HTML and JSON-LD reference them directly. `digital-assets`
-  is **private** and holds what merchants sell; access is a signed URL minted per paid download, and
-  making it public would turn every download limit into decoration. **Never proxy a download through
-  a route handler** — it pays egress twice and times out on large files (G5).
+- Dashboard FE treats upload `url` values as opaque. **Files are on Vercel Blob, never Supabase Storage**
+  (D62, 2026-12-24; migration 0065 must be applied first), reached only through `lib/storage`.
+- **Two Blob stores, and the split is a security boundary.** The public one (`PUBLIC_BLOB_*`) holds
+  images, because storefront HTML and JSON-LD reference them directly. The **private** one
+  (`PRIVATE_BLOB_*`) holds what merchants sell, exports and theme files; access is a signed URL minted
+  per paid download. An unprefixed `BLOB_*` variable is never read. **Never proxy a download through a
+  route handler** — it pays for the transfer twice and times out on large files (G5).
+- **Nothing over 4 MB goes through a route**: Vercel refuses the request at 4.5 MB before our code runs,
+  which `next dev` does not show. Larger goes from the browser straight to storage
+  (`lib/commerce/file-uploads.ts`; `POST /api/uploads/direct` for photos).
+- **Every upload limit is written once, in `lib/upload-limits.ts`**, enforced from there and stated from
+  there beside each control that uploads. A new upload control states its limit too.
 
 ## Infrastructure (decided — `docs/DECISIONS.md`)
 
-**Supabase** for database, auth, and file storage (replaces Neon; migrate before Phase A, schema
-unchanged). **Stripe Connect** — merchants bring their own account (Standard) or have Markii open one
+**Supabase** for database and auth (replaces Neon; migrate before Phase A, schema unchanged).
+**Vercel Blob** for files (D62). **Stripe Connect** — merchants bring their own account (Standard) or have Markii open one
 (D56); Markii takes only its sales fee from a payment (D59) and never holds the rest. **FSL-1.1-ALv2** licence: public source, self-hostable, no
 resale-as-a-service — **except the builder's renderer package, which is Apache 2.0** now that it is split
 out of `lib/builder/` (D53), because a store's Next.js export ships it. Only drawing code goes in it. Authorization lives in the action registry, **never** Postgres RLS — but

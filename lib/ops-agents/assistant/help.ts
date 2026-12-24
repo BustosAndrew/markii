@@ -16,6 +16,8 @@
  * Pure, so a unit test can check every link names a real dashboard page.
  */
 
+import { MAX_CSV_BYTES, MAX_FILE_BYTES, MAX_PHOTO_BYTES, MAX_THEME_FILE_BYTES, limitLabel } from "../../upload-limits";
+
 export type HelpTopic = {
   id: string;
   title: string;
@@ -169,11 +171,13 @@ A product can sell other products as add-ons, set on the product itself. A requi
 
 Categories organise a store's catalog; collections are curated (manual) or rule-based groups that appear on the storefront once published.
 
-You can import a catalog from a CSV file, a Shopify or WooCommerce store, or a site's product pages — when creating a store or from the Catalog page. What an import brings across:
+Product photos can be PNG, JPG or WebP, up to ${limitLabel(MAX_PHOTO_BYTES)} each. They do not count against the plan's storage allowance.
+
+You can import a catalog from a CSV file (up to ${limitLabel(MAX_CSV_BYTES)}), a Shopify or WooCommerce store, or a site's product pages — when creating a store or from the Catalog page. What an import brings across:
 - Shopify products keep all their variants (sizes, colours) with their own prices and SKUs. Option combinations the original store never sold are created too, with no stock.
 - WooCommerce products keep their variations too, up to 500 variations per import. A product whose variations cannot all be read — or that uses WooCommerce's "any" option value — comes in as the base product, and the import names it.
 - Stock counts usually are not published by the source store, so those products come in at 0 and cannot be bought until you set the real quantity or attach the file they deliver. The import tells you which ones.
-- Product photos are copied to Markii, so they keep working after the old store closes. A photo that cannot be copied (over 5 MB, or not a PNG, JPG or WebP) keeps loading from the old store, and the import names the product so you can upload it yourself.
+- Product photos are copied to Markii, so they keep working after the old store closes. A photo that cannot be copied (over ${limitLabel(MAX_PHOTO_BYTES)}, or not a PNG, JPG or WebP) keeps loading from the old store, and the import names the product so you can upload it yourself.
 - Prices keep the source store's currency, including currencies without decimal places such as yen. A price more precise than its currency allows is not rounded; that product is listed as not imported.
 - Up to 1,000 products per store import; for more, use a CSV export.
 - Running the same store import again skips products it already brought in, even if they were renamed at the source.
@@ -193,6 +197,8 @@ The Catalog agent can review your catalog and propose fixes — descriptions, pr
       body: `Attach files or licence keys to a product and it becomes digital: buyers get a download link by email after paying, and nothing ships.
 
 A download does not need a stock count. When you attach a file to a product whose stock was never set and that has never sold, Markii stops counting its stock, so it can be bought straight away. To sell a limited number, tick Keep count of stock on the product and enter it. A product that already has a stock number, or licence keys, keeps its count when you attach a file.
+
+Each file can be up to ${limitLabel(MAX_FILE_BYTES)}. All your files together count against your plan's storage allowance, shown on the Digital delivery page; an upload that would go over it is refused, and files already stored keep working. Larger files take a while to send, so keep the page open until the upload finishes. Markii does not stream video: host it on YouTube, Vimeo or similar and add it to a page.
 
 Files are stored privately and each download link is signed, limited, and throttled, so download limits mean something. You can reissue or revoke a buyer's access from the order. A refund revokes access too.
 
@@ -253,7 +259,7 @@ The readiness score on the Health page checks your store and catalog against fix
 - For things the blocks cannot do, the Theme tab has Custom CSS for the whole store, any block can be given your own class names (Custom classes in the inspector), and the Add tab's Advanced section has a Custom HTML block. HTML is cleaned when saved — scripts, iframes, forms and similar are removed. Only a person can write custom CSS or HTML; the brand agent can use your classes but cannot write code. Custom code is never shown on the cart or account pages. Custom scripts — analytics tags, ad pixels, site-verification tags — go in the Theme tab's Custom scripts field: only an owner, administrator or developer can save them, saving asks for their authenticator code, and they run on every storefront page once published, except the cart and account. They never run in the design preview. A script cannot go inside a Custom HTML block.
 - The size buttons at the top of the editor (All, 640+, 768+, 1024+) choose both what the preview shows and which screen size your style changes apply to. Styles start from All screens and each larger size can override them; the inspector shows what an unset style inherits.
 - In the Layers tab you can select several blocks (Shift or Ctrl/Cmd), move them together (drag, or Alt + arrow keys), and copy, cut, paste or duplicate with the usual shortcuts — including pasting onto another page. To reuse a block, select it and use "Save as a reusable block" in the inspector; it then appears under Add → Saved blocks for every page of that store.
-- The Theme tab can copy another of your stores' design into this draft, export or import a theme file, and download the storefront as a Next.js app you host yourself. Copies and imports replace the draft only — shoppers see nothing until you publish — and custom scripts never travel with them. An exported app reads your live catalogue and design from Markii, in each of the store's languages at the same addresses (/fr/…), and checks out here; members-only products need a storefront key from that website's settings (Exported storefront).
+- The Theme tab can copy another of your stores' design into this draft, export or import a theme file (up to ${limitLabel(MAX_THEME_FILE_BYTES)}), and download the storefront as a Next.js app you host yourself. Copies and imports replace the draft only — shoppers see nothing until you publish — and custom scripts never travel with them. An exported app reads your live catalogue and design from Markii, in each of the store's languages at the same addresses (/fr/…), and checks out here; members-only products need a storefront key from that website's settings (Exported storefront).
 - Each website has Blog, Forms, Redirects and Languages tabs beside Design. Blog posts are Markdown and publish on their own (a live post updates as soon as you save). Forms are live at /forms/{handle} as soon as they exist; submissions and the sender blocklist are under Forms. Redirects send an old link to its new place and take effect as soon as you save — they never hide a live page. Changing a product slug or collection handle can leave a redirect from the old address. Languages is where you offer the store in other languages and translate products, collections, posts and published pages.
 - Owners and administrators can export the whole store (customers, orders, catalogue and design) from website settings under Move this store, to import into a self-hosted Markii. That file holds customers' personal data.
 

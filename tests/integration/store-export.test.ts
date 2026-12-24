@@ -1,8 +1,8 @@
-import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { parseStoreExport, type StoreExportDocument } from "@/lib/store-export/format";
 import { importStore, StoreImportError, type ImportStorage } from "@/lib/store-export/import";
+import { PRIVATE_BUCKET, PUBLIC_BUCKET, deleteFile, downloadFile, uploadFile, type Bucket } from "@/lib/storage/blob";
 import { unzip } from "@/lib/zip";
 import { Cleanup, Client, createTestStore, signUpMerchant, sql } from "./helpers";
 
@@ -20,15 +20,11 @@ import { Cleanup, Client, createTestStore, signUpMerchant, sql } from "./helpers
  * it is remapped, so a link the importer forgot points at the *source* store
  * and the assertions catch it.
  */
-const storageClient = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
-
 describe("store export and import", () => {
   const merchant = new Client();
   const cleanup = new Cleanup();
   const stamp = `${Date.now()}`;
-  const paths: { bucket: string; path: string }[] = [];
+  const paths: { bucket: Bucket; path: string }[] = [];
   const fileBytes = new TextEncoder().encode(`the product itself ${stamp}`);
   let src: Awaited<ReturnType<typeof createTestStore>>;
   let ids: Record<string, number> = {};
@@ -37,17 +33,18 @@ describe("store export and import", () => {
   let targetOrg = "";
   let imported: { siteId: number; slug: string };
 
+  const store = async (bucket: Bucket, path: string, bytes: Uint8Array, contentType: string) => {
+    const put = await uploadFile({ bucket, path, body: Buffer.from(bytes), contentType });
+    if (!put.ok) throw new Error(put.message);
+    paths.push({ bucket, path });
+    return put.url;
+  };
   const storage: ImportStorage = {
     async putPrivate(path, bytes, contentType) {
-      const { error } = await storageClient.storage.from("digital-assets").upload(path, bytes, { contentType });
-      if (error) throw new Error(error.message);
-      paths.push({ bucket: "digital-assets", path });
+      await store(PRIVATE_BUCKET, path, bytes, contentType);
     },
     async putPublic(path, bytes, contentType) {
-      const { error } = await storageClient.storage.from("public-media").upload(path, bytes, { contentType });
-      if (error) throw new Error(error.message);
-      paths.push({ bucket: "public-media", path });
-      return storageClient.storage.from("public-media").getPublicUrl(path).data.publicUrl;
+      return (await store(PUBLIC_BUCKET, path, bytes, contentType))!;
     },
   };
 
@@ -61,12 +58,9 @@ describe("store export and import", () => {
 
     // A public image the store uploaded, and a sold file in private storage.
     const imagePath = `${orgId}/store-export-test-${stamp}.png`;
-    await storageClient.storage.from("public-media").upload(imagePath, new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), { contentType: "image/png" });
-    paths.push({ bucket: "public-media", path: imagePath });
-    imageUrl = storageClient.storage.from("public-media").getPublicUrl(imagePath).data.publicUrl;
+    imageUrl = (await store(PUBLIC_BUCKET, imagePath, new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), "image/png"))!;
     const filePath = `${orgId}/store-export-test-${stamp}.txt`;
-    await storageClient.storage.from("digital-assets").upload(filePath, fileBytes, { contentType: "text/plain" });
-    paths.push({ bucket: "digital-assets", path: filePath });
+    await store(PRIVATE_BUCKET, filePath, fileBytes, "text/plain");
 
     const [parent] = await sql`insert into categories (site_id, name, slug) values (${site}, 'Parent', 'parent') returning id`;
     const [child] = await sql`insert into categories (site_id, name, slug, parent_id) values (${site}, 'Child', 'child', ${parent.id}) returning id`;
@@ -124,10 +118,7 @@ describe("store export and import", () => {
   afterAll(async () => {
     if (imported) cleanup.siteIds.push(imported.siteId);
     await cleanup.run();
-    for (const bucket of ["public-media", "digital-assets"]) {
-      const mine = paths.filter((p) => p.bucket === bucket).map((p) => p.path);
-      if (mine.length) await storageClient.storage.from(bucket).remove(mine);
-    }
+    for (const { bucket, path } of paths) await deleteFile(bucket, path);
   }, 120_000);
 
   it("previews the export without making a file", async () => {
@@ -224,8 +215,8 @@ describe("store export and import", () => {
     const [asset] = await sql`select a.id, a.org_id, a.storage_path from digital_assets a join product_digital_assets pa on pa.asset_id = a.id where pa.product_id = ${one.id}`;
     expect(asset.org_id).toBe(targetOrg);
     expect(asset.id).not.toBe(ids.asset);
-    const { data } = await storageClient.storage.from("digital-assets").download(asset.storage_path);
-    expect(new Uint8Array(await data!.arrayBuffer())).toEqual(fileBytes);
+    const copy = await downloadFile(PRIVATE_BUCKET, asset.storage_path);
+    expect(copy.ok && new Uint8Array(copy.bytes)).toEqual(fileBytes);
     const [grant] = await sql`select asset_id, order_line_id, token from download_grants where order_id = ${order.id}`;
     expect(grant).toMatchObject({ asset_id: asset.id, order_line_id: line.id, token: `grant-${stamp}` });
     const [key] = await sql`select org_id, order_id from licence_keys where product_id = ${one.id}`;

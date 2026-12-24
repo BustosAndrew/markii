@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runRollup } from "@/lib/billing/rollup";
+import { sweepUploads } from "@/lib/commerce/file-uploads";
 import { authenticateCron } from "@/lib/cron/auth";
 import { sweepExpiredCounters } from "@/lib/rate-limit-store";
 
@@ -37,7 +38,8 @@ import { sweepExpiredCounters } from "@/lib/rate-limit-store";
  * is not worth a schedule slot. In its own `try`: a counter table that cannot
  * be swept must not turn a successful rollup into a failed one, and a rollup
  * failure must not leave the counters unswept. Reported as `countersSwept`, or
- * `null` when the sweep itself failed.
+ * `null` when the sweep itself failed. **Uploads that arrived and were never
+ * claimed are deleted here too** (D62), on the same terms, as `uploadsSwept`.
  */
 export const runtime = "nodejs";
 /** A sweep must never be cached — it is a mutation behind a GET. */
@@ -64,11 +66,18 @@ export async function GET(request: Request) {
     console.error("[cron] rate-limit counter sweep failed", e);
   }
 
+  let uploadsSwept: number | null = null;
+  try {
+    uploadsSwept = await sweepUploads(now);
+  } catch (e) {
+    console.error("[cron] unclaimed upload sweep failed", e);
+  }
+
   /**
    * `orgsFailed` is the number worth watching. An org that keeps failing keeps
    * its old row until it ages past `MAX_ROLLUP_AGE_MS`, after which the meter
    * simply goes back to summing live — correct, slower, and invisible from the
    * outside. This count is the only place that degradation is legible.
    */
-  return NextResponse.json({ ...result, countersSwept });
+  return NextResponse.json({ ...result, countersSwept, uploadsSwept });
 }

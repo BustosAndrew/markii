@@ -47,7 +47,7 @@ export function FeeEstimate({ physicalMinor, digitalMinor }: { physicalMinor: nu
           </button>
         ))}
       </div>
-      <p className="mb-4 text-sm text-foreground/75">Separate thresholds of {planPrice(plan.gmvThresholdMinor)} each.</p>
+      <p className="mb-4 text-sm text-foreground/75">No fee on the first {planPrice(plan.gmvThresholdMinor)} of each kind of sale.</p>
       {lines.map(({ kind, fee, rate }) => (
         <div key={kind} className="mt-4 text-sm">
           <label className="block font-medium">

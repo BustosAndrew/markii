@@ -50,7 +50,7 @@ legend at the top of [docs/API.md](docs/API.md) before calling any endpoint.
 
 - **Next.js 16** (App Router, Turbopack) · React 19 · TypeScript
 - **Tailwind CSS 4** + [motion](https://motion.dev) · lucide-react icons
-- **Supabase** — Postgres, auth, file storage · **Drizzle ORM** · zod · schema-dts for JSON-LD
+- **Supabase** — Postgres, auth · **Vercel Blob** — file storage · **Drizzle ORM** · zod · schema-dts for JSON-LD
 - **AWS SES** — merchant-facing email · **Resend** — Markii's own platform mail *(planned)*
 - **Stripe** — subscriptions, and card payments through Connect: the merchant's own account or Markii Payments
 - **@x402/core + viem** — agent payments on Base Sepolia

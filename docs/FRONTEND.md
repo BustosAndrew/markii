@@ -24,7 +24,7 @@ to hide).
 
 **Assume Supabase is in place.** The backend migration from Neon lands before your Phase A work, so
 build against it directly — **auth screens post to `/api/auth/*`** (never to Supabase from the
-browser — D30, and see the rules below), and Supabase Storage sits behind uploads. You do not need
+browser — D30, and see the rules below), and Vercel Blob sits behind uploads (D62). You do not need
 to sequence around the migration or build a fallback. Uploads need no change from you either way:
 the API contract already says treat the `url` as **opaque**, which is exactly why the storage
 backend could be swapped without touching a screen.
@@ -276,10 +276,10 @@ preview, and inventory levels all have screens now** (`/dashboard/delivery`, `/d
 the client. Screens shipped 2026-08-17 at `/dashboard/delivery` and on the product editor. D5 names
 creators and digital-goods sellers as the **beachhead segment**.
 
-- `uploadDigitalAsset(file, { siteId, label })` — `FormData`, **not** an action. Bytes do not belong
-  in an audit row. Deliberately no client-side type allowlist: a merchant may sell any file type.
+- `uploadDigitalAsset(file, { siteId, label, onProgress, signal })` — straight to storage (D62), **not**
+  an action. Bytes do not belong in an audit row. Deliberately no client-side type allowlist: a merchant may sell any file type.
 - `listDigitalAssets()` — carries advisory `usage`. **There is no `url` field and that is not an
-  oversight** — the bucket is private, and a durable address for a paid file is one leak away from
+  oversight** — the store is private, and a durable address for a paid file is one leak away from
   being the product. Never render or construct one.
 - `attachAsset` · `detachAsset` · `deleteAsset` · `setDownloadPolicy` · `reissueDownload` ·
   `revokeDownload` — all actions. **Detach ≠ delete**: detach removes the attachment, delete removes
@@ -601,6 +601,19 @@ ignores it. `agent.md` and `llms.txt` now carry the card steps, so the wizard's 
 - **Storefront checkout:** opening checkout again replaces the cart's earlier one and takes over its
   stock hold (`docs/API.md` §18.4). New refusal `paymentStillProcessing`, worded by the server; no
   client change.
+
+### 🟢 New 2026-12-24 — files are on Vercel Blob, and every upload states its limit (D62) — screens built
+
+- **`lib/upload-limits.ts` is the only place a limit is written.** State it beside every control that
+  uploads, and on any page that promises one, from those constants: `PHOTO_LIMIT_TEXT`,
+  `limitLabel(MAX_FILE_BYTES)`. **A new upload control does the same.** The server enforces the same numbers.
+- **`uploadDigitalAsset(file, { onProgress, signal })`** sends up to 5 GB straight from the browser.
+  Show the progress and a way to cancel, and warn before the page is closed: closing it ends the upload.
+  A cancel throws `UPLOAD_CANCELED`, a dropped connection `UPLOAD_FAILED`; both free the space.
+- **`StorageQuotaExceeded.arrivingBytes`** is new: uploads still in progress count. `resolution` says so.
+- **`uploadProductImage`** is unchanged to call. Over 4 MB it goes straight to storage.
+- **A catalogue CSV is 4 MB at most.** The screen used to say 10 MB, which Vercel refused in production.
+- Photo and file addresses changed host. They were always opaque; nothing should match on one.
 
 ### 🟢 New 2026-12-24 — counting stock is optional (D61) — screens built
 

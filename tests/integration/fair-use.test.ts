@@ -304,19 +304,11 @@ describe("storage allowance (G5)", () => {
       (await sql`select coalesce(sum(size_bytes), 0)::bigint s from digital_assets
                  where org_id = ${orgId}`)[0]!.s,
     );
-    // `size_bytes` is a 32-bit integer, so 10 GB takes several rows.
-    const INT_MAX = 2 ** 31 - 1;
-    let left = 10 * 1024 ** 3 - used - 512;
-    for (let i = 0; left > 0; i++) {
-      const size = Math.min(left, INT_MAX);
-      const [filler] = await sql`
-        insert into digital_assets (org_id, storage_path, file_name, content_type, size_bytes)
-        values (${orgId}, ${`${orgId}/quota-filler-${i}`}, 'filler.bin',
-                'application/octet-stream', ${size})
-        returning id`;
-      assetIds.push(filler.id);
-      left -= size;
-    }
+    const [filler] = await sql`
+      insert into digital_assets (org_id, storage_path, file_name, content_type, size_bytes)
+      values (${orgId}, ${`${orgId}/quota-filler`}, 'filler.bin', 'application/octet-stream', ${10 * 1024 ** 3 - used - 512})
+      returning id`;
+    assetIds.push(filler.id);
 
     const res = await upload("too-big.zip");
     expect(res.status, JSON.stringify(res.json)).toBe(409);

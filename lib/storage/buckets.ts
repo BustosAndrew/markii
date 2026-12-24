@@ -1,29 +1,29 @@
 /**
- * Bucket names and their privacy flags (§18.8, D6).
+ * The two file stores and what may go in each (§18.8, D62).
  *
- * Split out from `lib/storage/index.ts` because that module is `server-only` —
- * a guard the service-role client needs and a setup script cannot satisfy, since
- * `server-only` resolves only inside a Next build. Keeping the definitions here
- * means `scripts/ensure-buckets.ts` provisions exactly what the app expects
- * instead of a second copy of the names that can drift from it.
+ * **The split is the security boundary, not tidiness.** A Vercel Blob store is
+ * public or private for its whole life, so there are two of them:
  *
- * **This file holds no credentials and creates no client.** Everything that
- * touches the service-role key stays behind the `server-only` boundary.
+ * - `public` — product photos and theme images. World-readable on purpose:
+ *   storefront HTML and JSON-LD link to them directly, and a link that expired
+ *   out of a cached page would break agent legibility.
+ * - `private` — the files merchants sell, and exports. Reachable only through a
+ *   short-lived signed link. Putting these in the public store would make every
+ *   download limit decoration, since anyone who ever saw a link would keep it.
+ *
+ * The value doubles as the store's Vercel Blob `access`.
  */
-
-export const PUBLIC_BUCKET = "public-media";
-export const PRIVATE_BUCKET = "digital-assets";
+export const PUBLIC_BUCKET = "public";
+export const PRIVATE_BUCKET = "private";
+export type Bucket = typeof PUBLIC_BUCKET | typeof PRIVATE_BUCKET;
 
 /**
- * The privacy flag is the security boundary, not a preference.
- *
- * `public-media` is public because storefront HTML and JSON-LD reference product
- * images directly — a signed URL would expire out of a cached page and break
- * agent legibility. `digital-assets` is private because it holds the files
- * merchants sell; making it public would silently defeat every download limit in
- * §18.8, since anyone who ever saw a URL would keep the product forever.
+ * The prefix each store's variables carry. Vercel names them when a store is
+ * connected to the project with a custom prefix: `{prefix}_READ_WRITE_TOKEN`
+ * and `{prefix}_STORE_ID`. The unprefixed `BLOB_*` names are never read — with
+ * two stores, one of them would silently be the wrong one.
  */
-export const BUCKETS = [
-  { name: PUBLIC_BUCKET, public: true },
-  { name: PRIVATE_BUCKET, public: false },
-] as const;
+export const ENV_PREFIX: Record<Bucket, string> = {
+  [PUBLIC_BUCKET]: "PUBLIC_BLOB",
+  [PRIVATE_BUCKET]: "PRIVATE_BLOB",
+};

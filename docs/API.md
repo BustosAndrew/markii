@@ -687,15 +687,22 @@ stock and the two stock settings copied. → `201` **Product**.
 
 ### `POST /api/uploads`
 Image upload for the product form. `multipart/form-data` with field `file` (png/jpg/webp,
-max 5 MB). → `201` `{ "url": "https://…" }` — put that URL into `images`.
-Stored in **Supabase Storage**, `public-media` bucket, in every environment — the local-filesystem
-fallback is gone. It wrote `public/uploads` whenever `BLOB_READ_WRITE_TOKEN` was unset, which looked
-like success and 404'd as soon as a Vercel instance recycled; an unconfigured deployment now returns
-`503 CONFIGURATION_REQUIRED` instead of a URL that will not resolve. Treat the returned `url` as
-**opaque** — that rule is why this swap needed no frontend edit. Images are public by design: they
-appear in storefront HTML and JSON-LD, so a signed URL would expire out of a cached page. Files a
-merchant *sells* go to a private bucket instead (§18.8). (External image URLs can also be used
-directly without uploading.)
+max **4 MB** here, because Vercel refuses a request body over 4.5 MB before this code runs).
+→ `201` `{ "url": "https://…" }` — put that URL into `images`.
+Stored in the **public Vercel Blob store** (D62; Supabase Storage until 2026-12-24). An unconfigured
+deployment returns `503 CONFIGURATION_REQUIRED` rather than a URL that will not resolve. Treat the
+returned `url` as **opaque**. Images are public by design: they appear in storefront HTML and JSON-LD,
+so a signed URL would expire out of a cached page. Files a merchant *sells* go to the private store
+instead (§18.8). (External image URLs can also be used directly without uploading.)
+
+### `POST /api/uploads/direct`
+For a photo over 4 MB, up to the **5 MB** photo limit. `{ contentType, sizeBytes }` → `201`
+`{ uploadUrl, method: "PUT", headers, url }`: send the file to `uploadUrl`, then use `url`, which names
+nothing until that succeeds. The link lasts ten minutes and takes nothing larger than `sizeBytes`.
+`uploadProductImage` (`lib/api/uploads.ts`) picks between the two routes.
+
+**Every upload limit is in `lib/upload-limits.ts`** and is stated beside the control that uploads: photo
+5 MB, file to sell 5 GB, theme file 40 MB, CSV 4 MB. The server enforces the same constants.
 Superseded by `/api/media` (§19) once the media library lands.
 
 ---
@@ -3021,7 +3028,7 @@ result and is reported as such.
 
 > **Frontend:** `/dashboard/delivery` (`components/dashboard/digital-assets-panel.tsx`) and the
 > product page attachment editor — verified 2026-08-17. `lib/api/delivery.ts` (`DELIVERY_API_LIVE`)
-> is the typed service. The bucket stays private: the list has no `url`, and a paid download is a
+> is the typed service. The store stays private: the list has no `url`, and a paid download is a
 > signed grant, never a durable address.
 
 The **D5 beachhead**. Everything here exists because a merchant selling files never needs the
@@ -3031,7 +3038,11 @@ is irrelevant for this segment.
 | Method | Route | Notes |
 |---|---|---|
 | `GET` | `/api/digital-assets` | The org's files, plus `usage` against the plan's G5 allowance |
-| `POST` | `/api/digital-assets` | Multipart upload to the **private** bucket. Max 2 GB. **`409 QUOTA_EXCEEDED`** when the file would take stored files past the plan's storage allowance |
+| `POST` | `/api/digital-assets/uploads` | Step 1 of an upload (D62). `{ fileName, contentType, sizeBytes, siteId, label }` → `201 { uploadId, pathname, expiresAt }`. Every check happens here, before a byte is sent. Max **5 GB** a file. **`409 QUOTA_EXCEEDED`** when it would take stored files past the plan's allowance |
+| `POST` | `/api/digital-assets/uploads/:id/permit` | Step 2, called by `uploadPresigned` from `@vercel/blob/client`: permission to send that one file, of that size |
+| `POST` | `/api/digital-assets/uploads/:id/finish` | Step 3. Creates the file → `201`, the asset with `usage`. Safe to repeat. `409 reason: "not_uploaded"` before the file has arrived |
+| `DELETE` | `/api/digital-assets/uploads/:id` | Gives an upload up and frees its allowance → `204` |
+| `POST` | `/api/digital-assets` | One `multipart/form-data` request, for scripts. Max **4 MB**; larger is `400` naming the route above |
 | `GET` | `/api/orders/:id` | `downloads` and `licenceKeys` for that order (§18.7) |
 | `GET` | `/_sites/:site/download/:token` | **Storefront.** Redeem a grant → 302 to a signed URL |
 
@@ -3044,23 +3055,31 @@ is irrelevant for this segment.
 | `delivery.revokeDownload` | medium | Withdraw access — fraud, chargebacks |
 | `delivery.addLicenceKeys` | medium | Load keys into a product's pool. Input is **redacted** from the audit log. A `variantId` must belong to the product (2026-12-18). Counts are `licenceKeys: { available, total }` on product detail; no read returns a key |
 
-**Upload is a route, not an action.** Actions take JSON and write their input to an audit table;
-base64-ing a 2 GB course file through that is not a thing to do. The bytes land on the route;
-everything a merchant then *does* with the asset goes through the registry (§22 rule 1).
+**Upload is a set of routes, not an action.** Actions take JSON and write their input to an audit
+table, which is no place for a course file. Everything a merchant then *does* with the asset goes
+through the registry (§22 rule 1).
+
+**The file goes from the browser straight to storage** (D62), in parts, because a function accepts
+4.5 MB. A row in `file_uploads` reserves the allowance from step 1, so several uploads started together
+count against each other (`details.arrivingBytes` on the 409). The size recorded is what storage says
+arrived. A file that arrives and is never finished is deleted by the nightly job once its permission has
+run out (13 hours). **A file larger than was claimed is refused and deleted at `finish`** (`409 reason:
+"size_mismatch"`), because Vercel does not hold a file sent in parts to its permitted size. Starting the same file again replaces the earlier try. No callback from Vercel is
+involved, so it works on localhost.
 
 **The grant is the entitlement; the URL is not.** A `download_grants` row carries the cap, the
-expiry, and the revocation. A signed Supabase URL is minted per redemption and lives five minutes.
+expiry, and the revocation. A signed Vercel Blob link is minted per redemption and lives five minutes.
 That separation is what makes a download limit enforceable at all — a URL, once handed out, cannot
 be counted or withdrawn. The link in a receipt therefore points at `/download/:token`, never at
 storage, or it would be dead before the email was opened.
 
 **Bytes never pass through a route handler** (G5). `/download/:token` authorises, meters, and 302s
-with `cache-control: no-store`. Proxying would pay egress twice — Supabase's *and* Vercel's — and
-time out a function on a large file; G5 measured a single 2 GB video downloaded 100 times at **$18
-of bandwidth against $0.25 of storage**, which is why egress is metered at all.
+with `cache-control: no-store`. Proxying would pay for the transfer twice and time out a function on a
+large file. The file is saved under its own name: Vercel names a download after the last part of the
+stored path, so that part is the merchant's file name in plain letters (`downloadName`).
 
 **Metering is honest about what it counts.** `download_events.bytes` records bytes **authorised**,
-not delivered — the transfer happens between shopper and Supabase and is never observable from here.
+not delivered — the transfer happens between shopper and storage and is never observable from here.
 An abandoned download books a full file. The over-count falls on Markii's own cost accounting, never
 on a merchant's bill.
 
@@ -3072,7 +3091,7 @@ table in `docs/PRICING.md` §3, read from `lib/plans.ts`; `usage.quota` is alway
 ```ts
 // 409
 { error: { code: "QUOTA_EXCEEDED", message, details: {
-  quota: "storage", storageBytes, quotaBytes, fileBytes, overByBytes, resolution } } }
+  quota: "storage", storageBytes, arrivingBytes, quotaBytes, fileBytes, overByBytes, resolution } } }
 ```
 
 Stored files always keep serving — a merchant who downgrades below what they hold loses the ability
@@ -3438,7 +3457,7 @@ design half of a store export.
   (`image.src`, `storeBrand.logoSrc`, and any added later), a page's `seo.ogImage`, `<img src>` in
   custom HTML, and `url()` in theme CSS — and one walker covers all four. A **copy** inside one org
   keeps every URL: both stores share the org's uploads. An **export** copies the store's own uploads
-  (`public-media/{orgId}/…`) into the file as `asset:{sha256}` with the bytes in `assets[]`; images
+  (`{orgId}/…` in the public store) into the file as `asset:{sha256}` with the bytes in `assets[]`; images
   hosted anywhere else, another org's uploads included, stay as links and are listed in
   `images.external`. An **import** checks each image's hash, size and file signature, stores it at
   `{orgId}/theme-assets/{sha256}.{ext}` in the importing org (content-addressed: the same theme twice
@@ -3446,7 +3465,7 @@ design half of a store export.
   (`409 reason: "package_too_large"`). **Not counted against the storage quota** — G5 meters the files
   merchants sell, and public images are uncounted by design.
 - **Files go through storage, never through a function body** (Vercel caps both directions at
-  4.5 MB): export writes one file per store to the private bucket and answers a five-minute link;
+  4.5 MB): export writes one file per store to the private store and answers a five-minute link;
   import is upload-url → browser `PUT` → import by `uploadId`. **Each upload has its own path**:
   verified 2026-11-19, a server read of an object URL returned a file after it had been deleted, so a
   reused slot could import the file a person had just replaced. A refused import can leave stored
@@ -3462,7 +3481,7 @@ a store moving house takes its unpublished work and its history with it.
 - **`store.export` `{ siteId }`** — a registry action through `POST /api/actions/store.export`.
   → `{ url, expiresAt, bytes, counts: { [table]: n }, files: { digitalAssets, publicMedia,
   linksExpireAt }, headCodeLeftOut }`. `url` is a five-minute link to `{slug}-store.zip`
-  (`store.json` + `README.md`), stored at one path per store in the private bucket. **A read made an
+  (`store.json` + `README.md`), stored at one path per store in the private file store. **A read made an
   action on purpose**: it hands over every customer's personal data, so it takes a new **`store.export`**
   permission (owner and administrator only), is `high` (no token or agent may run it) and asks for
   **step-up**; the audit row stores the result with `url` redacted. `?dryRun=1` returns `counts`
@@ -4064,7 +4083,11 @@ credential-stuffing run is a stream of rows nothing would otherwise remove. In i
 failed sweep cannot fail the rollup or vice versa; reported as `countersSwept`, `null` if the sweep
 itself failed.
 
-Answers `200` with `{ orgsConsidered, orgsRolledUp, orgsFailed, failures[], orgsPruned, countersSwept }` even when
+**Since 2026-12-24 it also deletes unclaimed uploads** (§18.8, D62): files sent to storage that no
+`finish` ever turned into something to sell, once nobody can still be sending them. Reported as
+`uploadsSwept`, `null` if the sweep itself failed.
+
+Answers `200` with `{ orgsConsidered, orgsRolledUp, orgsFailed, failures[], orgsPruned, countersSwept, uploadsSwept }` even when
 individual orgs fail — a non-2xx would make Vercel retry the whole sweep to reach the one that
 failed. **`orgsFailed` is the number to watch**: an org that keeps failing keeps its old row until it
 ages out, after which the meter goes back to summing live, correctly and invisibly.
@@ -4916,7 +4939,7 @@ balance, the receipt is theirs and so are refunds. **Not metered** toward the de
 
 **What a listing sells.** Each `marketplace.submitListing` freezes the source store's **published**
 design as a theme package file (§19 "Theme packages"), images inside by content hash, into the private
-bucket at `{orgId}/marketplace/{listingId}/v{n}.json`. **Every image must be the designer's own upload**
+file store at `{orgId}/marketplace/{listingId}/v{n}.json`. **Every image must be the designer's own upload**
 (`409 external_images` with `external[]`/`unreadable[]`, D53) and **head code never travels**. Versions
 are immutable; review approves one, and buyers get that one (`listedVersion`) — a later edit to the
 source store changes nothing until it is resubmitted and approved, and the approved version keeps

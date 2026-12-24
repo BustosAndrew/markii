@@ -163,7 +163,8 @@ holds comfortably:** ~$1.60/mo infra cost per Starter merchant at 1,000 merchant
 margin** on $19/mo), ~$3.20 at 100 merchants (**≈83%**).
 
 Revised upward from the first pass (87% / 69%) after two infrastructure decisions: **Supabase**
-replaced Neon and absorbed the previously uncosted file-storage line, and **email split across SES
+replaced Neon and absorbed the previously uncosted file-storage line (files moved to Vercel Blob on
+2026-12-24, D62: cheaper to store, dearer to deliver, not yet remodeled), and **email split across SES
 (merchant mail) and Resend (platform mail)** kept Resend on its $20 tier while moving bulk volume to
 $0.10/1k.
 

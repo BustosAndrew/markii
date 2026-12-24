@@ -133,7 +133,7 @@ describe("digital delivery", () => {
     expect(dl.url).toContain("/download/");
     // The link points at the grant, never at storage — a storage URL would be
     // dead within minutes of the receipt being written.
-    expect(dl.url).not.toContain("/storage/v1/");
+    expect(dl.url).not.toContain("vercel-blob-signature");
   });
 
   it("redirects to storage rather than serving the bytes itself", async () => {
@@ -144,7 +144,12 @@ describe("digital delivery", () => {
     // G5: proxying would pay egress twice and time out on a large file.
     expect(res.status).toBe(302);
     const location = res.headers.get("location") ?? "";
-    expect(location).toContain("/storage/v1/object/sign/");
+    expect(location).toContain("vercel-blob-signature=");
+    // The shopper gets the file, under the name the merchant uploaded it with.
+    const file = await fetch(location);
+    expect(file.status).toBe(200);
+    expect((await file.arrayBuffer()).byteLength).toBe(2048);
+    expect(file.headers.get("content-disposition")).toContain("test-course.zip");
     // And the redirect must not be cacheable — a signed URL outliving its cache
     // entry is a dead link, or worse, a shared one.
     expect(res.headers.get("cache-control")).toContain("no-store");
@@ -165,7 +170,7 @@ describe("digital delivery", () => {
     const events = await sql`select bytes from download_events e
       join download_grants g on g.id = e.grant_id where g.order_id = ${paid.orderId}`;
     expect(events).toHaveLength(2);
-    expect(events.every((e: any) => e.bytes === 2048)).toBe(true);
+    expect(events.every((e: any) => Number(e.bytes) === 2048)).toBe(true);
   });
 
   it("enforces a download limit and says which one was hit", async () => {

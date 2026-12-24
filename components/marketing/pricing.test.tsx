@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, expect, it } from "vitest";
 import { expectedUnitAmountMinor } from "@/lib/billing/price-catalog";
 import { planCatalog } from "@/lib/plans";
-import { planPrice } from "./price";
+import { feePercent, planPrice } from "./price";
 import { chapters, cues, duration, storyFrame } from "./story-timeline";
 import Home from "@/app/(platform)/(marketing)/page";
 import FeaturesPage from "@/app/(platform)/(marketing)/features/page";
@@ -147,7 +147,9 @@ it("distinguishes the monthly equivalent from the actual annual charge on every 
   for (const [index, plan] of plans.entries()) {
     const card = within(articles[index]);
     expect(card.getByText(planPrice(plan.monthlyPriceMinor))).toBeTruthy();
-    expect(card.getByText(new RegExp(`^\\${planPrice(plan.gmvThresholdMinor)}`))).toBeTruthy();
+    for (const [kind, rate] of [["Physical goods", plan.overageRateBps.physical], ["Downloads and memberships", plan.overageRateBps.digital]] as const) {
+      expect(card.getByText(kind).nextElementSibling?.textContent).toBe(`No fee up to ${planPrice(plan.gmvThresholdMinor)}, then ${feePercent(rate)}`);
+    }
   }
   // Phones get one shared table instead of the cards; it must quote the same prices.
   const table = within(screen.getByRole("table", { name: "Compare plans" }));

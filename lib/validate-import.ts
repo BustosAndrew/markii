@@ -1,4 +1,5 @@
 import { ApiClientError } from "@/lib/api/types";
+import { MAX_CSV_BYTES, limitLabel } from "@/lib/upload-limits";
 
 const BLOCKED_HOSTS = new Set([
   "localhost",
@@ -83,11 +84,11 @@ export function assertCsvFile(file: File) {
   if (file.size === 0) {
     throw new ApiClientError(400, "VALIDATION_ERROR", "CSV file is empty.");
   }
-  if (file.size > 10 * 1024 * 1024) {
+  if (file.size > MAX_CSV_BYTES) {
     throw new ApiClientError(
       400,
       "VALIDATION_ERROR",
-      "CSV must be 10 MB or smaller.",
+      `CSV must be ${limitLabel(MAX_CSV_BYTES)} or smaller.`,
     );
   }
 }

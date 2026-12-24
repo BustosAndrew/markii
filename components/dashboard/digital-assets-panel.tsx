@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   deleteAsset,
   type DigitalAsset,
@@ -12,6 +12,7 @@ import {
 import { ApiClientError } from "@/lib/api/types";
 import { isConfigurationRequired } from "@/lib/api/planned";
 import { publicErrorMessage } from "@/lib/api/public-copy";
+import { MAX_FILE_BYTES, limitLabel } from "@/lib/upload-limits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -78,6 +79,10 @@ export function DigitalAssetsPanel({
   const [label, setLabel] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 0–100 while a file is being sent, null otherwise. */
+  const [progress, setProgress] = useState<number | null>(null);
+  const sending = useRef<AbortController | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DigitalAsset | null>(null);
@@ -87,6 +92,16 @@ export function DigitalAssetsPanel({
   const uploadSiteId =
     selectedSiteId ?? (!reachesAllStores && sites.length === 1 ? (sites[0]?.id ?? null) : null);
   const canUpload = reachesAllStores || uploadSiteId != null;
+  const uploading = progress !== null;
+
+  // Closing the page ends an upload, and a large one may be an hour in.
+  useEffect(() => {
+    if (!uploading) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [uploading]);
+  useEffect(() => () => sending.current?.abort(), []);
 
   return (
     <div className="space-y-6">
@@ -128,18 +143,28 @@ export function DigitalAssetsPanel({
             setError(null);
             setNotice(null);
             setConfigurationRequired(false);
+            setProgress(0);
+            const controller = new AbortController();
+            sending.current = controller;
             try {
               const uploaded = await uploadDigitalAsset(file, {
                 siteId: uploadSiteId ?? undefined,
                 label: label.trim() || undefined,
+                onProgress: setProgress,
+                signal: controller.signal,
               });
               setItems((prev) => [...prev, uploaded]);
               setUsage(uploaded.usage);
               setLabel("");
               setFile(null);
+              if (fileInput.current) fileInput.current.value = "";
               setNotice(`${uploaded.fileName} uploaded.`);
               router.refresh();
             } catch (uploadError) {
+              if (controller.signal.aborted) {
+                setNotice("Upload canceled.");
+                return;
+              }
               setConfigurationRequired(isConfigurationRequired(uploadError));
               const message = publicErrorMessage(uploadError, "Upload failed.");
               // A storage-quota refusal says what to do about it; show that too.
@@ -149,6 +174,7 @@ export function DigitalAssetsPanel({
                   : undefined;
               setError(resolution ? `${message} ${resolution}` : message);
             } finally {
+              setProgress(null);
               setBusy(false);
             }
           }}
@@ -157,9 +183,19 @@ export function DigitalAssetsPanel({
             <Label htmlFor="digital-asset-file">File</Label>
             <Input
               id="digital-asset-file"
+              ref={fileInput}
               type="file"
               disabled={busy}
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              aria-describedby="digital-asset-limits"
+              onChange={(event) => {
+                const picked = event.target.files?.[0] ?? null;
+                setFile(picked);
+                setError(
+                  picked && picked.size > MAX_FILE_BYTES
+                    ? `Files can be up to ${limitLabel(MAX_FILE_BYTES)} each. This one is ${formatBytes(picked.size)}.`
+                    : null,
+                );
+              }}
             />
           </div>
           <div className="min-w-0 flex-1">
@@ -172,12 +208,40 @@ export function DigitalAssetsPanel({
               onChange={(event) => setLabel(event.target.value)}
             />
           </div>
-          <Button type="submit" disabled={busy || !file}>
+          <Button type="submit" disabled={busy || !file || file.size > MAX_FILE_BYTES}>
             {busy ? "Uploading…" : "Upload asset"}
           </Button>
         </form>
 
-        <p className="mt-3 text-xs leading-5 text-muted">
+        {uploading ? (
+          <div className="mt-4 flex items-center gap-3">
+            <div
+              role="progressbar"
+              aria-label="Upload progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.floor(progress)}
+              className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-hover"
+            >
+              <div className="h-2 rounded-full bg-brand" style={{ width: `${progress}%` }} />
+            </div>
+            <span className="w-10 text-right text-sm tabular-nums text-foreground">{Math.floor(progress)}%</span>
+            <Button type="button" variant="ghost" onClick={() => sending.current?.abort()}>
+              Cancel
+            </Button>
+          </div>
+        ) : null}
+
+        <p id="digital-asset-limits" className="mt-3 text-sm leading-6 text-foreground">
+          Any file type, up to {limitLabel(MAX_FILE_BYTES)} each.
+          {usage.quota
+            ? ` Your plan stores ${limitLabel(usage.quota.storageBytes)} in all, with ${formatBytes(
+                Math.max(0, usage.quota.storageBytes - usage.storageBytes),
+              )} left.`
+            : null}{" "}
+          Large files take a while, so keep this page open until the upload finishes.
+        </p>
+        <p className="mt-1 text-xs leading-5 text-muted">
           {reachesAllStores
             ? "Uploads use the current site filter. With no site selected, the asset is stored at the organization level and can be attached across storefronts."
             : "Uploads attach to the selected storefront."}

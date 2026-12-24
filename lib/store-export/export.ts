@@ -114,7 +114,7 @@ export async function buildStoreExport(input: {
   storeUrl: string;
   publicMediaBase: string | null;
   /** Signs a private file for {@link STORE_EXPORT_FILE_TTL_SECONDS}; null when it cannot. */
-  signAsset: (storagePath: string, fileName: string) => Promise<string | null>;
+  signAsset: (storagePath: string) => Promise<string | null>;
   headCode: boolean;
   now?: Date;
 }): Promise<{ doc: StoreExportDocument; unsigned: string[] }> {
@@ -126,7 +126,7 @@ export async function buildStoreExport(input: {
   const unsigned: string[] = [];
   for (const row of tables.digitalAssets) {
     const path = String(row.storagePath);
-    const url = await input.signAsset(path, String(row.fileName));
+    const url = await input.signAsset(path);
     if (!url) unsigned.push(String(row.fileName));
     else {
       assets.push({

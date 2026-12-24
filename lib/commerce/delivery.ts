@@ -23,7 +23,7 @@ import {
  * has been handed out cannot be counted or withdrawn.
  *
  * **Bytes never pass through a route handler** (G5). The download route
- * redirects to Supabase; proxying would pay egress twice and time out a function
+ * redirects to storage; proxying would pay egress twice and time out a function
  * on a large file. The cost of that choice is that we meter bytes *authorised*
  * rather than delivered, which is stated where it is recorded rather than
  * quietly rounded away.

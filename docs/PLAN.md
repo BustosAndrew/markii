@@ -171,8 +171,8 @@ subscriptions, usage records, page trees, and revisions. Plan a proper migration
 (`drizzle-kit generate` + reviewed SQL) — `db:push` is no longer safe once real merchant data
 exists.
 
-**Database, auth, and file storage: Supabase** (decided 2026-07-29, replacing Neon — ~2.6× cheaper
-compute, ~2.8× cheaper storage, and it absorbs auth and blob storage into one bill). The schema is
+**Database and auth: Supabase** (decided 2026-07-29, replacing Neon — ~2.6× cheaper compute). **Files:
+Vercel Blob** (D62, 2026-12-24; they were on Supabase Storage before that). The schema is
 unchanged: both are Postgres and Drizzle supports each, so this is a driver and services swap.
 **Migrate before Phase A**, while there is no production data. Full task list in
 `docs/DECISIONS.md` §"Data architecture". One security note that comes with it: authorization stays
@@ -181,7 +181,7 @@ and never let the service-role key reach the browser.
 
 **Media is metered and gated per plan** — storage *and* egress, because egress is the expensive half
 (`docs/DECISIONS.md` §G5). Two architectural rules follow: serve large files with **signed,
-expiring URLs directly from Supabase Storage**, never proxied through a Next.js route (proxying pays
+expiring URLs directly from storage**, never proxied through a Next.js route (proxying pays
 bandwidth twice and risks function timeouts — and signed URLs give digital-delivery download limits
 for free); and **do not host video** — offer Mux/Vimeo/YouTube embeds, since video bandwidth would
 break the cost model fastest.

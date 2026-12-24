@@ -15,7 +15,7 @@ export const GET = handler(async (_req, { params }) => {
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) throw new ApiError("NOT_FOUND", 404, "Listing not found");
   const { listing, latest, demoUrl } = await reviewTarget(id);
-  const link = latest ? await signedDownloadUrl({ path: latest.packagePath, ttlSeconds: 300, downloadAs: `${listing.slug}-v${latest.version}.json` }) : null;
+  const link = latest ? await signedDownloadUrl({ path: latest.packagePath, fresh: true }) : null;
   return NextResponse.json(
     {
       ...listingView(listing),

@@ -28,7 +28,7 @@ export const POST = orgHandler(
     const files = nextExportFiles({ slug: site.slug, name: site.name, url });
     const archive = zip(files);
 
-    const path = `${orgId}/next-exports/${site.id}.zip`;
+    const path = `${orgId}/next-exports/${site.id}/${site.slug}-storefront.zip`;
     const stored = await uploadFile({ bucket: PRIVATE_BUCKET, path, body: archive, contentType: "application/zip", upsert: true });
     if (!stored.ok) {
       throw new ApiError(
@@ -38,7 +38,7 @@ export const POST = orgHandler(
         { reason: stored.code },
       );
     }
-    const link = await signedDownloadUrl({ path, downloadAs: `${site.slug}-storefront.zip` });
+    const link = await signedDownloadUrl({ path, fresh: true });
     if (!link.ok) throw new ApiError("UPSTREAM_ERROR", 502, "The export was stored but no download link could be made. Try again.", { reason: link.code });
 
     return NextResponse.json(

@@ -258,7 +258,7 @@ describe("site builder — theme packages (D53)", () => {
       const tree = JSON.stringify((await other.get(`/api/builder/sites/${otherSite}/pages/${homeId}`)).json.tree);
       // The image now lives in the importer's storage, not the seller's.
       expect(tree).not.toContain(imageUrl);
-      expect(tree).toContain(`/public-media/${otherOrg}/theme-assets/`);
+      expect(tree).toContain(`/${otherOrg}/theme-assets/`);
       const stored = tree.match(/https:[^"]+theme-assets\/[a-f0-9]{64}\.png/)![0];
       const img = await fetch(stored);
       expect(img.status).toBe(200);

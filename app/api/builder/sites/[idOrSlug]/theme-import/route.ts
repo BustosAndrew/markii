@@ -13,7 +13,7 @@ import { PRIVATE_BUCKET, deleteFile } from "@/lib/storage";
  * named by its `uploadId`.
  *
  * Reads the file, checks every bundled image (hash, size, file signature),
- * stores them in this org's `public-media`, rewrites the references, and then
+ * stores them in this org's folder in the public store, rewrites the references, and then
  * hands the package to **`builder.importTheme`** — so the write itself is a
  * registry action like any other, with its permission, its `high` tier (a
  * person only), its audit row and its checks. `?dryRun=1` stores nothing and
