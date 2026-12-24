@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Cleanup, Client, createTestStore, signUpMerchant, sql } from "./helpers";
+import { Cleanup, Client, createTestStore, signUpMerchant, sql, STORAGE_IS_PUBLIC } from "./helpers";
 
 /**
  * Import commit (§5) against a real database. The parsing is unit-tested
@@ -230,13 +230,30 @@ describe("import commit", () => {
     expect(res.json.failed[0].reason).toMatch(/not a currency code/);
   });
 
+  it("keeps a photo it may not fetch and reports it, without failing the import", async () => {
+    const inside = "http://localhost:3000/icon.svg";
+    const res = await merchant.post("/api/import/commit", {
+      items: [{ tempId: "imp_in", name: "Inside Lamp", slug: `inside-lamp-${stamp}`, priceCents: 8900, currency: "USD", images: [inside] }],
+      categories: [],
+      allocations: [{ tempId: "imp_in", siteId }],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    expect(res.json.createdProducts[0].images).toEqual([inside]);
+    expect(res.json.photos.copied).toBe(0);
+    expect(res.json.photos.notCopied.map((p: { url: string }) => p.url)).toEqual([inside]);
+    expect(res.json.warnings[0]).toMatchObject({ code: "PHOTOS_NOT_COPIED", tempIds: ["imp_in"] });
+  });
+
   /**
    * The point of copying (§5): once imported, the photo must outlive the store it
    * came from — so the source file is deleted before the copy is read back. The
    * "old store" is another prefix in our own bucket: a public https address that
    * is not this org's, without depending on anyone else's server.
+   *
+   * Hosted storage only: the local stack CI runs serves files from `127.0.0.1`,
+   * which the importer refuses to fetch, as it must (`assertPublicUrl`).
    */
-  it("copies photos so they outlive the old store, and reports the ones it cannot", async () => {
+  it.skipIf(!STORAGE_IS_PUBLIC)("copies photos so they outlive the old store, and reports the ones it cannot", async () => {
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
     for (const [name, data] of [["lamp.png", png], ["fake.png", Buffer.from("<svg onload='alert(1)'/>")]] as const) {
       const { error } = await bucket.upload(`${oldStore}/${name}`, data, { contentType: "image/png" });

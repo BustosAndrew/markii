@@ -355,6 +355,10 @@ describe("order operations", () => {
    * are precisely the ones that run when there is not one.
    */
   describe("processor refunds on the card rail", () => {
+    /** Without Markii's own Stripe key, which CI does not have, that is the refusal and it comes first. */
+    const refusal = (reason: RegExp) =>
+      process.env.STRIPE_SECRET_KEY ? reason : /not available on this platform yet/i;
+
     async function stripeOrder(name: string, paymentReference: string | null) {
       const v = await makeVariant(name, 5);
       const orderId = await buy(v.id, 1);
@@ -385,7 +389,7 @@ describe("order operations", () => {
       expect(refused(r)).toBe(true);
       // There is no way to find the charge after the fact that is not a guess
       // about which payment to reverse.
-      expect(JSON.stringify(r.json)).toMatch(/no Stripe payment/i);
+      expect(JSON.stringify(r.json)).toMatch(refusal(/no Stripe payment/i));
       await nothingRecorded(orderId);
     });
 
@@ -400,7 +404,7 @@ describe("order operations", () => {
       expect(refused(r)).toBe(true);
       // The charge is still refundable by the merchant in their own dashboard —
       // the refusal has to point there rather than read as a dead end.
-      expect(JSON.stringify(r.json)).toMatch(/not connected|Settings/i);
+      expect(JSON.stringify(r.json)).toMatch(refusal(/not connected|Settings/i));
       await nothingRecorded(orderId);
     });
 

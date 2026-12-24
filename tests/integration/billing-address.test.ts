@@ -21,6 +21,9 @@ describe("billing address and platform tax", () => {
   let orgId: string;
   /** What Stripe says about the platform account, read directly so the assertions can be exact. */
   let platformTaxActive = false;
+  /** Without Markii's Stripe key, as in CI, the reason is that billing is not set up, never the merchant's address. */
+  const billingOn = Boolean(process.env.STRIPE_SECRET_KEY);
+  const taxOff = billingOn ? "tax_not_active" : "billing_not_configured";
 
   const address = {
     line1: "1 Main St",
@@ -55,7 +58,7 @@ describe("billing address and platform tax", () => {
     expect(res.json.tax.applied).toBe(false);
     // With Tax active on the platform the only thing missing is the merchant's
     // address; without it, that is the reason and the address is not blamed.
-    expect(res.json.tax.reason).toBe(platformTaxActive ? "no_billing_address" : "tax_not_active");
+    expect(res.json.tax.reason).toBe(platformTaxActive ? "no_billing_address" : taxOff);
     expect(typeof res.json.tax.message).toBe("string");
   });
 
@@ -72,7 +75,7 @@ describe("billing address and platform tax", () => {
     expect(res.status).toBe(200);
     expect(res.json.result.address).toMatchObject({ line1: "1 Main St", country: "US", state: "TX" });
     expect(res.json.result.tax.applied).toBe(platformTaxActive);
-    expect(res.json.result.tax.reason).toBe(platformTaxActive ? "active" : "tax_not_active");
+    expect(res.json.result.tax.reason).toBe(platformTaxActive ? "active" : taxOff);
 
     const [row] = await sql`select billing_address from organizations where id = ${orgId}`;
     expect(row.billing_address.country).toBe("US");
@@ -84,7 +87,13 @@ describe("billing address and platform tax", () => {
     expect(sub.json.tax.applied).toBe(platformTaxActive);
   });
 
-  it("previews a first subscription with Stripe's tax line when tax applies", async () => {
+  it.skipIf(billingOn)("refuses to preview a subscription Stripe cannot price", async () => {
+    const res = await merchant.post("/api/billing/subscription", { planId: "growth" });
+    expect(res.status).toBe(503);
+    expect(res.json.error.code).toBe("CONFIGURATION_REQUIRED");
+  });
+
+  it.skipIf(!billingOn)("previews a first subscription with Stripe's tax line when tax applies", async () => {
     const res = await merchant.post("/api/billing/subscription", { planId: "growth" });
     expect(res.status).toBe(200);
     const { result } = res.json;

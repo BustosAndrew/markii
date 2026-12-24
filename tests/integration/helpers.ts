@@ -14,6 +14,9 @@ import { BASE_URL } from "./setup";
 
 export const sql = postgres(process.env.DATABASE_URL!, { prepare: false });
 
+/** Hosted Supabase serves files over `https`; the local stack CI runs serves them from `http://127.0.0.1`. */
+export const STORAGE_IS_PUBLIC = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").startsWith("https://");
+
 export type ApiResult<T = any> = { status: number; json: T };
 
 /** A cookie-carrying HTTP client. One instance per identity under test. */
