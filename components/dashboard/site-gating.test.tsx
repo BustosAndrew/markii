@@ -217,3 +217,39 @@ describe("store export and storefront keys, where the role and the hold are sepa
     expect(screen.queryAllByText(ACCOUNT_HOLD_COPY)).toHaveLength(role === "owner" && !want.exports ? 1 : 0);
   });
 });
+
+describe("a site's status while the account is on hold", () => {
+  const pastDue = (storefront: boolean) => ({ state: "past_due", dunning: { holds: { writes: true, storefront } } });
+  it.each([
+    ["live", { state: "active" }, "live"],
+    ["live", pastDue(false), "live"],
+    ["live", pastDue(true), "offline"],
+    ["live", { state: "expired" }, "offline"],
+    ["live", { state: "suspended" }, "offline"],
+    ["paused", { state: "suspended" }, "paused"],
+    ["draft", { state: "expired" }, "draft"],
+  ])("%s, %o reads as %s, on its page and its card", async (status, standing, label) => {
+    server.getMe.mockResolvedValue({ role: "owner", standing, storeIds: "all", org: { currency: "USD" } });
+    server.getSite.mockResolvedValue({ ...site, status });
+    server.listSites.mockResolvedValue({
+      items: [{ ...site, status, productCount: 1, categoryCount: 1 }], total: 1, page: 1, limit: 20,
+    });
+    const said = () => ["live", "offline", "paused", "draft"].filter((s) => screen.queryAllByText(s).length > 0);
+    await show(WebsiteDetailPage({ params: Promise.resolve({ slug: "atelier" }) }));
+    expect(said()).toEqual([label]);
+    cleanup();
+    await show(WebsitesPage({ searchParams: none }));
+    expect(said()).toEqual([label]);
+  });
+});
+
+it.each([["active", true], ["suspended", false]])("on an %s account, the revoke warning offers a new key: %s", async (state, offered) => {
+  as("owner", state);
+  server.listStorefrontKeys.mockResolvedValue({
+    keys: [{ id: 3, label: "Next app", prefix: "mksk_live_ab", lastUsedAt: null, revokedAt: null }],
+  });
+  await show(WebsiteDetailPage({ params: Promise.resolve({ slug: "atelier" }) }));
+  fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+  expect(screen.queryByText(/create a new key instead/) !== null).toBe(offered);
+  expect(screen.queryByText(/until the account hold ends/) !== null).toBe(!offered);
+});

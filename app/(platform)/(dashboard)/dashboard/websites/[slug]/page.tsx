@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { SiteControls } from "@/components/dashboard/site-controls";
 import { SiteDomainCard } from "@/components/dashboard/site-domain";
+import { siteStatus, storefrontsOffline } from "@/components/dashboard/site-status";
 import { StoreExportPanel } from "@/components/dashboard/store-export-panel";
 import { StorefrontKeysPanel } from "@/components/dashboard/storefront-keys-panel";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -47,6 +48,8 @@ export default async function WebsiteDetailPage({
   const me = await loadOrError(() => getMe());
   const canEdit = canEditSites(me.data);
   const onHold = me.data !== null && !accountTakesWrites(me.data);
+  const offline = storefrontsOffline(me.data?.standing);
+  const status = siteStatus(site.status, offline);
   const canKeys = canManageTokens(me.data?.role);
   const keysResult = canKeys
     ? await loadOrError(() => listStorefrontKeys(site.slug))
@@ -61,17 +64,7 @@ export default async function WebsiteDetailPage({
         description={storefrontAddress(site.storefrontUrl)}
         actions={
           <>
-            <Badge
-              variant={
-                site.status === "live"
-                  ? "success"
-                  : site.status === "paused"
-                    ? "warning"
-                    : "neutral"
-              }
-            >
-              {site.status}
-            </Badge>
+            <Badge variant={status.badge}>{status.label}</Badge>
             {site.storefrontUrl ? (
               <ButtonLink
                 href={site.storefrontUrl}
@@ -79,7 +72,7 @@ export default async function WebsiteDetailPage({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                View live
+                {offline ? "View store" : "View live"}
               </ButtonLink>
             ) : null}
             <ButtonLink href={`/dashboard/websites/${site.slug}/design`}>Edit design</ButtonLink>

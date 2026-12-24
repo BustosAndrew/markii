@@ -10,6 +10,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { ListFilters } from "@/components/ui/list-filters";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { SiteCard } from "@/components/dashboard/site-card";
+import { storefrontsOffline } from "@/components/dashboard/site-status";
 
 export default async function WebsitesPage({
   searchParams,
@@ -25,6 +26,7 @@ export default async function WebsitesPage({
 
   const me = await loadOrError(() => getMe());
   const canCreate = canCreateSite(me.data);
+  const offline = storefrontsOffline(me.data?.standing);
 
   const { data, error } = await loadOrError(() =>
     listSites(
@@ -102,6 +104,7 @@ export default async function WebsitesPage({
               <SiteCard
                 key={site.id}
                 site={site}
+                offline={offline}
                 href={
                   openDesign
                     ? `/dashboard/websites/${site.slug}/design`

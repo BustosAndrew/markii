@@ -11,6 +11,7 @@ import {
   SetupChecklistCard,
   SetupChecklistError,
 } from "@/components/dashboard/setup-checklist";
+import { siteStatus, storefrontsOffline } from "@/components/dashboard/site-status";
 import { ButtonLink } from "@/components/ui/button";
 import { BarChart, DaySparkBars, Sparkline } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -29,6 +30,7 @@ export default async function DashboardOverviewPage() {
 
   const me = await loadOrError(() => getMe());
   const canCreate = canCreateSite(me.data);
+  const liveLabel = siteStatus("live", storefrontsOffline(me.data?.standing)).label;
 
   try {
     data = await getOverview();
@@ -112,7 +114,7 @@ export default async function DashboardOverviewPage() {
             <StatTile
               label="Sites"
               value={String(data.sites.total)}
-              detail={`${data.sites.live} live · ${data.sites.draft} draft · ${data.sites.paused} paused`}
+              detail={`${data.sites.live} ${liveLabel} · ${data.sites.draft} draft · ${data.sites.paused} paused`}
               href="/dashboard/websites"
             />
             <StatTile

@@ -186,12 +186,12 @@ function DomainState({ state }: { state: SiteDomain }) {
       </p>
       <p>
         <span className={state.pointsToMarkii ? "text-foreground" : "text-muted"}>
-          {state.pointsToMarkii ? "✓" : "○"} DNS pointing
+          {state.pointsToMarkii ? "✓" : "○"} DNS
         </span>{" "}
         <span className="text-muted">
           {state.pointsToMarkii
-            ? "this domain resolves to Markii’s edge"
-            : `not pointing here yet — traffic will not arrive until it does`}
+            ? "pointing to Markii"
+            : "not pointing to Markii yet — traffic will not arrive until it does"}
         </span>
       </p>
       {/*

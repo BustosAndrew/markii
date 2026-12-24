@@ -15,7 +15,7 @@ import {
 import { THEMES } from "@markii/renderer/themes";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { FieldError, Label } from "@/components/ui/field";
+import { FieldError, Label, Select } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
 
 export function SiteControls({
@@ -82,9 +82,9 @@ export function SiteControls({
       {canEdit ? null : <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>}
       <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5">
         <Label htmlFor="theme-id">Storefront theme</Label>
-        <select
+        <Select
           id="theme-id"
-          className="mt-1.5 w-full cursor-pointer rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2.5 text-sm text-foreground disabled:cursor-not-allowed"
+          className="mt-1.5"
           value={current.themeId ?? "studio"}
           disabled={busy}
           onChange={(e) =>
@@ -96,7 +96,7 @@ export function SiteControls({
               {THEME_LABELS[id]} — {THEMES[id].description}
             </option>
           ))}
-        </select>
+        </Select>
       </section>
 
       <section className="rounded-[var(--radius-card)] border border-border bg-surface px-5">

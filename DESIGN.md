@@ -95,7 +95,7 @@ Modes: **Persuade** on the marketing landing; **Operate** on the dashboard. Same
 
 - **Canvas:** `#FAFAFA` page background. Cards `#FFFFFF`. Elevated surfaces `#FCFCFC`.
 - **Structure:** Borders `#E7E7EA` (nav bottom `#ECECEC`). Hovers `#F3F4F6` / `#F5F5F7`.
-- **Type:** Primary `#16161D`, secondary `#6B7280`, muted `#9CA3AF`, disabled `#C7CBD1`.
+- **Type:** Primary `#16161D`, secondary `#6B7280`, muted `#9CA3AF`, disabled `#C7CBD1`. A locked field's value is secondary, not disabled: people who may only look still read it.
 - **Brand (scarce):** Primary action `#C9184A` → hover `#A4133C` → pressed `#800F2F`. Logo gradient only: `#590D22` → `#FF758F` (and intermediate stops from the visual plan). Do not wash panels or backgrounds in brand pink.
 - **Status badges:** success / warning / error / info as in tokens — error text reuses brand rose.
 - **Charts:** `#C9184A`, `#FF758F`, `#800F2F`, neutral `#D1D5DB`.

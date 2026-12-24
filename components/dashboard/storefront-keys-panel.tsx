@@ -179,7 +179,9 @@ export function StorefrontKeysPanel({
             danger
             busy={busy?.startsWith("revoke-") ?? false}
             title={`Revoke ${revoking?.label ?? ""}?`}
-            description="The exported storefront that uses this key stops being able to act as your customers immediately. Revoking cannot be undone — create a new key instead."
+            description={`The exported storefront that uses this key stops being able to act as your customers immediately. Revoking cannot be undone${
+              onHold ? ", and you cannot create a new key until the account hold ends." : " — create a new key instead."
+            }`}
             confirmLabel="Revoke key"
             onClose={() => setRevoking(null)}
             onConfirm={() => {

@@ -3,27 +3,20 @@ import { Badge } from "@/components/ui/badge";
 import { StatusDot } from "@/components/ui/status-dot";
 import { storefrontAddress } from "@/lib/api/sites";
 import type { Site } from "@/lib/api/types";
-
-const statusTone = {
-  live: "live",
-  draft: "draft",
-  paused: "paused",
-} as const;
-
-const statusBadge = {
-  live: "success",
-  draft: "neutral",
-  paused: "warning",
-} as const;
+import { siteStatus } from "./site-status";
 
 export function SiteCard({
   site,
+  offline,
   href,
 }: {
   site: Site;
+  /** An account hold has taken the storefronts down (`storefrontsOffline`). */
+  offline: boolean;
   /** Override the card target — the brand agent sends merchants here to open a design. */
   href?: string;
 }) {
+  const status = siteStatus(site.status, offline);
   const detailHref = `/dashboard/websites/${site.slug}`;
   const designHref = `/dashboard/websites/${site.slug}/design`;
   const primaryHref = href ?? detailHref;
@@ -41,14 +34,14 @@ export function SiteCard({
               {storefrontAddress(site.storefrontUrl)}
             </p>
           </div>
-          <Badge variant={statusBadge[site.status]}>{site.status}</Badge>
+          <Badge variant={status.badge}>{status.label}</Badge>
         </div>
         <div className="mt-6 flex flex-wrap gap-4 text-sm text-muted">
           <span>{site.productCount} products</span>
           <span>{site.categoryCount} categories</span>
         </div>
         <div className="mt-4">
-          <StatusDot tone={statusTone[site.status]} label={site.status} />
+          <StatusDot tone={status.tone} label={status.label} />
         </div>
       </Link>
       {opensDesign ? (
