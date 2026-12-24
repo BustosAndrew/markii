@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft, Building2, LayoutGrid, Store, UserPlus } from "lucide-react";
 import { SidebarBrand, SidebarOrgCard } from "@/components/dashboard/sidebar";
+import { ThemeSwitch } from "@/components/theme-switch";
 import type { MeResponse } from "@/lib/api/org";
 import { cn } from "@/lib/utils";
 
@@ -73,8 +74,11 @@ export function AdminShell({ me, children }: { me: MeResponse | null; children: 
           </span>
         </div>
         <AdminNav className="p-3 lg:flex-1 lg:overflow-y-auto" />
-        <div className="hidden border-t border-border p-3 lg:block">
-          <SidebarOrgCard me={me} />
+        <div className="border-t border-border p-3">
+          <ThemeSwitch className="flex" />
+          <div className="mt-3 hidden lg:block">
+            <SidebarOrgCard me={me} />
+          </div>
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">

@@ -15,6 +15,8 @@ import { useId } from "react";
  * `useId` is what forces this to be a client component. It is a decorative SVG
  * with no interactivity, so it still server-renders; the alternative — an `id`
  * prop every caller must remember to vary — is the same bug waiting to recur.
+ *
+ * The first four stops are lighter in dark mode (`--logo-*` in globals.css).
  */
 export function Logo({
   size = 32,
@@ -32,10 +34,10 @@ export function Logo({
     <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden="true">
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#590D22" />
-          <stop offset="0.2" stopColor="#800F2F" />
-          <stop offset="0.4" stopColor="#A4133C" />
-          <stop offset="0.6" stopColor="#C9184A" />
+          <stop offset="0" style={{ stopColor: "var(--logo-1, #590D22)" }} />
+          <stop offset="0.2" style={{ stopColor: "var(--logo-2, #800F2F)" }} />
+          <stop offset="0.4" style={{ stopColor: "var(--logo-3, #A4133C)" }} />
+          <stop offset="0.6" style={{ stopColor: "var(--logo-4, #C9184A)" }} />
           <stop offset="0.8" stopColor="#FF4D6D" />
           <stop offset="1" stopColor="#FF758F" />
         </linearGradient>

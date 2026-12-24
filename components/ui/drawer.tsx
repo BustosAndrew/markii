@@ -65,7 +65,7 @@ export function Drawer({
     <div className={cn("fixed inset-0 z-50 justify-end", open ? "flex" : "hidden")}>
       <button
         type="button"
-        className="absolute inset-0 bg-foreground/20 backdrop-blur-[1px]"
+        className="absolute inset-0 bg-scrim backdrop-blur-[1px]"
         aria-label="Close drawer"
         onClick={onClose}
       />

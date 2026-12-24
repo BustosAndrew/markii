@@ -36,7 +36,7 @@ function Rows({ rows }: { rows: [label: string, value: string][] }) {
 export function FileProductVisual() {
   const { name, file, priceMinor } = examplePrint;
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#e2ece6] p-[7%] text-sm">
+    <figure className="rounded-[var(--radius-card)] bg-tint-green p-[7%] text-sm">
       <div className="overflow-hidden rounded-xl bg-surface shadow-md">
         <StoreTypePhoto type="downloads" className="aspect-[2/1] w-full" />
         <div className="px-5 pt-4 pb-5">
@@ -70,7 +70,7 @@ export function DownloadRulesVisual() {
 export function DownloadEmailVisual() {
   const { store, name, downloads } = examplePrint;
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#e4e8f2] p-[7%] text-sm">
+    <figure className="rounded-[var(--radius-card)] bg-tint-blue p-[7%] text-sm">
       <figcaption className="mb-4 flex items-center gap-2 font-medium"><Mail size={18} aria-hidden="true" /> Example email from {store}</figcaption>
       <div className="rounded-xl bg-surface p-5 shadow-md">
         <p className="text-lg font-semibold tracking-tight">Your download is ready</p>
@@ -78,7 +78,7 @@ export function DownloadEmailVisual() {
         <div className="mt-4 rounded-[var(--radius-control)] border border-border p-4">
           <p className="font-semibold">{name}</p>
           <p className="mt-1 text-foreground/75">{downloads} downloads · available until April 2</p>
-          <p className="mt-4 w-fit rounded-[var(--radius-control)] bg-foreground px-4 py-2.5 font-medium text-white">Download</p>
+          <p className="mt-4 w-fit rounded-[var(--radius-control)] bg-foreground px-4 py-2.5 font-medium text-background">Download</p>
         </div>
       </div>
     </figure>
@@ -99,7 +99,7 @@ export function DownloadHelpVisual() {
         <p className={drawnButton}>Reissue download</p>
         <p className={drawnButton}>Revoke access</p>
       </div>
-      <p className="mt-5 flex items-center gap-2 border-t border-border pt-4 text-[#175649]"><Check size={16} aria-hidden="true" /> Reissued. The count starts again at zero.</p>
+      <p className="mt-5 flex items-center gap-2 border-t border-border pt-4 text-success-strong"><Check size={16} aria-hidden="true" /> Reissued. The count starts again at zero.</p>
     </figure>
   );
 }
@@ -107,7 +107,7 @@ export function DownloadHelpVisual() {
 export function MembershipPlansVisual() {
   const { name, monthlyMinor, yearlyMinor } = exampleClub;
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#e4e8f2] p-[7%] text-sm">
+    <figure className="rounded-[var(--radius-card)] bg-tint-blue p-[7%] text-sm">
       <figcaption className="mb-4 font-medium">Example membership · {exampleClub.store}</figcaption>
       <div className="rounded-xl bg-surface p-5 shadow-md">
         <p className="text-lg font-semibold tracking-tight">{name}</p>
@@ -130,7 +130,7 @@ export function MembershipPlansVisual() {
 export function MemberAccountVisual() {
   const { store, name } = exampleClub;
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#f4e5d7] p-[7%] text-sm">
+    <figure className="rounded-[var(--radius-card)] bg-tint-sand p-[7%] text-sm">
       <figcaption className="mb-4 font-medium">Example member account · {store}</figcaption>
       <div className="rounded-xl bg-surface p-5 shadow-md">
         <p className="text-lg font-semibold tracking-tight">{name}</p>
@@ -158,8 +158,8 @@ export function RenewalVisual() {
 
 export function MemberListVisual() {
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#e2ece6] p-[7%] text-sm">
-      <figcaption className="mb-4 font-medium text-[#204637]">Example members · {exampleClub.name}</figcaption>
+    <figure className="rounded-[var(--radius-card)] bg-tint-green p-[7%] text-sm">
+      <figcaption className="mb-4 font-medium text-on-tint-green">Example members · {exampleClub.name}</figcaption>
       <ul className="divide-y divide-border rounded-xl bg-surface px-5 shadow-md">
         {[
           ["Priya N.", "Renews yearly", "Active"],
@@ -168,7 +168,7 @@ export function MemberListVisual() {
         ].map(([name, detail, status]) => (
           <li key={name} className="flex items-center gap-3 py-3">
             <span className="min-w-0 flex-1"><span className="block font-medium">{name}</span><span className="block text-foreground/75">{detail}</span></span>
-            <span className={status === "Active" ? "rounded-full bg-success-bg px-2.5 py-1 text-xs font-medium text-[#175649]" : "rounded-full bg-hover px-2.5 py-1 text-xs font-medium text-foreground/75"}>{status}</span>
+            <span className={status === "Active" ? "rounded-full bg-success-bg px-2.5 py-1 text-xs font-medium text-success-strong" : "rounded-full bg-hover px-2.5 py-1 text-xs font-medium text-foreground/75"}>{status}</span>
           </li>
         ))}
       </ul>
@@ -179,14 +179,14 @@ export function MemberListVisual() {
 /** What an import brings, beside what the merchant has to add again. */
 export function MovingListVisual({ caption, comes, again }: { caption: string; comes: string[]; again: string[] }) {
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#e2ece6] p-[7%] text-sm">
-      <figcaption className="mb-4 font-medium text-[#204637]">{caption}</figcaption>
+    <figure className="rounded-[var(--radius-card)] bg-tint-green p-[7%] text-sm">
+      <figcaption className="mb-4 font-medium text-on-tint-green">{caption}</figcaption>
       <div className="grid gap-x-6 gap-y-5 rounded-xl bg-surface p-5 shadow-md min-[420px]:grid-cols-2">
         <div>
           <p className="font-semibold">Comes over</p>
           <ul className="mt-2 space-y-2">
             {comes.map((item) => (
-              <li key={item} className="flex gap-2"><Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[#175649]" /> {item}</li>
+              <li key={item} className="flex gap-2"><Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-success-strong" /> {item}</li>
             ))}
           </ul>
         </div>
@@ -205,7 +205,7 @@ export function MovingListVisual({ caption, comes, again }: { caption: string; c
 
 export function PastBuyersNoteVisual() {
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#e4e8f2] p-[7%] text-sm">
+    <figure className="rounded-[var(--radius-card)] bg-tint-blue p-[7%] text-sm">
       <figcaption className="mb-4 flex items-center gap-2 font-medium"><Mail size={18} aria-hidden="true" /> Example note you send to past buyers</figcaption>
       <div className="space-y-3 rounded-xl bg-surface p-5 leading-6 shadow-md">
         <p className="text-lg font-semibold tracking-tight">Please save your prints by June 30</p>

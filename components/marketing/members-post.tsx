@@ -19,7 +19,7 @@ export function MembersPostExample({ store, club, photo }: { store: string; club
               type="button"
               aria-pressed={view === id}
               onClick={() => setView(id)}
-              className="min-h-10 cursor-pointer rounded-[var(--radius-control)] px-3 font-medium text-foreground/75 transition-colors hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-sm"
+              className="min-h-10 cursor-pointer rounded-[var(--radius-control)] px-3 font-medium text-foreground/75 transition-colors hover:text-foreground aria-pressed:bg-raised aria-pressed:text-foreground aria-pressed:shadow-sm"
             >
               {label}
             </button>

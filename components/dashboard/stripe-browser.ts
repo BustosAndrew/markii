@@ -1,6 +1,7 @@
 "use client";
 
 import { loadStripe, type Appearance, type Stripe } from "@stripe/stripe-js";
+import type { Theme } from "@/lib/theme";
 
 /**
  * Stripe Elements runs in an iframe and **cannot read this page's CSS variables**.
@@ -11,15 +12,37 @@ import { loadStripe, type Appearance, type Stripe } from "@stripe/stripe-js";
 const STRIPE_FONT =
   'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
+/** The tokens in `app/globals.css`, repeated because Stripe's frames cannot read them. */
+export const stripeColors = {
+  light: {
+    primary: "#C9184A",
+    background: "#FFFFFF",
+    text: "#16161D",
+    danger: "#C9184A",
+    secondary: "#6B7280",
+    border: "#E7E7EA",
+    hover: "#F3F4F6",
+  },
+  dark: {
+    primary: "#D61F52",
+    background: "#17171D",
+    text: "#F1F1F4",
+    danger: "#FF8DA3",
+    secondary: "#A3A3B0",
+    border: "#2D2D37",
+    hover: "#24242D",
+  },
+} as const;
+
 /** Shared Elements look — matches Operate tokens so the card form is not Stripe's default blue. */
-export const markiiStripeAppearance: Appearance = {
-  theme: "stripe",
+const elementsAppearance = (theme: Theme): Appearance => ({
+  theme: theme === "dark" ? "night" : "stripe",
   variables: {
-    colorPrimary: "#C9184A",
-    colorBackground: "#FFFFFF",
-    colorText: "#16161D",
-    colorDanger: "#C9184A",
-    colorTextSecondary: "#6B7280",
+    colorPrimary: stripeColors[theme].primary,
+    colorBackground: stripeColors[theme].background,
+    colorText: stripeColors[theme].text,
+    colorDanger: stripeColors[theme].danger,
+    colorTextSecondary: stripeColors[theme].secondary,
     fontFamily: STRIPE_FONT,
     borderRadius: "12px",
     spacingUnit: "4px",
@@ -32,6 +55,11 @@ export const markiiStripeAppearance: Appearance = {
     ".Error": { fontFamily: STRIPE_FONT },
     ".Block": { fontFamily: STRIPE_FONT },
   },
+});
+
+export const markiiStripeAppearance: Record<Theme, Appearance> = {
+  light: elementsAppearance("light"),
+  dark: elementsAppearance("dark"),
 };
 
 const stripeCache = new Map<string, Promise<Stripe | null>>();

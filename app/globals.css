@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Follows the switch, never the device directly: only Markii's own pages set the attribute (lib/theme.ts). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 :root {
   --background: #fafafa;
   --foreground: #16161d;
@@ -19,7 +22,15 @@
   --brand: #c9184a;
   --brand-bubblegum: #ff4d6d;
   --brand-light: #ff758f;
+  /* Brand as text and links. Its own token because the fill colour is too dark to read on a dark page. */
+  --brand-text: #c9184a;
+  --brand-text-hover: #a4133c;
   --on-brand: #ffffff;
+  /* Dark in both themes. */
+  --ink: #16161d;
+  /* The chosen segment of a switch or tab strip, which must look lifted off its track. */
+  --raised: #ffffff;
+  --scrim: rgba(22, 22, 29, 0.25);
   --success-bg: #e8f8f4;
   --success-text: #0a9396;
   --warning-bg: #fff7e5;
@@ -28,8 +39,65 @@
   --error-text: #c9184a;
   --info-bg: #eef6ff;
   --info-text: #3a86ff;
+  /* Marketing illustrations */
+  --tint-blue: #e4e8f2;
+  --tint-green: #e2ece6;
+  --tint-sand: #f4e5d7;
+  --tint-cream: #f7f3ed;
+  --tint-ice: #eff5ff;
+  --on-tint-green: #204637;
+  --success-strong: #175649;
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
   --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.05);
+}
+
+/* Every colour above except --ink and --on-brand needs a value here. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0f0f13;
+  --foreground: #f1f1f4;
+  --muted: #a3a3b0;
+  --muted-soft: #80808e;
+  --disabled: #4a4a57;
+  --surface: #17171d;
+  --surface-elevated: #1c1c23;
+  --border: #2d2d37;
+  --border-nav: #26262f;
+  --hover: #24242d;
+  --hover-soft: #1f1f27;
+  --table-hover: #1c1c24;
+  --brand-deep: #a4133c;
+  --brand-pressed: #9a1238;
+  --brand-hover: #b8184a;
+  --brand: #d61f52;
+  --brand-bubblegum: #ff4d6d;
+  --brand-light: #ff758f;
+  --brand-text: #ff6b8a;
+  --brand-text-hover: #ff94ab;
+  --raised: #3a3a46;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --success-bg: #0f2f2c;
+  --success-text: #4fd1c5;
+  --warning-bg: #34270e;
+  --warning-text: #f5b544;
+  --error-bg: #38161f;
+  --error-text: #ff8da3;
+  --info-bg: #14253f;
+  --info-text: #7db2ff;
+  --tint-blue: #1a1f31;
+  --tint-green: #17261f;
+  --tint-sand: #2b2119;
+  --tint-cream: #24201b;
+  --tint-ice: #1c2438;
+  --on-tint-green: #c4e3d4;
+  --success-strong: #7fdcc5;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  /* components/logo.tsx: the first stops would vanish into the page. */
+  --logo-1: #a4133c;
+  --logo-2: #b5163f;
+  --logo-3: #c9184a;
+  --logo-4: #e02f5c;
 }
 
 @theme inline {
@@ -51,7 +119,12 @@
   --color-brand: var(--brand);
   --color-brand-bubblegum: var(--brand-bubblegum);
   --color-brand-light: var(--brand-light);
+  --text-color-brand: var(--brand-text);
+  --text-color-brand-hover: var(--brand-text-hover);
   --color-on-brand: var(--on-brand);
+  --color-ink: var(--ink);
+  --color-raised: var(--raised);
+  --color-scrim: var(--scrim);
   --color-success-bg: var(--success-bg);
   --color-success-text: var(--success-text);
   --color-warning-bg: var(--warning-bg);
@@ -60,6 +133,12 @@
   --color-error-text: var(--error-text);
   --color-info-bg: var(--info-bg);
   --color-info-text: var(--info-text);
+  --color-tint-blue: var(--tint-blue);
+  --color-tint-green: var(--tint-green);
+  --color-tint-sand: var(--tint-sand);
+  --color-tint-cream: var(--tint-cream);
+  --color-on-tint-green: var(--on-tint-green);
+  --color-success-strong: var(--success-strong);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --radius-card: 16px;

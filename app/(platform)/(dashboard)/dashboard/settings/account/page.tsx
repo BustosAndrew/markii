@@ -6,6 +6,7 @@ import { EmailChangeForm } from "@/components/dashboard/email-change-form";
 import { OrgNameForm } from "@/components/dashboard/org-name-form";
 import { SessionsPanel } from "@/components/dashboard/sessions-panel";
 import { UsernameForm } from "@/components/dashboard/username-form";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { FetchError } from "@/components/dashboard/fetch-error";
 
 /**
@@ -13,7 +14,8 @@ import { FetchError } from "@/components/dashboard/fetch-error";
  *
  * Personal identity and security: username, email, the caller's own devices.
  * Organization name is here too when the role can write it — it is the company
- * name, not a second username. Staff and tokens stay on Team.
+ * name, not a second username. Staff and tokens stay on Team. The color theme
+ * is this browser's, not the account's, so nothing about it is saved here.
  */
 export default async function SettingsAccountPage() {
   const [me, sessions] = await Promise.all([
@@ -24,7 +26,7 @@ export default async function SettingsAccountPage() {
   return (
     <SettingsShell
       title="Account"
-      description="Your username, login address, and the browsers you are signed in on."
+      description="Your username, login address, color theme, and the browsers you are signed in on."
     >
       <div className="space-y-6">
         <UsernameForm currentName={me.data?.user.name ?? null} />
@@ -34,6 +36,15 @@ export default async function SettingsAccountPage() {
         ) : null}
 
         <EmailChangeForm currentEmail={me.data?.user.email ?? null} />
+
+        <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+          <h2 className="text-base font-medium text-foreground">Appearance</h2>
+          <p className="mt-1 mb-4 text-sm leading-6 text-muted">
+            Auto matches this device. Your choice is saved in this browser and does not change how
+            your stores look to shoppers.
+          </p>
+          <ThemeSwitch labels />
+        </section>
 
         {!sessions.data ? (
           <FetchError

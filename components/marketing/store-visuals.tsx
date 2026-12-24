@@ -9,8 +9,8 @@ const money = (minor: number) => formatMinor(minor, exampleLamp.currency);
 
 export function ImportVisual() {
   return (
-    <figure className="overflow-hidden rounded-[var(--radius-card)] bg-[#e2ece6] px-[7%] pt-6">
-      <figcaption className="mb-5 flex flex-wrap items-center justify-center gap-2 text-sm font-medium text-[#204637]">
+    <figure className="overflow-hidden rounded-[var(--radius-card)] bg-tint-green px-[7%] pt-6">
+      <figcaption className="mb-5 flex flex-wrap items-center justify-center gap-2 text-sm font-medium text-on-tint-green">
         <FileSpreadsheet size={18} /> Milo.csv <ArrowRight size={16} /> Example catalog
       </figcaption>
       <div className="rounded-t-xl bg-surface px-4 pt-2 shadow-md sm:px-6">
@@ -29,7 +29,7 @@ export function ImportVisual() {
 export function FirstProductVisual() {
   const { name, option, priceMinor, stock } = exampleCandle;
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#f4e5d7] p-[7%]">
+    <figure className="rounded-[var(--radius-card)] bg-tint-sand p-[7%]">
       <figcaption className="flex items-center gap-4 rounded-t-xl bg-surface p-5 text-sm font-medium shadow-md">
         <span className="block size-20 shrink-0 overflow-hidden rounded-md"><CandlePhoto thumbnail /></span>
         Example first product
@@ -53,12 +53,12 @@ export function FirstProductVisual() {
 
 export function ChecklistVisual({ caption, done, next }: { caption: string; done: string[]; next: string }) {
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#e2ece6] p-[7%]">
-      <figcaption className="mb-4 text-sm font-medium text-[#204637]">{caption}</figcaption>
+    <figure className="rounded-[var(--radius-card)] bg-tint-green p-[7%]">
+      <figcaption className="mb-4 text-sm font-medium text-on-tint-green">{caption}</figcaption>
       <ol className="divide-y divide-border rounded-xl bg-surface px-5 text-sm shadow-md">
         {done.map((step) => (
           <li key={step} className="flex items-center gap-3 py-3">
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-success-bg text-[#175649]"><Check size={15} /></span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-success-bg text-success-strong"><Check size={15} /></span>
             <span className="flex-1">{step}</span>
             <span className="text-foreground/75">Done</span>
           </li>
@@ -75,7 +75,7 @@ export function ChecklistVisual({ caption, done, next }: { caption: string; done
 
 export function OldLinksVisual() {
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#e4e8f2] p-[7%] text-sm">
+    <figure className="rounded-[var(--radius-card)] bg-tint-blue p-[7%] text-sm">
       <figcaption className="flex items-center gap-2 font-medium"><Globe size={18} /> Example redirects · milostudio.example</figcaption>
       <dl className="mt-4 divide-y divide-border rounded-xl bg-surface px-5 shadow-md">
         {[
@@ -99,7 +99,7 @@ export function VariantsVisual() {
       <figcaption className="mb-3 text-sm font-medium">Example inventory · {exampleLamp.name}</figcaption>
       <div className="grid grid-cols-3 gap-1 overflow-hidden rounded-[var(--radius-card)]">
         {exampleLamp.variants.map(({ title, priceMinor, available }) => (
-          <div key={title} className="bg-[#f7f3ed]">
+          <div key={title} className="bg-tint-cream">
             <div className="aspect-[3/4]"><Lamp finish={title} thumbnail /></div>
             <div className="py-3 text-center text-sm">
               <p className="font-semibold">{title}</p>
@@ -134,7 +134,7 @@ export function PaymentVisual({ name, option, priceMinor, photo }: {
   photo: ReactNode;
 }) {
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#f4e5d7] p-[7%]">
+    <figure className="rounded-[var(--radius-card)] bg-tint-sand p-[7%]">
       <figcaption className="rounded-xl bg-surface p-[6%] text-sm shadow-md">
         <p className="flex items-center gap-2 font-semibold"><CreditCard size={18} /> Example card receipt</p>
         <div className="my-4 flex items-center gap-3 border-y border-dashed border-border py-4">
@@ -162,7 +162,7 @@ export function ShippingVisual({ store, priceMinor }: { store: string; priceMino
           ["Shipping confirmation sent", "Customer emailed a tracking link"],
         ].map(([title, detail]) => (
           <li key={title} className="relative flex gap-3 pb-5 last:pb-0 not-last:before:absolute not-last:before:top-6 not-last:before:bottom-0 not-last:before:left-3 not-last:before:border-l not-last:before:border-border">
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-success-bg text-[#175649]"><Check size={15} /></span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-success-bg text-success-strong"><Check size={15} /></span>
             <div><p className="font-medium">{title}</p><p className="mt-1 text-foreground/75">{detail}</p></div>
           </li>
         ))}
@@ -179,7 +179,7 @@ export function DiscoveryVisual({ query, name, option, priceMinor, photo }: {
   photo: ReactNode;
 }) {
   return (
-    <figure className="rounded-[var(--radius-card)] bg-[#e4e8f2] p-[6%] text-sm">
+    <figure className="rounded-[var(--radius-card)] bg-tint-blue p-[6%] text-sm">
       <figcaption className="flex items-center gap-2 font-medium"><Bot size={20} /> Example AI shopping search</figcaption>
       <p className="my-4 flex items-center gap-2"><Search size={16} /> “{query}”</p>
       <div className="flex items-center gap-4 overflow-hidden rounded-xl bg-surface shadow-md">
@@ -187,7 +187,7 @@ export function DiscoveryVisual({ query, name, option, priceMinor, photo }: {
         <div className="py-3 pr-2">
           <p className="font-semibold">{name}</p>
           <p className="mt-1">{option} · {money(priceMinor)}</p>
-          <p className="mt-2 flex items-center gap-1 text-[#175649]"><Check size={16} /> In stock</p>
+          <p className="mt-2 flex items-center gap-1 text-success-strong"><Check size={16} /> In stock</p>
         </div>
       </div>
     </figure>

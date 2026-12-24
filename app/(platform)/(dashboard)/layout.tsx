@@ -5,6 +5,7 @@ import { MfaStepUpProvider } from "@/components/auth/mfa-step-up-provider";
 import { AgentsHost } from "@/components/dashboard/agent-panel";
 import { AgentsNavMenu } from "@/components/dashboard/agents-nav";
 import { TrialBanner } from "@/components/dashboard/trial-banner";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { loadOrError } from "@/lib/api/load";
 import { mfaPathForGate } from "@/lib/api/mfa-errors";
 import { getMe, getMfaStatus } from "@/lib/api/server";
@@ -59,8 +60,9 @@ export default async function DashboardLayout({
           <MobileNav me={me.data} />
           <DashboardSidebar me={me.data} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-40 hidden h-16 shrink-0 items-center justify-end border-b border-border-nav bg-surface px-6 lg:flex">
+            <header className="sticky top-0 z-40 hidden h-16 shrink-0 items-center justify-end gap-3 border-b border-border-nav bg-surface px-6 lg:flex">
               <AgentsNavMenu />
+              <ThemeSwitch />
             </header>
             <main className="min-w-0 flex-1 px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
               {/*

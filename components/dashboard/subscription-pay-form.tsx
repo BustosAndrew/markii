@@ -12,6 +12,7 @@ import {
   markiiStripeAppearance,
   stripePromiseFor,
 } from "@/components/dashboard/stripe-browser";
+import { useTheme } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 
 function PayForm({ onDone }: { onDone: () => void }) {
@@ -62,10 +63,11 @@ export function SubscriptionPayForm({
   publishableKey: string;
   onDone: () => void;
 }) {
+  const theme = useTheme();
   return (
     <Elements
       stripe={stripePromiseFor(publishableKey)}
-      options={{ clientSecret, appearance: markiiStripeAppearance }}
+      options={{ clientSecret, appearance: markiiStripeAppearance[theme] }}
     >
       <PayForm onDone={onDone} />
     </Elements>

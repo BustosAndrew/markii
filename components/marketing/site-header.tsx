@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, Menu, X } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { ButtonLink } from "@/components/ui/button";
 import { getMe } from "@/lib/api/org";
 import { ApiClientError } from "@/lib/api/types";
@@ -123,7 +124,7 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
       <ul
         id="marketing-links"
         className={cn(
-          "max-lg:absolute max-lg:inset-x-0 max-lg:top-[calc(100%+8px)] max-lg:max-h-[calc(100dvh-6rem)] max-lg:overflow-y-auto max-lg:rounded-[var(--radius-card)] max-lg:border max-lg:border-border max-lg:bg-surface max-lg:p-3 max-lg:shadow-md lg:flex lg:items-center lg:justify-center lg:gap-7",
+          "max-lg:absolute max-lg:inset-x-0 max-lg:top-[calc(100%+8px)] max-lg:max-h-[calc(100dvh-6rem)] max-lg:overflow-y-auto max-lg:rounded-[var(--radius-card)] max-lg:border max-lg:border-border max-lg:bg-surface max-lg:p-3 max-lg:shadow-md lg:flex lg:items-center lg:justify-center lg:gap-5",
           !mobileOpen && "hidden",
         )}
       >
@@ -183,6 +184,9 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
             <Link href="/sign-in" onClick={close} className={navItem}>Sign in</Link>
           </li>
         )}
+        <li className="mt-2 border-t border-border pt-3 sm:hidden">
+          <ThemeSwitch labels className="flex" />
+        </li>
       </ul>
     </div>
   );
@@ -202,6 +206,7 @@ export function MarketingHeader() {
         </Link>
 
         <Navigation key={pathname} pathname={pathname} signedIn={signedIn} />
+        <ThemeSwitch className="rounded-full max-lg:ml-auto max-sm:hidden [&_label]:rounded-full" />
         {!signedIn && (
           <Link href="/sign-in" className="flex min-h-11 shrink-0 items-center px-3 text-sm font-medium text-foreground/75 hover:text-foreground max-lg:hidden">
             Sign in
@@ -209,7 +214,7 @@ export function MarketingHeader() {
         )}
         <ButtonLink
           href={signedIn ? "/dashboard" : "/sign-up"}
-          className="ml-auto shrink-0 gap-1.5 rounded-full px-3 py-2.5 md:px-5 lg:ml-0"
+          className="shrink-0 gap-1.5 rounded-full px-3 py-2.5 max-sm:ml-auto md:px-5"
         >
           {signedIn ? "Dashboard" : "Start selling"}
           <ArrowRight className="hidden size-4 min-[365px]:block" />

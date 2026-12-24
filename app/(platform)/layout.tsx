@@ -16,5 +16,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = rootViewport;
 
 export default function PlatformLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <RootHtml lang="en">{children}</RootHtml>;
+  return <RootHtml lang="en" themed>{children}</RootHtml>;
 }

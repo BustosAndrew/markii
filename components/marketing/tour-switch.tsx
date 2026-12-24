@@ -42,7 +42,7 @@ export function TourView({ path, onChange, children }: {
               type="button"
               aria-pressed={path === id}
               onClick={() => onChange?.(id)}
-              className="min-h-11 cursor-pointer rounded-[var(--radius-control)] px-2 text-sm font-medium text-foreground/75 transition-colors hover:text-brand aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-sm"
+              className="min-h-11 cursor-pointer rounded-[var(--radius-control)] px-2 text-sm font-medium text-foreground/75 transition-colors hover:text-brand aria-pressed:bg-raised aria-pressed:text-foreground aria-pressed:shadow-sm"
             >
               {label}
             </button>

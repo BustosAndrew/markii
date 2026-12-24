@@ -130,7 +130,7 @@ export default function FeaturesPage() {
         </div>
       </section>
 
-      <section id={agents.id} className={`${band} bg-[#e4e8f2]`}>
+      <section id={agents.id} className={`${band} bg-tint-blue`}>
         <div className={`${column} grid items-center gap-10 md:grid-cols-2 lg:gap-16`}>
           <div>
             <Heading {...agents} />

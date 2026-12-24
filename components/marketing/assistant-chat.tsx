@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Check, Sparkles } from "lucide-react";
 import { formatMinor } from "@markii/renderer/money";
 
-const said = "ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-foreground px-4 py-2.5 text-white";
+const said = "ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-foreground px-4 py-2.5 text-background";
 const answer = "w-fit max-w-[92%] rounded-2xl rounded-bl-md bg-hover px-4 py-2.5";
 
 /**
@@ -33,7 +33,7 @@ export function AssistantChat({ ask, reply, name, option, priceMinor, photo }: {
           <div className="min-w-0 py-2 text-sm leading-5">
             <p className="font-semibold">{name}</p>
             <p className="mt-0.5 text-foreground/75">{option} · {price}</p>
-            <p className="mt-1 flex items-center gap-1 text-[#175649]"><Check size={15} aria-hidden="true" /> In stock</p>
+            <p className="mt-1 flex items-center gap-1 text-success-strong"><Check size={15} aria-hidden="true" /> In stock</p>
           </div>
         </div>
         <p className={said}><span className="sr-only">Shopper: </span>Perfect, I’ll take it.</p>

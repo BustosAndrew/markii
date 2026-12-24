@@ -73,7 +73,7 @@ export function TransactionsTable({ orders }: { orders: Order[] }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button
             type="button"
-            className="absolute inset-0 bg-foreground/20"
+            className="absolute inset-0 bg-scrim"
             aria-label="Close"
             onClick={() => setSelected(null)}
           />

@@ -4,7 +4,7 @@
 
 ---
 name: Markii
-description: Light, restrained admin and marketing UI for agentic commerce infrastructure
+description: Restrained, light and dark admin and marketing UI for agentic commerce infrastructure
 colors:
   background: "#FAFAFA"
   card: "#FFFFFF"
@@ -87,7 +87,7 @@ components:
 
 Markii’s visual world is **restrained infrastructure UI**: calm light neutrals with a single rose accent that appears only when it means action, AI/status, or brand identity. The feeling is Vercel / Stripe for agentic commerce — premium, technical, trustworthy — not a consumer shop.
 
-Color strategy: **Restrained** (neutrals + one accent). Light mode only. The logo gradient carries brand emotion; the interface stays quiet so the mark and primary actions read clearly.
+Color strategy: **Restrained** (neutrals + one accent), in light and dark (see *Dark mode*). The logo gradient carries brand emotion; the interface stays quiet so the mark and primary actions read clearly.
 
 Modes: **Persuade** on the marketing landing; **Operate** on the dashboard. Same tokens; different density and whitespace.
 
@@ -101,6 +101,23 @@ Modes: **Persuade** on the marketing landing; **Operate** on the dashboard. Same
 - **Charts:** `#C9184A`, `#FF758F`, `#800F2F`, neutral `#D1D5DB`.
 
 Rule: every time the user sees color, it should mean action, AI, or status.
+
+### Dark mode
+
+Light, Dark and Auto on every page of Markii's own: marketing, sign-in, dashboard, admin (D63). Auto follows the
+device and is the default. The hex values in this file are the light ones; both sets live in `app/globals.css`.
+
+- **Use tokens, never a hex or `white`/`black`**, and dark mode needs no further work. A new color token gets a value
+  in both blocks. Reach for the `dark:` variant only when a token cannot say it.
+- **Brand has two tokens in dark:** the fill (`bg-brand`, `#D61F52`) carries white labels, and text and links
+  (`text-brand`, `#FF6B8A`) are lighter to stay readable. The class names pick the right one; in a CSS file use
+  `--brand-text` for text.
+- **Pairs that flip:** `bg-foreground` takes `text-background`, not white. Dimming behind a dialog is `bg-scrim`. The
+  chosen segment of a switch is `bg-raised`. Something dark in both themes is `bg-ink`.
+- **What stays light:** example storefronts, store previews, QR codes and the dashboard screenshots.
+- **The switch** (`components/theme-switch.tsx`) always shows all three options: the marketing header, its phone menu
+  and the footer; the dashboard's top bar and phone menu; the admin rail; sign-in; and Settings → Account.
+- **Storefronts never follow it.** A store looks the way its merchant designed it.
 
 ## Typography
 
@@ -200,6 +217,8 @@ more space. Shared pieces live in `components/marketing/`.
 - **Header:** a floating white pill with Store types and Features disclosure menus and a Sign in link (in the menu on
   small screens), collapsing to a menu button
   below 1024px, where the full row no longer fits. Escape closes it and returns focus to the button that opened it.
+- **Footer:** links in four titled groups (Product, Store types, Account, Help): two columns on phones, four from
+  640px, beside the logo from 1024px. A new page's link joins a group.
 - **Closing section:** every page except contact ends with `NextStep` — small logo, one
   line written for that page, primary and secondary CTA.
 - **Motion:** color transitions, the logo's blink, the slow background drift, and short crossfades in
@@ -210,7 +229,7 @@ more space. Shared pieces live in `components/marketing/`.
 
 ## AI-layer patterns (readiness, channels, test lab)
 
-The PRD directs **reuse** of this visual language — same tokens, same light palette, no redesign.
+The PRD directs **reuse** of this visual language — same tokens, same palettes, no redesign.
 New surfaces add patterns, not a new look:
 
 - **Readiness score:** single number + five component bars (product data, inventory, policies,
@@ -285,7 +304,7 @@ agent proposal as if it were already applied.
 **Don't**
 
 - Recolor the whole chrome with the logo gradient.
-- Dark-theme the product (binding plan is light).
+- Hard-code a color on a platform page: it will be wrong in one of the two themes.
 - Invent an AI chat UI without an API contract.
 - Put secrets (Stripe keys, service-account JSON, channel credentials) in URLs, logs, or
   localStorage — and never echo them back in a GET response.

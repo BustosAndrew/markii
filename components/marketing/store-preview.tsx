@@ -8,7 +8,7 @@ import { Lamp, type LampFinish } from "./lamp";
 
 type Variant = { option: string; color?: string; displayPrice: string; excerpt: string };
 
-const choice = "flex min-h-10 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-3";
+const choice = "flex min-h-10 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground aria-pressed:bg-raised aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-3";
 
 export function ProductPreview({
   name, variants, photo, optionGroup = "Choose a finish",
@@ -34,7 +34,7 @@ export function ProductPreview({
           </button>
         </div>
       </figcaption>
-      <div className="grid items-center bg-foreground">
+      <div className="grid items-center bg-ink">
         <div className={cn("col-start-1 row-start-1 min-w-0 self-stretch", agent && "invisible")}>
           {image}
         </div>

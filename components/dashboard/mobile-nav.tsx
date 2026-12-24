@@ -10,6 +10,7 @@ import {
   SidebarNav,
   SidebarOrgCard,
 } from "@/components/dashboard/sidebar";
+import { ThemeSwitch } from "@/components/theme-switch";
 import type { MeResponse } from "@/lib/api/org";
 
 const PANEL_ID = "dashboard-mobile-nav";
@@ -108,7 +109,7 @@ export function MobileNav({ me }: { me: MeResponse | null }) {
             type="button"
             aria-label="Close navigation menu"
             onClick={close}
-            className="absolute inset-0 animate-fade-in bg-foreground/30 backdrop-blur-[2px]"
+            className="absolute inset-0 animate-fade-in bg-scrim backdrop-blur-[2px]"
           />
           <div
             id={PANEL_ID}
@@ -138,6 +139,7 @@ export function MobileNav({ me }: { me: MeResponse | null }) {
             <OperatorLink me={me} onNavigate={close} />
 
             <div className="shrink-0 border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <ThemeSwitch labels className="mb-3 flex" />
               <SidebarOrgCard me={me} />
             </div>
           </div>

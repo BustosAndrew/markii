@@ -65,12 +65,12 @@
 .heading small {
   margin-left: auto;
   font-weight: 400;
-  color: #56545d;
+  color: color-mix(in srgb, var(--foreground) 73%, transparent);
 }
 
 .search {
   margin-top: 1.5rem;
-  color: #56545d;
+  color: color-mix(in srgb, var(--foreground) 73%, transparent);
   font-size: 0.875rem;
 }
 
@@ -83,7 +83,7 @@
 
 .photo {
   width: 18%;
-  background: #eff5ff;
+  background: var(--tint-ice);
   border-radius: 8px;
 }
 
@@ -93,7 +93,7 @@
 
 .detail {
   margin-top: 0.2rem;
-  color: #56545d;
+  color: color-mix(in srgb, var(--foreground) 73%, transparent);
 }
 
 .pending, .success {
@@ -109,7 +109,7 @@
 
 .success {
   background: var(--success-bg);
-  color: #175649;
+  color: var(--success-strong);
 }
 
 .order .photo {
@@ -124,7 +124,7 @@
 .order span {
   gap: 0.25rem;
   margin-left: auto;
-  color: #175649;
+  color: var(--success-strong);
 }
 
 .controls {
@@ -146,13 +146,13 @@
   display: grid;
   place-items: center;
   min-height: 44px;
-  color: #56545d;
+  color: color-mix(in srgb, var(--foreground) 73%, transparent);
   border-radius: 6px;
 }
 
 .controls button:hover { background: var(--hover-soft); }
 .controls button:focus-visible { outline: 2px solid var(--brand); }
-.controls button[aria-pressed="true"] { color: var(--brand); }
+.controls button[aria-pressed="true"] { color: var(--brand-text); }
 
 .timer {
   position: absolute;

@@ -70,7 +70,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="ai-shopping" className="scroll-mt-24 bg-[#e4e8f2]">
+      <section id="ai-shopping" className="scroll-mt-24 bg-tint-blue">
         <div className="mx-auto grid max-w-5xl items-center gap-10 px-6 py-16 md:grid-cols-2 md:py-24 lg:gap-16">
           <div>
             <h2 className="text-4xl leading-[1.08] font-semibold tracking-[-0.04em] text-balance lg:text-5xl">

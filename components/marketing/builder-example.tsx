@@ -69,7 +69,7 @@ export function BuilderExample() {
             type="button"
             aria-pressed={i === index}
             onClick={() => setIndex(i)}
-            className="min-h-11 rounded-[var(--radius-control)] px-1 text-xs font-medium text-foreground/75 hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-sm sm:text-sm"
+            className="min-h-11 rounded-[var(--radius-control)] px-1 text-xs font-medium text-foreground/75 hover:text-foreground aria-pressed:bg-raised aria-pressed:text-foreground aria-pressed:shadow-sm sm:text-sm"
           >
             {label}
           </button>
@@ -93,7 +93,7 @@ export function BuilderExample() {
             <p className="text-[10cqw] leading-none tracking-tight">{split.headline}</p>
             <div className="relative aspect-square outline-2 outline-offset-4 outline-brand">
               <Photo src={split.photo} alt="" />
-              <MousePointer2 size={28} className="absolute right-1/5 -bottom-3 fill-foreground text-white" />
+              <MousePointer2 size={28} className="absolute right-1/5 -bottom-3 fill-ink text-white" />
             </div>
           </div>
           <div className={`absolute inset-0 flex flex-col motion-safe:transition-opacity motion-safe:duration-300 ${index === 1 ? "opacity-100" : "opacity-0"}`}>

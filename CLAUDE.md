@@ -1172,8 +1172,9 @@ provider.
 
 ## Brand
 
-Gradient bag-bot logo (`components/logo.tsx`, `app/icon.svg`). **Light theme**
-(see `DESIGN.md` / visual design plan): canvas `#FAFAFA`, cards `#FFFFFF`, text
+Gradient bag-bot logo (`components/logo.tsx`, `app/icon.svg`). **Light, dark and auto**
+(D63, `DESIGN.md` *Dark mode*) on Markii's own pages, **never on storefronts**: use the color tokens in
+`app/globals.css`, never a hex, and give a new token a value in both themes. Light: canvas `#FAFAFA`, cards `#FFFFFF`, text
 `#16161D`. Logo gradient `#590D22` → `#FF758F`; UI accent `#C9184A` reserved for
 logo, primary CTAs, active nav, status, and charts — not decorative chrome.
 Use `.text-gradient` / `.bg-gradient-brand` sparingly for brand-only accents.

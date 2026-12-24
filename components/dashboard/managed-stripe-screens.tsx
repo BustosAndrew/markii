@@ -14,8 +14,31 @@ import {
 } from "@stripe/react-connect-js";
 import { openManagedSession } from "@/lib/api/payments";
 import { publicErrorMessage } from "@/lib/api/public-copy";
+import { stripeColors } from "@/components/dashboard/stripe-browser";
+import { useTheme } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
+
+const { light, dark } = stripeColors;
+
+const appearances = {
+  light: { variables: { colorPrimary: light.primary } },
+  dark: {
+    variables: {
+      colorPrimary: dark.primary,
+      colorBackground: dark.background,
+      colorText: dark.text,
+      colorSecondaryText: dark.secondary,
+      colorDanger: dark.danger,
+      colorBorder: dark.border,
+      formBackgroundColor: dark.background,
+      offsetBackgroundColor: dark.hover,
+      buttonSecondaryColorBackground: dark.hover,
+      buttonSecondaryColorText: dark.text,
+      actionPrimaryColorText: dark.danger,
+    },
+  },
+};
 
 const VIEWS = [
   ["payouts", "Payouts"],
@@ -39,6 +62,7 @@ export default function ManagedStripeScreens({
   onboarding: boolean;
   onExit: () => void;
 }) {
+  const theme = useTheme();
   const [connect, setConnect] = useState<StripeConnectInstance | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<(typeof VIEWS)[number][0]>("payouts");
@@ -58,7 +82,6 @@ export default function ManagedStripeScreens({
               unused = null;
               return secret;
             },
-            appearance: { variables: { colorPrimary: "#C9184A" } },
           }),
         );
       })
@@ -69,6 +92,10 @@ export default function ManagedStripeScreens({
       live = false;
     };
   }, []);
+
+  useEffect(() => {
+    connect?.update({ appearance: appearances[theme] });
+  }, [connect, theme]);
 
   if (error) return <FieldError>{error}</FieldError>;
   if (!connect) return <p className="text-sm text-muted">Opening Stripe…</p>;

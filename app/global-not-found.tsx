@@ -16,10 +16,10 @@ export const viewport: Viewport = rootViewport;
 
 export default function GlobalNotFound() {
   return (
-    <RootHtml lang="en">
+    <RootHtml lang="en" themed>
       <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
         <h1 className="text-2xl font-semibold">Page not found</h1>
-        <p className="text-muted-foreground">There is nothing at this address.</p>
+        <p className="text-muted">There is nothing at this address.</p>
         <Link href="/" className="underline">
           Back to Markii
         </Link>

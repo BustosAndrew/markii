@@ -19,6 +19,7 @@ import {
 } from "@/lib/api/billing";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { CreditCard } from "lucide-react";
+import { useTheme } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 
 function CardForm({ onDone }: { onDone: () => void }) {
@@ -80,6 +81,7 @@ export function PaymentMethodForm({
   paymentMethod: Subscription["paymentMethod"];
 }) {
   const router = useRouter();
+  const theme = useTheme();
   const [setup, setSetup] = useState<{
     clientSecret: string;
     publishableKey: string;
@@ -150,7 +152,7 @@ export function PaymentMethodForm({
             stripe={stripePromiseFor(setup.publishableKey)}
             options={{
               clientSecret: setup.clientSecret,
-              appearance: markiiStripeAppearance,
+              appearance: markiiStripeAppearance[theme],
             }}
           >
             <CardForm

@@ -59,7 +59,7 @@ export function PlanComparison() {
             type="button"
             aria-pressed={interval === option}
             onClick={() => setInterval(option)}
-            className="min-h-10 rounded-[var(--radius-control)] px-6 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-sm"
+            className="min-h-10 rounded-[var(--radius-control)] px-6 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground aria-pressed:bg-raised aria-pressed:text-foreground aria-pressed:shadow-sm"
           >
             {option === "year" ? "Yearly" : "Monthly"}
           </button>

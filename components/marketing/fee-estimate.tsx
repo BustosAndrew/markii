@@ -41,7 +41,7 @@ export function FeeEstimate({ physicalMinor, digitalMinor }: { physicalMinor: nu
             type="button"
             aria-pressed={option === plan}
             onClick={() => setPlan(option)}
-            className="min-h-10 rounded-[var(--radius-control)] text-sm font-medium capitalize hover:text-brand aria-pressed:bg-surface aria-pressed:shadow-sm"
+            className="min-h-10 rounded-[var(--radius-control)] text-sm font-medium capitalize hover:text-brand aria-pressed:bg-raised aria-pressed:shadow-sm"
           >
             {option.planId}
           </button>
