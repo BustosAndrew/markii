@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getMe, listDiscounts, listSites } from "@/lib/api/server";
+import { canEditCommerce } from "@/lib/api/org";
 import { DiscountPreviewPanel } from "@/components/dashboard/discount-preview";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import { formatMinor } from "@markii/renderer/money";
@@ -65,13 +66,16 @@ export default async function DiscountsPage({
   ]);
 
   const currency = me.data?.org.currency ?? "USD";
+  const createButton = canEditCommerce(me.data) ? (
+    <ButtonLink href="/dashboard/discounts/new">Create discount</ButtonLink>
+  ) : null;
 
   return (
     <div>
       <PageHeader
         title="Discounts"
         description="Codes and automatic promotions. Status is computed from the schedule and the on/off switch, so it is always current."
-        actions={<ButtonLink href="/dashboard/discounts/new">Create discount</ButtonLink>}
+        actions={createButton}
       />
 
       <ListFilters
@@ -108,7 +112,7 @@ export default async function DiscountsPage({
         <EmptyState
           title={status ? `No ${status} discounts` : "No discounts yet"}
           description="Create a percentage, fixed, or free-shipping discount for a site."
-          action={<ButtonLink href="/dashboard/discounts/new">Create discount</ButtonLink>}
+          action={createButton}
         />
       ) : (
         <>

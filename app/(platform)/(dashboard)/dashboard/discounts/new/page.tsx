@@ -1,4 +1,5 @@
 import { loadOrError } from "@/lib/api/load";
+import { canEditCommerce } from "@/lib/api/org";
 import { listSites, getMe } from "@/lib/api/server";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { DiscountForm } from "@/components/dashboard/discount-form";
@@ -30,7 +31,12 @@ export default async function NewDiscountPage() {
         title="New discount"
         description="Create a code or automatic promotion. Percentages are stored as basis points."
       />
-      <DiscountForm mode="create" sites={sitesResult.data.items} currency={currency} />
+      <DiscountForm
+        mode="create"
+        sites={sitesResult.data.items}
+        currency={currency}
+        canEdit={canEditCommerce(meResult.data)}
+      />
     </div>
   );
 }

@@ -63,11 +63,14 @@ export function DigitalAssetsPanel({
   sites,
   selectedSiteId,
   reachesAllStores = true,
+  canEdit,
 }: {
   initial: DigitalAssetList;
   sites: SiteOption[];
   selectedSiteId: number | null;
   reachesAllStores?: boolean;
+  /** `catalog.write`, and no hold on the account. False lists the files without upload or delete. */
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [items, setItems] = useState(initial.items);
@@ -96,16 +99,22 @@ export function DigitalAssetsPanel({
               never shows a durable URL.
             </p>
           </div>
-          <Badge variant="info">
-            {uploadSiteId != null
-              ? "Filtered to one storefront"
-              : reachesAllStores
-                ? "Org-level scope"
-                : "Pick a storefront"}
-          </Badge>
+          {canEdit ? (
+            <Badge variant="info">
+              {uploadSiteId != null
+                ? "Filtered to one storefront"
+                : reachesAllStores
+                  ? "Org-level scope"
+                  : "Pick a storefront"}
+            </Badge>
+          ) : null}
         </div>
 
-        {canUpload ? (
+        {!canEdit ? (
+          <p className="mt-5 text-sm text-muted">
+            Uploading and deleting files is unavailable for your role or while account writes are on hold.
+          </p>
+        ) : canUpload ? (
         <>
         <form
           className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -265,7 +274,7 @@ export function DigitalAssetsPanel({
                       {new Date(asset.createdAt).toLocaleDateString()}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {asset.siteId != null || reachesAllStores ? (
+                      {!canEdit ? null : asset.siteId != null || reachesAllStores ? (
                         <Button
                           variant="ghost"
                           className="text-error-text"

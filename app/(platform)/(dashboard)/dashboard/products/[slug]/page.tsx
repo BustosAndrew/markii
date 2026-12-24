@@ -10,6 +10,7 @@ import {
   listSites,
 } from "@/lib/api/server";
 import { firstParam, loadOrError } from "@/lib/api/load";
+import { canEditCatalog } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { ProductDeliveryPanel } from "@/components/dashboard/product-delivery-panel";
 import { ProductForm } from "@/components/dashboard/product-form";
@@ -90,6 +91,7 @@ export default async function ProductDetailPage({
 
   const categories = categoriesResult.data?.items ?? [];
   const currency = product.currency || meResult.data?.org.currency || "USD";
+  const canEdit = canEditCatalog(meResult.data);
   const taxProviders: Record<number, "none" | "manual" | "stripe"> = {};
   sites.forEach((site, index) => {
     const provider = taxResults[index]?.data?.provider;
@@ -121,12 +123,14 @@ export default async function ProductDetailPage({
           siteId: tier.siteId,
         }))}
         taxProviders={taxProviders}
+        canEdit={canEdit}
       />
       <div className="mt-6">
         <ProductDeliveryPanel
           product={product}
           library={assetsResult.data?.items ?? []}
           variants={matrixResult.data?.variants.map((v) => ({ id: v.id, title: v.title })) ?? []}
+          canEdit={canEdit}
         />
         {assetsResult.error ? (
           <p className="mt-2 text-sm text-muted">
@@ -142,6 +146,7 @@ export default async function ProductDetailPage({
             siteId={product.siteId}
             currency={currency}
             matrix={matrixResult.data}
+            canEdit={canEdit}
           />
         ) : (
           <FetchError

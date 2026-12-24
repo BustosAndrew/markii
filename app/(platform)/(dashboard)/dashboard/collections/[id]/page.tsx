@@ -1,6 +1,6 @@
 import { getCollection, getMe, listSites } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canWriteCatalog } from "@/lib/api/org";
+import { canEditCatalog } from "@/lib/api/org";
 import { CollectionForm } from "@/components/dashboard/collection-form";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { PageHeader } from "@/components/ui/page-header";
@@ -28,11 +28,7 @@ export default async function EditCollectionPage({ params }: { params: Promise<{
   return (
     <div>
       <PageHeader title={collection.title} description={`/${collection.handle}`} />
-      {canWriteCatalog(me.data?.role) ? (
-        <CollectionForm sites={sites} collection={collection} />
-      ) : (
-        <p className="text-sm text-muted">You can view this collection but not change it.</p>
-      )}
+      <CollectionForm sites={sites} collection={collection} canEdit={canEditCatalog(me.data)} />
     </div>
   );
 }

@@ -36,11 +36,14 @@ export function DiscountForm({
   discount,
   sites,
   currency,
+  canEdit,
 }: {
   mode: "create" | "edit";
   discount?: Discount;
   sites: Site[];
   currency: string;
+  /** `commerce.write`, and no hold on the account. False shows the discount read-only. */
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [siteId, setSiteId] = useState(
@@ -146,190 +149,198 @@ export function DiscountForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="max-w-2xl space-y-5">
-      {mode === "create" ? (
-        <div>
-          <Label htmlFor="site">Site</Label>
-          <Select
-            id="site"
-            value={siteId}
-            onChange={(e) => setSiteId(e.target.value)}
-            required
-          >
-            <option value="" disabled>
-              Select a site
-            </option>
-            {sites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
+    <form onSubmit={onSubmit} className="max-w-2xl">
+      <fieldset disabled={!canEdit} className="min-w-0 space-y-5">
+        {mode === "create" ? (
+          <div>
+            <Label htmlFor="site">Site</Label>
+            <Select
+              id="site"
+              value={siteId}
+              onChange={(e) => setSiteId(e.target.value)}
+              required
+            >
+              <option value="" disabled>
+                Select a site
               </option>
-            ))}
+              {sites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
+
+        <div>
+          <Label htmlFor="title">Title</Label>
+          <Input
+            id="title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+          />
+        </div>
+
+        <div>
+          <Label htmlFor="code">Code</Label>
+          <Input
+            id="code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="Leave empty for automatic"
+            className="font-mono uppercase"
+          />
+          <p className="mt-1 text-xs text-muted">
+            Empty means automatic — applied without the shopper typing a code.
+          </p>
+        </div>
+
+        <div>
+          <Label htmlFor="type">Type</Label>
+          <Select
+            id="type"
+            value={type}
+            onChange={(e) => setType(e.target.value as Discount["type"])}
+          >
+            <option value="percentage">Percentage off</option>
+            <option value="fixed">Fixed amount off</option>
+            <option value="free_shipping">Free shipping</option>
           </Select>
         </div>
-      ) : null}
 
-      <div>
-        <Label htmlFor="title">Title</Label>
-        <Input
-          id="title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          required
-        />
-      </div>
-
-      <div>
-        <Label htmlFor="code">Code</Label>
-        <Input
-          id="code"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="Leave empty for automatic"
-          className="font-mono uppercase"
-        />
-        <p className="mt-1 text-xs text-muted">
-          Empty means automatic — applied without the shopper typing a code.
-        </p>
-      </div>
-
-      <div>
-        <Label htmlFor="type">Type</Label>
-        <Select
-          id="type"
-          value={type}
-          onChange={(e) => setType(e.target.value as Discount["type"])}
-        >
-          <option value="percentage">Percentage off</option>
-          <option value="fixed">Fixed amount off</option>
-          <option value="free_shipping">Free shipping</option>
-        </Select>
-      </div>
-
-      {type === "percentage" ? (
-        <div>
-          <Label htmlFor="percent">Percentage</Label>
-          <Input
-            id="percent"
-            inputMode="decimal"
-            value={percent}
-            onChange={(e) => setPercent(e.target.value)}
-            placeholder="15"
-            required
-          />
-        </div>
-      ) : null}
-
-      {type === "fixed" ? (
-        <div>
-          <Label htmlFor="fixed">Amount off</Label>
-          <Input
-            id="fixed"
-            inputMode="decimal"
-            value={fixedAmount}
-            onChange={(e) => setFixedAmount(e.target.value)}
-            placeholder={formatMinor(1000, currency).replace(/[^\d.,]/g, "")}
-            required
-          />
-        </div>
-      ) : null}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <Label htmlFor="starts">Starts (optional)</Label>
-          <Input
-            id="starts"
-            type="date"
-            value={startsAt}
-            onChange={(e) => setStartsAt(e.target.value)}
-          />
-        </div>
-        <div>
-          <Label htmlFor="ends">Ends (optional)</Label>
-          <Input
-            id="ends"
-            type="date"
-            value={endsAt}
-            onChange={(e) => setEndsAt(e.target.value)}
-          />
-        </div>
-      </div>
-
-      <div>
-        <Label htmlFor="usage-limit">Usage limit (optional)</Label>
-        <Input
-          id="usage-limit"
-          type="number"
-          min={1}
-          value={usageLimit}
-          onChange={(e) => setUsageLimit(e.target.value)}
-          placeholder="Unlimited"
-        />
-      </div>
-
-      <div className="rounded-[var(--radius-card)] border border-border bg-surface px-5">
-        <Toggle
-          label="Enabled"
-          description="Disabled discounts never apply, regardless of dates."
-          checked={enabled}
-          onChange={setEnabled}
-          disabled={busy}
-        />
-      </div>
-
-      <FieldError>{error}</FieldError>
-
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
-          {busy
-            ? "Saving…"
-            : mode === "create"
-              ? "Create discount"
-              : "Save changes"}
-        </Button>
-        {mode === "edit" && discount ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="text-error-text"
-            disabled={busy}
-            onClick={() => setDeleteOpen(true)}
-          >
-            Delete
-          </Button>
+        {type === "percentage" ? (
+          <div>
+            <Label htmlFor="percent">Percentage</Label>
+            <Input
+              id="percent"
+              inputMode="decimal"
+              value={percent}
+              onChange={(e) => setPercent(e.target.value)}
+              placeholder="15"
+              required
+            />
+          </div>
         ) : null}
-      </div>
 
-      {discount ? (
-        <ConfirmDialog
-          open={deleteOpen}
-          title="Delete this discount?"
-          description="Shoppers with this code in their cart will lose it. Redemption history is kept."
-          confirmLabel="Delete"
-          danger
-          busy={busy}
-          onClose={() => setDeleteOpen(false)}
-          onConfirm={async () => {
-            setBusy(true);
-            try {
-              const outcome = await deleteDiscount({ discountId: discount.id });
-              if (!outcome.ok) {
-                setError("Discount could not be deleted.");
+        {type === "fixed" ? (
+          <div>
+            <Label htmlFor="fixed">Amount off</Label>
+            <Input
+              id="fixed"
+              inputMode="decimal"
+              value={fixedAmount}
+              onChange={(e) => setFixedAmount(e.target.value)}
+              placeholder={formatMinor(1000, currency).replace(/[^\d.,]/g, "")}
+              required
+            />
+          </div>
+        ) : null}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="starts">Starts (optional)</Label>
+            <Input
+              id="starts"
+              type="date"
+              value={startsAt}
+              onChange={(e) => setStartsAt(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label htmlFor="ends">Ends (optional)</Label>
+            <Input
+              id="ends"
+              type="date"
+              value={endsAt}
+              onChange={(e) => setEndsAt(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div>
+          <Label htmlFor="usage-limit">Usage limit (optional)</Label>
+          <Input
+            id="usage-limit"
+            type="number"
+            min={1}
+            value={usageLimit}
+            onChange={(e) => setUsageLimit(e.target.value)}
+            placeholder="Unlimited"
+          />
+        </div>
+
+        <div className="rounded-[var(--radius-card)] border border-border bg-surface px-5">
+          <Toggle
+            label="Enabled"
+            description="Disabled discounts never apply, regardless of dates."
+            checked={enabled}
+            onChange={setEnabled}
+            disabled={busy}
+          />
+        </div>
+
+        <FieldError>{error}</FieldError>
+
+        {canEdit ? (
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>
+              {busy
+                ? "Saving…"
+                : mode === "create"
+                  ? "Create discount"
+                  : "Save changes"}
+            </Button>
+            {mode === "edit" && discount ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-error-text"
+                disabled={busy}
+                onClick={() => setDeleteOpen(true)}
+              >
+                Delete
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">
+            Editing discounts is unavailable for your role or while account writes are on hold.
+          </p>
+        )}
+
+        {discount ? (
+          <ConfirmDialog
+            open={deleteOpen}
+            title="Delete this discount?"
+            description="Shoppers with this code in their cart will lose it. Redemption history is kept."
+            confirmLabel="Delete"
+            danger
+            busy={busy}
+            onClose={() => setDeleteOpen(false)}
+            onConfirm={async () => {
+              setBusy(true);
+              try {
+                const outcome = await deleteDiscount({ discountId: discount.id });
+                if (!outcome.ok) {
+                  setError("Discount could not be deleted.");
+                  setBusy(false);
+                  setDeleteOpen(false);
+                  return;
+                }
+                router.push("/dashboard/discounts");
+                router.refresh();
+              } catch (err) {
+                setError(
+                  err instanceof ApiClientError ? err.message : "Delete failed.",
+                );
                 setBusy(false);
                 setDeleteOpen(false);
-                return;
               }
-              router.push("/dashboard/discounts");
-              router.refresh();
-            } catch (err) {
-              setError(
-                err instanceof ApiClientError ? err.message : "Delete failed.",
-              );
-              setBusy(false);
-              setDeleteOpen(false);
-            }
-          }}
-        />
-      ) : null}
+            }}
+          />
+        ) : null}
+      </fieldset>
     </form>
   );
 }

@@ -19,11 +19,14 @@ export function CategoryForm({
   category,
   sites,
   categories,
+  canEdit,
 }: {
   mode: "create" | "edit";
   category?: Category;
   sites: Site[];
   categories: Category[];
+  /** `catalog.write`, and no hold on the account. False shows everything read-only. */
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [siteId, setSiteId] = useState(
@@ -94,172 +97,180 @@ export function CategoryForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="max-w-2xl space-y-5">
-      <div>
-        <Label htmlFor="site">Site</Label>
-        <Select
-          id="site"
-          value={siteId}
-          onChange={(e) => {
-            setSiteId(e.target.value);
-            setParentId("");
-          }}
-          required
-        >
-          <option value="" disabled>
-            Select a site
-          </option>
-          {sites.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </Select>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={onSubmit} className="max-w-2xl">
+      <fieldset disabled={!canEdit} className="min-w-0 space-y-5">
         <div>
-          <Label htmlFor="name">Name</Label>
-          <Input
-            id="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+          <Label htmlFor="site">Site</Label>
+          <Select
+            id="site"
+            value={siteId}
+            onChange={(e) => {
+              setSiteId(e.target.value);
+              setParentId("");
+            }}
             required
-          />
-        </div>
-        <div>
-          <Label htmlFor="slug">Slug</Label>
-          <Input
-            id="slug"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            placeholder="auto from name"
-          />
-        </div>
-      </div>
-
-      <div>
-        <Label htmlFor="description">Description</Label>
-        <Textarea
-          id="description"
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-      </div>
-
-      <div>
-        <Label htmlFor="parent">Parent category</Label>
-        <Select
-          id="parent"
-          value={parentId}
-          onChange={(e) => setParentId(e.target.value)}
-        >
-          <option value="">Top-level</option>
-          {parentOptions.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
+          >
+            <option value="" disabled>
+              Select a site
             </option>
-          ))}
-        </Select>
-      </div>
+            {sites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </Select>
+        </div>
 
-      <div>
-        <Label htmlFor="image">Image URL</Label>
-        <Input
-          id="image"
-          value={imageUrl}
-          onChange={(e) => setImageUrl(e.target.value)}
-          placeholder="https://…"
-        />
-      </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="name">Name</Label>
+            <Input
+              id="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <Label htmlFor="slug">Slug</Label>
+            <Input
+              id="slug"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              placeholder="auto from name"
+            />
+          </div>
+        </div>
 
-      <div className="rounded-[var(--radius-card)] border border-border bg-surface px-5">
-        <Toggle
-          label="Enabled"
-          description="Disabled categories are hidden from storefronts."
-          checked={enabled}
-          onChange={setEnabled}
-          disabled={busy}
-        />
-      </div>
+        <div>
+          <Label htmlFor="description">Description</Label>
+          <Textarea
+            id="description"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
 
-      <FieldError>{error}</FieldError>
+        <div>
+          <Label htmlFor="parent">Parent category</Label>
+          <Select
+            id="parent"
+            value={parentId}
+            onChange={(e) => setParentId(e.target.value)}
+          >
+            <option value="">Top-level</option>
+            {parentOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
-          {busy
-            ? "Saving…"
-            : mode === "create"
-              ? "Create category"
-              : "Save changes"}
-        </Button>
-        {mode === "edit" && category ? (
-          <>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setError(null);
-                try {
-                  const copy = await duplicateCategory(category.slug, undefined, {
-                    siteId: category.siteId,
-                  });
-                  router.push(
-                    `/dashboard/categories/${copy.slug}?siteId=${copy.siteId}`,
-                  );
-                } catch (err) {
-                  setError(
-                    err instanceof ApiClientError
-                      ? err.message
-                      : "Duplicate failed.",
-                  );
-                  setBusy(false);
-                }
-              }}
-            >
-              Duplicate
+        <div>
+          <Label htmlFor="image">Image URL</Label>
+          <Input
+            id="image"
+            value={imageUrl}
+            onChange={(e) => setImageUrl(e.target.value)}
+            placeholder="https://…"
+          />
+        </div>
+
+        <div className="rounded-[var(--radius-card)] border border-border bg-surface px-5">
+          <Toggle
+            label="Enabled"
+            description="Disabled categories are hidden from storefronts."
+            checked={enabled}
+            onChange={setEnabled}
+            disabled={busy}
+          />
+        </div>
+
+        <FieldError>{error}</FieldError>
+
+        {canEdit ? (
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>
+              {busy
+                ? "Saving…"
+                : mode === "create"
+                  ? "Create category"
+                  : "Save changes"}
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="text-error-text"
-              disabled={busy}
-              onClick={() => setDeleteOpen(true)}
-            >
-              Delete
-            </Button>
-          </>
+            {mode === "edit" && category ? (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError(null);
+                    try {
+                      const copy = await duplicateCategory(category.slug, undefined, {
+                        siteId: category.siteId,
+                      });
+                      router.push(
+                        `/dashboard/categories/${copy.slug}?siteId=${copy.siteId}`,
+                      );
+                    } catch (err) {
+                      setError(
+                        err instanceof ApiClientError
+                          ? err.message
+                          : "Duplicate failed.",
+                      );
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Duplicate
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-error-text"
+                  disabled={busy}
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  Delete
+                </Button>
+              </>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">
+            Editing categories is unavailable for your role or while account writes are on hold.
+          </p>
+        )}
+
+        {category ? (
+          <ConfirmDialog
+            open={deleteOpen}
+            title="Delete this category?"
+            description="Products become uncategorized. Child categories are promoted to top-level."
+            confirmLabel="Delete"
+            danger
+            busy={busy}
+            onClose={() => setDeleteOpen(false)}
+            onConfirm={async () => {
+              setBusy(true);
+              try {
+                await deleteCategory(category.slug, { siteId: category.siteId });
+                router.push("/dashboard/catalog?tab=categories");
+                router.refresh();
+              } catch (err) {
+                setError(
+                  err instanceof ApiClientError ? err.message : "Delete failed.",
+                );
+                setBusy(false);
+                setDeleteOpen(false);
+              }
+            }}
+          />
         ) : null}
-      </div>
-
-      {category ? (
-        <ConfirmDialog
-          open={deleteOpen}
-          title="Delete this category?"
-          description="Products become uncategorized. Child categories are promoted to top-level."
-          confirmLabel="Delete"
-          danger
-          busy={busy}
-          onClose={() => setDeleteOpen(false)}
-          onConfirm={async () => {
-            setBusy(true);
-            try {
-              await deleteCategory(category.slug, { siteId: category.siteId });
-              router.push("/dashboard/catalog?tab=categories");
-              router.refresh();
-            } catch (err) {
-              setError(
-                err instanceof ApiClientError ? err.message : "Delete failed.",
-              );
-              setBusy(false);
-              setDeleteOpen(false);
-            }
-          }}
-        />
-      ) : null}
+      </fieldset>
     </form>
   );
 }

@@ -10,7 +10,7 @@ import {
   listSites,
 } from "@/lib/api/server";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
-import { canWriteCatalog } from "@/lib/api/org";
+import { canEditCatalog } from "@/lib/api/org";
 import { formatCents } from "@markii/renderer/money";
 import type { Category } from "@/lib/api/types";
 import { CollectionsTable } from "@/components/dashboard/collections-table";
@@ -76,7 +76,7 @@ export default async function CatalogPage({
     loadOrError(() => getMe()),
   ]);
   const sites = sitesResult.data?.items ?? [];
-  const canPublishCollections = canWriteCatalog(me.data?.role);
+  const canEdit = canEditCatalog(me.data);
 
   const productsResult =
     tab === "products"
@@ -138,7 +138,7 @@ export default async function CatalogPage({
         title="Catalog"
         description="Products, categories, and collections in one workspace."
         actions={
-          tab === "products" ? (
+          !canEdit ? undefined : tab === "products" ? (
             <InventoryActions sites={sites} />
           ) : tab === "categories" ? (
             <ButtonLink href="/dashboard/categories/new">New category</ButtonLink>
@@ -199,7 +199,9 @@ export default async function CatalogPage({
             <EmptyState
               title="No products"
               description="Create a product or import a catalog when the live inventory API has data for this view."
-              action={<ButtonLink href="/dashboard/products/new">New product</ButtonLink>}
+              action={
+                canEdit ? <ButtonLink href="/dashboard/products/new">New product</ButtonLink> : null
+              }
             />
           ) : null}
 
@@ -345,7 +347,9 @@ export default async function CatalogPage({
             <EmptyState
               title="No categories"
               description="Create a category to organize products."
-              action={<ButtonLink href="/dashboard/categories/new">New category</ButtonLink>}
+              action={
+                canEdit ? <ButtonLink href="/dashboard/categories/new">New category</ButtonLink> : null
+              }
             />
           ) : null}
 
@@ -465,7 +469,9 @@ export default async function CatalogPage({
               title="No collections yet"
               description="Collections are merchandising, distinct from categories: a product sits in one category but can appear in many collections. Publishing one adds it to the storefront at /collections."
               action={
-                <ButtonLink href="/dashboard/collections/new">Create collection</ButtonLink>
+                canEdit ? (
+                  <ButtonLink href="/dashboard/collections/new">Create collection</ButtonLink>
+                ) : null
               }
             />
           ) : null}
@@ -480,7 +486,7 @@ export default async function CatalogPage({
               </p>
               <CollectionsTable
                 items={collectionsResult.data.items}
-                canPublish={canPublishCollections}
+                canPublish={canEdit}
               />
               <Suspense fallback={null}>
                 <Pagination

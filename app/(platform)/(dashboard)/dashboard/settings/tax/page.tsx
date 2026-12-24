@@ -1,5 +1,6 @@
 import { getMe, getTaxSettings, listSites } from "@/lib/api/server";
 import { firstParam, loadOrError } from "@/lib/api/load";
+import { canEditCommerce } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { SettingsShell } from "@/components/dashboard/settings-shell";
 import { TaxSettingsForm } from "@/components/dashboard/tax-settings-form";
@@ -42,6 +43,7 @@ export default async function SettingsTaxPage({
           siteId={siteId}
           settings={taxResult.data}
           currency={meResult.data?.org.currency ?? "USD"}
+          canEdit={canEditCommerce(meResult.data)}
         />
       ) : (
         <FetchError message={taxResult.error ?? "Tax settings could not be loaded."} />

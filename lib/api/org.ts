@@ -95,9 +95,19 @@ export function billingHoldsWrites(standing: AccountStanding): boolean {
     (standing.state === "past_due" && standing.dunning.holds.writes);
 }
 
-export function canEditCommerce(me: Pick<MeResponse, "role" | "standing"> | null): boolean {
-  return !!me && canWriteCommerce(me.role) && me.standing.state !== "suspended" &&
-    !billingHoldsWrites(me.standing);
+type Caller = Pick<MeResponse, "role" | "standing">;
+
+function accountTakesWrites(me: Caller): boolean {
+  return me.standing.state !== "suspended" && !billingHoldsWrites(me.standing);
+}
+
+export function canEditCommerce(me: Caller | null): boolean {
+  return !!me && canWriteCommerce(me.role) && accountTakesWrites(me);
+}
+
+/** Products, variants, stock, categories, collections and the files merchants sell. */
+export function canEditCatalog(me: Caller | null): boolean {
+  return !!me && canWriteCatalog(me.role) && accountTakesWrites(me);
 }
 
 /**

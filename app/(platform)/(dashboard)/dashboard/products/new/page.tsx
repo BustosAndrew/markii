@@ -1,5 +1,6 @@
 import { getMe, getTaxSettings, listCategories, listMembershipTiers, listProducts, listSites } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
+import { canEditCatalog } from "@/lib/api/org";
 import { PageHeader } from "@/components/ui/page-header";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { ProductForm } from "@/components/dashboard/product-form";
@@ -61,6 +62,7 @@ export default async function NewProductPage() {
         }))}
         taxProviders={taxProviders}
         orgCurrency={meResult.data?.org.currency ?? "USD"}
+        canEdit={canEditCatalog(meResult.data)}
       />
     </div>
   );

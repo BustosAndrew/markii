@@ -88,11 +88,14 @@ export function VariantEditor({
   siteId,
   currency,
   matrix: initialMatrix,
+  canEdit,
 }: {
   productId: number;
   siteId: number;
   currency: string;
   matrix: VariantMatrix;
+  /** `catalog.write`, and no hold on the account. False shows everything read-only. */
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [matrix, setMatrix] = useState(initialMatrix);
@@ -165,7 +168,12 @@ export function VariantEditor({
   }
 
   return (
-    <div className="space-y-6">
+    <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
+      {canEdit ? null : (
+        <p className="text-sm text-muted">
+          Editing variants and stock is unavailable for your role or while account writes are on hold.
+        </p>
+      )}
       <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
         <h2 className="text-base font-medium text-foreground">Option axes</h2>
         <p className="mt-1 text-sm leading-6 text-muted">
@@ -230,54 +238,56 @@ export function VariantEditor({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button
-            disabled={busy !== null}
-            onClick={() =>
-              void run("options", async () => {
-                const options: ProductOption[] = optionDrafts
-                  .map((row, position) => ({
-                    name: row.name.trim(),
-                    position,
-                    values: parseOptionValues(row.valuesText),
-                  }))
-                  .filter((o) => o.name && o.values.length > 0);
+          {canEdit ? (
+            <Button
+              disabled={busy !== null}
+              onClick={() =>
+                void run("options", async () => {
+                  const options: ProductOption[] = optionDrafts
+                    .map((row, position) => ({
+                      name: row.name.trim(),
+                      position,
+                      values: parseOptionValues(row.valuesText),
+                    }))
+                    .filter((o) => o.name && o.values.length > 0);
 
-                const defaultPriceMinor =
-                  defaultPriceInput.trim() === ""
-                    ? undefined
-                    : parseDecimalToMinor(defaultPriceInput, currency) ?? undefined;
+                  const defaultPriceMinor =
+                    defaultPriceInput.trim() === ""
+                      ? undefined
+                      : parseDecimalToMinor(defaultPriceInput, currency) ?? undefined;
 
-                if (defaultPriceInput.trim() !== "" && defaultPriceMinor === undefined) {
-                  throw new ApiClientError(400, "VALIDATION_ERROR", "Enter a valid default price.");
-                }
+                  if (defaultPriceInput.trim() !== "" && defaultPriceMinor === undefined) {
+                    throw new ApiClientError(400, "VALIDATION_ERROR", "Enter a valid default price.");
+                  }
 
-                const outcome = await setProductOptions({
-                  productId,
-                  options,
-                  defaultPriceMinor,
-                });
+                  const outcome = await setProductOptions({
+                    productId,
+                    options,
+                    defaultPriceMinor,
+                  });
 
-                if (!outcome.ok || !outcome.result) {
-                  throw new ApiClientError(400, "VALIDATION_ERROR", "Options could not be saved.");
-                }
+                  if (!outcome.ok || !outcome.result) {
+                    throw new ApiClientError(400, "VALIDATION_ERROR", "Options could not be saved.");
+                  }
 
-                const result = outcome.result;
-                if (result.orphaned.length > 0) {
-                  setOrphanedNotice(
-                    `${result.orphaned.length} variant${
-                      result.orphaned.length === 1 ? "" : "s"
-                    } no longer match the option axes and remain in the catalog until you remove them manually.`,
-                  );
-                } else {
-                  setOrphanedNotice(null);
-                }
+                  const result = outcome.result;
+                  if (result.orphaned.length > 0) {
+                    setOrphanedNotice(
+                      `${result.orphaned.length} variant${
+                        result.orphaned.length === 1 ? "" : "s"
+                      } no longer match the option axes and remain in the catalog until you remove them manually.`,
+                    );
+                  } else {
+                    setOrphanedNotice(null);
+                  }
 
-                await refreshMatrix();
-              })
-            }
-          >
-            {busy === "options" ? "Saving options…" : "Save options"}
-          </Button>
+                  await refreshMatrix();
+                })
+              }
+            >
+              {busy === "options" ? "Saving options…" : "Save options"}
+            </Button>
+          ) : null}
           {orphanedNotice ? (
             <Badge variant="warning">{orphanedNotice}</Badge>
           ) : null}
@@ -318,7 +328,7 @@ export function VariantEditor({
                   <th className="py-2 pr-4 font-medium">Policy</th>
                   <th className="py-2 pr-4 font-medium">Taxable</th>
                   <th className="py-2 pr-4 font-medium">Tax code</th>
-                  {locations.length > 0 ? (
+                  {canEdit && locations.length > 0 ? (
                     <th className="py-2 pr-4 font-medium">Adjust stock</th>
                   ) : null}
                   <th className="py-2 font-medium" />
@@ -404,7 +414,7 @@ export function VariantEditor({
                           aria-label={`Tax code for ${v.title}`}
                         />
                       </td>
-                      {locations.length > 0 ? (
+                      {canEdit && locations.length > 0 ? (
                         <td className="py-3 pr-4">
                           <div className="flex flex-wrap items-center gap-2">
                             <Select
@@ -467,32 +477,34 @@ export function VariantEditor({
                         </td>
                       ) : null}
                       <td className="py-3 text-right">
-                        <Button
-                          disabled={busy !== null}
-                          onClick={() =>
-                            void run(`variant-${v.id}`, async () => {
-                              const priceMinor = parseDecimalToMinor(draft.priceInput, currency);
-                              if (priceMinor === null) {
-                                throw new ApiClientError(
-                                  400,
-                                  "VALIDATION_ERROR",
-                                  `Enter a valid price for ${v.title}.`,
-                                );
-                              }
-                              await updateVariant({
-                                variantId: v.id,
-                                priceMinor,
-                                sku: draft.sku.trim() || null,
-                                inventoryPolicy: draft.inventoryPolicy,
-                                taxable: draft.taxable,
-                                taxCode: draft.taxCode.trim() || null,
-                              });
-                              await refreshMatrix();
-                            })
-                          }
-                        >
-                          {busy === `variant-${v.id}` ? "Saving…" : "Save"}
-                        </Button>
+                        {canEdit ? (
+                          <Button
+                            disabled={busy !== null}
+                            onClick={() =>
+                              void run(`variant-${v.id}`, async () => {
+                                const priceMinor = parseDecimalToMinor(draft.priceInput, currency);
+                                if (priceMinor === null) {
+                                  throw new ApiClientError(
+                                    400,
+                                    "VALIDATION_ERROR",
+                                    `Enter a valid price for ${v.title}.`,
+                                  );
+                                }
+                                await updateVariant({
+                                  variantId: v.id,
+                                  priceMinor,
+                                  sku: draft.sku.trim() || null,
+                                  inventoryPolicy: draft.inventoryPolicy,
+                                  taxable: draft.taxable,
+                                  taxCode: draft.taxCode.trim() || null,
+                                });
+                                await refreshMatrix();
+                              })
+                            }
+                          >
+                            {busy === `variant-${v.id}` ? "Saving…" : "Save"}
+                          </Button>
+                        ) : null}
                       </td>
                     </tr>
                   );
@@ -509,6 +521,6 @@ export function VariantEditor({
 
         {error ? <FieldError>{error}</FieldError> : null}
       </section>
-    </div>
+    </fieldset>
   );
 }

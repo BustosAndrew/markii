@@ -58,11 +58,14 @@ export function TaxSettingsForm({
   siteId,
   settings,
   currency,
+  canEdit,
 }: {
   sites: SiteOption[];
   siteId: number;
   settings: TaxSettings;
   currency: string;
+  /** `commerce.write`, and no hold on the account. False shows the settings read-only. */
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -162,148 +165,156 @@ export function TaxSettingsForm({
 
       <form
         onSubmit={onSave}
-        className="space-y-6 rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]"
+        className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]"
       >
-        <div>
-          <h2 className="text-base font-medium text-foreground">Configuration</h2>
-          <p className="mt-1 text-sm leading-6 text-muted">
-            Choose how tax is calculated at checkout. Markii does not file or remit on your behalf.
-          </p>
-        </div>
-
-        <div className="max-w-md">
-          <Label htmlFor="tax-provider">Provider</Label>
-          <Select
-            id="tax-provider"
-            className="mt-1.5"
-            value={provider}
-            disabled={busy}
-            onChange={(e) => setProvider(e.target.value as TaxSettings["provider"])}
-          >
-            <option value="none">None — do not calculate tax</option>
-            <option value="manual">Manual rates</option>
-            <option value="stripe">Stripe Tax</option>
-          </Select>
-          <p className="mt-1.5 text-xs text-muted">
-            Stripe Tax runs on your Stripe account, using your own registrations. Activate it first,
-            in your Stripe dashboard, or on the Payments page if you use Markii Payments. Markii never
-            decides what you owe.
-          </p>
-          {provider === "stripe" && !settings.stripeTax ? (
-            <p className="mt-1.5 text-xs text-muted">
-              Save Stripe Tax as the provider to see credential, account, and registration status.
-            </p>
-          ) : null}
-        </div>
-
-        {provider === "stripe" ? (
-          <div className="max-w-md">
-            <Label htmlFor="default-tax-code">Default tax code</Label>
-            <Input
-              id="default-tax-code"
-              value={defaultTaxCode}
-              disabled={busy}
-              placeholder="txcd_99999999"
-              onChange={(e) => setDefaultTaxCode(e.target.value)}
-              className="mt-1.5"
-            />
-            <p className="mt-1.5 text-xs text-muted">
-              Stripe product tax code used when a variant does not set its own. Leave blank to use
-              Stripe&apos;s default.
-            </p>
-          </div>
-        ) : null}
-
-        <Toggle
-          checked={pricesIncludeTax}
-          disabled={busy}
-          onChange={setPricesIncludeTax}
-          label="Prices include tax"
-          description="When on, listed prices are tax-inclusive and checkout backs out the tax portion."
-        />
-
-        {provider === "manual" ? (
+        <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-medium text-foreground">Manual rates</h3>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={busy || rateDrafts.length >= 20}
-                onClick={() =>
-                  setRateDrafts((prev) => [
-                    ...prev,
-                    { country: "", province: "", percent: "", name: "" },
-                  ])
-                }
-              >
-                Add rate
-              </Button>
-            </div>
-            <div className="mt-3 space-y-3">
-              {rateDrafts.map((row, index) => (
-                <div
-                  key={index}
-                  className="grid gap-3 rounded-[var(--radius-control)] border border-border p-4 sm:grid-cols-2 lg:grid-cols-4"
-                >
-                  <div>
-                    <Label htmlFor={`rate-country-${index}`}>Country</Label>
-                    <Input
-                      id={`rate-country-${index}`}
-                      value={row.country}
-                      placeholder="US"
-                      disabled={busy}
-                      onChange={(e) => updateRate(index, { country: e.target.value })}
-                      className="mt-1.5 uppercase"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor={`rate-province-${index}`}>Province / state</Label>
-                    <Input
-                      id={`rate-province-${index}`}
-                      value={row.province}
-                      placeholder="CA"
-                      disabled={busy}
-                      onChange={(e) => updateRate(index, { province: e.target.value })}
-                      className="mt-1.5 uppercase"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor={`rate-percent-${index}`}>Rate (%)</Label>
-                    <Input
-                      id={`rate-percent-${index}`}
-                      value={row.percent}
-                      inputMode="decimal"
-                      placeholder="8.25"
-                      disabled={busy}
-                      onChange={(e) => updateRate(index, { percent: e.target.value })}
-                      className="mt-1.5 tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor={`rate-name-${index}`}>Label (optional)</Label>
-                    <Input
-                      id={`rate-name-${index}`}
-                      value={row.name}
-                      placeholder="Sales tax"
-                      disabled={busy}
-                      onChange={(e) => updateRate(index, { name: e.target.value })}
-                      className="mt-1.5"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <h2 className="text-base font-medium text-foreground">Configuration</h2>
+            <p className="mt-1 text-sm leading-6 text-muted">
+              Choose how tax is calculated at checkout. Markii does not file or remit on your behalf.
+            </p>
           </div>
-        ) : null}
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
-          <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : "Save tax settings"}
-          </Button>
-          {notice ? <p className="text-sm text-success-text">{notice}</p> : null}
-          {error ? <FieldError>{error}</FieldError> : null}
-        </div>
+          <div className="max-w-md">
+            <Label htmlFor="tax-provider">Provider</Label>
+            <Select
+              id="tax-provider"
+              className="mt-1.5"
+              value={provider}
+              disabled={busy}
+              onChange={(e) => setProvider(e.target.value as TaxSettings["provider"])}
+            >
+              <option value="none">None — do not calculate tax</option>
+              <option value="manual">Manual rates</option>
+              <option value="stripe">Stripe Tax</option>
+            </Select>
+            <p className="mt-1.5 text-xs text-muted">
+              Stripe Tax runs on your Stripe account, using your own registrations. Activate it first,
+              in your Stripe dashboard, or on the Payments page if you use Markii Payments. Markii never
+              decides what you owe.
+            </p>
+            {provider === "stripe" && !settings.stripeTax ? (
+              <p className="mt-1.5 text-xs text-muted">
+                Save Stripe Tax as the provider to see credential, account, and registration status.
+              </p>
+            ) : null}
+          </div>
+
+          {provider === "stripe" ? (
+            <div className="max-w-md">
+              <Label htmlFor="default-tax-code">Default tax code</Label>
+              <Input
+                id="default-tax-code"
+                value={defaultTaxCode}
+                disabled={busy}
+                placeholder="txcd_99999999"
+                onChange={(e) => setDefaultTaxCode(e.target.value)}
+                className="mt-1.5"
+              />
+              <p className="mt-1.5 text-xs text-muted">
+                Stripe product tax code used when a variant does not set its own. Leave blank to use
+                Stripe&apos;s default.
+              </p>
+            </div>
+          ) : null}
+
+          <Toggle
+            checked={pricesIncludeTax}
+            disabled={busy}
+            onChange={setPricesIncludeTax}
+            label="Prices include tax"
+            description="When on, listed prices are tax-inclusive and checkout backs out the tax portion."
+          />
+
+          {provider === "manual" ? (
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-sm font-medium text-foreground">Manual rates</h3>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy || rateDrafts.length >= 20}
+                  onClick={() =>
+                    setRateDrafts((prev) => [
+                      ...prev,
+                      { country: "", province: "", percent: "", name: "" },
+                    ])
+                  }
+                >
+                  Add rate
+                </Button>
+              </div>
+              <div className="mt-3 space-y-3">
+                {rateDrafts.map((row, index) => (
+                  <div
+                    key={index}
+                    className="grid gap-3 rounded-[var(--radius-control)] border border-border p-4 sm:grid-cols-2 lg:grid-cols-4"
+                  >
+                    <div>
+                      <Label htmlFor={`rate-country-${index}`}>Country</Label>
+                      <Input
+                        id={`rate-country-${index}`}
+                        value={row.country}
+                        placeholder="US"
+                        disabled={busy}
+                        onChange={(e) => updateRate(index, { country: e.target.value })}
+                        className="mt-1.5 uppercase"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor={`rate-province-${index}`}>Province / state</Label>
+                      <Input
+                        id={`rate-province-${index}`}
+                        value={row.province}
+                        placeholder="CA"
+                        disabled={busy}
+                        onChange={(e) => updateRate(index, { province: e.target.value })}
+                        className="mt-1.5 uppercase"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor={`rate-percent-${index}`}>Rate (%)</Label>
+                      <Input
+                        id={`rate-percent-${index}`}
+                        value={row.percent}
+                        inputMode="decimal"
+                        placeholder="8.25"
+                        disabled={busy}
+                        onChange={(e) => updateRate(index, { percent: e.target.value })}
+                        className="mt-1.5 tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor={`rate-name-${index}`}>Label (optional)</Label>
+                      <Input
+                        id={`rate-name-${index}`}
+                        value={row.name}
+                        placeholder="Sales tax"
+                        disabled={busy}
+                        onChange={(e) => updateRate(index, { name: e.target.value })}
+                        className="mt-1.5"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
+            {canEdit ? (
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving…" : "Save tax settings"}
+              </Button>
+            ) : (
+              <p className="text-sm text-muted">
+                Editing tax settings is unavailable for your role or while account writes are on hold.
+              </p>
+            )}
+            {notice ? <p className="text-sm text-success-text">{notice}</p> : null}
+            {error ? <FieldError>{error}</FieldError> : null}
+          </div>
+        </fieldset>
       </form>
 
       <TaxPreviewPanel

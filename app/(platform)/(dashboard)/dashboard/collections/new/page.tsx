@@ -1,13 +1,15 @@
 import { loadOrError } from "@/lib/api/load";
-import { listSites } from "@/lib/api/server";
+import { canEditCatalog } from "@/lib/api/org";
+import { getMe, listSites } from "@/lib/api/server";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { CollectionForm } from "@/components/dashboard/collection-form";
 import { PageHeader } from "@/components/ui/page-header";
 
 export default async function NewCollectionPage() {
-  const sitesResult = await loadOrError(() =>
-    listSites({ limit: 100, sort: "name" }),
-  );
+  const [sitesResult, me] = await Promise.all([
+    loadOrError(() => listSites({ limit: 100, sort: "name" })),
+    loadOrError(() => getMe()),
+  ]);
 
   if (sitesResult.error || !sitesResult.data) {
     return (
@@ -27,7 +29,7 @@ export default async function NewCollectionPage() {
         title="New collection"
         description="Group products for merchandising. Manual collections let you pick members; automated ones resolve by rules."
       />
-      <CollectionForm sites={sitesResult.data.items} />
+      <CollectionForm sites={sitesResult.data.items} canEdit={canEditCatalog(me.data)} />
     </div>
   );
 }

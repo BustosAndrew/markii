@@ -32,7 +32,7 @@ const show = (over: Partial<Product> = {}) => {
   const p = product(over);
   update.mockResolvedValue(p);
   const { container } = render(
-    <ProductForm mode="edit" product={p} sites={[site]} categories={[]} tiers={[{ id: 9, name: "Gold", siteId: 1 }]} taxProviders={{ 1: "manual" }} />,
+    <ProductForm mode="edit" product={p} sites={[site]} categories={[]} tiers={[{ id: 9, name: "Gold", siteId: 1 }]} taxProviders={{ 1: "manual" }} canEdit />,
   );
   return () => fireEvent.submit(container.querySelector("form")!);
 };

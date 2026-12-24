@@ -1,6 +1,6 @@
 import { getMe, listDigitalAssets, listSites } from "@/lib/api/server";
 import { firstParam, loadOrError } from "@/lib/api/load";
-import { reachesAllStores } from "@/lib/api/org";
+import { canEditCatalog, reachesAllStores } from "@/lib/api/org";
 import { DigitalAssetsPanel } from "@/components/dashboard/digital-assets-panel";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { ListFilters } from "@/components/ui/list-filters";
@@ -60,6 +60,7 @@ export default async function DeliveryPage({
           sites={sites}
           selectedSiteId={Number.isFinite(siteId) ? siteId ?? null : null}
           reachesAllStores={allStores}
+          canEdit={canEditCatalog(me.data)}
         />
       ) : (
         <FetchError

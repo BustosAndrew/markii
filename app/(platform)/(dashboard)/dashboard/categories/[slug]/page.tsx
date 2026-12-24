@@ -1,6 +1,7 @@
-import { getCategory, listCategories } from "@/lib/api/server";
+import { getCategory, getMe, listCategories } from "@/lib/api/server";
 import { listSites } from "@/lib/api/server";
 import { firstParam, loadOrError } from "@/lib/api/load";
+import { canEditCatalog } from "@/lib/api/org";
 import { PageHeader } from "@/components/ui/page-header";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { CategoryForm } from "@/components/dashboard/category-form";
@@ -17,7 +18,7 @@ export default async function CategoryDetailPage({
   const siteIdRaw = firstParam(sp.siteId);
   const siteId = siteIdRaw ? Number(siteIdRaw) : undefined;
 
-  const [categoryResult, sitesResult, categoriesResult] = await Promise.all([
+  const [categoryResult, sitesResult, categoriesResult, me] = await Promise.all([
     loadOrError(() =>
       getCategory(
         slug,
@@ -29,6 +30,7 @@ export default async function CategoryDetailPage({
     loadOrError(() =>
       listCategories({ limit: 100 }),
     ),
+    loadOrError(() => getMe()),
   ]);
 
   if (categoryResult.error || !categoryResult.data) {
@@ -54,6 +56,7 @@ export default async function CategoryDetailPage({
         category={categoryResult.data}
         sites={sitesResult.data?.items ?? []}
         categories={categoriesResult.data?.items ?? []}
+        canEdit={canEditCatalog(me.data)}
       />
     </div>
   );

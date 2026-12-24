@@ -29,9 +29,11 @@ const MAX_KEY_LENGTH = 500;
 function LicenceKeysSection({
   product,
   variants,
+  canEdit,
 }: {
   product: Product;
   variants: { id: number; title: string }[];
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
@@ -107,45 +109,47 @@ function LicenceKeysSection({
         </p>
       ) : null}
 
-      <div className="mt-5 space-y-4">
-        <div>
-          <Label htmlFor="licence-keys">Keys, one per line</Label>
-          <Textarea
-            id="licence-keys"
-            rows={5}
-            value={text}
-            disabled={busy}
-            spellCheck={false}
-            autoComplete="off"
-            className="font-mono"
-            onChange={(event) => setText(event.target.value)}
-          />
-        </div>
-        {variants.length > 1 ? (
+      {canEdit ? (
+        <div className="mt-5 space-y-4">
           <div>
-            <Label htmlFor="licence-variant">Sold with</Label>
-            <Select
-              id="licence-variant"
-              value={variantId}
+            <Label htmlFor="licence-keys">Keys, one per line</Label>
+            <Textarea
+              id="licence-keys"
+              rows={5}
+              value={text}
               disabled={busy}
-              onChange={(event) => setVariantId(event.target.value)}
-            >
-              <option value="">Any variant</option>
-              {variants.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.title}
-                </option>
-              ))}
-            </Select>
+              spellCheck={false}
+              autoComplete="off"
+              className="font-mono"
+              onChange={(event) => setText(event.target.value)}
+            />
           </div>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={busy || keys.length === 0} onClick={() => void onAdd()}>
-            {busy ? "Adding…" : keys.length > 0 ? `Add ${keys.length.toLocaleString()} ${keys.length === 1 ? "key" : "keys"}` : "Add keys"}
-          </Button>
-          <p className="text-sm text-muted">Keys cannot be removed once added, so check the list first.</p>
+          {variants.length > 1 ? (
+            <div>
+              <Label htmlFor="licence-variant">Sold with</Label>
+              <Select
+                id="licence-variant"
+                value={variantId}
+                disabled={busy}
+                onChange={(event) => setVariantId(event.target.value)}
+              >
+                <option value="">Any variant</option>
+                {variants.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.title}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button disabled={busy || keys.length === 0} onClick={() => void onAdd()}>
+              {busy ? "Adding…" : keys.length > 0 ? `Add ${keys.length.toLocaleString()} ${keys.length === 1 ? "key" : "keys"}` : "Add keys"}
+            </Button>
+            <p className="text-sm text-muted">Keys cannot be removed once added, so check the list first.</p>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {notice ? <p className="mt-4 text-sm text-success-text">{notice}</p> : null}
       {error ? <FieldError>{error}</FieldError> : null}
@@ -170,12 +174,15 @@ export function ProductDeliveryPanel({
   product,
   library,
   variants = [],
+  canEdit,
 }: {
   product: Product;
   /** The product's variants, for keys sold with one of them. */
   variants?: { id: number; title: string }[];
   /** Org/site assets from the server — avoids a client fetch on mount. */
   library: DigitalAsset[];
+  /** `catalog.write`, and no hold on the account. False shows everything read-only. */
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [selectedAssetId, setSelectedAssetId] = useState("");
@@ -229,109 +236,117 @@ export function ProductDeliveryPanel({
           <Badge variant="info">Files stay private</Badge>
         </div>
 
-        <div className="mt-5 grid gap-4 md:grid-cols-2">
-          <div>
-            <Label htmlFor="download-limit-mode">Download limit</Label>
-            <Select
-              id="download-limit-mode"
-              value={limitMode}
-              disabled={busy}
-              onChange={(event) =>
-                setLimitMode(event.target.value as "unlimited" | "limited")
-              }
-            >
-              <option value="unlimited">Unlimited downloads</option>
-              <option value="limited">Set a download limit</option>
-            </Select>
-            {limitMode === "limited" ? (
-              <Input
-                className="mt-2"
-                inputMode="numeric"
-                min={1}
-                value={limitValue}
+        <fieldset disabled={!canEdit} className="min-w-0">
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <div>
+              <Label htmlFor="download-limit-mode">Download limit</Label>
+              <Select
+                id="download-limit-mode"
+                value={limitMode}
                 disabled={busy}
-                onChange={(event) => setLimitValue(event.target.value)}
-              />
-            ) : (
-              <p className="mt-2 text-sm text-muted">
-                Buyers can download this file any number of times.
-              </p>
-            )}
-          </div>
+                onChange={(event) =>
+                  setLimitMode(event.target.value as "unlimited" | "limited")
+                }
+              >
+                <option value="unlimited">Unlimited downloads</option>
+                <option value="limited">Set a download limit</option>
+              </Select>
+              {limitMode === "limited" ? (
+                <Input
+                  className="mt-2"
+                  inputMode="numeric"
+                  min={1}
+                  value={limitValue}
+                  disabled={busy}
+                  onChange={(event) => setLimitValue(event.target.value)}
+                />
+              ) : (
+                <p className="mt-2 text-sm text-muted">
+                  Buyers can download this file any number of times.
+                </p>
+              )}
+            </div>
 
-          <div>
-            <Label htmlFor="download-expiry-mode">Expiry</Label>
-            <Select
-              id="download-expiry-mode"
-              value={expiryMode}
-              disabled={busy}
-              onChange={(event) =>
-                setExpiryMode(event.target.value as "unlimited" | "limited")
-              }
-            >
-              <option value="unlimited">Never expires</option>
-              <option value="limited">Expire after a number of days</option>
-            </Select>
-            {expiryMode === "limited" ? (
-              <Input
-                className="mt-2"
-                inputMode="numeric"
-                min={1}
-                value={expiryValue}
+            <div>
+              <Label htmlFor="download-expiry-mode">Expiry</Label>
+              <Select
+                id="download-expiry-mode"
+                value={expiryMode}
                 disabled={busy}
-                onChange={(event) => setExpiryValue(event.target.value)}
-              />
-            ) : (
-              <p className="mt-2 text-sm text-muted">
-                Downloads stay redeemable until you revoke them.
-              </p>
-            )}
+                onChange={(event) =>
+                  setExpiryMode(event.target.value as "unlimited" | "limited")
+                }
+              >
+                <option value="unlimited">Never expires</option>
+                <option value="limited">Expire after a number of days</option>
+              </Select>
+              {expiryMode === "limited" ? (
+                <Input
+                  className="mt-2"
+                  inputMode="numeric"
+                  min={1}
+                  value={expiryValue}
+                  disabled={busy}
+                  onChange={(event) => setExpiryValue(event.target.value)}
+                />
+              ) : (
+                <p className="mt-2 text-sm text-muted">
+                  Downloads stay redeemable until you revoke them.
+                </p>
+              )}
+            </div>
           </div>
-        </div>
+        </fieldset>
 
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void (async () => {
-                const downloadLimit =
-                  limitMode === "unlimited" ? null : Number(limitValue.trim());
-                const downloadExpiryDays =
-                  expiryMode === "unlimited" ? null : Number(expiryValue.trim());
-                if (
-                  limitMode === "limited" &&
-                  (!Number.isInteger(downloadLimit) || (downloadLimit ?? 0) <= 0)
-                ) {
-                  setError("Download limit must be a whole number.");
-                  return;
-                }
-                if (
-                  expiryMode === "limited" &&
-                  (!Number.isInteger(downloadExpiryDays) || (downloadExpiryDays ?? 0) <= 0)
-                ) {
-                  setError("Expiry must be a whole number of days.");
-                  return;
-                }
-                setBusy(true);
-                setError(null);
-                setNotice(null);
-                try {
-                  await setDownloadPolicy({
-                    productId: product.id,
-                    downloadLimit,
-                    downloadExpiryDays,
-                  });
-                  await refreshWithNotice("Download policy saved.");
-                } catch (policyError) {
-                  setError(publicErrorMessage(policyError, "Policy update failed."));
-                } finally {
-                  setBusy(false);
-                }
-              })()
-            }
-          >
-            {busy ? "Saving…" : "Save delivery policy"}
-          </Button>
+          {canEdit ? (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void (async () => {
+                  const downloadLimit =
+                    limitMode === "unlimited" ? null : Number(limitValue.trim());
+                  const downloadExpiryDays =
+                    expiryMode === "unlimited" ? null : Number(expiryValue.trim());
+                  if (
+                    limitMode === "limited" &&
+                    (!Number.isInteger(downloadLimit) || (downloadLimit ?? 0) <= 0)
+                  ) {
+                    setError("Download limit must be a whole number.");
+                    return;
+                  }
+                  if (
+                    expiryMode === "limited" &&
+                    (!Number.isInteger(downloadExpiryDays) || (downloadExpiryDays ?? 0) <= 0)
+                  ) {
+                    setError("Expiry must be a whole number of days.");
+                    return;
+                  }
+                  setBusy(true);
+                  setError(null);
+                  setNotice(null);
+                  try {
+                    await setDownloadPolicy({
+                      productId: product.id,
+                      downloadLimit,
+                      downloadExpiryDays,
+                    });
+                    await refreshWithNotice("Download policy saved.");
+                  } catch (policyError) {
+                    setError(publicErrorMessage(policyError, "Policy update failed."));
+                  } finally {
+                    setBusy(false);
+                  }
+                })()
+              }
+            >
+              {busy ? "Saving…" : "Save delivery policy"}
+            </Button>
+          ) : (
+            <p className="text-sm text-muted">
+              Editing delivery is unavailable for your role or while account writes are on hold.
+            </p>
+          )}
           <Link
             href="/dashboard/delivery"
             className="text-sm font-medium text-brand hover:text-brand-hover"
@@ -394,13 +409,15 @@ export function ProductDeliveryPanel({
                       {asset.variantId == null ? "All variants" : `Variant #${asset.variantId}`}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() => setDetachTarget(asset)}
-                      >
-                        Detach
-                      </Button>
+                      {canEdit ? (
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => setDetachTarget(asset)}
+                        >
+                          Detach
+                        </Button>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -410,71 +427,73 @@ export function ProductDeliveryPanel({
         )}
       </section>
 
-      <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
-        <h2 className="text-base font-medium text-foreground">Attach from library</h2>
-        <p className="mt-1 text-sm leading-6 text-muted">
-          Library files are filtered to this product’s storefront (plus org-level uploads).
-        </p>
+      {canEdit ? (
+        <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+          <h2 className="text-base font-medium text-foreground">Attach from library</h2>
+          <p className="mt-1 text-sm leading-6 text-muted">
+            Library files are filtered to this product’s storefront (plus org-level uploads).
+          </p>
 
-        {availableAssets.length === 0 ? (
-          <EmptyState
-            className="mt-4"
-            title="No unattached files available"
-            description="Upload a new file on the Delivery page, or detach one from another product if it should move here."
-          />
-        ) : (
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="min-w-0 flex-1">
-              <Label htmlFor="attach-asset">Library file</Label>
-              <Select
-                id="attach-asset"
-                value={selectedAssetId}
-                disabled={busy}
-                onChange={(event) => setSelectedAssetId(event.target.value)}
+          {availableAssets.length === 0 ? (
+            <EmptyState
+              className="mt-4"
+              title="No unattached files available"
+              description="Upload a new file on the Delivery page, or detach one from another product if it should move here."
+            />
+          ) : (
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="attach-asset">Library file</Label>
+                <Select
+                  id="attach-asset"
+                  value={selectedAssetId}
+                  disabled={busy}
+                  onChange={(event) => setSelectedAssetId(event.target.value)}
+                >
+                  <option value="">Choose a file</option>
+                  {availableAssets.map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {(asset.label?.trim() || asset.fileName) +
+                        " · " +
+                        formatBytes(asset.sizeBytes)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button
+                disabled={busy || !selectedAssetId}
+                onClick={() =>
+                  void (async () => {
+                    if (!selectedAssetId) return;
+                    setBusy(true);
+                    setError(null);
+                    setNotice(null);
+                    try {
+                      await attachAsset({
+                        productId: product.id,
+                        assetId: Number(selectedAssetId),
+                      });
+                      setSelectedAssetId("");
+                      await refreshWithNotice("File attached.");
+                    } catch (attachError) {
+                      setError(publicErrorMessage(attachError, "Attach failed."));
+                    } finally {
+                      setBusy(false);
+                    }
+                  })()
+                }
               >
-                <option value="">Choose a file</option>
-                {availableAssets.map((asset) => (
-                  <option key={asset.id} value={asset.id}>
-                    {(asset.label?.trim() || asset.fileName) +
-                      " · " +
-                      formatBytes(asset.sizeBytes)}
-                  </option>
-                ))}
-              </Select>
+                {busy ? "Working…" : "Attach file"}
+              </Button>
             </div>
-            <Button
-              disabled={busy || !selectedAssetId}
-              onClick={() =>
-                void (async () => {
-                  if (!selectedAssetId) return;
-                  setBusy(true);
-                  setError(null);
-                  setNotice(null);
-                  try {
-                    await attachAsset({
-                      productId: product.id,
-                      assetId: Number(selectedAssetId),
-                    });
-                    setSelectedAssetId("");
-                    await refreshWithNotice("File attached.");
-                  } catch (attachError) {
-                    setError(publicErrorMessage(attachError, "Attach failed."));
-                  } finally {
-                    setBusy(false);
-                  }
-                })()
-              }
-            >
-              {busy ? "Working…" : "Attach file"}
-            </Button>
-          </div>
-        )}
+          )}
 
-        {notice ? <p className="mt-4 text-sm text-success-text">{notice}</p> : null}
-        {error ? <FieldError>{error}</FieldError> : null}
-      </section>
+          {notice ? <p className="mt-4 text-sm text-success-text">{notice}</p> : null}
+          {error ? <FieldError>{error}</FieldError> : null}
+        </section>
+      ) : null}
 
-      <LicenceKeysSection product={product} variants={variants} />
+      <LicenceKeysSection product={product} variants={variants} canEdit={canEdit} />
 
       <ConfirmDialog
         open={detachTarget !== null}
