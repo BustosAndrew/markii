@@ -1,0 +1,51 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const guard = vi.hoisted(() => ({ assertAccountStanding: vi.fn() }));
+const auth = vi.hoisted(() => ({ role: "owner" }));
+vi.mock("../billing/standing-guard", () => guard);
+vi.mock("./session", () => ({
+  requireAuthContext: async () => ({ role: auth.role, storeIds: "all", org: { id: "org_1" }, actor: { id: "u1" } }),
+}));
+vi.mock("./token-rate-limit", () => ({
+  consumeTokenBudget: async () => null,
+  withTokenBudget: (res: Response) => res,
+}));
+
+import { ApiError } from "../api";
+import { orgHandler } from "./handler";
+
+const call = async (method: string, options: Parameters<typeof orgHandler>[1], path = "/api/products") => {
+  const ran = vi.fn(async () => Response.json({ ok: true }));
+  const res = await orgHandler(ran, options)(new Request(`http://x${path}`, { method }), { params: Promise.resolve({}) });
+  return { status: res.status, ran: ran.mock.calls.length };
+};
+
+describe("an account hold on a route", () => {
+  beforeEach(() => {
+    auth.role = "owner";
+    guard.assertAccountStanding.mockReset().mockRejectedValue(new ApiError("TRIAL_ENDED", 402, "held"));
+  });
+
+  it("stops a write and never a read", async () => {
+    expect(await call("POST", {})).toEqual({ status: 402, ran: 0 });
+    expect(await call("DELETE", {})).toEqual({ status: 402, ran: 0 });
+    expect(await call("GET", {})).toEqual({ status: 200, ran: 1 });
+  });
+
+  it("lets a preview run, still behind its permission", async () => {
+    expect(await call("POST", { permission: "commerce.read", previewOnly: true })).toEqual({ status: 200, ran: 1 });
+    auth.role = "viewer";
+    expect(await call("POST", { permission: "commerce.write", previewOnly: true })).toEqual({ status: 403, ran: 0 });
+  });
+
+  /** Each of these was checked to write nothing. Adding one here means checking the same. */
+  it("counts exactly these routes as previews", () => {
+    const root = join(process.cwd(), "app", "api");
+    const previews = (readdirSync(root, { recursive: true }) as string[])
+      .map((f) => f.replaceAll("\\", "/"))
+      .filter((f) => f.endsWith("route.ts") && readFileSync(join(root, f), "utf8").includes("previewOnly"));
+    expect(previews.sort()).toEqual(["discounts/validate/route.ts", "tax/calculate/route.ts"]);
+  });
+});

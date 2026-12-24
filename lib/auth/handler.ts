@@ -61,6 +61,13 @@ export function orgHandler(
      * carry the same rule as `orgWide` on their definition.
      */
     orgWide?: boolean;
+    /**
+     * A `POST` that only calculates: it takes a body because the question is
+     * too big for a URL, and it writes nothing. Reads are never held, so an
+     * account hold — a suspension included — does not stop it. **Never set this
+     * on a route that writes**; `handler.test.ts` pins the ones that have it.
+     */
+    previewOnly?: boolean;
   } = {},
 ) {
   return async (req: Request, ctx: RouteCtx): Promise<Response> => {
@@ -102,8 +109,9 @@ export function orgHandler(
        * **Keyed on the HTTP method, not a permission**, because the permission
        * strings carry no reliable read/write split — and the method is exactly
        * the question being asked: `GET` is a read, and reads are never held.
+       * A `previewOnly` route is the one read that arrives as a `POST`.
        */
-      if (req.method !== "GET" && req.method !== "HEAD") {
+      if (!options.previewOnly && req.method !== "GET" && req.method !== "HEAD") {
         const path = new URL(req.url).pathname;
         /**
          * Two exemptions, and the second one is not optional.

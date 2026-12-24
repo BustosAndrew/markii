@@ -287,7 +287,8 @@ creators and digital-goods sellers as the **beachhead segment**.
 - On `setDownloadPolicy`, `null` means **unlimited**, not unset. Render it as unlimited or a merchant
   reads a blank box as something they still need to fill in.
 
-**2–4. Three merchant-facing previews**, each of which writes nothing and charges nothing:
+**2–4. Three merchant-facing previews**, each of which writes nothing and charges nothing, and all of
+which work during an account hold, so never lock them with the editing form beside them:
 
 | Service | Endpoint | Belongs on |
 |---|---|---|

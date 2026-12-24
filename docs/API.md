@@ -2710,7 +2710,7 @@ interface Discount {
 |---|---|---|
 | `GET` | `/api/discounts` | Filter by `siteId`, `q`, `automatic`, `status` |
 | `GET` | `/api/discounts/:id` | Plus redemption history and `totalDiscountedMinor` |
-| `POST` | `/api/discounts/validate` | **Preview** — writes nothing, consumes no usage allowance |
+| `POST` | `/api/discounts/validate` | **Preview** — writes nothing, consumes no usage allowance. Works during an account hold |
 | `POST` | `/api/cart/:token/discount` | Storefront: apply or remove a code |
 
 Mutations are actions (§22): `discounts.create` · `update` · `delete`.
@@ -2771,7 +2771,7 @@ purchase, tracking sync (`docs/PLAN.md` §3).
 | `GET` | `/api/shipping/zones` | Zones with their rates. A zone with **no** rates is returned with a `warning` — it silently refuses every checkout to that destination |
 | `GET` | `/api/shipping/rates` | All rates across the org, each with its zone |
 | `GET` | `/api/settings/tax` | Settings + an `operational` field saying whether the chosen provider can actually calculate |
-| `POST` | `/api/tax/calculate` | **Preview only** — writes nothing, never the source of a charged amount |
+| `POST` | `/api/tax/calculate` | **Preview only** — writes nothing, never the source of a charged amount. Works during an account hold |
 
 Mutations are actions (§22): `shipping.createZone` · `updateZone` · `deleteZone` ·
 `createRate` · `updateRate` · `deleteRate` · `tax.updateSettings`.

@@ -70,5 +70,5 @@ export const POST = orgHandler(
       preview: true,
     });
   },
-  { permission: "commerce.read" },
+  { permission: "commerce.read", previewOnly: true },
 );

@@ -181,6 +181,13 @@ describe("free trial standing", () => {
      * expired merchant able to edit their catalog through the older surface;
      * this pins the second gate that closed it.
      */
+    it("still runs the discount and tax previews, which save nothing", async () => {
+      const discount = await merchant.post("/api/discounts/validate", { siteId: site.id, codes: ["NOPE"], subtotalMinor: 1000 });
+      expect(discount.status, JSON.stringify(discount.json)).toBe(200);
+      const tax = await merchant.post("/api/tax/calculate", { siteId: site.id, amountMinor: 1000, address: { country: "US" } });
+      expect(tax.status, JSON.stringify(tax.json)).toBe(200);
+    });
+
     it("holds the v1 REST writes too, not just registry actions", async () => {
       const created = await merchant.post("/api/products", {
         siteId: site.id,
