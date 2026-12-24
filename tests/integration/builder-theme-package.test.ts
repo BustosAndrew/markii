@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Cleanup, Client, createTestStore, signUpMerchant } from "./helpers";
+import { Cleanup, Client, createTestStore, signUpMerchant, STORAGE_IS_PUBLIC } from "./helpers";
 import { BASE_URL } from "./setup";
 
 /**
@@ -53,11 +53,14 @@ describe("site builder — theme packages (D53)", () => {
     const otherOrg = (await other.get("/api/me")).json.org.id;
     otherSite = (await createTestStore(cleanup, "pkgo", { orgId: otherOrg })).site.id;
 
-    // The store's own upload, so the file path has an image to carry.
+    // The store's own upload, so the file path has an image to carry. A block takes
+    // only `https` images, and the local stack CI runs serves plain `http`: there the
+    // design travels without one.
     const form = new FormData();
     form.append("file", new Blob([PNG], { type: "image/png" }), "dot.png");
     const up = await merchant.postForm("/api/uploads", form);
-    if (up.status === 201) imageUrl = up.json.url;
+    if (up.status === 201 && STORAGE_IS_PUBLIC) imageUrl = up.json.url;
+    else console.log("\n  builder-theme-package: the image half is SKIPPED. It needs hosted (https) storage.\n");
 
     // Store A: a designed, published store with a page, theme CSS, an image and a saved block.
     expect((await act("builder.startDesign", { siteId: a.id })).status).toBe(200);

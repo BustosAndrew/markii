@@ -38,6 +38,13 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # `next-env.d.ts` is gitignored and carries the types for image imports and
+      # routes. `next dev` writes it on a developer's machine; nothing did here,
+      # so every `.webp` import failed the typecheck and the tests below it
+      # never ran.
+      - name: Generate Next.js types
+        run: pnpm exec next typegen
+
       - name: Typecheck
         run: pnpm exec tsc --noEmit
 
