@@ -59,7 +59,7 @@ export default function FeaturesPage() {
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <ButtonLink href="/sign-up" className="px-5 py-3">Start free <ArrowRight size={16} /></ButtonLink>
-          <ButtonLink href="/overview" variant="secondary" className="px-5 py-3">Take the store tour</ButtonLink>
+          <ButtonLink href="/overview" variant="secondary" className="px-5 py-3">See how it works</ButtonLink>
         </div>
       </div>
 

@@ -10,11 +10,27 @@ import { getMe } from "@/lib/api/org";
 import { ApiClientError } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { features } from "./features";
+import { storeTypes } from "./store-types";
 
 const navLinks = [
   { href: "/pricing", label: "Pricing" },
   { href: "/contact", label: "Contact" },
 ] as const;
+
+const menus = [
+  {
+    id: "store-types",
+    label: "Store types",
+    links: storeTypes.map(({ href, title, icon }) => ({ href, title, icon })),
+    all: { href: "/overview", label: "See how a store opens" },
+  },
+  {
+    id: "features",
+    label: "Features",
+    links: features.map(({ id, title, icon }) => ({ href: `/features#${id}`, title, icon })),
+    all: { href: "/features", label: "Explore all features" },
+  },
+];
 
 /**
  * Whether the visitor already has a merchant session.
@@ -54,18 +70,18 @@ function useSignedIn() {
 
 function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolean }) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [featuresOpen, setFeaturesOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const featureButton = useRef<HTMLButtonElement>(null);
+  const menuTriggers = useRef<Record<string, HTMLButtonElement | null>>({});
 
   function close() {
     setMobileOpen(false);
-    setFeaturesOpen(false);
+    setOpenMenu(null);
   }
 
   useEffect(() => {
-    if (!mobileOpen && !featuresOpen) return;
+    if (!mobileOpen && !openMenu) return;
     function dismiss(event: Event) {
       if (!root.current?.contains(event.target as Node)) close();
     }
@@ -75,18 +91,18 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("focusin", dismiss);
     };
-  }, [mobileOpen, featuresOpen]);
+  }, [mobileOpen, openMenu]);
 
-  const navItem = "flex min-h-11 items-center gap-1 px-2 transition-colors hover:text-brand aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:px-0";
+  const navItem = "flex min-h-11 items-center gap-1 px-2 transition-colors hover:text-brand aria-[current=page]:font-medium aria-[current=page]:text-foreground lg:px-0";
   return (
     <div
       ref={root}
-      className="order-last text-sm text-foreground/75 sm:order-none sm:flex-1"
+      className="order-last text-sm text-foreground/75 lg:order-none lg:flex-1"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
-        if (featuresOpen) {
-          setFeaturesOpen(false);
-          featureButton.current?.focus();
+        if (openMenu) {
+          setOpenMenu(null);
+          menuTriggers.current[openMenu]?.focus();
         } else if (mobileOpen) {
           close();
           menuButton.current?.focus();
@@ -96,7 +112,7 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
       <button
         type="button"
         ref={menuButton}
-        className="grid size-11 place-items-center rounded-full hover:bg-hover sm:hidden"
+        className="grid size-11 place-items-center rounded-full hover:bg-hover lg:hidden"
         aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
         aria-expanded={mobileOpen}
         aria-controls="marketing-links"
@@ -107,7 +123,7 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
       <ul
         id="marketing-links"
         className={cn(
-          "max-sm:absolute max-sm:inset-x-0 max-sm:top-[calc(100%+8px)] max-sm:max-h-[calc(100dvh-6rem)] max-sm:overflow-y-auto max-sm:rounded-[var(--radius-card)] max-sm:border max-sm:border-border max-sm:bg-surface max-sm:p-3 max-sm:shadow-md sm:flex sm:items-center sm:justify-center sm:gap-3 md:gap-7",
+          "max-lg:absolute max-lg:inset-x-0 max-lg:top-[calc(100%+8px)] max-lg:max-h-[calc(100dvh-6rem)] max-lg:overflow-y-auto max-lg:rounded-[var(--radius-card)] max-lg:border max-lg:border-border max-lg:bg-surface max-lg:p-3 max-lg:shadow-md lg:flex lg:items-center lg:justify-center lg:gap-7",
           !mobileOpen && "hidden",
         )}
       >
@@ -116,36 +132,45 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
             Overview
           </Link>
         </li>
-        <li>
-          <button
-            type="button"
-            ref={featureButton}
-            className={cn(navItem, "w-full justify-between", (featuresOpen || pathname === "/features") && "font-medium text-foreground")}
-            aria-expanded={featuresOpen}
-            aria-controls="feature-links"
-            onClick={() => setFeaturesOpen(!featuresOpen)}
-          >
-            Features <ChevronDown size={15} className={cn("motion-safe:transition-transform", featuresOpen && "rotate-180")} />
-          </button>
-          <div
-            id="feature-links"
-            hidden={!featuresOpen}
-            className="rounded-[var(--radius-card)] border border-border bg-surface p-3 sm:absolute sm:top-[calc(100%+8px)] sm:left-1/2 sm:max-h-[calc(100dvh-7rem)] sm:w-[min(38rem,95%)] sm:-translate-x-1/2 sm:overflow-y-auto sm:shadow-md"
-          >
-            <ul className="grid sm:grid-cols-2 sm:gap-x-3">
-              {features.map(({ id, title, icon: Icon }) => (
-                <li key={id}>
-                  <Link href={`/features#${id}`} onClick={close} className="flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-2 hover:bg-hover-soft hover:text-foreground">
-                    <Icon size={16} aria-hidden="true" className="shrink-0" /> {title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            <Link href="/features" onClick={close} className="mt-2 flex items-center justify-between border-t border-border px-2 pt-3 pb-1 font-medium text-brand hover:text-brand-hover">
-              Explore all features <ArrowRight size={16} />
-            </Link>
-          </div>
-        </li>
+        {menus.map(({ id, label, links, all }) => {
+          const open = openMenu === id;
+          const here = links.some(({ href }) => href.split("#")[0] === pathname);
+          return (
+            <li key={id}>
+              <button
+                type="button"
+                ref={(node) => { menuTriggers.current[id] = node; }}
+                className={cn(navItem, "w-full justify-between whitespace-nowrap", (open || here) && "font-medium text-foreground")}
+                aria-expanded={open}
+                aria-controls={`${id}-links`}
+                onClick={() => setOpenMenu(open ? null : id)}
+              >
+                {label} <ChevronDown size={15} className={cn("motion-safe:transition-transform", open && "rotate-180")} />
+              </button>
+              <div
+                id={`${id}-links`}
+                hidden={!open}
+                className={cn(
+                  "rounded-[var(--radius-card)] border border-border bg-surface p-3 lg:absolute lg:top-[calc(100%+8px)] lg:left-1/2 lg:max-h-[calc(100dvh-7rem)] lg:-translate-x-1/2 lg:overflow-y-auto lg:shadow-md",
+                  links.length > 4 ? "lg:w-[min(38rem,95%)]" : "lg:w-72",
+                )}
+              >
+                <ul className={cn("grid", links.length > 4 && "lg:grid-cols-2 lg:gap-x-3")}>
+                  {links.map(({ href, title, icon: Icon }) => (
+                    <li key={href}>
+                      <Link href={href} onClick={close} aria-current={href === pathname ? "page" : undefined} className="flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-2 hover:bg-hover-soft hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground">
+                        <Icon size={16} aria-hidden="true" className="shrink-0" /> {title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <Link href={all.href} onClick={close} className="mt-2 flex items-center justify-between border-t border-border px-2 pt-3 pb-1 font-medium text-brand hover:text-brand-hover">
+                  {all.label} <ArrowRight size={16} />
+                </Link>
+              </div>
+            </li>
+          );
+        })}
         {navLinks.map(({ href, label }) => (
           <li key={href}>
             <Link href={href} onClick={close} aria-current={pathname === href ? "page" : undefined} className={navItem}>
@@ -154,7 +179,7 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
           </li>
         ))}
         {!signedIn && (
-          <li className="sm:hidden">
+          <li className="lg:hidden">
             <Link href="/sign-in" onClick={close} className={navItem}>Sign in</Link>
           </li>
         )}
@@ -178,13 +203,13 @@ export function MarketingHeader() {
 
         <Navigation key={pathname} pathname={pathname} signedIn={signedIn} />
         {!signedIn && (
-          <Link href="/sign-in" className="flex min-h-11 shrink-0 items-center px-3 text-sm font-medium text-foreground/75 hover:text-foreground max-md:hidden">
+          <Link href="/sign-in" className="flex min-h-11 shrink-0 items-center px-3 text-sm font-medium text-foreground/75 hover:text-foreground max-lg:hidden">
             Sign in
           </Link>
         )}
         <ButtonLink
           href={signedIn ? "/dashboard" : "/sign-up"}
-          className="ml-auto shrink-0 gap-1.5 rounded-full px-3 py-2.5 sm:ml-0 md:px-5"
+          className="ml-auto shrink-0 gap-1.5 rounded-full px-3 py-2.5 md:px-5 lg:ml-0"
         >
           {signedIn ? "Dashboard" : "Start selling"}
           <ArrowRight className="hidden size-4 min-[365px]:block" />

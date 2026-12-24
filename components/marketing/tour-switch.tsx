@@ -10,7 +10,7 @@ const paths = [
 
 /**
  * Two versions of the tour behind one toggle. The choice lives in the address
- * (`/overview?store=moving`), so it survives the back button and can be linked to.
+ * (`?store=moving`), so it can be linked to and carries from one kind of store to the next.
  */
 export function TourSwitch({ first, moving }: { first: ReactNode; moving: ReactNode }) {
   const path = useSearchParams()?.get("store") === "moving" ? "moving" : "first";

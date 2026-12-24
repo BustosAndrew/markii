@@ -147,7 +147,7 @@ No glow, no multi-layer dramatic shadows.
 
 ## Marketing pages
 
-Home, overview, features, pricing, and contact. Same tokens as the dashboard, with larger type and
+Home, overview, a page for each kind of store (`/sell/*`), features, pricing, and contact. Same tokens as the dashboard, with larger type and
 more space. Shared pieces live in `components/marketing/`.
 
 - **Hero:** the product leads, not the logo. Home pairs the headline with an animated example sale
@@ -164,11 +164,18 @@ more space. Shared pieces live in `components/marketing/`.
   `BrushUnderline`: it sits just under the baseline, behind the letters, and stops before the full stop.
   Underline what the merchant gets ("your store", "free month"), not "AI agents".
 - **Links:** standalone text links are `brand-primary`, medium weight, with a trailing arrow.
-- **Overview toggle:** "Do you already have an online store?" switches the whole tour between starting a first store
-  (Elm Street Candles, one product) and moving one (Milo Studio). The choice is in the address:
-  link to `/overview?store=moving` for the second. The moving tour must say what an import leaves behind.
-- **Example products:** the home hero and overview's moving tour follow one shop, Milo Studio, and its Milo
-  table lamp (Cherry, Olive, Ink). The rest of home varies the shops (coffee, candles, ceramics, a
+- **Kinds of store:** physical products, digital downloads and paid memberships each have a page under
+  `/sell/`, built with `SellPage`: an example shop followed step by step, other options, what Markii
+  leaves to the merchant (never drop this one), that kind's own sales fee, and links to the other two.
+  `store-types.ts` drives home, the header menu, overview, the footer and those links.
+- **Scratch or moving:** "Do you already have an online store?" switches each `/sell` page between opening a
+  store and moving one. The choice is in the address: link to `/sell/memberships?store=moving` for the second.
+  Every moving tour must say what an import leaves behind.
+- **Overview:** one short page with no toggle. It introduces the three kinds, links to both halves of each, and
+  lists the steps every store shares. Detail belongs on the `/sell` pages.
+- **Example products:** the home hero and the physical products moving tour follow one shop, Milo Studio, and its Milo
+  table lamp (Cherry, Olive, Ink). The `/sell` pages follow Elm Street Candles, Harbor Prints and Weeknight
+  Kitchen. The rest of home varies the shops (coffee, candles, ceramics, a
   cooking membership) to show the range of sellers. Demos are labeled as examples. The developer
   section's agent view shows output from the real structured-data serializer, and the theme switcher
   reads the real storefront themes.
@@ -190,9 +197,9 @@ more space. Shared pieces live in `components/marketing/`.
   sections lead with a large visual; the rest are compact rows.
 - **Features list:** `features.ts` drives the header menu, the section menu and the page. List only what
   merchants can use today; leave unbuilt features out.
-- **Header:** a floating white pill with a Features disclosure menu and a Sign in link (in the menu on
+- **Header:** a floating white pill with Store types and Features disclosure menus and a Sign in link (in the menu on
   small screens), collapsing to a menu button
-  below 640px. Escape closes it and returns focus to the button that opened it.
+  below 1024px, where the full row no longer fits. Escape closes it and returns focus to the button that opened it.
 - **Closing section:** every page except contact ends with `NextStep` — small logo, one
   line written for that page, primary and secondary CTA.
 - **Motion:** color transitions, the logo's blink, the slow background drift, and short crossfades in

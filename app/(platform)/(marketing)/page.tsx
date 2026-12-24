@@ -40,7 +40,7 @@ export default function Home() {
           </p>
           <div className="mt-6 flex flex-wrap gap-3 max-md:justify-center md:mt-7">
             <ButtonLink href="/sign-up" className="px-5 py-3">Start free <ArrowRight size={16} /></ButtonLink>
-            <ButtonLink href="/overview" variant="secondary" className="px-5 py-3">Take the store tour</ButtonLink>
+            <ButtonLink href="/overview" variant="secondary" className="px-5 py-3">See how it works</ButtonLink>
           </div>
           <p className="mt-3 text-sm text-foreground/70">One month free. No credit card required.</p>
         </div>

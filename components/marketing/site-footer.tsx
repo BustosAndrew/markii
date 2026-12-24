@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { storeTypes } from "./store-types";
 
 const footerLinks = [
   { href: "/overview", label: "Overview" },
+  ...storeTypes.map(({ href, title }) => ({ href, label: title })),
   { href: "/features", label: "Features" },
   { href: "/pricing", label: "Pricing" },
   { href: "/contact", label: "Contact" },
   { href: "/sign-in", label: "Sign in" },
   { href: "/dashboard", label: "Dashboard" },
-] as const;
+];
 
 export function MarketingFooter() {
   return (
