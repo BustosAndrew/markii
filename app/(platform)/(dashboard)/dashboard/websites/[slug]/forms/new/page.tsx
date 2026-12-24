@@ -1,6 +1,6 @@
 import { getMe, getSite } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canWriteCms } from "@/lib/api/org";
+import { canEditSites, EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { FormEditor } from "@/components/dashboard/form-editor";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -20,7 +20,7 @@ export default async function NewFormPage({ params }: { params: Promise<{ slug: 
   }
 
   const site = siteResult.data;
-  const canWrite = canWriteCms(me.data?.role);
+  const canWrite = canEditSites(me.data);
 
   return (
     <div>
@@ -29,7 +29,7 @@ export default async function NewFormPage({ params }: { params: Promise<{ slug: 
       {canWrite ? (
         <FormEditor siteId={site.id} siteSlug={site.slug} canWrite />
       ) : (
-        <p className="text-sm text-muted">You need permission to edit this store’s design to create a form.</p>
+        <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>
       )}
     </div>
   );

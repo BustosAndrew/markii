@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { blockFormSender, deleteFormSubmission, type FormSubmissionItem } from "@/lib/api/forms";
+import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { UndoBar } from "@/components/dashboard/undo-bar";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +58,7 @@ export function FormSubmissionsList({
     <div className="space-y-4">
       {undo ? <UndoBar {...undo} onUndone={() => router.refresh()} /> : null}
       {error ? <p className="text-sm text-error-text">{error}</p> : null}
+      {canWrite ? null : <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>}
       <ul className="space-y-4">
         {items.map((item) => {
           const domain = item.email?.includes("@") ? `@${item.email.split("@")[1]}` : null;

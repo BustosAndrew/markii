@@ -1,6 +1,6 @@
 import { getMe, getSite } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canWriteCms, canWriteScripts } from "@/lib/api/org";
+import { accountTakesWrites, canEditSites, canWriteScripts } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { DesignEditor } from "@/components/builder/design-editor";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -37,7 +37,8 @@ export default async function DesignEditorPage({ params }: { params: Promise<{ s
           defaultLanguage: site.defaultLanguage,
           languages: site.languages,
         }}
-        canEdit={canWriteCms(meResult.data?.role)}
+        canEdit={canEditSites(meResult.data)}
+        onHold={!!meResult.data && !accountTakesWrites(meResult.data)}
         canWriteScripts={canWriteScripts(meResult.data?.role)}
       />
     </div>

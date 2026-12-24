@@ -1,6 +1,6 @@
 import { getMe, getSite, listSiteFormSubmissions } from "@/lib/api/server";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
-import { canWriteCommerce } from "@/lib/api/org";
+import { canEditCommerce } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { FormSubmissionsList } from "@/components/dashboard/form-submissions";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -41,7 +41,7 @@ export default async function FormSubmissionsPage({
   }
 
   const site = siteResult.data;
-  const canWrite = canWriteCommerce(me.data?.role);
+  const canWrite = canEditCommerce(me.data);
   const data = listResult.data;
 
   return (

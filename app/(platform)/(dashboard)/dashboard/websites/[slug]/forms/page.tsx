@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getMe, getSite, listSiteForms } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canWriteCms } from "@/lib/api/org";
+import { canEditSites } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +27,7 @@ export default async function WebsiteFormsPage({ params }: { params: Promise<{ s
   }
 
   const site = siteResult.data;
-  const canWrite = canWriteCms(me.data?.role);
+  const canWrite = canEditSites(me.data);
   const items = formsResult.data?.items ?? [];
 
   return (

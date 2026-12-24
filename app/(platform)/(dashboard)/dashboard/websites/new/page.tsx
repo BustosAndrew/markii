@@ -3,6 +3,7 @@ import { loadOrError } from "@/lib/api/load";
 import { canEditSites, orgWideBlock } from "@/lib/api/org";
 import { CreateWebsiteWizard } from "@/components/dashboard/create-website-wizard";
 import { FetchError } from "@/components/dashboard/fetch-error";
+import { ErrorState } from "@/components/ui/error-state";
 import { tenantBaseUrl } from "@/lib/api";
 import { SLUG_MARK, storefrontAddress } from "@/lib/api/sites";
 
@@ -20,9 +21,14 @@ export default async function NewWebsitePage() {
   const orgCurrency = meResult.data?.org.currency?.toUpperCase() ?? "USD";
   const usable = /^[A-Z]{3}$/.test(orgCurrency);
 
+  if (!meResult.data) {
+    return <FetchError title="Cannot create a website" message={meResult.error ?? "Your permissions could not be loaded."} />;
+  }
+
   const blocked = orgWideBlock(canEditSites(meResult.data), meResult.data?.storeIds);
   if (blocked) {
-    return <FetchError title="Cannot create a website" message={blocked} />;
+    // No Retry: trying again cannot change a role or lift a hold.
+    return <ErrorState title="Cannot create a website" message={blocked} />;
   }
 
   return (

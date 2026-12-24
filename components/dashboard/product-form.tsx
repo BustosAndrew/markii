@@ -516,52 +516,56 @@ export function ProductForm({
 
         <div>
           <Label>Images</Label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://…/image.jpg"
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                const url = imageUrl.trim();
-                if (!url) return;
-                setImages((prev) => [...prev, url]);
-                setImageUrl("");
-              }}
-            >
-              Add URL
-            </Button>
-            <label className="inline-flex cursor-pointer items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface px-4 py-2.5 text-sm font-medium hover:bg-hover-soft">
-              Upload
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="sr-only"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!file) return;
-                  setBusy(true);
-                  setError(null);
-                  try {
-                    const { url } = await uploadProductImage(file);
-                    setImages((prev) => [...prev, url]);
-                  } catch (err) {
-                    setError(
-                      err instanceof ApiClientError
-                        ? err.message
-                        : "Upload failed.",
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
+          {canEdit ? (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://…/image.jpg"
               />
-            </label>
-          </div>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const url = imageUrl.trim();
+                  if (!url) return;
+                  setImages((prev) => [...prev, url]);
+                  setImageUrl("");
+                }}
+              >
+                Add URL
+              </Button>
+              <label className="inline-flex cursor-pointer items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface px-4 py-2.5 text-sm font-medium hover:bg-hover-soft">
+                Upload
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    setBusy(true);
+                    setError(null);
+                    try {
+                      const { url } = await uploadProductImage(file);
+                      setImages((prev) => [...prev, url]);
+                    } catch (err) {
+                      setError(
+                        err instanceof ApiClientError
+                          ? err.message
+                          : "Upload failed.",
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          ) : images.length === 0 ? (
+            <p className="text-sm text-muted">No images yet.</p>
+          ) : null}
           {images.length > 0 ? (
             <ul className="mt-3 space-y-2">
               {images.map((url) => (

@@ -92,12 +92,15 @@ function ApplyNotes({
 export function ThemePackagePanel({
   siteId,
   canEdit,
+  onHold,
   disabled,
   onReplaced,
   onCopyScripts,
 }: {
   siteId: number;
   canEdit: boolean;
+  /** Exports are refused during an account hold, for every role. */
+  onHold: boolean;
   disabled: boolean;
   onReplaced: () => Promise<void>;
   onCopyScripts: (html: string) => Promise<boolean>;
@@ -367,6 +370,14 @@ export function ThemePackagePanel({
   }
 
   const locked = disabled || busy !== null;
+
+  if (onHold) {
+    return (
+      <p className="border-t border-border p-3 text-xs text-muted">
+        Copying, importing and exporting a design are unavailable while account writes are on hold.
+      </p>
+    );
+  }
 
   return (
     <div className="space-y-5 border-t border-border p-3">

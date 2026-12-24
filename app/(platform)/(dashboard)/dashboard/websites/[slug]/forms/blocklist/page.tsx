@@ -1,6 +1,6 @@
 import { getMe, getSite, listSiteFormBlocklist } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canWriteCommerce } from "@/lib/api/org";
+import { canEditCommerce } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { FormBlocklistPanel } from "@/components/dashboard/form-blocklist";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -41,7 +41,7 @@ export default async function FormBlocklistPage({ params }: { params: Promise<{ 
       {!listResult.data ? (
         <FetchError message={listResult.error ?? "The blocklist could not be loaded."} />
       ) : (
-        <FormBlocklistPanel siteId={site.id} items={listResult.data.items} canWrite={canWriteCommerce(me.data?.role)} />
+        <FormBlocklistPanel siteId={site.id} items={listResult.data.items} canWrite={canEditCommerce(me.data)} />
       )}
     </div>
   );

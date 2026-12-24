@@ -72,14 +72,16 @@ export function ThemeListingForm({
   listing,
   sites,
   currency,
-  canWrite,
+  blocked,
 }: {
   listing?: ThemeListing;
   sites: SiteOption[];
   currency: string;
-  canWrite: boolean;
+  /** Why this listing cannot be changed, or null when it can. */
+  blocked: string | null;
 }) {
   const router = useRouter();
+  const canWrite = blocked === null;
   const editing = Boolean(listing);
   const locked = listing?.status === "delisted";
   const [name, setName] = useState(listing?.name ?? "");
@@ -368,7 +370,7 @@ export function ThemeListingForm({
           ) : null}
         </div>
       ) : (
-        <p className="text-sm text-muted">You can view this listing but not change it.</p>
+        <p className="text-sm text-muted">{blocked}</p>
       )}
 
       <ConfirmDialog

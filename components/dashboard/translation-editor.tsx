@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveTranslation, type EntityTranslations, type TranslationField } from "@/lib/api/translations";
 import { validationField } from "@/lib/api/conflict";
+import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { ApiClientError } from "@/lib/api/types";
 import type { PageNode } from "@markii/renderer/types";
@@ -248,7 +249,7 @@ export function TranslationEditor({
           {busy ? "Saving…" : "Save translation"}
         </Button>
       ) : (
-        <p className="text-sm text-muted">You can view this translation but not change it.</p>
+        <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>
       )}
     </div>
   );

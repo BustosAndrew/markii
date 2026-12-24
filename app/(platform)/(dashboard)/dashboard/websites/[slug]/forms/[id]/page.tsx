@@ -1,6 +1,6 @@
 import { getMe, getSite, getSiteForm } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canWriteCms } from "@/lib/api/org";
+import { canEditSites } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { FormEditor } from "@/components/dashboard/form-editor";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -48,7 +48,7 @@ export default async function EditFormPage({ params }: { params: Promise<{ slug:
           </ButtonLink>
         }
       />
-      <FormEditor siteId={site.id} siteSlug={site.slug} form={form} canWrite={canWriteCms(me.data?.role)} />
+      <FormEditor siteId={site.id} siteSlug={site.slug} form={form} canWrite={canEditSites(me.data)} />
     </div>
   );
 }

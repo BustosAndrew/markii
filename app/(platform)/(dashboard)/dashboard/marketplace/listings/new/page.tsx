@@ -1,4 +1,4 @@
-import { canWriteCms, reachesAllStores } from "@/lib/api/org";
+import { canEditSites, orgWideBlock } from "@/lib/api/org";
 import { loadOrError } from "@/lib/api/load";
 import { getMe, listSites } from "@/lib/api/server";
 import { FetchError } from "@/components/dashboard/fetch-error";
@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 
 export default async function NewListingPage() {
   const [me, sites] = await Promise.all([loadOrError(() => getMe()), loadOrError(() => listSites({ limit: 100, sort: "name" }))]);
-  const canWrite = canWriteCms(me.data?.role) && reachesAllStores(me.data?.storeIds);
+  const blocked = orgWideBlock(canEditSites(me.data), me.data?.storeIds);
 
   if (sites.error && !sites.data) {
     return (
@@ -30,7 +30,7 @@ export default async function NewListingPage() {
       <ThemeListingForm
         sites={(sites.data?.items ?? []).map((s) => ({ id: s.id, name: s.name }))}
         currency={me.data?.org.currency ?? "USD"}
-        canWrite={canWrite}
+        blocked={blocked}
       />
     </div>
   );

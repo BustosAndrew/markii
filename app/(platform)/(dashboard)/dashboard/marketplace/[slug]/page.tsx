@@ -1,4 +1,4 @@
-import { canWriteBilling, canWriteCms, reachesAllStores } from "@/lib/api/org";
+import { accountTakesWrites, canEditSites, canWriteBilling, reachesAllStores } from "@/lib/api/org";
 import { firstParam, loadOrError } from "@/lib/api/load";
 import { getMarketplaceTheme, getMe, listSites } from "@/lib/api/server";
 import { FetchError } from "@/components/dashboard/fetch-error";
@@ -36,8 +36,10 @@ export default async function MarketplaceThemePage({
   }
 
   const theme = themeResult.data;
-  const canBuy = canWriteBilling(me.data?.role) && reachesAllStores(me.data?.storeIds);
-  const canInstall = canWriteCms(me.data?.role);
+  // Buying and installing are held with every other change; only Markii's own billing stays open.
+  const canBuy =
+    !!me.data && canWriteBilling(me.data.role) && reachesAllStores(me.data.storeIds) && accountTakesWrites(me.data);
+  const canInstall = canEditSites(me.data);
   const sites = (sitesResult.data?.items ?? []).map((s) => ({ id: s.id, name: s.name, slug: s.slug }));
 
   return (

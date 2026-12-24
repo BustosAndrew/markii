@@ -162,6 +162,7 @@ type Step = { actionId: string; invocationId: string };
 export function DesignEditor({
   site,
   canEdit,
+  onHold = false,
   canWriteScripts = false,
 }: {
   site: {
@@ -173,6 +174,8 @@ export function DesignEditor({
     languages?: string[];
   };
   canEdit: boolean;
+  /** The account's changes are on hold: the draft still opens, but the server refuses a preview or an export. */
+  onHold?: boolean;
   /** `cms.scripts` — may edit the storefront's custom scripts (M6). */
   canWriteScripts?: boolean;
 }) {
@@ -322,6 +325,8 @@ export function DesignEditor({
             const doc = await getDesignPage(site.id, home.id);
             if (pageRef.current === home.id) setPage(doc);
           }
+          // Refused during a hold, and that refusal sends the browser to Billing instead of opening the draft.
+          if (onHold) return;
           const minted = await createPreviewSession(site.id);
           const u = new URL(minted.url);
           if (!cancelled) setPreview({ url: minted.url, origin: u.origin, basePath: u.pathname });
@@ -350,7 +355,7 @@ export function DesignEditor({
     return () => {
       cancelled = true;
     };
-  }, [site.id, canEdit]);
+  }, [site.id, canEdit, onHold]);
 
   useEffect(() => {
     if (!preview) return;
@@ -754,7 +759,9 @@ export function DesignEditor({
   if (!started) {
     return (
       <p className="p-6 text-sm text-muted">
-        This site has no design yet, and your role cannot start one. Ask an owner, administrator or developer.
+        {onHold
+          ? "This site has no design yet, and one cannot be started while account writes are on hold."
+          : "This site has no design yet, and your role cannot start one. Ask an owner, administrator or developer."}
       </p>
     );
   }
@@ -862,7 +869,9 @@ export function DesignEditor({
       ) : null}
       {!canEdit ? (
         <div className="border-b border-border bg-hover px-3 py-2 text-sm text-muted" role="status">
-          You can view this design but not change it. Editing needs an owner, administrator or developer role.
+          {onHold
+            ? "You can view this design but not change it while account writes are on hold."
+            : "You can view this design but not change it. Editing needs an owner, administrator or developer role."}
         </div>
       ) : null}
       {error ? (
@@ -919,6 +928,7 @@ export function DesignEditor({
               <BrandChat
                 siteId={sid}
                 canEdit={canEdit}
+                onHold={onHold}
                 context={agentContext}
                 onToolResult={onAgentTool}
                 onStop={stopAgent}
@@ -1043,6 +1053,7 @@ export function DesignEditor({
               <ThemePackagePanel
                 siteId={sid}
                 canEdit={canEdit}
+                onHold={onHold}
                 disabled={readOnly || busy}
                 onReplaced={async () => {
                   setUndoStack([]);
@@ -1073,7 +1084,9 @@ export function DesignEditor({
               style={{ width: FRAME[breakpoint].width, minWidth: FRAME[breakpoint].minWidth }}
             />
           ) : (
-            <p className="self-center text-sm text-muted">Preparing the preview…</p>
+            <p className="self-center text-sm text-muted">
+              {onHold ? "The preview is unavailable while account writes are on hold." : "Preparing the preview…"}
+            </p>
           )}
         </section>
 

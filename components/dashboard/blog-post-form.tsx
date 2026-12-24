@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/blog";
 import { uploadProductImage } from "@/lib/api/uploads";
 import { ApiClientError } from "@/lib/api/types";
+import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import type { PageSeo } from "@markii/renderer/types";
 import { UndoBar } from "@/components/dashboard/undo-bar";
@@ -44,12 +45,15 @@ export function BlogPostForm({
   siteSlug,
   post,
   canWrite,
+  onHold,
   tiers,
 }: {
   siteId: number;
   siteSlug: string;
   post?: BlogPost;
   canWrite: boolean;
+  /** The server refuses a preview session during an account hold, and that refusal sends the browser to Billing. */
+  onHold: boolean;
   tiers: AccessTier[];
 }) {
   const router = useRouter();
@@ -80,7 +84,7 @@ export function BlogPostForm({
   const savedHandle = post?.handle ?? "";
   useEffect(() => {
     const h = savedHandle;
-    if (!h) return;
+    if (!h || onHold) return;
     let cancelled = false;
     createPreviewSession(siteId)
       .then((r) => {
@@ -92,7 +96,7 @@ export function BlogPostForm({
     return () => {
       cancelled = true;
     };
-  }, [siteId, savedHandle]);
+  }, [siteId, savedHandle, onHold]);
 
   function fields() {
     return {
@@ -391,7 +395,7 @@ export function BlogPostForm({
           </div>
         ) : (
           <div className="space-y-2">
-            <p className="text-sm text-muted">You can view this post but not change it.</p>
+            <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>
             {editing && post ? (
               <ButtonLink href={`/dashboard/websites/${siteSlug}/languages/post/${post.id}`} variant="secondary">
                 Translate
@@ -407,7 +411,9 @@ export function BlogPostForm({
         {previewSrc ? (
           <iframe title="Post preview" src={previewSrc} className="h-[32rem] w-full rounded-[var(--radius-card)] border border-border bg-canvas" />
         ) : (
-          <p className="text-sm text-muted">Save a handle to preview.</p>
+          <p className="text-sm text-muted">
+            {onHold ? "The preview is unavailable while account writes are on hold." : "Save a handle to preview."}
+          </p>
         )}
       </aside>
     </div>

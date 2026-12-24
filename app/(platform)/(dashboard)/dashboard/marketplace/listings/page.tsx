@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { marketplacePriceLabel } from "@/components/dashboard/marketplace-theme-card";
-import { canWriteCms, reachesAllStores } from "@/lib/api/org";
+import { canEditSites, reachesAllStores } from "@/lib/api/org";
 import { loadOrError } from "@/lib/api/load";
 import { getMe, listMyThemeListings } from "@/lib/api/server";
 import { FetchError } from "@/components/dashboard/fetch-error";
@@ -21,7 +21,7 @@ const STATUS: Record<ListingStatus, { label: string; variant: "neutral" | "info"
 
 export default async function MyListingsPage() {
   const [list, me] = await Promise.all([loadOrError(() => listMyThemeListings()), loadOrError(() => getMe())]);
-  const canWrite = canWriteCms(me.data?.role) && reachesAllStores(me.data?.storeIds);
+  const canWrite = canEditSites(me.data) && reachesAllStores(me.data?.storeIds);
 
   return (
     <div>

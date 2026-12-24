@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
+  canManageStaff,
   deleteStaff,
   grantableRoles,
   inviteStaff,
@@ -55,6 +56,7 @@ export function StaffPanel({
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<StaffMember | null>(null);
   const [email, setEmail] = useState("");
+  const canChange = canManageStaff(callerRole);
   const roles = grantableRoles(callerRole);
   const [role, setRole] = useState<StaffRole>(roles[0] ?? "viewer");
   const allStores = reachesAllStores(callerStoreIds);
@@ -105,7 +107,7 @@ export function StaffPanel({
             {staff.map((m) => {
               const isOwner = m.role === "owner";
               const isSelf = currentUserId !== null && m.userId === currentUserId;
-              const canManage = !isOwner && !isSelf && storesWithinReach(m.storeIds, callerStoreIds);
+              const canManage = canChange && !isOwner && !isSelf && storesWithinReach(m.storeIds, callerStoreIds);
               return (
                 <tr key={m.id} className="border-b border-border last:border-0">
                   <td className="py-3 pr-4">
@@ -168,7 +170,7 @@ export function StaffPanel({
                         Remove
                       </Button>
                     ) : (
-                      <span className="text-xs text-muted">{isOwner ? "Owner" : isSelf ? "You" : "Beyond your stores"}</span>
+                      <span className="text-xs text-muted">{isOwner ? "Owner" : isSelf ? "You" : canChange ? "Beyond your stores" : null}</span>
                     )}
                   </td>
                 </tr>
@@ -178,83 +180,89 @@ export function StaffPanel({
         </table>
       </div>
 
-      <form
-        className="mt-5 flex flex-wrap items-end gap-2 border-t border-border pt-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const value = email.trim();
-          if (!value) return;
-          void run("invite", async () => {
-            await inviteStaff({
-              email: value,
-              role,
-              ...(scope === "all"
-                ? { storeIds: "all" as const }
-                : scope === "own"
-                  ? {}
-                  : { storeIds: [Number(scope)] }),
+      {canChange ? (
+        <form
+          className="mt-5 flex flex-wrap items-end gap-2 border-t border-border pt-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const value = email.trim();
+            if (!value) return;
+            void run("invite", async () => {
+              await inviteStaff({
+                email: value,
+                role,
+                ...(scope === "all"
+                  ? { storeIds: "all" as const }
+                  : scope === "own"
+                    ? {}
+                    : { storeIds: [Number(scope)] }),
+              });
+              setEmail("");
             });
-            setEmail("");
-          });
-        }}
-      >
-        <div>
-          <Label htmlFor="invite-email">Invite by email</Label>
-          <Input
-            id="invite-email"
-            type="email"
-            value={email}
-            placeholder="colleague@example.com"
-            disabled={busy !== null || seatsFull}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1.5 w-64"
-          />
-        </div>
-        <div>
-          <Label htmlFor="invite-role">Role</Label>
-          <Select
-            id="invite-role"
-            className="mt-1.5 w-48"
-            value={role}
-            disabled={busy !== null || seatsFull}
-            onChange={(e) => setRole(e.target.value as StaffRole)}
-          >
-            {roles.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABEL[r]}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {allStores || sites.length > 1 ? (
+          }}
+        >
           <div>
-            <Label htmlFor="invite-scope">Stores</Label>
-            <Select
-              id="invite-scope"
-              className="mt-1.5 w-48"
-              value={scope}
+            <Label htmlFor="invite-email">Invite by email</Label>
+            <Input
+              id="invite-email"
+              type="email"
+              value={email}
+              placeholder="colleague@example.com"
               disabled={busy !== null || seatsFull}
-              onChange={(e) => setScope(e.target.value)}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1.5 w-64"
+            />
+          </div>
+          <div>
+            <Label htmlFor="invite-role">Role</Label>
+            <Select
+              id="invite-role"
+              className="mt-1.5 w-48"
+              value={role}
+              disabled={busy !== null || seatsFull}
+              onChange={(e) => setRole(e.target.value as StaffRole)}
             >
-              {allStores ? <option value="all">All stores</option> : <option value="own">Your stores</option>}
-              {sites.map((s) => (
-                <option key={s.id} value={String(s.id)}>
-                  {s.name}
+              {roles.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABEL[r]}
                 </option>
               ))}
             </Select>
           </div>
-        ) : null}
-        <Button type="submit" disabled={busy !== null || seatsFull || !email.trim() || roles.length === 0}>
-          {busy === "invite" ? "Inviting…" : "Send invite"}
-        </Button>
-      </form>
+          {allStores || sites.length > 1 ? (
+            <div>
+              <Label htmlFor="invite-scope">Stores</Label>
+              <Select
+                id="invite-scope"
+                className="mt-1.5 w-48"
+                value={scope}
+                disabled={busy !== null || seatsFull}
+                onChange={(e) => setScope(e.target.value)}
+              >
+                {allStores ? <option value="all">All stores</option> : <option value="own">Your stores</option>}
+                {sites.map((s) => (
+                  <option key={s.id} value={String(s.id)}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+          <Button type="submit" disabled={busy !== null || seatsFull || !email.trim() || roles.length === 0}>
+            {busy === "invite" ? "Inviting…" : "Send invite"}
+          </Button>
+        </form>
+      ) : (
+        <p className="mt-5 border-t border-border pt-5 text-sm text-muted">
+          Only an owner or administrator can invite people or change their access.
+        </p>
+      )}
 
       {/*
         Said before the attempt, not after the refusal: the API enforces the seat
         limit, and finding out by being rejected is a worse way to learn it.
       */}
-      {seatsFull ? (
+      {canChange && seatsFull ? (
         <p className="mt-3 text-sm text-warning-text">
           Your plan allows {seatLimit} staff seat{seatLimit === 1 ? "" : "s"}. Remove someone or
           change plan to invite another.

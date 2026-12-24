@@ -12,6 +12,7 @@ import {
   type RedirectImportResult,
 } from "@/lib/api/redirects";
 import { ApiClientError } from "@/lib/api/types";
+import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { UndoBar } from "@/components/dashboard/undo-bar";
 import { Button } from "@/components/ui/button";
@@ -80,8 +81,9 @@ export function RedirectsPanel({
     <div className="space-y-8">
       {undo ? <UndoBar {...undo} onUndone={() => router.refresh()} /> : null}
       {error ? <p className="text-sm text-error-text">{error}</p> : null}
+      {canWrite ? null : <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>}
 
-      {editing ? (
+      {canWrite && editing ? (
         <form
           className="space-y-4 rounded-[var(--radius-card)] border border-border bg-surface p-5"
           onSubmit={async (e) => {

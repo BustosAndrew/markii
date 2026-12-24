@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { blockFormSender, unblockFormSender, type BlocklistEntry } from "@/lib/api/forms";
+import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { UndoBar } from "@/components/dashboard/undo-bar";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,9 @@ export function FormBlocklistPanel({
             {busy ? "Saving…" : "Block"}
           </Button>
         </form>
-      ) : null}
+      ) : (
+        <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>
+      )}
 
       {items.length === 0 ? (
         <p className="text-sm text-muted">Nothing is blocked.</p>

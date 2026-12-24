@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getMe, listSites, listStaff, listTokens } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
+import { canManageTokens } from "@/lib/api/org";
 import { SettingsShell } from "@/components/dashboard/settings-shell";
 import { StaffPanel } from "@/components/dashboard/staff-panel";
 import { TokensPanel } from "@/components/dashboard/tokens-panel";
@@ -43,7 +44,8 @@ export default async function SettingsTeamPage() {
           />
         )}
 
-        {!tokens.data ? (
+        {/* The server lists tokens only to roles that manage them; asking for one it refuses is not a failure to retry. */}
+        {me.data && !canManageTokens(me.data.role) ? null : !tokens.data ? (
           <FetchError
             title="API tokens unavailable"
             message={tokens.error ?? "Tokens could not be loaded."}

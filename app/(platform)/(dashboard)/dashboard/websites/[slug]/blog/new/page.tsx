@@ -1,6 +1,6 @@
 import { getMe, getSite, listMembershipTiers } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canWriteCms } from "@/lib/api/org";
+import { accountTakesWrites, canEditSites } from "@/lib/api/org";
 import { BlogPostForm } from "@/components/dashboard/blog-post-form";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -31,7 +31,8 @@ export default async function NewBlogPostPage({ params }: { params: Promise<{ sl
       <BlogPostForm
         siteId={site.id}
         siteSlug={site.slug}
-        canWrite={canWriteCms(me.data?.role)}
+        canWrite={canEditSites(me.data)}
+        onHold={!!me.data && !accountTakesWrites(me.data)}
         tiers={(tiersResult.data?.items ?? []).filter((t) => t.siteId === site.id)}
       />
     </div>

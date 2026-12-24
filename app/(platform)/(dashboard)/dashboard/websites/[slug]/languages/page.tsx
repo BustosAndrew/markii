@@ -9,7 +9,7 @@ import {
   listSiteForms,
 } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canWriteCms } from "@/lib/api/org";
+import { canEditSites } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { StoreLanguagesForm } from "@/components/dashboard/store-languages-form";
 import { TranslationOverviewTable, type CatalogRow } from "@/components/dashboard/translation-overview";
@@ -40,7 +40,7 @@ export default async function LanguagesPage({ params }: { params: Promise<{ slug
     loadOrError(() => listSiteForms(slug)),
   ]);
   const overview = overviewResult.data;
-  const canWrite = canWriteCms(me.data?.role);
+  const canWrite = canEditSites(me.data);
   const catalog: CatalogRow[] = [];
   for (const p of products.data?.items ?? []) {
     if (p.siteId === site.id) catalog.push({ kind: "product", entityId: p.id, label: p.name });

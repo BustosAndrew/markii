@@ -1,6 +1,6 @@
 import { getMe, getSite, listSiteRedirects } from "@/lib/api/server";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
-import { canWriteCms } from "@/lib/api/org";
+import { canEditSites } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { RedirectsPanel } from "@/components/dashboard/redirects-panel";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -40,7 +40,7 @@ export default async function RedirectsPage({
 
   const site = siteResult.data;
   const data = listResult.data;
-  const canWrite = canWriteCms(me.data?.role);
+  const canWrite = canEditSites(me.data);
 
   return (
     <div>

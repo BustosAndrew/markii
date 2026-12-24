@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getMe, getSite, listSiteBlogPosts } from "@/lib/api/server";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
-import { canWriteCms } from "@/lib/api/org";
+import { canEditSites } from "@/lib/api/org";
 import type { PostStatus } from "@/lib/api/blog";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -51,7 +51,7 @@ export default async function BlogListPage({
   }
 
   const site = siteResult.data;
-  const canWrite = canWriteCms(me.data?.role);
+  const canWrite = canEditSites(me.data);
   const data = listResult.data;
 
   return (

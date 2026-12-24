@@ -30,6 +30,7 @@ const newThread = (): Thread => ({ key: `new-${Math.random().toString(36).slice(
 export function BrandChat({
   siteId,
   canEdit,
+  onHold,
   context,
   onToolResult,
   onStop,
@@ -38,6 +39,7 @@ export function BrandChat({
 }: {
   siteId: number;
   canEdit: boolean;
+  onHold: boolean;
   context: () => AgentEditorContext;
   onToolResult: (toolName: string, output: unknown) => void;
   onStop: () => Promise<void>;
@@ -96,7 +98,9 @@ export function BrandChat({
   }
 
   const allowed = directory.allowance.allowed;
-  const disabledReason = !canEdit
+  const disabledReason = onHold
+    ? "The brand agent is unavailable while account writes are on hold."
+    : !canEdit
     ? "Your role can't edit this design, so it can't use the brand agent."
     : !allowed
       ? "This month's beta allowance is used."

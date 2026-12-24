@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { setStoreLanguages, type StoreLanguageOption } from "@/lib/api/translations";
+import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
@@ -152,7 +153,7 @@ export function StoreLanguagesForm({
           {busy ? "Saving…" : "Save languages"}
         </Button>
       ) : (
-        <p className="text-sm text-muted">You can view languages but not change them.</p>
+        <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>
       )}
     </form>
   );

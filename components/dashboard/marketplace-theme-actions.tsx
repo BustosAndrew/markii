@@ -58,7 +58,7 @@ export function MarketplaceThemeActions({
   const [installed, setInstalled] = useState<{ slug: string } | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [purchase, setPurchase] = useState<"checking" | "paid" | "pending" | "error" | null>(
-    purchaseId != null ? "checking" : null,
+    purchaseId != null && canBuy ? "checking" : null,
   );
   const [acceptTerms, setAcceptTerms] = useState<string | null>(null);
   const [termsKey, setTermsKey] = useState(0);
@@ -70,7 +70,7 @@ export function MarketplaceThemeActions({
   useEffect(() => {
     if (purchaseId == null || !canBuy) return;
     let cancelled = false;
-    // The initial state is already "checking" whenever there is a purchase id.
+    // The initial state is already "checking" whenever a purchase id can be checked.
     confirmThemePurchase(purchaseId)
       .then((out) => {
         if (cancelled) return;
@@ -232,6 +232,12 @@ export function MarketplaceThemeActions({
           </ul>
         </div>
       ) : null}
+
+      {canBuy || canInstall ? null : (
+        <p className="text-sm text-muted">
+          Buying and installing themes is unavailable for your role or while account writes are on hold.
+        </p>
+      )}
 
       {(showInstall || showBuy) && !installed ? (
         <MarketplaceTermsAgreement key={termsKey} which="buyer" disabled={busy || preview !== null} onChange={setAcceptTerms} />

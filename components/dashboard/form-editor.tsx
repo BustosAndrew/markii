@@ -11,6 +11,7 @@ import {
   type StoreForm,
 } from "@/lib/api/forms";
 import { ApiClientError } from "@/lib/api/types";
+import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { UndoBar } from "@/components/dashboard/undo-bar";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -302,7 +303,7 @@ export function FormEditor({
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-sm text-muted">You can view this form but not change it.</p>
+          <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>
           {editing && form ? (
             <ButtonLink href={`/dashboard/websites/${siteSlug}/languages/form/${form.id}`} variant="secondary">
               Translate

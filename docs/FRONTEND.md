@@ -1163,8 +1163,14 @@ change; it is yours to restyle and reshape. What it relies on, and what not to b
   only by `postMessage`: `markii:select { nodeId }` and `markii:location { path }`; the editor sends
   `markii:highlight { nodeId, scroll }`. Check `event.origin` against the preview URL's origin.
   Re-mint before the two hours are up (the editor does at 90 minutes).
-- **Read-only when `agentLock.active`** or the role lacks `cms.write` (`canWriteCms` in
-  `lib/api/org.ts`). `AGENT_EDITING` from any action means the same thing.
+- **Read-only when `agentLock.active`**, the role lacks `cms.write`, or the account is on hold
+  (`canEditSites` in `lib/api/org.ts`). On hold the server refuses the preview session and both
+  exports too, so pass `onHold`: the editor still opens the draft and says why the rest is missing. `AGENT_EDITING` from any action means the same thing.
+- **Gate every editing screen on `canEditSites` / `canEditCatalog` / `canEditCommerce`**, never on the
+  role-only `canWrite*` helpers: those ignore an account hold. During a billing hold `apiFetch` sends
+  the browser to Billing on **any** refused non-`GET`, so a page that calls `createPreviewSession` on
+  load must skip it on hold (the blog post form does). Staff and API tokens are the exception and stay
+  open through every hold: use `canManageStaff` / `canManageTokens`, which take the role alone.
 - **Undo/redo** is a client stack over `undoInvocation`; redo is the undo of the undo.
 - The website page has an **Edit design** button.
 

@@ -1,6 +1,6 @@
 import { getDesignPageDocument, getEntityTranslations, getMe, getSite } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canWriteCatalog, canWriteCms } from "@/lib/api/org";
+import { canEditCatalog, canEditSites } from "@/lib/api/org";
 import type { TranslationKind } from "@/lib/api/translations";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { TranslationEditor } from "@/components/dashboard/translation-editor";
@@ -71,7 +71,7 @@ export default async function TranslationEditorPage({
   const page = kind === "document" ? await loadOrError(() => getDesignPageDocument(slug, entityId)) : null;
   const tree = page?.data?.published?.tree ?? null;
   const canWrite =
-    kind === "product" || kind === "collection" ? canWriteCatalog(me.data?.role) : canWriteCms(me.data?.role);
+    kind === "product" || kind === "collection" ? canEditCatalog(me.data) : canEditSites(me.data);
 
   return (
     <div>

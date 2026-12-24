@@ -56,6 +56,15 @@ export function canWriteBilling(role: StaffRole | null | undefined): boolean {
   return role === "owner" || role === "administrator";
 }
 
+/**
+ * `org.staff` — owner and administrator. **Not paired with an account hold on
+ * purpose**: the server keeps staff and token changes open through every hold,
+ * so a merchant can always cut off a departing employee.
+ */
+export function canManageStaff(role: StaffRole | null | undefined): boolean {
+  return role === "owner" || role === "administrator";
+}
+
 /** `cms.write` — owner, administrator, and developer. Gates editing a site's design (D51). */
 export function canWriteCms(role: StaffRole | null | undefined): boolean {
   return role === "owner" || role === "administrator" || role === "developer";
