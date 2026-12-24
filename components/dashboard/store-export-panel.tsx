@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { exportStore, previewStoreExport, type StoreExport } from "@/lib/api/store-export";
+import { ACCOUNT_HOLD_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -11,7 +12,14 @@ function count(preview: StoreExport, key: string) {
   return preview.counts[key] ?? 0;
 }
 
-export function StoreExportPanel({ siteId }: { siteId: number }) {
+export function StoreExportPanel({
+  siteId,
+  onHold,
+}: {
+  siteId: number;
+  /** The account takes no writes right now. The role is checked separately. */
+  onHold: boolean;
+}) {
   const [preview, setPreview] = useState<StoreExport | null>(null);
   const [result, setResult] = useState<StoreExport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,9 +55,13 @@ export function StoreExportPanel({ siteId }: { siteId: number }) {
         </p>
       </div>
       {error ? <p className="text-sm text-error-text">{error}</p> : null}
-      <Button disabled={busy} onClick={() => void loadPreview()}>
-        {busy ? "Preparing…" : "Export store"}
-      </Button>
+      {onHold ? (
+        <p className="text-sm text-muted">{ACCOUNT_HOLD_COPY}</p>
+      ) : (
+        <Button disabled={busy} onClick={() => void loadPreview()}>
+          {busy ? "Preparing…" : "Export store"}
+        </Button>
+      )}
       {result ? (
         <div className="space-y-2 text-sm leading-6 text-muted">
           <p className="font-medium text-foreground">Your export is ready.</p>

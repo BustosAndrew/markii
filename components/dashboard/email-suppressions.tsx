@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { suppressAddress, unsuppressAddress, type Suppression } from "@/lib/api/email";
-import { ORG_WIDE_REACH_COPY } from "@/lib/api/org";
 import { ApiClientError } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,11 +28,13 @@ const REASON_VARIANT: Record<Suppression["reason"], "warning" | "error" | "neutr
  */
 export function EmailSuppressions({
   suppressions,
-  canEdit = true,
+  blocked,
 }: {
   suppressions: Suppression[];
-  canEdit?: boolean;
+  /** Why this person cannot change it, shown in place of the controls. Null when they can. */
+  blocked: string | null;
 }) {
+  const canEdit = blocked === null;
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -131,7 +132,7 @@ export function EmailSuppressions({
       </form>
       ) : (
         <p className="mt-5 border-t border-border pt-5 text-sm leading-6 text-muted">
-          {ORG_WIDE_REACH_COPY}
+          {blocked}
         </p>
       )}
 

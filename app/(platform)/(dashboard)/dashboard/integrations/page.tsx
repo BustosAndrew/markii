@@ -1,6 +1,6 @@
 import { getIntegrations, getMe } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { reachesAllStores } from "@/lib/api/org";
+import { canEditCatalog, orgWideBlock } from "@/lib/api/org";
 import { PageHeader } from "@/components/ui/page-header";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { IntegrationsPanel } from "@/components/dashboard/integrations-panel";
@@ -25,7 +25,10 @@ export default async function IntegrationsPage() {
           message={error ?? "Could not load integration status."}
         />
       ) : (
-        <IntegrationsPanel initial={data} canEdit={reachesAllStores(me.data?.storeIds)} />
+        <IntegrationsPanel
+          initial={data}
+          blocked={orgWideBlock(canEditCatalog(me.data), me.data?.storeIds)}
+        />
       )}
     </div>
   );

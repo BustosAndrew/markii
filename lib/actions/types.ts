@@ -190,6 +190,12 @@ export type ActionDefinition<TInput = unknown, TResult = unknown> = {
    */
   openOnBillingHold?: boolean;
   /**
+   * Stays available on **every** hold, a suspension by Markii included. Only for
+   * cutting off a leaked credential: it can do nothing but remove access, and a
+   * merchant must always be able to secure their account.
+   */
+  openOnAnyHold?: boolean;
+  /**
    * The action changes the **whole organization**, not one store — billing,
    * payout rails, integrations, sending domains (D52). `invokeAction` refuses
    * it (`403 STORE_SCOPED`) for a caller whose `storeIds` is not `"all"`,

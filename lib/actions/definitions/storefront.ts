@@ -87,6 +87,8 @@ export const revokeStorefrontKey = defineAction({
   /** Revoking only ever removes access, so it is not held behind step-up — a leaked key must be quick to kill. */
   riskTier: "medium",
   undoable: false,
+  /** A leaked key waits for no hold, a suspension included: the same rule `orgHandler` keeps for API tokens. */
+  openOnAnyHold: true,
   async run(input, ctx) {
     const site = await ownedSite(ctx, input.siteId);
     const [row] = await ctx.db

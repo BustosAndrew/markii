@@ -9,6 +9,7 @@ import {
   type DomainRecord,
   type SiteDomain,
 } from "@/lib/api/domains";
+import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { ApiClientError, type Site } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -27,12 +28,15 @@ export function SiteDomainCard({
   site,
   state,
   loadError,
+  canEdit,
 }: {
   site: Site;
   /** Fetched on the server, like every other panel here — see `lib/api/server.ts`. */
   state: SiteDomain | null;
   /** Non-null when the status could not be read. Never rendered as "no domain". */
   loadError?: string | null;
+  /** `cms.write`, and no hold on the account. False shows the domain without its controls. */
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [input, setInput] = useState(state?.domain ?? site.customDomain ?? "");
@@ -77,9 +81,9 @@ export function SiteDomainCard({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="shop.example.com"
-            disabled={busy || state?.status === "verified"}
+            disabled={!canEdit || busy || state?.status === "verified"}
           />
-          {state?.status === "verified" ? (
+          {!canEdit ? null : state?.status === "verified" ? (
             <Button
               variant="ghost"
               className="shrink-0 whitespace-nowrap text-error-text"
@@ -113,28 +117,31 @@ export function SiteDomainCard({
         <>
           <DomainState state={state} />
           <RecordTable records={state.records} />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => run(() => verifyDomain({ siteId: site.id }))}
-            >
-              {busy ? "Checking…" : "Check DNS"}
-            </Button>
-            {state.status !== "verified" ? (
+          {canEdit ? (
+            <div className="flex flex-wrap gap-2">
               <Button
-                variant="ghost"
-                className="text-error-text"
+                variant="secondary"
                 disabled={busy}
-                onClick={() => setRemoveOpen(true)}
+                onClick={() => run(() => verifyDomain({ siteId: site.id }))}
               >
-                Remove
+                {busy ? "Checking…" : "Check DNS"}
               </Button>
-            ) : null}
-          </div>
+              {state.status !== "verified" ? (
+                <Button
+                  variant="ghost"
+                  className="text-error-text"
+                  disabled={busy}
+                  onClick={() => setRemoveOpen(true)}
+                >
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </>
       ) : null}
 
+      {canEdit ? null : <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>}
       <FieldError>{error}</FieldError>
 
       <ConfirmDialog

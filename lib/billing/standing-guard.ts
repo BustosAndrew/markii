@@ -160,8 +160,9 @@ function pastDueRefusal(standing: Extract<AccountStanding, { state: "past_due" }
 export async function assertAccountStanding(
   orgId: string,
   actionId: string,
-  options: { openOnBillingHold?: boolean } = {},
+  options: { openOnBillingHold?: boolean; openOnAnyHold?: boolean } = {},
 ): Promise<void> {
+  if (options.openOnAnyHold) return;
   const standing = await standingFor(orgId);
   if (!standing) return;
   /**

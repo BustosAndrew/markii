@@ -47,7 +47,7 @@ export function createStorefrontKey(body: { siteId: number; label: string }, ini
   );
 }
 
-/** Revoke a key. Immediate; requests carrying it answer `401` from then on. Not undoable — create a new key instead. */
+/** Revoke a key. Immediate; requests carrying it answer `401` from then on. Not undoable — create a new key instead. Works during any account hold. */
 export function revokeStorefrontKey(body: { siteId: number; keyId: number }, init?: RequestInit) {
   return invokeAction<{ keyId: number; prefix: string; revokedAt: string; alreadyRevoked: boolean }>(
     "storefront.revokeKey",

@@ -1003,6 +1003,8 @@ members-only products. Suggested home: the store's settings, beside the domain c
   Show it once with a copy button and say so plainly; never put it in a toast, the URL or local
   storage. `high` + **step-up** — `MfaStepUpProvider` handles the `403 MFA_REQUIRED`.
 - `revokeStorefrontKey({ siteId, keyId })` — immediate, not undoable, no step-up. Confirm first.
+  **Works during every account hold, a suspension included** (2026-12-24), so keep Revoke on screen
+  then while Create is hidden.
 - Copy to show beside the key: *"Put this in your exported store's server environment. Anyone who
   has it can act as any of this store's customers. Never put it in browser code."*
 
@@ -1350,7 +1352,8 @@ needs no UI; `null` means unknown — render nothing rather than "no cap".
 `AccountStanding` on `/api/me` and `/api/billing/subscription` (`lib/api/billing.ts`) has a new
 member, **`{ state: "suspended", message, since }`** — Markii itself has held the org, by an
 operator's decision. **It outranks every billing state**, so a paying merchant can be `suspended`.
-Writes answer **`403 ACCOUNT_SUSPENDED`** (`details: { resolution, standing, since }`); reads work.
+Writes answer **`403 ACCOUNT_SUSPENDED`** (`details: { resolution, standing, since }`); reads work,
+and so does revoking a storefront key or an API token.
 
 **Render it above everything, on every page, as an error band with a support link and nothing
 else** — no plan picker (not a 402; paying does not lift it) and no "ask your administrator" (not

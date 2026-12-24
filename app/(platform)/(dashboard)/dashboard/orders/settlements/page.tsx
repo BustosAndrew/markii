@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { getFinancesOverview } from "@/lib/api/server";
+import { getFinancesOverview, getMe } from "@/lib/api/server";
 import { firstParam, loadOrError } from "@/lib/api/load";
+import { canCreateSite } from "@/lib/api/org";
 import { OrdersSubnav } from "@/components/dashboard/orders-subnav";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { DateRangeFilters } from "@/components/ui/date-range-filters";
@@ -20,7 +21,10 @@ export default async function SettlementsPage({
   const from = firstParam(sp.from);
   const to = firstParam(sp.to);
 
-  const { data, error } = await loadOrError(() => getFinancesOverview({ q, from, to }));
+  const [{ data, error }, me] = await Promise.all([
+    loadOrError(() => getFinancesOverview({ q, from, to })),
+    loadOrError(() => getMe()),
+  ]);
 
   return (
     <div>
@@ -52,7 +56,11 @@ export default async function SettlementsPage({
             <EmptyState
               title="No settlement data"
               description="Sales volume appears once sites have orders."
-              action={<ButtonLink href="/dashboard/websites/new">Create website</ButtonLink>}
+              action={
+                canCreateSite(me.data) ? (
+                  <ButtonLink href="/dashboard/websites/new">Create website</ButtonLink>
+                ) : undefined
+              }
             />
           ) : (
             <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">

@@ -331,6 +331,11 @@ describe("billing action registration", () => {
     expect(allActions().filter((a) => a.openOnBillingHold).map((a) => a.id)).toEqual(["payments.openManagedSession"]);
   });
 
+  /** This one gets past a suspension too. Only an action that can do nothing but remove access belongs here. */
+  it("keeps only revoking a leaked key open on every hold", () => {
+    expect(allActions().filter((a) => a.openOnAnyHold).map((a) => a.id)).toEqual(["storefront.revokeKey"]);
+  });
+
   /**
    * §22 rule 3: pricing is `high`, which the registry reports as
    * `requiresHumanApproval` and which can never be configured to auto-run. An

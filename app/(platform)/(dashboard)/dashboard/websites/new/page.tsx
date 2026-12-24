@@ -1,6 +1,6 @@
 import { getMe, listSites } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { ORG_WIDE_REACH_COPY, reachesAllStores } from "@/lib/api/org";
+import { canEditSites, orgWideBlock } from "@/lib/api/org";
 import { CreateWebsiteWizard } from "@/components/dashboard/create-website-wizard";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { tenantBaseUrl } from "@/lib/api";
@@ -20,8 +20,9 @@ export default async function NewWebsitePage() {
   const orgCurrency = meResult.data?.org.currency?.toUpperCase() ?? "USD";
   const usable = /^[A-Z]{3}$/.test(orgCurrency);
 
-  if (!reachesAllStores(meResult.data?.storeIds)) {
-    return <FetchError title="Cannot create a website" message={ORG_WIDE_REACH_COPY} />;
+  const blocked = orgWideBlock(canEditSites(meResult.data), meResult.data?.storeIds);
+  if (blocked) {
+    return <FetchError title="Cannot create a website" message={blocked} />;
   }
 
   return (

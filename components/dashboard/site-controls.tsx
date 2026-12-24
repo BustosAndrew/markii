@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { deleteSite, deploySite, updateSite } from "@/lib/api/sites";
+import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { removalError } from "@/lib/api/memberships";
 import {
   ApiClientError,
@@ -17,7 +18,14 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Label } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
 
-export function SiteControls({ site }: { site: Site }) {
+export function SiteControls({
+  site,
+  canEdit,
+}: {
+  site: Site;
+  /** `cms.write`, and no hold on the account. False shows the settings read-only. */
+  canEdit: boolean;
+}) {
   const router = useRouter();
   const [current, setCurrent] = useState(site);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +78,8 @@ export function SiteControls({ site }: { site: Site }) {
   }
 
   return (
-    <div className="space-y-6">
+    <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
+      {canEdit ? null : <p className="text-sm text-muted">{EDITING_BLOCKED_COPY}</p>}
       <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5">
         <Label htmlFor="theme-id">Storefront theme</Label>
         <select
@@ -182,43 +191,45 @@ export function SiteControls({ site }: { site: Site }) {
         beside this, so its DNS read happens on the server.
       */}
 
-      <section className="flex flex-wrap gap-2">
-        {current.status !== "live" ? (
-          <Button disabled={busy} onClick={() => void publish()}>
-            Deploy live
-          </Button>
-        ) : (
+      {canEdit ? (
+        <section className="flex flex-wrap gap-2">
+          {current.status !== "live" ? (
+            <Button disabled={busy} onClick={() => void publish()}>
+              Deploy live
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setPauseOpen(true)}
+            >
+              Pause website
+            </Button>
+          )}
+          {hostProblem ? (
+            <Button variant="secondary" disabled={busy} onClick={() => void publish()}>
+              Retry host attach
+            </Button>
+          ) : null}
+          {current.status === "paused" ? (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => patch({ status: "live" })}
+            >
+              Resume
+            </Button>
+          ) : null}
           <Button
-            variant="secondary"
+            variant="ghost"
+            className="text-error-text"
             disabled={busy}
-            onClick={() => setPauseOpen(true)}
+            onClick={() => setDeleteOpen(true)}
           >
-            Pause website
+            Delete
           </Button>
-        )}
-        {hostProblem ? (
-          <Button variant="secondary" disabled={busy} onClick={() => void publish()}>
-            Retry host attach
-          </Button>
-        ) : null}
-        {current.status === "paused" ? (
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() => patch({ status: "live" })}
-          >
-            Resume
-          </Button>
-        ) : null}
-        <Button
-          variant="ghost"
-          className="text-error-text"
-          disabled={busy}
-          onClick={() => setDeleteOpen(true)}
-        >
-          Delete
-        </Button>
-      </section>
+        </section>
+      ) : null}
 
       {hostProblem ? (
         <p className="rounded-[var(--radius-control)] bg-warning-bg px-3 py-2 text-sm leading-6 text-warning-text">
@@ -264,6 +275,6 @@ export function SiteControls({ site }: { site: Site }) {
           }
         }}
       />
-    </div>
+    </fieldset>
   );
 }

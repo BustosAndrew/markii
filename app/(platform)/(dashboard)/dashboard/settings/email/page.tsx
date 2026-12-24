@@ -1,6 +1,6 @@
 import type { EmailSettings } from "@/lib/api/email";
 import { loadOrError } from "@/lib/api/load";
-import { reachesAllStores } from "@/lib/api/org";
+import { canEditCommerce, canEditOrg, orgWideBlock } from "@/lib/api/org";
 import { isPlannedError } from "@/lib/api/planned";
 // In-process, so the session cookie is inherited rather than dropped — see lib/api/server.ts.
 import { getEmailSettings, getMe } from "@/lib/api/server";
@@ -27,7 +27,7 @@ export default async function SettingsEmailPage() {
   let planned = false;
   let error: string | null = null;
   const me = await loadOrError(() => getMe());
-  const canEdit = reachesAllStores(me.data?.storeIds);
+  const storeIds = me.data?.storeIds;
 
   try {
     data = await getEmailSettings();
@@ -68,9 +68,12 @@ export default async function SettingsEmailPage() {
         <EmailDomains
           domains={data.domains}
           providerConfigured={data.providerConfigured}
-          canEdit={canEdit}
+          blocked={orgWideBlock(canEditOrg(me.data), storeIds)}
         />
-        <EmailSuppressions suppressions={data.suppressions} canEdit={canEdit} />
+        <EmailSuppressions
+          suppressions={data.suppressions}
+          blocked={orgWideBlock(canEditCommerce(me.data), storeIds)}
+        />
         <PlatformEmailCard platform={data.platformEmail} />
       </div>
     </SettingsShell>

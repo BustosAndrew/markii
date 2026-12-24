@@ -126,7 +126,8 @@ describe("shipping rates", () => {
       }),
     );
 
-    click("Add a rate");
+    // The button is back only once the save has finished, not when it was sent.
+    fireEvent.click(await screen.findByRole("button", { name: "Add a rate" }));
     type("Rate name", "Heavy");
     type("How it is charged", "weight_based");
     type("Price (USD)", "20");

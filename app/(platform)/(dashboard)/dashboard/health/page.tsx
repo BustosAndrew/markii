@@ -1,8 +1,9 @@
 import type { ReadinessReport } from "@/lib/api/readiness";
 import { isPlannedError } from "@/lib/api/planned";
 import { loadOrError } from "@/lib/api/load";
+import { canEditCatalog } from "@/lib/api/org";
 // In-process, so the session cookie is inherited rather than dropped — see lib/api/server.ts.
-import { getReadinessOverview, listReadinessIssues } from "@/lib/api/server";
+import { getMe, getReadinessOverview, listReadinessIssues } from "@/lib/api/server";
 import {
   HealthPagePreview,
   type IssuesPage,
@@ -14,6 +15,7 @@ export default async function HealthPage() {
   let error: string | null = null;
   let report: ReadinessReport | null = null;
   let initialIssues: IssuesPage | null = null;
+  const me = await loadOrError(() => getMe());
 
   try {
     report = await getReadinessOverview();
@@ -47,6 +49,7 @@ export default async function HealthPage() {
         initialIssues={initialIssues}
         planned={planned}
         error={error}
+        canEdit={canEditCatalog(me.data)}
       />
     </div>
   );

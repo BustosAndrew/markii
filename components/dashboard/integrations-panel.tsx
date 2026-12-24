@@ -10,7 +10,6 @@ import {
   syncGoogle,
   type IntegrationsResponse,
 } from "@/lib/api/integrations";
-import { ORG_WIDE_REACH_COPY } from "@/lib/api/org";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,11 +18,13 @@ import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
 
 export function IntegrationsPanel({
   initial,
-  canEdit = true,
+  blocked,
 }: {
   initial: IntegrationsResponse;
-  canEdit?: boolean;
+  /** Why this person cannot change it, shown in place of the controls. Null when they can. */
+  blocked: string | null;
 }) {
+  const canEdit = blocked === null;
   const router = useRouter();
   const [google, setGoogle] = useState(initial.google);
   const [error, setError] = useState<string | null>(null);
@@ -164,7 +165,7 @@ export function IntegrationsPanel({
         ) : null}
         </>
         ) : (
-          <p className="text-sm text-muted">{ORG_WIDE_REACH_COPY}</p>
+          <p className="text-sm text-muted">{blocked}</p>
         )}
       </section>
 

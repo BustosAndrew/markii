@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { getMe, listSites } from "@/lib/api/server";
-import { reachesAllStores } from "@/lib/api/org";
+import { canCreateSite } from "@/lib/api/org";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import type { SiteStatus } from "@/lib/api/types";
 import { ButtonLink } from "@/components/ui/button";
@@ -24,7 +24,7 @@ export default async function WebsitesPage({
   const openDesign = firstParam(sp.open) === "design";
 
   const me = await loadOrError(() => getMe());
-  const canCreateSite = reachesAllStores(me.data?.storeIds);
+  const canCreate = canCreateSite(me.data);
 
   const { data, error } = await loadOrError(() =>
     listSites(
@@ -50,7 +50,7 @@ export default async function WebsitesPage({
             : "Agent storefronts across your Markii account."
         }
         actions={
-          canCreateSite && data && data.items.length !== 0 ? (
+          canCreate && data && data.items.length !== 0 ? (
             <ButtonLink href="/dashboard/websites/new">New website</ButtonLink>
           ) : undefined
         }
@@ -88,7 +88,7 @@ export default async function WebsitesPage({
               : "Create a site to import a catalog and deploy for agents."
           }
           action={
-            canCreateSite ? (
+            canCreate ? (
               <ButtonLink href="/dashboard/websites/new">Create website</ButtonLink>
             ) : undefined
           }
@@ -109,7 +109,7 @@ export default async function WebsitesPage({
                 }
               />
             ))}
-            {canCreateSite ? (
+            {canCreate ? (
               <ButtonLink
                 href="/dashboard/websites/new"
                 variant="secondary"

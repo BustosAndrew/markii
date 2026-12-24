@@ -162,7 +162,8 @@ no card, so there is nothing for Stripe to schedule.
 **Enforcement is one check in `invokeAction`** — §22 rule 1 makes it the only mutation path, so it
 covers UI, HTTP API, agents and MCP at once. It answers **402 `TRIAL_ENDED`**, never 403: the
 caller's permissions are fine and a second factor cannot help. **`billing.*` is exempt** (and `payments.openManagedSession`, via
-`openOnBillingHold`: a seller's payouts and disputes do not wait for Markii's bill) or the
+`openOnBillingHold`: a seller's payouts and disputes do not wait for Markii's bill; and `storefront.revokeKey`,
+via `openOnAnyHold`: a leaked key can be killed on any hold, a suspension included) or the
 merchant is locked out of the only door, and **reads are never gated** — holding a store is a
 commercial measure, not grounds for holding their data. Storefronts halt through
 `storefrontHalted()`, which merges the billing hold with the merchant's own `paused` status at the
@@ -200,8 +201,8 @@ exists too** (§26): `POST`/`DELETE /api/admin/orgs/:id/suspend`, operator-only 
 Registry actions `platform.suspendOrg`/`unsuspendOrg` with a new **`operator`** actor kind whose
 `orgId` is the *target*, holding `platform.*` and nothing else (`PLATFORM_PERMISSIONS`, which no
 role resolves to). Suspension is a timestamp derived into standing **ahead of billing** — paying
-does not lift it — answering `403 ACCOUNT_SUSPENDED` to writes while reads and `billing.*` stay
-open. It lands in the merchant's own audit log as "Markii operator", reason included. **The
+does not lift it — answering `403 ACCOUNT_SUSPENDED` to writes while reads, `billing.*` and
+revoking a leaked key stay open. It lands in the merchant's own audit log as "Markii operator", reason included. **The
 screens exist**: `/admin` (`app/(platform)/(admin)/`) — overview, organizations, sign-ups, suspend/reinstate —
 shown to operators only via `me.operator`. **Production operator is `support@markii.shop`.**
 Operators can also **reset a member's MFA** (`platform.resetMfa`, 2026-09-25): factors deleted

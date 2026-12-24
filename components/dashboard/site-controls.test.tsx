@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 it("lets agents pay by card until the merchant refuses, and keeps the rails when they do", async () => {
-  render(<SiteControls site={site({ x402: false, stripe: true })} />);
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit />);
   const toggle = screen.getByRole("switch", { name: /AI agents can pay by card/ });
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(toggle);
@@ -30,6 +30,6 @@ it("lets agents pay by card until the merchant refuses, and keeps the rails when
 });
 
 it("does not offer the choice while the store takes no cards", () => {
-  render(<SiteControls site={site({ x402: true, stripe: false })} />);
+  render(<SiteControls site={site({ x402: true, stripe: false })} canEdit />);
   expect(screen.queryByText("AI agents can pay by card")).toBeNull();
 });

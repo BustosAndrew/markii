@@ -2127,7 +2127,7 @@ go**, a month after the card failed; what restricts first is growth on the unpai
 |---|---|---|
 | 0 | `grace` | Nothing. Banner on every dashboard page + email |
 | 7 | `restricted_growth` | `POST /api/sites`, going live (`PATCH` status → `live`, `/deploy`), `POST /api/org/tokens` |
-| 14 | `restricted_writes` | Every mutation except `billing.*` and `payments.openManagedSession` (§8) — REST and registry alike, the trial-hold shape |
+| 14 | `restricted_writes` | Every mutation except `billing.*`, `payments.openManagedSession` (§8) and `storefront.revokeKey` (§23) — REST and registry alike, the trial-hold shape |
 | 30 | `suspended` | The storefront stops serving and selling; membership renewals and downloads halt with it |
 
 **Derived, never stored.** `organizations.past_due_since` is written once by the subscription
@@ -4171,7 +4171,8 @@ adding a gated product to a cart, `assertCartAccess` at checkout, `POST /api/che
 store, so the address must be one their sign-in verified. Keys are per store: `storefront.createKey
 { siteId, label }` (`high`, **step-up**, `tokens.manage`; the plaintext is returned once and the audit
 row stores a placeholder — `redactResult`), `storefront.revokeKey { siteId, keyId }` (`medium`, no
-step-up — a leaked key must be quick to kill), and `GET /api/sites/:idOrSlug/storefront-keys`
+step-up — a leaked key must be quick to kill, so it also works on every
+account hold, a suspension included (`openOnAnyHold`)), and `GET /api/sites/:idOrSlug/storefront-keys`
 (`tokens.manage`; prefix, label, `lastUsedAt`, `revokedAt`). **Ceiling:** every request from one
 export server shares the storefront fair-use budget for that address (240/min), so cache reads and
 send only shopper actions through the key.
@@ -4612,7 +4613,7 @@ itself. Falsified: removing the exemption fails the reinstatement test with the 
 paying does not lift it. Storefront, writes and growth are all held: the store renders the same
 "temporarily paused" page as a lapsed trial and **discloses nothing**, checkouts, downloads and
 membership renewals halt through `siteHalted` (cause `suspended`), and every write outside
-`billing.*` answers **`403 ACCOUNT_SUSPENDED`** — its own code: not 402 (nothing to pay), not
+`billing.*`, `/api/org/*` and `storefront.revokeKey` (§23, a leaked key must be quick to kill) answers **`403 ACCOUNT_SUSPENDED`** — its own code: not 402 (nothing to pay), not
 `FORBIDDEN` (nothing to ask an admin for). **Reads are never gated** and **the billing door stays
 open** (the merchant can cancel; Markii must not keep charging a store it took offline).
 

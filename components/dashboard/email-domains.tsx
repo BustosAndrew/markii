@@ -8,7 +8,6 @@ import {
   verifySendingDomain,
   type SendingDomain,
 } from "@/lib/api/email";
-import { ORG_WIDE_REACH_COPY } from "@/lib/api/org";
 import { ApiClientError } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,12 +32,14 @@ const STATUS_LABEL: Record<SendingDomain["status"], string> = {
 export function EmailDomains({
   domains,
   providerConfigured,
-  canEdit = true,
+  blocked,
 }: {
   domains: SendingDomain[];
   providerConfigured: boolean;
-  canEdit?: boolean;
+  /** Why this person cannot change it, shown in place of the controls. Null when they can. */
+  blocked: string | null;
 }) {
+  const canEdit = blocked === null;
   const router = useRouter();
   const [domain, setDomain] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -200,7 +201,7 @@ export function EmailDomains({
         </p>
       ) : (
         <p className="mt-5 border-t border-border pt-5 text-sm leading-6 text-muted">
-          {ORG_WIDE_REACH_COPY}
+          {blocked}
         </p>
       )}
 

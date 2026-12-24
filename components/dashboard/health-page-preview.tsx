@@ -51,11 +51,14 @@ export function HealthPagePreview({
   initialIssues,
   planned = false,
   error,
+  canEdit,
 }: {
   report: ReadinessReport | null;
   initialIssues?: IssuesPage | null;
   planned?: boolean;
   error?: string | null;
+  /** `catalog.write`, and no hold on the account. False shows issues without triage. */
+  canEdit: boolean;
 }) {
   const [severity, setSeverity] = useState<"" | ReadinessIssue["severity"]>("");
   const [status, setStatus] = useState<"" | ReadinessIssue["status"]>("open");
@@ -287,6 +290,7 @@ export function HealthPagePreview({
         <IssueDrawer
           key={selectedId}
           issueId={selectedId}
+          canEdit={canEdit}
           onClose={() => setSelectedId(null)}
           onTriaged={() => {
             setSelectedId(null);
@@ -326,10 +330,12 @@ function CountChip({
 
 function IssueDrawer({
   issueId,
+  canEdit,
   onClose,
   onTriaged,
 }: {
   issueId: string;
+  canEdit: boolean;
   onClose: () => void;
   onTriaged: () => void;
 }) {
@@ -400,7 +406,7 @@ function IssueDrawer({
       footer={
         issue ? (
           <div className="flex flex-wrap justify-end gap-2">
-            {(issue.status === "open" || issue.status === "assigned") && (
+            {canEdit && (issue.status === "open" || issue.status === "assigned") && (
               <>
                 <Button
                   variant="secondary"
@@ -414,7 +420,7 @@ function IssueDrawer({
                 </Button>
               </>
             )}
-            {(issue.status === "resolved" || issue.status === "dismissed") && (
+            {canEdit && (issue.status === "resolved" || issue.status === "dismissed") && (
               <Button disabled={busy} onClick={() => void triage("reopen")}>
                 Reopen
               </Button>

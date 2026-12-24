@@ -97,7 +97,8 @@ export function billingHoldsWrites(standing: AccountStanding): boolean {
 
 type Caller = Pick<MeResponse, "role" | "standing">;
 
-function accountTakesWrites(me: Caller): boolean {
+/** False while Markii has suspended the account or a billing hold covers writes, whatever the role. */
+export function accountTakesWrites(me: Pick<Caller, "standing">): boolean {
   return me.standing.state !== "suspended" && !billingHoldsWrites(me.standing);
 }
 
@@ -108,6 +109,21 @@ export function canEditCommerce(me: Caller | null): boolean {
 /** Products, variants, stock, categories, collections and the files merchants sell. */
 export function canEditCatalog(me: Caller | null): boolean {
   return !!me && canWriteCatalog(me.role) && accountTakesWrites(me);
+}
+
+/** A storefront's settings, theme, status and custom domain. */
+export function canEditSites(me: Caller | null): boolean {
+  return !!me && canWriteCms(me.role) && accountTakesWrites(me);
+}
+
+/** The org's own settings, sending domains included. Pair with `orgWideBlock` where every store is affected. */
+export function canEditOrg(me: Caller | null): boolean {
+  return !!me && canWriteOrg(me.role) && accountTakesWrites(me);
+}
+
+/** A new store is a site edit that also needs reach over every store (D52). */
+export function canCreateSite(me: (Caller & Pick<MeResponse, "storeIds">) | null): boolean {
+  return canEditSites(me) && reachesAllStores(me?.storeIds);
 }
 
 /**
@@ -161,6 +177,24 @@ export function storesWithinReach(
 
 export const ORG_WIDE_REACH_COPY =
   "This applies to every store. Ask someone with access to all stores to change it.";
+
+/** For a control the role already allows, where only the hold is in the way. */
+export const ACCOUNT_HOLD_COPY = "This is unavailable while account writes are on hold.";
+
+export const EDITING_BLOCKED_COPY =
+  "Editing this is unavailable for your role or while account writes are on hold.";
+
+/**
+ * Why the caller cannot make an org-wide change, or null when they can. The two
+ * causes need different people, so a screen shows the one that applies.
+ */
+export function orgWideBlock(
+  canEdit: boolean,
+  storeIds: number[] | "all" | null | undefined,
+): string | null {
+  if (!canEdit) return EDITING_BLOCKED_COPY;
+  return reachesAllStores(storeIds) ? null : ORG_WIDE_REACH_COPY;
+}
 
 export type Organization = {
   id: string;

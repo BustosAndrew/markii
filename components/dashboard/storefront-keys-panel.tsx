@@ -24,11 +24,14 @@ export function StorefrontKeysPanel({
   siteId,
   keys,
   canManage,
+  onHold,
   loadError,
 }: {
   siteId: number;
   keys: StorefrontKey[] | null;
   canManage: boolean;
+  /** The account takes no writes right now, so no new keys. Revoking outlasts every hold. */
+  onHold: boolean;
   loadError?: string | null;
 }) {
   const router = useRouter();
@@ -106,40 +109,44 @@ export function StorefrontKeysPanel({
             </ul>
           ) : null}
 
-          <form
-            className="flex flex-wrap items-end gap-2 border-t border-border pt-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const value = label.trim();
-              if (!value) return;
-              void run("create", async () => {
-                const out = await createStorefrontKey({ siteId, label: value });
-                const key = out.result?.key;
-                if (!key) {
-                  setError("The key was created but could not be shown. Revoke it and create another.");
-                  return;
-                }
-                setMinted({ key, prefix: out.result?.prefix ?? "", label: value });
-                setCopied(false);
-                setLabel("");
-              });
-            }}
-          >
-            <div>
-              <Label htmlFor="storefront-key-label">New key</Label>
-              <Input
-                id="storefront-key-label"
-                value={label}
-                placeholder="Exported Next.js app"
-                disabled={busy !== null}
-                onChange={(e) => setLabel(e.target.value)}
-                className="mt-1.5 w-56"
-              />
-            </div>
-            <Button type="submit" disabled={busy !== null || label.trim() === ""}>
-              {busy === "create" ? "Creating…" : "Create key"}
-            </Button>
-          </form>
+          {onHold ? (
+            <p className="text-sm text-muted">New keys are unavailable while account writes are on hold.</p>
+          ) : (
+            <form
+              className="flex flex-wrap items-end gap-2 border-t border-border pt-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const value = label.trim();
+                if (!value) return;
+                void run("create", async () => {
+                  const out = await createStorefrontKey({ siteId, label: value });
+                  const key = out.result?.key;
+                  if (!key) {
+                    setError("The key was created but could not be shown. Revoke it and create another.");
+                    return;
+                  }
+                  setMinted({ key, prefix: out.result?.prefix ?? "", label: value });
+                  setCopied(false);
+                  setLabel("");
+                });
+              }}
+            >
+              <div>
+                <Label htmlFor="storefront-key-label">New key</Label>
+                <Input
+                  id="storefront-key-label"
+                  value={label}
+                  placeholder="Exported Next.js app"
+                  disabled={busy !== null}
+                  onChange={(e) => setLabel(e.target.value)}
+                  className="mt-1.5 w-56"
+                />
+              </div>
+              <Button type="submit" disabled={busy !== null || label.trim() === ""}>
+                {busy === "create" ? "Creating…" : "Create key"}
+              </Button>
+            </form>
+          )}
 
           {minted ? (
             <div className="rounded-[var(--radius-control)] border border-brand/30 bg-warning-bg p-4">

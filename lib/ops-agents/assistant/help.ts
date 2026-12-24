@@ -91,7 +91,7 @@ The fee is the same whether you use your own Stripe account, Markii Payments or 
       id: "trial_and_billing",
       title: "The free month, billing, and failed payments",
       summary: "What happens when the free month ends, and what a failing card holds.",
-      body: `When the free month ends without a plan, the storefront stops — shoppers are told it is unavailable, never why — and changes are on hold. Reading your data is never blocked, and billing stays open so you can choose a plan; everything returns the moment you subscribe. Reminder emails go out in the last three days.
+      body: `When the free month ends without a plan, the storefront stops — shoppers are told it is unavailable, never why — and changes are on hold. Reading your data is never blocked, and billing stays open so you can choose a plan. You can still revoke an API token or a storefront key. Everything returns the moment you subscribe. Reminder emails go out in the last three days.
 
 If a renewal payment fails, nothing stops at once. Creating storefronts and API tokens is held from day 7, changes from day 14, and the storefront from day 30. Updating your card lets Stripe retry, and everything is reinstated as soon as it is paid.
 

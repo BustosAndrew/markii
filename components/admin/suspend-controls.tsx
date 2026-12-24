@@ -52,7 +52,7 @@ export function SuspendControls({ org }: { org: PlatformOrgView }) {
         <p className="mt-3 text-sm text-foreground">{org.suspension.reason ?? "No reason recorded."}</p>
         <p className="mt-3 text-xs text-muted">
           The storefront is offline, checkouts, downloads and renewals are halted, and every write except
-          billing answers 403 ACCOUNT_SUSPENDED. Reads still work. Paying does not lift this; only you do.
+          billing and revoking keys answers 403 ACCOUNT_SUSPENDED. Reads still work. Paying does not lift this; only you do.
         </p>
         <div className="mt-4 flex items-center gap-3">
           <Button variant="secondary" disabled={busy} onClick={() => setConfirmLift(true)}>

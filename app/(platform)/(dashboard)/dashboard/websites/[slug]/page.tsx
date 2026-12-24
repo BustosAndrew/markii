@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getMe, getSite, getSiteDomain, getSiteSummary, listStorefrontKeys } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { canExportStore, canManageTokens } from "@/lib/api/org";
+import { accountTakesWrites, canEditSites, canExportStore, canManageTokens } from "@/lib/api/org";
 import { storefrontAddress } from "@/lib/api/sites";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
@@ -45,6 +45,8 @@ export default async function WebsiteDetailPage({
   // Reads DNS live on the server, so the panel never shows a stale "verified".
   const domainResult = await loadOrError(() => getSiteDomain(site.slug));
   const me = await loadOrError(() => getMe());
+  const canEdit = canEditSites(me.data);
+  const onHold = me.data !== null && !accountTakesWrites(me.data);
   const canKeys = canManageTokens(me.data?.role);
   const keysResult = canKeys
     ? await loadOrError(() => listStorefrontKeys(site.slug))
@@ -136,18 +138,20 @@ export default async function WebsiteDetailPage({
         site={site}
         state={domainResult.data ?? null}
         loadError={domainResult.error}
+        canEdit={canEdit}
       />
 
       <StorefrontKeysPanel
         siteId={site.id}
         keys={keysResult.data?.keys ?? null}
         canManage={canKeys}
+        onHold={onHold}
         loadError={keysResult.error}
       />
 
-      {showExport ? <StoreExportPanel siteId={site.id} /> : null}
+      {showExport ? <StoreExportPanel siteId={site.id} onHold={onHold} /> : null}
 
-      <SiteControls site={site} />
+      <SiteControls site={site} canEdit={canEdit} />
     </div>
   );
 }

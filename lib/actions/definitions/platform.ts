@@ -55,7 +55,7 @@ export const suspendOrg = defineAction({
   id: "platform.suspendOrg",
   description:
     "Suspend a merchant organization: the storefront stops serving, checkouts, downloads and " +
-    "membership renewals halt, and every write except billing is refused with ACCOUNT_SUSPENDED. " +
+    "membership renewals halt, and every write except billing and revoking keys is refused with ACCOUNT_SUSPENDED. " +
     "Reads are untouched. Markii-only; the reason is recorded in the merchant's audit log.",
   input: z
     .object({

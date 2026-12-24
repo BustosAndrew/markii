@@ -212,7 +212,7 @@ export async function invokeAction<TResult = unknown>(
     !def.id.startsWith("platform.") &&
     actor.orgId
   ) {
-    await assertAccountStanding(actor.orgId, def.id, { openOnBillingHold: def.openOnBillingHold });
+    await assertAccountStanding(actor.orgId, def.id, def);
   }
 
     input = def.input.parse(rawInput) as never;

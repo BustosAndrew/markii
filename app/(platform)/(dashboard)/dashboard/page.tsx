@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getMe, getOverview, getReadinessOverview, getSetupStatus } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { reachesAllStores } from "@/lib/api/org";
+import { canCreateSite, reachesAllStores } from "@/lib/api/org";
 import type { ReadinessReport } from "@/lib/api/readiness";
 import type { SetupChecklist } from "@/lib/api/setup";
 import { isPlannedError } from "@/lib/api/planned";
@@ -28,7 +28,7 @@ export default async function DashboardOverviewPage() {
   let setupError: string | null = null;
 
   const me = await loadOrError(() => getMe());
-  const canCreateSite = reachesAllStores(me.data?.storeIds);
+  const canCreate = canCreateSite(me.data);
 
   try {
     data = await getOverview();
@@ -77,12 +77,12 @@ export default async function DashboardOverviewPage() {
       <PageHeader
         title="Overview"
         description={
-          canCreateSite
+          reachesAllStores(me.data?.storeIds)
             ? "Sites, agent traffic, and balances across your Markii stores."
             : "Sites, agent traffic, and balances for the stores you can access."
         }
         actions={
-          canCreateSite && data && data.sites.total !== 0 ? (
+          canCreate && data && data.sites.total !== 0 ? (
             <ButtonLink href="/dashboard/websites/new">New website</ButtonLink>
           ) : undefined
         }
@@ -99,7 +99,7 @@ export default async function DashboardOverviewPage() {
           title="No websites yet"
           description="Create a site to import a catalog and deploy an agent-readable storefront."
           action={
-            canCreateSite ? (
+            canCreate ? (
               <ButtonLink href="/dashboard/websites/new">Create website</ButtonLink>
             ) : undefined
           }
@@ -130,7 +130,7 @@ export default async function DashboardOverviewPage() {
               }`}
               href="/dashboard/orders/settlements"
             />
-            {canCreateSite ? <CreateSiteCard /> : null}
+            {canCreate ? <CreateSiteCard /> : null}
           </div>
 
           <ReadinessCard
