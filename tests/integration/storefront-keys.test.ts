@@ -16,6 +16,7 @@ import { BASE_URL } from "./setup";
 describe("storefront secret keys", () => {
   const merchant = new Client();
   const cleanup = new Cleanup();
+  let orgId: string;
   let siteId: number;
   let slug: string;
   let otherSlug: string;
@@ -48,7 +49,7 @@ describe("storefront secret keys", () => {
   beforeAll(async () => {
     const { email } = await signUpMerchant(merchant, "sfkeys");
     cleanup.merchantEmails.push(email);
-    const orgId = (await merchant.get("/api/me")).json.org.id;
+    orgId = (await merchant.get("/api/me")).json.org.id;
     const store = await createTestStore(cleanup, "sfkeys", { orgId });
     siteId = store.site.id;
     slug = store.slug;
@@ -156,5 +157,40 @@ describe("storefront secret keys", () => {
     const revoked = await act("storefront.revokeKey", { siteId, keyId });
     expect(revoked.status, JSON.stringify(revoked.json)).toBe(200);
     expect((await addGated({ key, email: member })).status).toBe(401);
+  });
+
+  /**
+   * An account hold stops every other change, but a leaked key must still be
+   * quick to kill (`openOnAnyHold`). The hold is lifted before the key is tried
+   * again, so the `401` is the revocation and not the held store refusing.
+   */
+  describe("while the account is on hold", () => {
+    const hold = (kind: "trial" | "suspended" | null) => sql`update organizations set
+      free_trial_ends_at = now() + ${kind === "trial" ? "-1 day" : "20 days"}::interval,
+      suspended_at = ${kind === "suspended" ? new Date() : null}
+      where id = ${orgId}`;
+    afterAll(() => hold(null));
+
+    it.each([
+      ["trial", 402, "TRIAL_ENDED"],
+      ["suspended", 403, "ACCOUNT_SUSPENDED"],
+    ] as const)("%s: a key can be revoked, and none created", async (kind, status, code) => {
+      await hold(null);
+      const created = await act("storefront.createKey", { siteId, label: `Leaked ${kind}` });
+      expect(created.status, JSON.stringify(created.json)).toBe(200);
+      const leaked = created.json.result;
+      const asMember = () => server("/api/account/memberships", { key: leaked.key, email: member });
+      expect((await asMember()).status).toBe(200);
+
+      await hold(kind);
+      const another = await act("storefront.createKey", { siteId, label: "Another" });
+      expect(another.status).toBe(status);
+      expect(another.json.error.code).toBe(code);
+      const revoked = await act("storefront.revokeKey", { siteId, keyId: leaked.id });
+      expect(revoked.status, JSON.stringify(revoked.json)).toBe(200);
+
+      await hold(null);
+      expect((await asMember()).status).toBe(401);
+    });
   });
 });
