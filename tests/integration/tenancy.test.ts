@@ -417,9 +417,6 @@ describe("tenancy and merchant configuration", () => {
 
     expect(up.status).toBe(201);
     expect(up.json.ok).toBe(true);
-    // Confirmation is on, so there is no session yet — and the route says so
-    // rather than implying the merchant is in.
-    expect(up.json.emailConfirmationRequired).toBe(true);
     expect(up.json).not.toHaveProperty("session");
 
     /**
@@ -436,8 +433,18 @@ describe("tenancy and merchant configuration", () => {
 
     // `user_kind` is the authoritative staff marker and lives in app_metadata,
     // which only the service role can write (D32).
-    const [u] = await sql`select raw_app_meta_data from auth.users where email = ${email}`;
+    const [u] = await sql`select raw_app_meta_data, email_confirmed_at from auth.users where email = ${email}`;
     expect((u?.raw_app_meta_data as any)?.user_kind).toBe("staff");
+
+    /**
+     * Confirmation is on for the hosted project and off on the local stack CI
+     * runs, so this holds the route to what Supabase actually did: an address
+     * still to be confirmed is reported, and is not signed in. `401` is no
+     * session; a signed-in merchant without MFA answers `403`.
+     */
+    const unconfirmed = u.email_confirmed_at === null;
+    expect(up.json.emailConfirmationRequired).toBe(unconfirmed);
+    expect((await fresh.get("/api/me")).status).toBe(unconfirmed ? 401 : 403);
   });
 
 });

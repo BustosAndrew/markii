@@ -431,7 +431,12 @@ describe("billing", () => {
       expect(res.status).toBe(200);
       expect(res.json.result.charging).toBe(false);
       expect(res.json.result.skipped.map((s: any) => s.id)).toContain(a.id);
-      expect(res.json.result.skipped[0].reason).toMatch(/subscription|never be billed/i);
+      // Collecting a card above makes a Stripe customer only where Stripe is
+      // configured. Either way there is no subscription, and the reason names what is missing.
+      const [org] = await sql`select stripe_customer_id from organizations where id = ${orgId}`;
+      expect(res.json.result.skipped[0].reason).toMatch(
+        org.stripe_customer_id ? /never be billed/i : /no Stripe customer/i,
+      );
 
       // And it really was not billed.
       const [after] = await sql`select invoiced, stripe_invoice_item_id
