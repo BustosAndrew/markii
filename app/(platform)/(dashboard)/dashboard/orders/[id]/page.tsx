@@ -17,7 +17,8 @@ import type {
   OrderLicenceKey,
   OrderRefund,
 } from "@/lib/api/orders";
-import { getOrder } from "@/lib/api/server";
+import { getMe, getOrder } from "@/lib/api/server";
+import { canEditCommerce } from "@/lib/api/org";
 
 /**
  * `/dashboard/orders/:id` (§13, extended by §18.7 and §18.8).
@@ -154,7 +155,17 @@ function Lines({ order }: { order: OrderDetail }) {
               </td>
               <td className="hidden px-4 py-3 tabular-nums text-muted @xl:table-cell">{line.quantityUnfulfilled}</td>
               <td className="px-4 py-3 text-right tabular-nums text-foreground">
-                {formatMinor(line.totalMinor, currency)}
+                <div>{formatMinor(line.totalMinor, currency)}</div>
+                {line.discountMinor > 0 ? (
+                  <div className="text-xs text-muted">
+                    −{formatMinor(line.discountMinor, currency)} discount
+                  </div>
+                ) : null}
+                {line.taxMinor > 0 ? (
+                  <div className="text-xs text-muted">
+                    {formatMinor(line.taxMinor, currency)} tax
+                  </div>
+                ) : null}
               </td>
             </tr>
           ))}
@@ -318,6 +329,44 @@ function LicenceKeys({ keys }: { keys: OrderLicenceKey[] }) {
   );
 }
 
+function refundMembershipNotes(e: OrderEvent): string[] {
+  if (e.type !== "refunded" || !e.data || typeof e.data !== "object") return [];
+  const notes: string[] = [];
+
+  const shortened = Array.isArray(e.data.membershipsShortened)
+    ? e.data.membershipsShortened.filter(
+        (entry): entry is { tierName: string; endsAt: string | null } =>
+          typeof entry === "object" &&
+          entry !== null &&
+          typeof (entry as { tierName?: unknown }).tierName === "string",
+      )
+    : [];
+  if (shortened.length > 0) {
+    const summary = shortened
+      .map((entry) => {
+        const ends = entry.endsAt
+          ? `now ends ${new Date(entry.endsAt).toLocaleDateString()}`
+          : "no expiry";
+        return `${entry.tierName} (${ends})`;
+      })
+      .join(", ");
+    notes.push(`Membership shortened: ${summary}`);
+  }
+
+  const revokedNames = Array.isArray(e.data.membershipTiersRevoked)
+    ? e.data.membershipTiersRevoked.filter((n): n is string => typeof n === "string" && n.length > 0)
+    : [];
+  const revokedCount =
+    typeof e.data.membershipsRevoked === "number" ? e.data.membershipsRevoked : 0;
+  if (revokedNames.length > 0) {
+    notes.push(`Membership revoked: ${revokedNames.join(", ")}`);
+  } else if (revokedCount > 0) {
+    notes.push(`${revokedCount} membership${revokedCount === 1 ? "" : "s"} revoked`);
+  }
+
+  return notes;
+}
+
 export default async function OrderDetailPage({
   params,
 }: {
@@ -327,7 +376,10 @@ export default async function OrderDetailPage({
   const orderId = Number(id);
   if (!Number.isInteger(orderId) || orderId <= 0) notFound();
 
-  const order = await loadOrError(() => getOrder(orderId));
+  const [order, me] = await Promise.all([
+    loadOrError(() => getOrder(orderId)),
+    loadOrError(() => getMe()),
+  ]);
 
   if (!order.data) {
     return (
@@ -347,6 +399,7 @@ export default async function OrderDetailPage({
   }
 
   const o = order.data;
+  const canEdit = canEditCommerce(me.data);
   const buyer = o.customer?.email ?? o.email;
 
   return (
@@ -388,7 +441,7 @@ export default async function OrderDetailPage({
           {o.refunds.length > 0 ? (
             <Section
               title="Refunds"
-              description="Markii records refunds; it does not hold or move merchant funds."
+              description="Card refunds are issued out of your Stripe balance; manual refunds record money you returned yourself. Markii never holds merchant funds."
             >
               <Refunds refunds={o.refunds} currency={o.totals.currency} />
             </Section>
@@ -431,6 +484,7 @@ export default async function OrderDetailPage({
                       distinction is shown rather than assumed.
                     */
                     e.visibility === "customer" ? "shown to customer" : "internal",
+                    ...refundMembershipNotes(e),
                   ].join(" · "),
                   timestamp: new Date(e.createdAt).toLocaleString(),
                   tone: EVENT_TONES[e.type],
@@ -507,7 +561,13 @@ export default async function OrderDetailPage({
 
           <Section title="Actions">
             <Card>
-              <OrderActions order={o} />
+              {canEdit ? (
+                <OrderActions order={o} />
+              ) : (
+                <p className="text-sm text-muted">
+                  Order actions are unavailable for your role or while account writes are on hold.
+                </p>
+              )}
             </Card>
           </Section>
         </aside>

@@ -344,8 +344,13 @@ export function OrderActions({ order }: { order: OrderDetail }) {
                       <div className="min-w-0 text-sm">
                         <div className="font-medium text-foreground">{line.title}</div>
                         <div className="text-xs text-muted">
-                          Up to {line.quantityRefundable} refundable
+                          Up to {line.quantityRefundable} refundable · {formatMinor(line.totalMinor, currency)} paid
                         </div>
+                        {line.totalMinor === 0 ? (
+                          <div className="text-xs text-muted">
+                            Free line — cannot be refunded on its own.
+                          </div>
+                        ) : null}
                       </div>
                       <Input
                         type="number"
