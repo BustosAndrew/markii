@@ -23,7 +23,14 @@ function formatBytes(bytes: number) {
   return `${value.toFixed(digits)} ${unit}`;
 }
 
-export function OrderDownloads({ downloads }: { downloads: OrderDownload[] }) {
+/** `canEdit` false leaves the record readable and drops the controls: both actions need `commerce.write`. */
+export function OrderDownloads({
+  downloads,
+  canEdit,
+}: {
+  downloads: OrderDownload[];
+  canEdit: boolean;
+}) {
   const router = useRouter();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,87 +81,89 @@ export function OrderDownloads({ downloads }: { downloads: OrderDownload[] }) {
               <p className="mt-1 text-sm text-muted">Revoked: {download.revokedReason}</p>
             ) : null}
 
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              <div className="rounded-[var(--radius-control)] border border-border p-3">
-                <Label htmlFor={`reissue-extend-${download.id}`}>Extend by days (optional)</Label>
-                <Input
-                  id={`reissue-extend-${download.id}`}
-                  inputMode="numeric"
-                  min={1}
-                  value={draft.extendDays}
-                  disabled={busyKey !== null}
-                  placeholder="30"
-                  onChange={(event) =>
-                    setDrafts((prev) => ({
-                      ...prev,
-                      [download.id]: {
-                        ...valuesFor(download.id),
-                        extendDays: event.target.value,
-                      },
-                    }))
-                  }
-                />
-                {/*
-                  A revoked grant needs `unrevoke`, and saying so is the point.
-                  Resetting the count on a revoked grant changes nothing the
-                  buyer can see — `revokedAt` is what the download gate checks
-                  — so a plain "Reissue" here would report success while the
-                  buyer stayed locked out.
-                */}
-                <p className="mt-2 text-xs leading-5 text-muted">
-                  {download.redeemable
-                    ? "Reissue resets the download count. It can also extend the expiry window without exposing a link or token here."
-                    : "This download is revoked, so resetting the count alone would change nothing. Restoring lifts the revocation and resets the count."}
-                </p>
-                <Button
-                  className="mt-3"
-                  variant="secondary"
-                  disabled={busyKey !== null}
-                  onClick={() => {
-                    setError(null);
-                    setNotice(null);
-                    setReissueTarget(download);
-                  }}
-                >
-                  {download.redeemable ? "Reissue download" : "Restore access"}
-                </Button>
-              </div>
+            {canEdit ? (
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <div className="rounded-[var(--radius-control)] border border-border p-3">
+                  <Label htmlFor={`reissue-extend-${download.id}`}>Extend by days (optional)</Label>
+                  <Input
+                    id={`reissue-extend-${download.id}`}
+                    inputMode="numeric"
+                    min={1}
+                    value={draft.extendDays}
+                    disabled={busyKey !== null}
+                    placeholder="30"
+                    onChange={(event) =>
+                      setDrafts((prev) => ({
+                        ...prev,
+                        [download.id]: {
+                          ...valuesFor(download.id),
+                          extendDays: event.target.value,
+                        },
+                      }))
+                    }
+                  />
+                  {/*
+                    A revoked grant needs `unrevoke`, and saying so is the point.
+                    Resetting the count on a revoked grant changes nothing the
+                    buyer can see — `revokedAt` is what the download gate checks
+                    — so a plain "Reissue" here would report success while the
+                    buyer stayed locked out.
+                  */}
+                  <p className="mt-2 text-xs leading-5 text-muted">
+                    {download.redeemable
+                      ? "Reissue resets the download count. It can also extend the expiry window without exposing a link or token here."
+                      : "This download is revoked, so resetting the count alone would change nothing. Restoring lifts the revocation and resets the count."}
+                  </p>
+                  <Button
+                    className="mt-3"
+                    variant="secondary"
+                    disabled={busyKey !== null}
+                    onClick={() => {
+                      setError(null);
+                      setNotice(null);
+                      setReissueTarget(download);
+                    }}
+                  >
+                    {download.redeemable ? "Reissue download" : "Restore access"}
+                  </Button>
+                </div>
 
-              <div className="rounded-[var(--radius-control)] border border-border p-3">
-                <Label htmlFor={`revoke-reason-${download.id}`}>Revoke reason</Label>
-                <Input
-                  id={`revoke-reason-${download.id}`}
-                  value={draft.reason}
-                  disabled={busyKey !== null}
-                  placeholder="Chargeback, fraud, or another support reason"
-                  onChange={(event) =>
-                    setDrafts((prev) => ({
-                      ...prev,
-                      [download.id]: {
-                        ...valuesFor(download.id),
-                        reason: event.target.value,
-                      },
-                    }))
-                  }
-                />
-                <p className="mt-2 text-xs leading-5 text-muted">
-                  Download links and tokens are never shown here. Support actions work from the
-                  grant record only.
-                </p>
-                <Button
-                  className="mt-3 text-error-text"
-                  variant="ghost"
-                  disabled={busyKey !== null || !draft.reason.trim()}
-                  onClick={() => {
-                    setError(null);
-                    setNotice(null);
-                    setRevokeTarget(download);
-                  }}
-                >
-                  Revoke download
-                </Button>
+                <div className="rounded-[var(--radius-control)] border border-border p-3">
+                  <Label htmlFor={`revoke-reason-${download.id}`}>Revoke reason</Label>
+                  <Input
+                    id={`revoke-reason-${download.id}`}
+                    value={draft.reason}
+                    disabled={busyKey !== null}
+                    placeholder="Chargeback, fraud, or another support reason"
+                    onChange={(event) =>
+                      setDrafts((prev) => ({
+                        ...prev,
+                        [download.id]: {
+                          ...valuesFor(download.id),
+                          reason: event.target.value,
+                        },
+                      }))
+                    }
+                  />
+                  <p className="mt-2 text-xs leading-5 text-muted">
+                    Download links and tokens are never shown here. Support actions work from the
+                    grant record only.
+                  </p>
+                  <Button
+                    className="mt-3 text-error-text"
+                    variant="ghost"
+                    disabled={busyKey !== null || !draft.reason.trim()}
+                    onClick={() => {
+                      setError(null);
+                      setNotice(null);
+                      setRevokeTarget(download);
+                    }}
+                  >
+                    Revoke download
+                  </Button>
+                </div>
               </div>
-            </div>
+            ) : null}
           </div>
         );
       })}

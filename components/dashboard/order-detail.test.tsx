@@ -123,6 +123,20 @@ function sampleOrder(over: Partial<OrderDetail> = {}): OrderDetail {
   } as OrderDetail;
 }
 
+const download: OrderDetail["downloads"][number] = {
+  id: 5,
+  fileName: "zine.pdf",
+  sizeBytes: 2048,
+  downloadsUsed: 1,
+  downloadLimit: 3,
+  expiresAt: null,
+  revokedAt: null,
+  revokedReason: null,
+  lastDownloadedAt: null,
+  redeemable: true,
+  createdAt: "2026-12-23T12:00:00.000Z",
+};
+
 describe("OrderDetailPage", () => {
   it("shows per-line discount and tax, membership refund effects, and free-line refund hints", async () => {
     server.getOrder.mockResolvedValue(sampleOrder());
@@ -154,5 +168,22 @@ describe("OrderDetailPage", () => {
 
     expect(screen.queryByLabelText("Action")).toBeNull();
     expect(screen.getByText(/Order actions are unavailable/)).toBeTruthy();
+  });
+
+  it.each([
+    ["viewer", "active", false],
+    ["owner", "expired", false],
+    ["commerce_manager", "active", true],
+  ])("shows a %s on an %s account the download, with controls: %s", async (role, state, controls) => {
+    server.getOrder.mockResolvedValue(sampleOrder({ downloads: [download] }));
+    server.getMe.mockResolvedValue({ role, standing: { state } });
+
+    render(await OrderDetailPage({ params: Promise.resolve({ id: "42" }) }));
+
+    expect(screen.getByText("zine.pdf")).toBeTruthy();
+    expect(screen.getByText(/1 of 3 downloads used/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reissue download" }) !== null).toBe(controls);
+    expect(screen.queryByRole("button", { name: "Revoke download" }) !== null).toBe(controls);
+    expect(screen.queryByLabelText("Revoke reason") !== null).toBe(controls);
   });
 });

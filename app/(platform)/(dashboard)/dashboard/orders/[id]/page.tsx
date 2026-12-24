@@ -455,7 +455,7 @@ export default async function OrderDetailPage({
 
           {o.downloads.length > 0 ? (
             <Section title="Digital delivery">
-              <OrderDownloads downloads={o.downloads} />
+              <OrderDownloads downloads={o.downloads} canEdit={canEdit} />
             </Section>
           ) : null}
 
