@@ -156,10 +156,13 @@ Until you verify a domain of your own, they go from your store's own address (ac
 
 New accounts have a daily sending limit while they build a track record: 100 a day during the free month, 1,000 a day for a paying account's first 30 days.
 
-You get an email at your billing address for each new order. Each store has a New order emails switch on its Websites page.
+You get an email for each new order, sent to your organization's billing email. An owner or administrator can change that email on the Billing page; it is the same for all your stores and also gets notices about your free month and failed payments. Each store has a New order emails switch on its Websites page.
 
 Abandoned-cart reminders are off by default and switched on per store — one reminder per cart. Marketing campaigns and newsletters are not offered; use a dedicated email marketing service for those.`,
-      links: [{ label: "Email settings", href: "/dashboard/settings/email" }],
+      links: [
+        { label: "Email settings", href: "/dashboard/settings/email" },
+        { label: "Billing", href: "/dashboard/billing" },
+      ],
     },
     {
       id: "products_and_catalog",

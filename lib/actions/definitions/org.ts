@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { notFound } from "../../api";
+import { ApiError, notFound } from "../../api";
 import { serializeOrg } from "../../auth/serialize";
+import { billingConfigured, syncCustomerBillingDetails } from "../../billing/stripe-billing";
 import { organizations } from "../../db";
 import { beforeByPath } from "../inverse";
 import { defineAction } from "../registry";
@@ -10,7 +11,7 @@ import { defineAction } from "../registry";
 
 export const orgProfileSchema = z.object({
   name: z.string().min(1).max(200).optional(),
-  /** Where Markii sends invoices and account notices. */
+  /** Where Markii sends new-order emails and account notices, and the email on the Stripe customer. */
   billingEmail: z.email().max(255).optional(),
   /** ISO 4217. Uppercased on write so the minor-unit exponent lookup is stable (D31). */
   currency: z.string().length(3).regex(/^[A-Za-z]{3}$/).optional(),
@@ -58,6 +59,24 @@ export const updateProfile = defineAction({
       .set({ ...Object.fromEntries(changed.map((key) => [key, next[key]])), updatedAt: new Date() })
       .where(eq(organizations.id, orgId))
       .returning();
+
+    /**
+     * Stripe holds its own copy, and would go on writing to the old address.
+     * Inside `run`, as in `billing.updateBillingAddress`: if Stripe does not
+     * answer, nothing is saved and the merchant is told. A 404 means the
+     * customer is gone, so there is no copy to correct.
+     */
+    if (changed.includes("billingEmail") && row.stripeCustomerId && !ctx.dryRun && billingConfigured()) {
+      const synced = await syncCustomerBillingDetails({
+        customerId: row.stripeCustomerId,
+        name: row.name,
+        email: row.billingEmail,
+        address: row.billingAddress,
+      });
+      if (!synced.ok && synced.status !== 404) {
+        throw new ApiError("UPSTREAM_ERROR", 502, "Stripe could not be updated, so the billing email was not changed. Try again in a moment.");
+      }
+    }
     return serializeOrg(row);
   },
 });

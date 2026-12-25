@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -27,10 +28,16 @@ import { Toggle } from "@/components/ui/toggle";
 export function SiteControls({
   site,
   canEdit,
+  orderEmail,
+  canChangeOrderEmail = false,
 }: {
   site: Site;
   /** `cms.write`, and no hold on the account. False shows the settings read-only. */
   canEdit: boolean;
+  /** The organization's billing email, where new-order emails go. Null when it could not be read. */
+  orderEmail: string | null;
+  /** Owner or administrator with every store: the ones Billing shows the field to. */
+  canChangeOrderEmail?: boolean;
 }) {
   const router = useRouter();
   const [current, setCurrent] = useState(site);
@@ -183,7 +190,20 @@ export function SiteControls({
         <div className="border-t border-border">
           <Toggle
             label="New order emails"
-            description="Email your billing address each time an order comes in."
+            description={
+              <>
+                Email {orderEmail ?? "your organization’s billing email"} each time an order comes in.
+                {canChangeOrderEmail ? (
+                  <>
+                    {" "}
+                    <Link href="/dashboard/billing#billing-email" className="underline hover:text-foreground">
+                      Change this email in Billing
+                    </Link>
+                    , for all your stores.
+                  </>
+                ) : null}
+              </>
+            }
             checked={current.newOrderEmails}
             disabled={busy}
             onChange={(newOrderEmails) => patch({ newOrderEmails })}

@@ -1751,7 +1751,8 @@ delivered when no mail service is wired.
 >
 > ✅ **`GET`/`PATCH /api/org`, `GET /api/org/staff`, `POST /api/org/staff/invite`, and
 > `PATCH`/`DELETE /api/org/staff/:id` are live.** `PATCH /api/org` delegates to `org.updateProfile` (D65): audited,
-> open while a bill is unpaid, refused during a suspension. `planId` is not settable through `PATCH /api/org` —
+> open while a bill is unpaid, refused during a suspension. Changing `billingEmail` also updates the Stripe customer, and answers `502` with
+> nothing saved if Stripe does not respond. `planId` is not settable through `PATCH /api/org` —
 > plans change through billing (§17), not by editing the profile. `owner` is not an assignable role:
 > there is one owner, recorded on `organizations.ownerId`, changed only by explicit transfer, and
 > neither the owner's staff row nor your own may be edited through the staff routes.

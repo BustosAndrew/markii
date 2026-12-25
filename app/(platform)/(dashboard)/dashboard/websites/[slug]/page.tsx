@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { getMe, getSite, getSiteDomain, getSiteSummary, listStorefrontKeys } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
-import { accountTakesWrites, canEditSites, canExportStore, canManageTokens } from "@/lib/api/org";
+import {
+  accountTakesWrites,
+  canEditSites,
+  canExportStore,
+  canManageTokens,
+  canWriteOrg,
+  reachesAllStores,
+} from "@/lib/api/org";
 import { storefrontAddress } from "@/lib/api/sites";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
@@ -144,7 +151,12 @@ export default async function WebsiteDetailPage({
 
       {showExport ? <StoreExportPanel siteId={site.id} onHold={onHold} /> : null}
 
-      <SiteControls site={site} canEdit={canEdit} />
+      <SiteControls
+        site={site}
+        canEdit={canEdit}
+        orderEmail={me.data?.org.billingEmail ?? null}
+        canChangeOrderEmail={canWriteOrg(me.data?.role) && reachesAllStores(me.data?.storeIds)}
+      />
     </div>
   );
 }

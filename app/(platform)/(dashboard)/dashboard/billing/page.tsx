@@ -17,6 +17,7 @@ import type {
   UsageResponse,
 } from "@/lib/api/billing";
 import { BillingAddressForm } from "@/components/dashboard/billing-address-form";
+import { BillingEmailForm } from "@/components/dashboard/billing-email-form";
 import { BillingInvoices } from "@/components/dashboard/billing-invoices";
 import { BillingPlanPicker } from "@/components/dashboard/billing-plan-picker";
 import { FeeCollectionForm } from "@/components/dashboard/fee-collection-form";
@@ -55,6 +56,13 @@ export default async function BillingPage() {
           <p className="rounded-[var(--radius-control)] border border-border bg-surface-elevated p-4 text-sm leading-6 text-muted">
             {ORG_WIDE_REACH_COPY}
           </p>
+        ) : null}
+
+        {me.data && canEditBilling ? (
+          <BillingEmailForm
+            currentEmail={me.data.org.billingEmail}
+            suspended={me.data.standing.state === "suspended"}
+          />
         ) : null}
 
         {subscription.data && canEditBilling ? (

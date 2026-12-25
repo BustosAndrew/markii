@@ -14,7 +14,7 @@ export function Toggle({
   onChange: (next: boolean) => void;
   disabled?: boolean;
   label: string;
-  description?: string;
+  description?: React.ReactNode;
   id?: string;
 }) {
   const toggleId = id ?? label.toLowerCase().replace(/\s+/g, "-");

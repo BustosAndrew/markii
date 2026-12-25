@@ -68,8 +68,8 @@ export function BillingAddressForm({
     <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
       <h2 className="text-base font-medium text-foreground">Billing address</h2>
       <p className="mt-1 text-sm leading-6 text-muted">
-        Where Markii sends invoices. Sales tax on your plan is calculated from
-        this address.
+        The postal address on your Markii invoices. Sales tax on your plan is
+        calculated from it.
       </p>
 
       <p

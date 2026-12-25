@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 it("lets agents pay by card until the merchant refuses, and keeps the rails when they do", async () => {
-  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit />);
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
   const toggle = screen.getByRole("switch", { name: /AI agents can pay by card/ });
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(toggle);
@@ -34,7 +34,7 @@ it("lets agents pay by card until the merchant refuses, and keeps the rails when
 });
 
 it("does not offer the choice while the store takes no cards", () => {
-  render(<SiteControls site={site({ x402: true, stripe: false })} canEdit />);
+  render(<SiteControls site={site({ x402: true, stripe: false })} canEdit orderEmail="orders@tea.example" />);
   expect(screen.queryByText("AI agents can pay by card")).toBeNull();
 });
 
@@ -49,16 +49,26 @@ const nothing = {
 };
 
 it("lets a store stop emailing the merchant about orders", async () => {
-  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit />);
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
   const toggle = screen.getByRole("switch", { name: /New order emails/ });
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(toggle);
   await waitFor(() => expect(updateSite).toHaveBeenCalledWith("tea", { newOrderEmails: false }));
 });
 
+it("names the inbox order emails go to, and links to changing it only for who can", () => {
+  const { rerender } = render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
+  expect(screen.getByText(/orders@tea\.example each time an order comes in/)).toBeTruthy();
+  expect(screen.queryByRole("link", { name: /Change this email/ })).toBeNull();
+  rerender(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" canChangeOrderEmail />);
+  expect(screen.getByRole("link", { name: /Change this email/ }).getAttribute("href")).toBe("/dashboard/billing#billing-email");
+  rerender(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail={null} />);
+  expect(screen.getByText(/your organization’s billing email each time/)).toBeTruthy();
+});
+
 it("says what deleting a website takes with it before anyone can miss it", async () => {
   siteDeletionImpact.mockResolvedValue({ ...nothing, products: 12, customers: 1, orders: 40, soldLicenceKeys: 3 });
-  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit />);
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(screen.getByRole("status").textContent).toContain("Counting");
   expect(await screen.findByText("12 products")).toBeTruthy();
@@ -77,7 +87,7 @@ it("says what deleting a website takes with it before anyone can miss it", async
 
 it("names the losses in words when they could not be counted", async () => {
   siteDeletionImpact.mockRejectedValue(new Error("offline"));
-  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit />);
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(await screen.findByText(/couldn’t count/)).toBeTruthy();
 });

@@ -12,7 +12,7 @@ import type { SendResult } from "./types";
  * Tells the merchant an order came in (§24, D66).
  *
  * **Markii's mail to the merchant**, so `sendPlatformMail`, to the
- * organization's billing address: the one address every organization has. The
+ * organization's billing email: the one address every organization has. The
  * shopper is Reply-To, as on a form submission.
  *
  * Called from `completeCheckout` by the one caller that completed the order, so

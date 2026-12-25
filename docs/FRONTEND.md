@@ -555,7 +555,11 @@ permissions problem, so neither should show the step-up modal or "your role cann
   the dashboard with the store.
 - **`deleteProduct` can answer `409`** with `details.reason: "licence_keys_sold"`. The message is written for the
   merchant; show it.
-- **`Site.newOrderEmails`** (boolean, default true) is a toggle on the same screen.
+- **`Site.newOrderEmails`** (boolean, default true) is a toggle on the same screen. It names the address the mail
+  goes to, `me.org.billingEmail`.
+- **The billing email has a field on `/dashboard/billing`** (`billing-email-form.tsx`, `updateOrg({ billingEmail })`).
+  Say "billing email" for it and "billing address" only for the postal one. The save can answer `502` when Stripe
+  is unreachable; nothing is changed then.
 - `ConfirmDialog` takes `children`, shown under the description.
 - Every store, product, category and organization change is in the audit log now, under `sites.*`, `catalog.*` and
   `org.updateProfile`. No other request or response changed.
