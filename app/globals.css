@@ -32,9 +32,10 @@
   --raised: #ffffff;
   --scrim: rgba(22, 22, 29, 0.25);
   --success-bg: #e8f8f4;
-  --success-text: #0a9396;
+  /* --success, --warning and --info fill dots, bars and tinted borders. Too light to read as text, which is the -text token. */
+  --success: #0a9396;
+  --success-text: #076c6f;
   --warning-bg: #fff7e5;
-  /* Dots, bars and tinted borders. Too light to read as text, which is --warning-text. */
   --warning: #ee9b00;
   --warning-text: #8a5600;
   --warning-border: #f6dda6;
@@ -42,7 +43,8 @@
   --error-text: #c9184a;
   --error-border: #f6c6d1;
   --info-bg: #eef6ff;
-  --info-text: #3a86ff;
+  --info: #3a86ff;
+  --info-text: #1a5cc8;
   /* Marketing illustrations */
   --tint-blue: #e4e8f2;
   --tint-green: #e2ece6;
@@ -81,6 +83,7 @@
   --raised: #3a3a46;
   --scrim: rgba(0, 0, 0, 0.6);
   --success-bg: #0f2f2c;
+  --success: #4fd1c5;
   --success-text: #4fd1c5;
   --warning-bg: #34270e;
   --warning: #f5b544;
@@ -90,6 +93,7 @@
   --error-text: #ff8da3;
   --error-border: #6b2a3c;
   --info-bg: #14253f;
+  --info: #7db2ff;
   --info-text: #7db2ff;
   --tint-blue: #1a1f31;
   --tint-green: #17261f;
@@ -133,6 +137,7 @@
   --color-raised: var(--raised);
   --color-scrim: var(--scrim);
   --color-success-bg: var(--success-bg);
+  --color-success: var(--success);
   --color-success-text: var(--success-text);
   --color-warning-bg: var(--warning-bg);
   --color-warning: var(--warning);
@@ -142,6 +147,7 @@
   --color-error-text: var(--error-text);
   --color-error-border: var(--error-border);
   --color-info-bg: var(--info-bg);
+  --color-info: var(--info);
   --color-info-text: var(--info-text);
   --color-tint-blue: var(--tint-blue);
   --color-tint-green: var(--tint-green);

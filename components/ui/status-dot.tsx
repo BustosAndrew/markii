@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 const tones = {
-  live: "bg-success-text",
+  live: "bg-success",
   draft: "bg-muted-soft",
   paused: "bg-warning",
   error: "bg-error-text",

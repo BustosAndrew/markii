@@ -448,7 +448,7 @@ function RailCard({
     <section
       className={cn(
         "rounded-[var(--radius-card)] border bg-surface p-5 shadow-[var(--shadow-sm)]",
-        ready ? "border-success-text/25" : "border-border",
+        ready ? "border-success/25" : "border-border",
       )}
     >
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">

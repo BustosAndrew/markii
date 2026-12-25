@@ -4,10 +4,10 @@ type TimelineTone = "default" | "success" | "warning" | "error" | "info";
 
 const toneClasses: Record<TimelineTone, string> = {
   default: "bg-border",
-  success: "bg-success-text",
+  success: "bg-success",
   warning: "bg-warning",
   error: "bg-error-text",
-  info: "bg-info-text",
+  info: "bg-info",
 };
 
 export function Timeline({

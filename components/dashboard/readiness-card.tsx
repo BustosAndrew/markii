@@ -87,7 +87,7 @@ export function ReadinessCard({
                     ? "bg-brand"
                     : report.grade === "needs_work"
                       ? "bg-warning"
-                      : "bg-success-text",
+                      : "bg-success",
                 )}
                 style={{ width: `${Math.max(0, Math.min(component.score, 100))}%` }}
               />
