@@ -150,6 +150,9 @@ function OrderRow({ order }: { order: OrderListItem }) {
       {/* Only the outcomes that need attention get a second badge. */}
       {order.status === "failed" ? <Badge variant="error">Payment failed</Badge> : null}
       {order.status === "cancel" ? <Badge variant="neutral">Cancelled</Badge> : null}
+      {order.dispute === "needs_reply" ? <Badge variant="error">Reply to dispute</Badge> : null}
+      {order.dispute === "waiting" || order.dispute === "open" ? <Badge variant="warning">Disputed</Badge> : null}
+      {order.dispute === "lost" ? <Badge variant="neutral">Dispute lost</Badge> : null}
     </div>
   );
   const folded = (

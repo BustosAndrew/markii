@@ -67,6 +67,18 @@ export const REQUIRED_CONNECT_EVENTS: RequiredEvent[] = [
       "And a refunded marketplace theme keeps its licence (D54).",
   },
   {
+    type: "charge.dispute.created",
+    reason:
+      "A merchant is never told that a customer disputed a payment (D76). The bank sets a deadline to " +
+      "reply, and missing it loses the money.",
+  },
+  {
+    type: "charge.dispute.updated",
+    reason:
+      "A dispute stays as it was first seen: still asking for a reply after one was sent, and silent " +
+      "when a bank's question becomes a chargeback with a new deadline.",
+  },
+  {
     type: "charge.dispute.closed",
     reason:
       "A merchant who loses a dispute keeps paying for it: Markii's sales fee on the payment is never " +

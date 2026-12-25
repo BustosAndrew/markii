@@ -8,7 +8,7 @@
 export const ERASED_DIRECTLY = [
   "licenceKeys", "downloadGrants", "blogPosts", "siteDocuments", "orders", "sites", "agentProposals", "agentUsage",
   "agentSessions", "downloadEvents", "digitalAssets", "fileUploads", "emailDeliveries", "emailSuppressions",
-  "emailIdentities", "readinessIssueStates", "readinessSnapshots", "dunningNotices", "t12NetSales", "apiTokens",
+  "emailIdentities", "readinessIssueStates", "readinessSnapshots", "dunningNotices", "t12NetSales", "apiTokens", "disputes",
   "integrations", "actionInvocations", "staff", "mfaRecoveryCodes",
 ] as const;
 

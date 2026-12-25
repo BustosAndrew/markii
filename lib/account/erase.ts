@@ -16,6 +16,7 @@ import {
   customers,
   db,
   digitalAssets,
+  disputes,
   downloadEvents,
   downloadGrants,
   dunningNotices,
@@ -188,7 +189,7 @@ async function eraseRows(orgId: string, now: Date): Promise<boolean> {
     for (const table of [
       agentProposals, agentUsage, agentSessions, downloadEvents, digitalAssets, fileUploads,
       emailDeliveries, emailSuppressions, emailIdentities, readinessIssueStates, readinessSnapshots,
-      dunningNotices, t12NetSales, apiTokens, integrations, actionInvocations, staff,
+      dunningNotices, t12NetSales, apiTokens, disputes, integrations, actionInvocations, staff,
     ]) {
       await tx.delete(table).where(eq(table.orgId, orgId));
     }

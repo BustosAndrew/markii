@@ -2,7 +2,8 @@ import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { pagination } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
-import { customers, db, orderLines, orders, products } from "@/lib/db";
+import { customers, db, disputes, orderLines, orders, products } from "@/lib/db";
+import { disputeState, type DisputeState } from "@/lib/payments/dispute-state";
 import { orderListFilters, serializeOrders } from "@/lib/queries";
 import { siteScope } from "@/lib/tenancy";
 
@@ -130,6 +131,16 @@ export const GET = orgHandler(
       : [];
     const customerBy = new Map(customerRows.map((c) => [c.id, c]));
 
+    /** §20. The newest dispute on each, so a reply that is due is seen without opening the order. */
+    const disputeRows = ids.length
+      ? await db
+          .select({ orderId: disputes.orderId, status: disputes.status })
+          .from(disputes)
+          .where(inArray(disputes.orderId, ids))
+          .orderBy(asc(disputes.openedAt))
+      : [];
+    const disputeBy = new Map<number | null, DisputeState>(disputeRows.map((d) => [d.orderId, disputeState(d.status)]));
+
     return NextResponse.json({
       items: items.map((o, i) => {
         const row = rows[i].order;
@@ -148,6 +159,7 @@ export const GET = orgHandler(
           lineCount: lines ? Number(lines.lineCount) : 0,
           unitCount: lines ? Number(lines.units) : 0,
           itemised: lines != null,
+          dispute: disputeBy.get(o.id) ?? null,
           /** What is left to refund, so a list badge need not re-derive it. */
           refundableMinor: Math.max(row.amountCents - row.refundedMinor, 0),
         };

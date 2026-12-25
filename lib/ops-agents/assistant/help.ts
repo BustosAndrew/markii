@@ -261,6 +261,8 @@ Refunding an item returns what was paid for it, with its own discount and tax: a
 
 Card refunds are made by Stripe, out of your own Stripe balance. x402 (USDC) payments cannot be refunded through Markii — a refund has to be sent from your wallet yourself.
 
+If a customer disputes a card payment with their bank, the order shows it with the reason and the date to reply by, and Markii emails your billing address. You reply in Stripe, or on the Payments page if you use Markii Payments. Not replying in time loses the money, and you can only reply once. You cannot refund an order while a chargeback on it is open. A disputed membership payment is emailed to you but has no order to show it on.
+
 Refunds and other actions that move money ask for a fresh MFA code.`,
       links: [{ label: "Orders", href: "/dashboard/orders" }],
     },

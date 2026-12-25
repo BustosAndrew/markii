@@ -89,6 +89,7 @@ function sampleOrder(over: Partial<OrderDetail> = {}): OrderDetail {
       },
     ],
     refunds: [],
+    disputes: [],
     fulfillments: [],
     downloads: [],
     licenceKeys: [],
@@ -155,6 +156,46 @@ describe("OrderDetailPage", () => {
     fireEvent.change(screen.getByLabelText("Action"), { target: { value: "refund" } });
     expect(screen.getByText(/Up to 1 refundable · \$45\.00 paid/)).toBeTruthy();
     expect(screen.getByText(/Free line — cannot be refunded on its own\./)).toBeTruthy();
+  });
+
+  const dispute: OrderDetail["disputes"][number] = {
+    id: "dp_1",
+    state: "needs_reply",
+    inquiry: false,
+    appeal: false,
+    reason: "The customer says they did not make this payment.",
+    amountMinor: 4500,
+    currency: "USD",
+    replyBy: "2027-01-09T23:59:59.000Z",
+    reply: { inMarkii: false, url: "https://dashboard.stripe.com/acct_1/payments/pi_1" },
+    livemode: true,
+    openedAt: "2026-12-24T12:00:00.000Z",
+  };
+  const show = async (d: Partial<typeof dispute>) => {
+    server.getOrder.mockResolvedValue(sampleOrder({ disputes: [{ ...dispute, ...d }] }));
+    server.getMe.mockResolvedValue({ role: "viewer", standing: { state: "active" } });
+    render(await OrderDetailPage({ params: Promise.resolve({ id: "42" }) }));
+  };
+
+  it("shows a dispute with its deadline, and where to reply", async () => {
+    await show({});
+    expect(screen.getByText("Reply by 9 January 2027, 23:59 UTC")).toBeTruthy();
+    expect(screen.getByText(/did not make this payment/)).toBeTruthy();
+    expect(screen.getByText(/taken this money out of your balance/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open in Stripe" }).getAttribute("href")).toBe(dispute.reply.url);
+  });
+
+  it("does not say a bank's question took money", async () => {
+    await show({ inquiry: true });
+    expect(screen.getByText(/No money has been taken/)).toBeTruthy();
+    expect(screen.queryByText(/out of your balance/)).toBeNull();
+  });
+
+  it("asks for nothing once a dispute is over, and links Markii Payments to its own page", async () => {
+    await show({ state: "lost", replyBy: null, reply: { inMarkii: true, url: "/dashboard/payments" } });
+    expect(screen.getByText("Lost")).toBeTruthy();
+    expect(screen.queryByText(/Reply by/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Open your Stripe account" }).getAttribute("href")).toBe("/dashboard/payments");
   });
 
   it("hides order actions for read-only staff", async () => {

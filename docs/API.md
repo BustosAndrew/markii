@@ -37,7 +37,7 @@ carry an explicit status — **never call a `PLANNED` endpoint and never fake it
 | 17 | Billing, plans, metering, threshold fees | ✅ **LIVE, and merchants are charged** (corrected 2026-08-18 — this row claimed "nothing is charged" long after it did). Usage ledger, threshold fee engine, meter, plan catalog, entitlements, period-close assessments, the **Stripe webhook** (verified + idempotent, platform **and** Connect handlers), subscriptions, plan changes with a Stripe-computed proration preview, cancellation at period end, payment methods, invoice history, and **threshold-fee invoicing onto the same invoice**. Scheduled monthly (§25). Add-on *purchase* alone refuses `409` — Agent Ops and Chargeback Assist are Phase F and do not exist | B |
 | 18 | Commerce core (variants, inventory, collections, customers, cart, checkout, discounts, tax, shipping, **memberships**) | ✅ LIVE except §18.5 **gift cards, ⛔ deferred** (D33) — the one reason this row is not marked complete. **Members-only posts and pages** ✅ LIVE 2026-11-26 (§18.9, migration 0054). Still open in §18.1: `PATCH`/`DELETE /api/variants/:id` REST aliases (writes are actions) and per-location stock allocation (holds sit on the default location; levels sum all). §18.1–18.6 ✅ LIVE, including the §18.4 card rail (Stripe Connect direct charges) and **§18.6 Stripe Tax** (2026-08-17); §18.5 gift cards are ⛔ **deferred** (D33). §18.7 order operations (incl. **processor-executed card refunds**), §18.8 digital delivery, and §18.9 membership gating + shopper login ✅ LIVE — **including recurring/auto-renewing membership billing** (Stripe Subscriptions on the merchant's own Connect account; this row claimed otherwise until 2026-08-18). `STRIPE_CONNECT_WEBHOOK_SECRET` is **set and verified in production** (2026-09-07) — this row called it outstanding for weeks after it was configured. `pnpm stripe:webhooks` confirms the Connect endpoint subscribes to all nine required events including `invoice.created`. Genuine Stripe-generated Connect delivery was proven 2026-09-08 through the CLI (`stripe trigger … --stripe-account`), which this row called unproven for five days after | C |
 | 19 | Site builder & content | ✅ LIVE (M1 foundation · M2 editor + preview · M3 brand agent · M4 templates, regions, bindings · M5 agent documents · M6 custom code, scripts, storefront CSP · M7 editor polish, saved blocks · theme packages and exports · content surfaces: redirects, blog, forms, members-only pages). The theme marketplace is §29 (this cell called it unbuilt after it shipped); **multi-language content is §30** | D |
-| 20 | Disputes & chargebacks | 🟡 PLANNED | F |
+| 20 | Disputes & chargebacks | ✅ **LIVE: shown on the order, and emailed** (2026-12-25, D76). The dispute list, evidence and Chargeback Assist stay 🟡 PLANNED | F |
 | 21 | Agent Ops add-on | ⤴ **Superseded by §27** (D47, 2026-10-15) — built as free beta merchant agents rather than a last-phase paid add-on; the add-on billing and the settings/audit endpoints remain unbuilt | F |
 | 22 | **Action registry & MCP** — agent-native architecture | ✅ LIVE (registry, invoke, dry-run, audit, **undo** — 2026-08-18, and the **MCP server** — 2026-09-07: tools, prompts **and resources**). `undoable` is now derived from an `inverse()` and refused if declared without one, which corrected four actions that claimed it falsely | **Registry: C · MCP: D** |
 | 24 | Email — sending domains, deliverability, suppression | ✅ LIVE — SES transport, templates, suppression list, bounce webhook, `/api/settings/email`, §22 actions. **Sending works as of 2026-08-11** (production access in `us-west-2`, verified by a live send). **Customer mail sends even before a merchant verifies a domain** (D44, 2026-08-16): without one it leaves from the storefront's own `accounts@{slug}.{ROOT_DOMAIN}` — still SES, still the store's name, **never bare `markii.shop` and never Resend**. A verified domain always wins when it exists. **The SNS → webhook hop has carried a real bounce end to end as of 2026-08-16** (`tests/integration/ses-suppression.test.ts`, gated on `MARKII_SES_TESTS=1`): a suppression row was written and **the next send to that address was refused**. This row claimed "never carried a real event" until 2026-08-18 | **C** |
@@ -2344,7 +2344,8 @@ money, on the platform account):
 | `payment_intent.succeeded` | **The authoritative completion signal** — completes the checkout idempotently, whether or not the shopper's browser ever came back. Re-checks the amount against the frozen quote |
 | `payment_intent.payment_failed` · `payment_intent.canceled` | Releases the stock reservation. The expiry sweep is a backstop, not the mechanism |
 | `charge.refunded` | Detects a charge refunded **outside** Markii (from the merchant's own dashboard) and flags the gap on the order timeline. Deliberately writes no refund row — see §18.7. A **membership payment** has no order to flag, so its share comes straight off net sales (2026-12-22) |
-| `charge.dispute.closed` | **2026-12-22.** Acts only on a dispute that was **lost**: returns Markii's sales fee, takes the sale off net sales (`chargeback_lost`), and adds an internal `note` to the order timeline with `data: { disputeId, lostMinor, netSalesReversedMinor }`. Won, withdrawn and inquiry-only disputes change nothing, and neither does one still open. Stock, downloads and memberships are left for the merchant. **The live Connect endpoint must be subscribed to it** — `pnpm stripe:webhooks` reports it if not |
+| `charge.dispute.created` · `charge.dispute.updated` | **2026-12-25, D76.** Copies the dispute to `disputes`, notes it on the order's timeline, and emails the merchant when a reply is due (§20) |
+| `charge.dispute.closed` | Records how it ended, as above. **2026-12-22:** moves money only on a dispute that was **lost**: returns Markii's sales fee, takes the sale off net sales (`chargeback_lost`), and adds an internal `note` to the order timeline with `data: { disputeId, lostMinor, netSalesReversedMinor }`. Won, withdrawn and inquiry-only disputes change nothing, and neither does one still open. Stock, downloads and memberships are left for the merchant. **The live Connect endpoint must be subscribed to it** — `pnpm stripe:webhooks` reports it if not |
 | `charge.refund.updated` | A previously `pending` refund that failed. Flags it on the timeline; never silently reverses the refund record |
 | `customer.subscription.created` · `.updated` | **The authoritative signal for what a merchant is entitled to.** Mirrors Stripe onto the org through `mirrorSubscription` |
 | `customer.subscription.deleted` | Drops the org to the floor plan and clears the subscription id. **The only place a merchant loses access** — never when they click cancel |
@@ -3039,7 +3040,7 @@ Extends §13. Reads are REST; **every mutation is an action** (§22 rule 1), so 
 
 | Method | Route | Notes |
 |---|---|---|
-| `GET` | `/api/orders/:id` | The whole order: `customer`, `lines`, `refunds`, `fulfillments`, `timeline`, `totals` (plus `downloads` and `licenceKeys`, §18.8) |
+| `GET` | `/api/orders/:id` | The whole order: `customer`, `lines`, `refunds`, `disputes` (§20), `fulfillments`, `timeline`, `totals` (plus `downloads` and `licenceKeys`, §18.8) |
 
 | Action | Risk | Notes |
 |---|---|---|
@@ -3884,10 +3885,39 @@ header opens the header.
 
 ---
 
-## 20. Disputes & chargebacks 🟡 PLANNED — Phase F
+## 20. Disputes & chargebacks — on the order ✅ LIVE (2026-12-25, D76, migration 0071) · the rest 🟡 PLANNED — Phase F
 
-**Only the billing half exists** (2026-12-22): a lost dispute returns Markii's fee and comes off net sales
-(§17, `charge.dispute.closed`). None of the routes below are built.
+A customer's dispute with their bank is shown on its order, and the merchant is emailed when a reply is due. Stripe holds
+the dispute and takes the reply; Markii copies what is needed to say that there is one, why, and by when
+(`lib/payments/disputes.ts`). A lost one also returns Markii's fee and comes off net sales (§17).
+
+`GET /api/orders/:id` carries `disputes`, newest first:
+
+```ts
+{
+  id: string;                    // Stripe's
+  state: "needs_reply" | "waiting" | "won" | "lost" | "closed" | "open";   // open: a Stripe status we do not know
+  inquiry: boolean;              // the bank is only asking; no money has been taken
+  appeal: boolean;
+  reason: string | null;         // a sentence, or null when the bank gave none
+  amountMinor: number; currency: string;
+  replyBy: string | null;        // only while needs_reply; null then too if the bank takes no reply
+  reply: { inMarkii: boolean; url: string };   // /dashboard/payments for Markii Payments, else the merchant's Stripe
+  livemode: boolean; openedAt: string;
+}
+```
+
+`GET /api/orders` carries `dispute`: the `state` of the newest one on each order, or null.
+
+- **Fed by** `charge.dispute.created`, `.updated` and `.closed` on the Connect endpoint. An older event arriving late changes
+  nothing, and the first two must be switched on there (`pnpm stripe:webhooks` checks).
+- **One email per stage**, to the billing email: a bank's question, the chargeback it can become, and an appeal each have
+  their own deadline. A send that fails makes the event fail, so Stripe delivers it again and the email is retried.
+  At most 50 a day per organization.
+- **A membership payment has no order**, so its dispute is emailed and not shown on any screen.
+- **It changes no order.** It stays `paid` until the merchant records something; Stripe refuses a refund while a chargeback is open.
+
+**Not built: everything below.**
 
 Stance and tiering in `docs/PLAN.md` §6. **Visibility is free; assisted response is the add-on;
 financial guarantees are not offered.**

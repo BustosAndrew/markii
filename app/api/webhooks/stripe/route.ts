@@ -32,6 +32,7 @@ import {
   recordReversedSale,
   type ReversedCharge,
 } from "@/lib/payments/reversed-sales";
+import { recordDispute, type StripeDispute } from "@/lib/payments/disputes";
 import { returnSalesFee } from "@/lib/payments/sales-fee-return";
 import { mirrorCancellation, mirrorSubscription } from "@/lib/billing/mirror";
 import {
@@ -70,8 +71,8 @@ import {
  * **Both directions of money are now handled, and they are handled apart.** The
  * merchant's money — Connect account state (`account.updated`,
  * `account.application.deauthorized`), payment outcomes (`payment_intent.*`),
- * refunds (`charge.refunded`, `charge.refund.updated`) and lost disputes
- * (`charge.dispute.closed`) — moves on the merchant's own account. Markii's money — `customer.subscription.*`,
+ * refunds (`charge.refunded`, `charge.refund.updated`) and disputes
+ * (`charge.dispute.*`) — moves on the merchant's own account. Markii's money — `customer.subscription.*`,
  * `invoice.paid`, `invoice.payment_failed` — moves on the platform account and
  * decides what the merchant is entitled to.
  *
@@ -480,13 +481,17 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
     return settled ? { changed: true, detail: `${reconciled.detail} ${settled}` } : reconciled;
   },
 
+  /** Opened, or moved on: the order shows it and the merchant is emailed when a reply is due (§20, D76). */
+  "charge.dispute.created": disputeMoved,
+  "charge.dispute.updated": disputeMoved,
+
   /**
-   * A dispute ended. Only a **lost** one changes anything: the bank has taken the
+   * A dispute ended. Only a **lost** one moves money: the bank has taken the
    * money back for good, so the sale comes off the merchant's net sales and
    * Markii's fee on it is returned (`docs/PRICING.md` §4.4). A won dispute, or an
    * inquiry that went no further, leaves the sale standing.
    *
-   * Nothing is done while a dispute is open. The money is only held then, and
+   * No figure moves while a dispute is open. The money is only held then, and
    * counting it as lost would have to be undone for every merchant who wins.
    *
    * The charge is read back from Stripe because the event carries the dispute,
@@ -494,11 +499,10 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
    */
   "charge.dispute.closed": async (event) => {
     const dispute = event.data.object as { id?: string; status?: string; charge?: string | { id?: string } };
-    if (!event.account) {
-      return { changed: false, detail: "A dispute on Markii's own account is not a merchant's sale." };
-    }
+    const recorded = await disputeMoved(event);
+    if (!event.account) return recorded;
     if (dispute.status !== "lost") {
-      return { changed: false, detail: `Dispute ${dispute.id} closed as "${dispute.status}"; the sale stands.` };
+      return { ...recorded, detail: `${recorded.detail} It closed as "${dispute.status}"; the sale stands.` };
     }
     const chargeId = typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id;
     if (!dispute.id || !chargeId) return { changed: false, detail: "Event carried no dispute or charge id." };
@@ -508,7 +512,7 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
     const settled = await settleReversedCharge(event, charge, dispute.id);
     return settled
       ? { detail: `Dispute ${dispute.id} was lost. ${settled}` }
-      : { changed: false, detail: `Dispute ${dispute.id} was lost; no Markii sale left to reverse for ${chargeId}.` };
+      : { changed: recorded.changed, detail: `Dispute ${dispute.id} was lost; no Markii sale left to reverse for ${chargeId}.` };
   },
 
   /**
@@ -612,6 +616,17 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
     return { detail: `Disconnected ${accountId}; card rail is off for org ${row.orgId}.` };
   },
 };
+
+async function disputeMoved(event: StripeEventEnvelope): Promise<HandlerResult> {
+  if (!event.account) {
+    return { changed: false, detail: "A dispute on Markii's own account is not a merchant's sale." };
+  }
+  return recordDispute(event.data.object as StripeDispute, {
+    account: event.account,
+    eventAt: new Date(event.created * 1000),
+    livemode: event.livemode === true,
+  });
+}
 
 /**
  * Settles what a refund or a lost dispute means for Markii's own figures: its
@@ -1256,7 +1271,6 @@ async function integrationForAccount(accountId: string) {
  * being parked rather than having to guess from Stripe's dashboard.
  */
 const EXPECTED_TYPES = new Set([
-  "charge.dispute.created",
   "invoice.finalized",
   "customer.subscription.trial_will_end",
   "payment_method.attached",
@@ -1278,6 +1292,8 @@ const EXPECTED_TYPES = new Set([
   "charge.refund.updated",
   "account.updated",
   "account.application.deauthorized",
+  "charge.dispute.created",
+  "charge.dispute.updated",
   "charge.dispute.closed",
 ]);
 

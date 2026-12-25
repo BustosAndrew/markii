@@ -7,6 +7,7 @@ import {
   customers,
   db,
   digitalAssets,
+  disputes,
   downloadGrants,
   fulfillmentLines,
   fulfillments,
@@ -17,6 +18,8 @@ import {
   refundLines,
   refunds,
 } from "@/lib/db";
+import { getIntegration } from "@/lib/integrations";
+import { serializeDispute } from "@/lib/payments/disputes";
 import { serializeOrders } from "@/lib/queries";
 
 /**
@@ -125,8 +128,19 @@ export const GET = orgHandler(
       .where(eq(licenceKeys.orderId, order.id))
       .orderBy(asc(licenceKeys.id));
 
+    /** §20. Newest first: a payment can be disputed more than once. */
+    const disputeRows = await db
+      .select()
+      .from(disputes)
+      .where(eq(disputes.orderId, order.id))
+      .orderBy(desc(disputes.openedAt));
+    const managedAccountId = disputeRows.length
+      ? (await getIntegration(orgId, "stripe"))?.config.managedAccountId
+      : null;
+
     return NextResponse.json({
       ...serialized,
+      disputes: disputeRows.map((d) => serializeDispute(d, managedAccountId)),
       customerId: order.customerId,
       customer: customer
         ? {

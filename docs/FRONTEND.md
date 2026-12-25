@@ -547,6 +547,12 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — disputes on the order (D76, §20) — screens built
+
+`OrderDetail.disputes` (`OrderDispute[]`, newest first) and `OrderListItem.dispute` (its state, or null). The order page
+shows them above the items; the list shows a badge. The reply is made in Stripe, so there is no form. **Say no money was
+taken when `inquiry` is true**, and never suggest how likely a win is.
+
 ### 🟢 New 2026-12-25 — merchants set a membership grace period (D74, §18.9) — screen built
 
 `MembershipTier.graceDays` (0 to 30) is new, and `createMembershipTier` / `updateMembershipTier` take it. The
@@ -649,8 +655,8 @@ Migration 0062 is applied. Types and clients are in `lib/api/billing.ts` and `li
 - Assessments: `feeMinor` is what is left to invoice, `takenAtSaleMinor` what the sales already paid.
 - `/admin/orgs/{id}` has the terms form (`components/admin/enterprise-terms-form.tsx`).
 - **A lost dispute returns the fee too, and takes the sale off the meter.** No shape changed and no screen
-  is needed: the order timeline gets one more internal `note`. The order still reads `paid`, and there is
-  still no dispute screen (§20 stays planned).
+  is needed: the order timeline gets one more internal `note`. The order still reads `paid`; its dispute is
+  shown on it since D76.
 - **A refund shortens a membership instead of always ending it** (2026-12-22, §18.9). The `refunded` timeline
   entry gains `membershipsShortened: [{ tierName, endsAt }]` beside `membershipsRevoked`. Nothing else moved.
 

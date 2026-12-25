@@ -153,20 +153,25 @@ async function reverseOrder(orderId: number, lostMinor: number, disputeId: strin
   });
 }
 
-async function reverseMembershipPayment(
-  charge: ReversedCharge,
-  intentId: string,
-  source: { account: string; lostMinor: number; disputeId?: string },
-): Promise<string | null> {
+/** The invoice a membership payment settled, or null for a payment that was not for one. */
+export async function invoiceForPayment(account: string, intentId: string): Promise<string | null> {
   const payments = await read<{ data?: { invoice?: string | { id?: string } }[] }>(
-    source.account,
+    account,
     `/invoice_payments?${new URLSearchParams({
       "payment[type]": "payment_intent",
       "payment[payment_intent]": intentId,
     })}`,
   );
   const invoice = payments?.data?.[0]?.invoice;
-  const invoiceId = typeof invoice === "string" ? invoice : invoice?.id;
+  return (typeof invoice === "string" ? invoice : invoice?.id) ?? null;
+}
+
+async function reverseMembershipPayment(
+  charge: ReversedCharge,
+  intentId: string,
+  source: { account: string; lostMinor: number; disputeId?: string },
+): Promise<string | null> {
+  const invoiceId = await invoiceForPayment(source.account, intentId);
   if (!invoiceId) return null;
 
   return db.transaction(async (tx) => {

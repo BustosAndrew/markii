@@ -1,4 +1,5 @@
 import { apiGet, buildQuery } from "./client";
+import type { DisputeState } from "../payments/dispute-state";
 import type { Order } from "./types";
 
 /**
@@ -19,6 +20,8 @@ export type OrderListItem = Order & {
   lineCount: number;
   unitCount: number;
   refundableMinor: number;
+  /** §20. How the newest dispute on it stands; null when there is none. */
+  dispute: DisputeState | null;
 };
 
 /**
@@ -165,6 +168,25 @@ export type OrderEvent = {
   createdAt: string;
 };
 
+/** §20. A customer's dispute with their bank. Stripe takes the reply; Markii only shows it. */
+export type OrderDispute = {
+  id: string;
+  state: DisputeState;
+  /** The bank is only asking, and no money has been taken. */
+  inquiry: boolean;
+  appeal: boolean;
+  /** A sentence, or null when the bank gave no reason. */
+  reason: string | null;
+  amountMinor: number;
+  currency: string;
+  /** Set only while `state` is `needs_reply`. Null then too if the bank takes no reply. */
+  replyBy: string | null;
+  /** `inMarkii`: a Markii Payments account, answered on `/dashboard/payments`. Otherwise in the merchant's own Stripe. */
+  reply: { inMarkii: boolean; url: string };
+  livemode: boolean;
+  openedAt: string;
+};
+
 /** §18.8. The grant's token is deliberately absent — it is the buyer's credential. */
 export type OrderDownload = {
   id: number;
@@ -201,6 +223,8 @@ export type OrderDetail = Order & {
    */
   itemised: boolean;
   refunds: OrderRefund[];
+  /** Newest first. Empty for almost every order, and always for x402, which has no disputes. */
+  disputes: OrderDispute[];
   fulfillments: OrderFulfillment[];
   timeline: OrderEvent[];
   downloads: OrderDownload[];

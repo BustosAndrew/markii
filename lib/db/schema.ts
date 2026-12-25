@@ -2361,6 +2361,47 @@ export const orderEvents = pgTable(
   (t) => [index("order_events_order_created_idx").on(t.orderId, t.createdAt)],
 );
 
+/**
+ * A customer's dispute with their bank about a card payment (§20, D76), copied
+ * from Stripe so the order can show it and the merchant can be emailed.
+ *
+ * Stripe holds the dispute and takes the reply. `status` and `reason` are Stripe's
+ * own words, not enums: it adds to both, and a new one must not lose the event
+ * (`lib/payments/dispute-state.ts` says what they mean).
+ */
+export const disputes = pgTable(
+  "disputes",
+  {
+    /** Stripe's id. */
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    siteId: integer("site_id").references(() => sites.id, { onDelete: "set null" }),
+    /** Null for a membership payment, which has no order. */
+    orderId: integer("order_id").references(() => orders.id, { onDelete: "cascade" }),
+    /** The account the payment is on, which may not be the one connected now (D56). */
+    stripeAccountId: text("stripe_account_id").notNull(),
+    paymentReference: text("payment_reference").notNull(),
+    status: text("status").notNull(),
+    reason: text("reason").notNull(),
+    /** What is disputed, which can be less than was paid. */
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
+    /** Null when the bank accepts no reply. */
+    evidenceDueAt: timestamp("evidence_due_at", { withTimezone: true }),
+    livemode: boolean("livemode").notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull(),
+    /** When Stripe made the newest event applied here. An older one arriving late changes nothing. */
+    lastEventAt: timestamp("last_event_at", { withTimezone: true }).notNull(),
+    /** The status the merchant was last emailed about, so each is mailed once. */
+    notifiedStatus: text("notified_status"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("disputes_order_idx").on(t.orderId), index("disputes_org_idx").on(t.orgId)],
+);
+
 // ---------------------------------------------------------------------------
 // Digital delivery (§18.8) — the D5 beachhead
 // ---------------------------------------------------------------------------
@@ -3255,6 +3296,7 @@ export type RefundLine = typeof refundLines.$inferSelect;
 export type Fulfillment = typeof fulfillments.$inferSelect;
 export type FulfillmentLine = typeof fulfillmentLines.$inferSelect;
 export type OrderEvent = typeof orderEvents.$inferSelect;
+export type Dispute = typeof disputes.$inferSelect;
 export type ShippingZone = typeof shippingZones.$inferSelect;
 export type ShippingRate = typeof shippingRates.$inferSelect;
 export type TaxSettings = typeof taxSettings.$inferSelect;
