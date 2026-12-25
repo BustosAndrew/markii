@@ -156,7 +156,7 @@ export function ThresholdMeter({
                         m.state === "above"
                           ? "bg-brand"
                           : m.state === "approaching"
-                            ? "bg-warning-text"
+                            ? "bg-warning"
                             : "bg-chart-1",
                       )}
                       style={{ width: `${pct}%` }}

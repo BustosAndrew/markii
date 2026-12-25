@@ -173,7 +173,7 @@ export function HealthPagePreview({
                     report.grade === "critical"
                       ? "bg-brand"
                       : report.grade === "needs_work"
-                        ? "bg-warning-text"
+                        ? "bg-warning"
                         : "bg-success-text",
                   )}
                   style={{ width: `${Math.max(0, Math.min(component.score, 100))}%` }}

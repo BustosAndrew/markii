@@ -29,7 +29,8 @@ colors:
   success-bg: "#E8F8F4"
   success-text: "#0A9396"
   warning-bg: "#FFF7E5"
-  warning-text: "#EE9B00"
+  warning: "#EE9B00"
+  warning-text: "#8A5600"
   warning-border: "#F6DDA6"
   error-bg: "#FFF0F1"
   error-text: "#C9184A"
@@ -264,7 +265,7 @@ The palette and tokens above are unchanged. v3 adds four surface families:
 
 **Billing & the threshold meter.** The meter is the most emotionally loaded component in the
 product — it tells a merchant what they're about to pay. Use a horizontal progress bar with the
-threshold as a labeled marker, filled in `chart-1`, switching to `warning-text` in the
+threshold as a labeled marker, filled in `chart-1`, switching to `warning` in the
 "approaching" band and `brand-primary` once past. Always render three numbers together: trailing
 12-month sales, threshold, and fee accrued. Projections use a dashed/hatched fill and the word
 "projected" — never a solid fill implying settled fact. Processor fees appear in a visually

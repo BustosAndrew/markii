@@ -34,7 +34,9 @@
   --success-bg: #e8f8f4;
   --success-text: #0a9396;
   --warning-bg: #fff7e5;
-  --warning-text: #ee9b00;
+  /* Dots, bars and tinted borders. Too light to read as text, which is --warning-text. */
+  --warning: #ee9b00;
+  --warning-text: #8a5600;
   --warning-border: #f6dda6;
   --error-bg: #fff0f1;
   --error-text: #c9184a;
@@ -81,6 +83,7 @@
   --success-bg: #0f2f2c;
   --success-text: #4fd1c5;
   --warning-bg: #34270e;
+  --warning: #f5b544;
   --warning-text: #f5b544;
   --warning-border: #5f4819;
   --error-bg: #38161f;
@@ -132,6 +135,7 @@
   --color-success-bg: var(--success-bg);
   --color-success-text: var(--success-text);
   --color-warning-bg: var(--warning-bg);
+  --color-warning: var(--warning);
   --color-warning-text: var(--warning-text);
   --color-warning-border: var(--warning-border);
   --color-error-bg: var(--error-bg);

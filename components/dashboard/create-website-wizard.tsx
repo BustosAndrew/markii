@@ -524,7 +524,7 @@ export function CreateWebsiteWizard({
             </div>
 
             {importFindings.failed.length > 0 ? (
-              <div className="mt-3 rounded-[var(--radius-control)] border border-warning-text/30 bg-warning-bg px-4 py-3">
+              <div className="mt-3 rounded-[var(--radius-control)] border border-warning/30 bg-warning-bg px-4 py-3">
                 <p className="text-sm font-medium text-warning-text">
                   {importFindings.failed.length} imported{" "}
                   {importFindings.failed.length === 1 ? "item was" : "items were"} skipped

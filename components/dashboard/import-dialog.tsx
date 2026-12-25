@@ -411,7 +411,7 @@ export function ImportDialog({
               </div>
 
               {failed.length > 0 ? (
-                <div className="rounded-[var(--radius-control)] border border-warning-text/30 bg-warning-bg px-4 py-3">
+                <div className="rounded-[var(--radius-control)] border border-warning/30 bg-warning-bg px-4 py-3">
                   <p className="text-sm font-medium text-warning-text">
                     {failed.length} {failed.length === 1 ? "row" : "rows"} could
                     not be read and {failed.length === 1 ? "was" : "were"}{" "}
@@ -469,7 +469,7 @@ export function ImportDialog({
                 </div>
               ) : null}
               {commitNeedsAttention.length > 0 ? (
-                <div className="rounded-[var(--radius-control)] border border-warning-text/30 bg-warning-bg px-4 py-3">
+                <div className="rounded-[var(--radius-control)] border border-warning/30 bg-warning-bg px-4 py-3">
                   <p className="text-sm font-medium text-warning-text">
                     {commitNeedsAttention.length}{" "}
                     {commitNeedsAttention.length === 1
@@ -531,7 +531,7 @@ export function ImportDialog({
 export function ImportWarnings({ warnings }: { warnings: ImportWarning[] }) {
   if (warnings.length === 0) return null;
   return (
-    <div className="rounded-[var(--radius-control)] border border-warning-text/30 bg-warning-bg px-4 py-3">
+    <div className="rounded-[var(--radius-control)] border border-warning/30 bg-warning-bg px-4 py-3">
       <p className="text-sm font-medium text-warning-text">Check before you go live</p>
       <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm text-warning-text/90">
         {warnings.map((w) => (
