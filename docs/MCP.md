@@ -85,7 +85,7 @@ tools take ids that only a read produces.
 
 ## 4. High-risk actions need a person
 
-A `high` risk-tier action — deleting a customer, refunding an order, changing a payout address,
+A `high` risk-tier action — deleting a store or a customer, refunding an order, changing a payout address,
 inviting someone, changing a role, creating another token —
 **refuses to run for a token or an agent**, whatever permissions it holds. You get
 `HUMAN_APPROVAL_REQUIRED`.

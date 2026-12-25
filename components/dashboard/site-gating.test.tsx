@@ -46,7 +46,7 @@ const now = "2026-12-23T12:00:00.000Z";
 const site = {
   id: 1, name: "Atelier", slug: "atelier", status: "live", themeId: "studio", customDomain: null,
   storefrontUrl: "https://atelier.example.com", agentDiscovery: true, purchasesEnabled: true, indexed: true,
-  abandonedCartEmails: false, paymentProviders: { x402: false, stripe: true }, createdAt: now,
+  abandonedCartEmails: false, newOrderEmails: true, paymentProviders: { x402: false, stripe: true }, createdAt: now,
 };
 const issue = {
   id: "i1", severity: "warning", component: "product_data", code: "MISSING_IMAGE", title: "No image",

@@ -1,3 +1,4 @@
+import { dryRunAction } from "./actions";
 import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
 import type { Paginated, Site, SiteStatus } from "./types";
 
@@ -79,6 +80,28 @@ export function updateSite(
   );
 }
 
+/** What deleting a store removes for good, counted by the server. */
+export type SiteDeletionImpact = {
+  products: number;
+  customers: number;
+  /** Kept in Markii's records, but no longer listed, opened or refunded here. */
+  orders: number;
+  blogPosts: number;
+  formSubmissions: number;
+  soldLicenceKeys: number;
+  renewingMemberships: number;
+};
+
+/** Counts what `deleteSite` would take, changing nothing (a dry run of `sites.delete`). */
+export async function siteDeletionImpact(siteId: number, init?: RequestInit): Promise<SiteDeletionImpact> {
+  const outcome = await dryRunAction<{ removed: SiteDeletionImpact }>("sites.delete", { siteId }, init);
+  return outcome.result!.removed;
+}
+
+/**
+ * Deletes a store for good. Asks for a fresh second factor (D65); the client's
+ * step-up handler takes care of the prompt and the retry.
+ */
 export function deleteSite(idOrSlug: string, init?: RequestInit) {
   return apiDelete<{ deleted: boolean; id: number }>(
     `/api/sites/${encodeURIComponent(idOrSlug)}`,

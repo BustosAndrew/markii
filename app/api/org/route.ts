@@ -1,23 +1,14 @@
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { z } from "zod";
+import { invokeAction } from "@/lib/actions";
+import { orgProfileSchema } from "@/lib/actions/definitions/org";
 import { forbidden, handler, unauthorized } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { assertMfaSatisfied } from "@/lib/auth/mfa";
 import { ensureFirstOrg } from "@/lib/auth/provisioning";
 import { serializeOrg } from "@/lib/auth/serialize";
 import { getInvitedUser, listMemberships, setActiveOrg } from "@/lib/auth/session";
-import { db, organizations } from "@/lib/db";
 
 /** `GET`/`PATCH /api/org` — org profile, billing email, currency (§16). `POST` creates a first one. */
-
-const orgUpdateSchema = z.object({
-  name: z.string().min(1).max(200).optional(),
-  billingEmail: z.email().max(255).optional(),
-  /** ISO 4217. Uppercased on write so the minor-unit exponent lookup is stable (D31). */
-  currency: z.string().length(3).regex(/^[A-Za-z]{3}$/).optional(),
-  country: z.string().length(2).regex(/^[A-Za-z]{2}$/).optional(),
-});
 
 export const GET = orgHandler(
   async (_req, { session }) => NextResponse.json(serializeOrg(session.org)),
@@ -45,25 +36,17 @@ export const POST = handler(async () => {
   return NextResponse.json(serializeOrg(org), { status: 201 });
 });
 
+/**
+ * Delegates to `org.updateProfile` (§22 rule 1). `planId` is not a field: a
+ * merchant changes their plan through billing (§17).
+ */
 export const PATCH = orgHandler(
-  async (req, { orgId }) => {
-    const input = orgUpdateSchema.parse(await req.json());
-
-    const [row] = await db
-      .update(organizations)
-      .set({
-        ...input,
-        ...(input.currency ? { currency: input.currency.toUpperCase() } : {}),
-        ...(input.country ? { country: input.country.toUpperCase() } : {}),
-        updatedAt: new Date(),
-      })
-      // Scoped to the session's org. `planId` is deliberately absent from the
-      // schema: a merchant does not change their own plan by PATCHing it —
-      // that goes through billing (§17).
-      .where(eq(organizations.id, orgId))
-      .returning();
-
-    return NextResponse.json(serializeOrg(row));
+  async (req, { session }) => {
+    const input = orgProfileSchema.parse(await req.json());
+    const outcome = await invokeAction<ReturnType<typeof serializeOrg>>("org.updateProfile", input, {
+      actor: session.actor,
+    });
+    return NextResponse.json(outcome.result);
   },
   { permission: "org.write", orgWide: true },
 );

@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { newOrder, type NewOrderContext } from "./new-order";
+
+/** What the merchant is told about an order: the facts, and never money that did not arrive. */
+const ctx = (over: Partial<NewOrderContext> = {}): NewOrderContext => ({
+  order: {
+    storeName: "Acme Supply",
+    orderId: 1042,
+    currency: "USD",
+    lines: [{ title: "Notebook <b>A5</b>", variantTitle: "Grid", sku: "FN-01", quantity: 2, totalMinor: 3000 }],
+    subtotalMinor: 3000,
+    discountMinor: 0,
+    taxMinor: 240,
+    shippingMinor: 500,
+    totalMinor: 3740,
+  },
+  provider: "stripe",
+  customerEmail: "buyer@example.com",
+  url: "https://markii.shop/dashboard/orders/1042",
+  settingsUrl: "https://markii.shop/dashboard/websites/acme",
+  ...over,
+});
+
+describe("the new-order email", () => {
+  it("says who bought what for how much, in both parts, and how to switch it off", () => {
+    const mail = newOrder(ctx());
+    expect(mail.subject).toBe("New order #1042 on Acme Supply: $37.40");
+    for (const part of [mail.html, mail.text]) {
+      expect(part).toContain("buyer@example.com placed order #1042");
+      expect(part).toContain("Paid through Stripe.");
+      expect(part).toContain("https://markii.shop/dashboard/orders/1042");
+      expect(part).toContain("https://markii.shop/dashboard/websites/acme");
+      expect(part).toContain("$5.00");
+    }
+    expect(mail.html).not.toContain("<b>A5</b>");
+  });
+
+  it("never lets a test-network payment read as money received", () => {
+    const mail = newOrder(ctx({ provider: "x402" }));
+    expect(mail.text).toContain("no real money was received");
+    expect(mail.text).not.toContain("Paid through Stripe");
+  });
+
+  it("offers no reply when the buyer left no address", () => {
+    const mail = newOrder(ctx({ customerEmail: null }));
+    expect(mail.text).toContain("The buyer left no email address.");
+    expect(mail.text).not.toContain("Reply to this email");
+  });
+
+  it("claims no payment for an order that cost nothing", () => {
+    const free = ctx();
+    expect(newOrder({ ...free, order: { ...free.order, totalMinor: 0 } }).text).toContain("Nothing was due.");
+  });
+
+  it("keeps a store name from breaking the subject line", () => {
+    const c = ctx();
+    expect(newOrder({ ...c, order: { ...c.order, storeName: "Acme\nBcc: x@example.com" } }).subject).not.toContain("\n");
+  });
+});

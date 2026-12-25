@@ -142,6 +142,8 @@ Mode flag with a persistent indicator, and must never be presented as production
   paymentProviders: { x402: boolean, stripe: boolean, agentCheckout?: boolean }, // agentCheckout absent = allowed (D57)
   walletAddress: string | null,  // receiving wallet for x402 (Base Sepolia)
   googleSiteVerification: string | null,
+  abandonedCartEmails: boolean,  // default false (§24)
+  newOrderEmails: boolean,       // default true: email the merchant about each order (D66, §24)
   productCount: number,          // computed, read-only
   categoryCount: number,         // computed, read-only
   storefrontUrl: string,         // computed, e.g. "https://demo-store.markii.shop"
@@ -300,6 +302,14 @@ One call powers the whole main dashboard grid.
 > `storefrontUrl` falls back to the Markii subdomain until the domain is verified, because printing
 > an address that 404s into emails, `llms.txt`, and JSON-LD is worse than printing a plain one.
 
+> **Every write in §2–4 delegates to a registry action (2026-12-25, D65)**, so each is audited and can be
+> dry-run: `sites.create`, `sites.update`, `sites.publish` (`/deploy`), `sites.delete`;
+> `catalog.createProduct`, `updateProduct`, `duplicateProduct`, `deleteProduct`; and
+> `catalog.createCategory`, `updateCategory`, `duplicateCategory`, `deleteCategory`. Paths, bodies and
+> responses are unchanged. Two answers are new: `DELETE /api/sites/:idOrSlug` and
+> `DELETE /api/products/:idOrSlug`, below. `sites.update`, `sites.publish`, `catalog.updateCategory` and
+> `catalog.createCategory` can be undone.
+
 ### `GET /api/sites`
 Query: `q`, `status` (`draft|live|paused`), `page`, `limit`, `sort` (`name|createdAt|-createdAt`).
 Returns paginated list of **Site** (includes computed counts — enough to render the grid cards).
@@ -450,8 +460,19 @@ orgs holding pending claims on one hostname, a `409` once one of them verifies, 
 by Postgres when a second row tries to verify the same host.
 
 ### `DELETE /api/sites/:idOrSlug`
-Cascades: deletes the site's categories, products, and traffic; orders are kept (site
-reference nulled) for financial history. → `{ "deleted": true, "id": 1 }`
+Deletes the store and everything in it: products, categories, customers, memberships, blog posts, form
+messages, licence keys, pages and traffic. → `{ "deleted": true, "id": 1 }`
+
+**A person with a fresh second factor only (2026-12-25, D65).** `403 MFA_REQUIRED` with step-up details for a
+signed-in session, `403 HUMAN_APPROVAL_REQUIRED` for an API token.
+
+**Its orders are kept in the database but leave the dashboard**: their store reference is nulled, and every
+order route finds orders through their store, so they can no longer be listed, opened or refunded. Export
+them first.
+
+**Ask what would be lost before confirming** — a dry run changes nothing and works for a token too:
+`POST /api/actions/sites.delete?dryRun=1` with `{ "siteId": 1 }` → `result.removed`:
+`{ products, customers, orders, blogPosts, formSubmissions, soldLicenceKeys, renewingMemberships }`.
 
 **Recurring memberships are cancelled at Stripe first**, and the delete is refused (`409`,
 `renewal_not_stopped`) if Stripe cannot confirm (§18.9).
@@ -679,7 +700,10 @@ Reassigning `siteId` clears `categoryId` unless a valid `categoryId` on the targ
 sent in the same request.
 
 ### `DELETE /api/products/:idOrSlug`
-Also removes it from other products' `suggestedProductIds`/`addOns`. → `{ "deleted": true }`
+Also removes it from other products' `suggestedProductIds`/`addOns`. → `{ "deleted": true, "id": 11 }`
+
+**`409 CONFLICT`, `details.reason: "licence_keys_sold"`, once it has sold a licence key** (2026-12-25, D65):
+the buyer's key would be deleted too. Set `enabled: false` instead.
 
 ### `POST /api/products/:idOrSlug/duplicate`
 Optional body: `{ "siteId": 2, "categoryId": 8 }`. Slug gets `-copy` suffix, SKU cleared,
@@ -1726,7 +1750,8 @@ delivered when no mail service is wired.
 > `deploy` all fail with the target row unchanged.
 >
 > ✅ **`GET`/`PATCH /api/org`, `GET /api/org/staff`, `POST /api/org/staff/invite`, and
-> `PATCH`/`DELETE /api/org/staff/:id` are live.** `planId` is not settable through `PATCH /api/org` —
+> `PATCH`/`DELETE /api/org/staff/:id` are live.** `PATCH /api/org` delegates to `org.updateProfile` (D65): audited,
+> open while a bill is unpaid, refused during a suspension. `planId` is not settable through `PATCH /api/org` —
 > plans change through billing (§17), not by editing the profile. `owner` is not an assignable role:
 > there is one owner, recorded on `organizations.ownerId`, changed only by explicit transfer, and
 > neither the owner's staff row nor your own may be edited through the staff routes.
@@ -4436,6 +4461,16 @@ not be read.
 
 **Shopper auth mail is built** (`POST /api/webhooks/supabase-email`), and **dormant until the hook is
 enabled in the Supabase dashboard** — see below.
+
+### New-order email to the merchant — ✅ LIVE (D66)
+
+`sites.newOrderEmails`, default **true**, set through `PATCH /api/sites/:idOrSlug` (migration 0066,
+applied). When a checkout completes, Markii emails the organization's `billingEmail` what was bought,
+the total and a link to the order, with the customer as Reply-To. Sent once per order on any rail, by
+`completeCheckout`; an x402 order says no real money was received. It is Markii's own mail, so it does not
+count toward the store's sending cap. At most 200 a day per store. The order's timeline says whether it went
+(`email_sent` / `email_failed`, `data.template: "new_order"`). A subscription's payments create no order and
+send nothing.
 
 ### Abandoned-cart recovery — ✅ LIVE (D27)
 

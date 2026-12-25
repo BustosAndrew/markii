@@ -26,6 +26,7 @@ import { grantMembershipsForOrder } from "./memberships";
 import { netSalesByClass, type ProductClass } from "./product-class";
 import { recordedAddOns, takeCountedStock } from "./add-ons";
 import { consumeForSession, releaseForSession } from "./reservations";
+import { sendNewOrderMail } from "../email/new-order";
 import { sendCompletionMail } from "../email/receipts";
 
 /**
@@ -666,13 +667,14 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
   }
 
   /**
-   * The receipt, and the download links for digital goods (§24) — sent here so
+   * The receipt, the download links for digital goods, and the merchant's own
+   * "you have a new order" (§24) — sent here so
    * it is sent **once, by whichever caller won the completion**, whatever rail
    * or route that was. Awaited, because a serverless function that returns
-   * kills its pending work; it cannot throw (`sendCompletionMail`).
+   * kills its pending work; neither can throw.
    */
   if (!result.alreadyCompleted) {
-    await sendCompletionMail(result.orderId);
+    await Promise.all([sendCompletionMail(result.orderId), sendNewOrderMail(result.orderId)]);
   }
 
   return { orderId: result.orderId, alreadyCompleted: result.alreadyCompleted };

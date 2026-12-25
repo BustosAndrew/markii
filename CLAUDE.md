@@ -876,6 +876,15 @@ the helpers for any org check** — a hand-written `eq(sites.orgId, …)` gets n
 a scoped member manages no one wider (`403 BEYOND_YOUR_ACCESS`). That closed a developer minting an
 administrator token. **A new org-level action gets `orgWide: true`**; a unit test pins the modules.
 
+**Store, catalogue and organization changes are registry actions as of 2026-12-25** (D65,
+`lib/actions/definitions/sites.ts`, `catalog.ts`, `org.ts`); the §2–4 routes delegate. **`sites.delete` is `high`
+with step-up**, so a token can only dry-run it, and it takes the store's orders out of the dashboard. A product
+that sold a licence key cannot be deleted. **A new table that cascades from `sites` and holds something a
+merchant would miss joins `SiteDeletionImpact`.** `/api/import/commit` still inserts products directly.
+
+**The merchant is emailed about each new order** (D66, `lib/email/new-order.ts`, `sites.newOrderEmails`, on by
+default; migration 0066, applied): platform mail to `billingEmail`, 200 a day per store.
+
 **Team invitations work as of 2026-12-25** (D64, `lib/auth/invitations.ts`, no migration). They had never
 been acceptable: nothing set `userId` on an invited row. **The confirmed email address admits someone,
 never the link.** An invited person who signs up gets no org of their own, so **a session with no

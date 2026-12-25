@@ -42,6 +42,7 @@ const READ_BY: Record<string, string> = {
   pageId: "read_design",
   nodeId: "read_page",
   nodeIds: "read_page",
+  /** A block here; for `catalog.createCategory` and `updateCategory`, a category from `read_categories`. */
   parentId: "read_page",
   savedBlockId: "read_saved_blocks",
   postId: "read_posts",

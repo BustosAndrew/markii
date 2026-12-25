@@ -2,7 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { deleteSite, deploySite, updateSite } from "@/lib/api/sites";
+import {
+  deleteSite,
+  deploySite,
+  siteDeletionImpact,
+  updateSite,
+  type SiteDeletionImpact,
+} from "@/lib/api/sites";
 import { EDITING_BLOCKED_COPY } from "@/lib/api/org";
 import { removalError } from "@/lib/api/memberships";
 import {
@@ -33,6 +39,14 @@ export function SiteControls({
   const [busy, setBusy] = useState(false);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  /** What deleting would remove. Null while counting, "failed" when it could not be counted. */
+  const [impact, setImpact] = useState<SiteDeletionImpact | "failed" | null>(null);
+
+  function openDelete() {
+    setDeleteOpen(true);
+    setImpact(null);
+    siteDeletionImpact(current.id).then(setImpact, () => setImpact("failed"));
+  }
 
   async function patch(body: Parameters<typeof updateSite>[1]) {
     setBusy(true);
@@ -167,6 +181,15 @@ export function SiteControls({
           />
         </div>
         <div className="border-t border-border">
+          <Toggle
+            label="New order emails"
+            description="Email your billing address each time an order comes in."
+            checked={current.newOrderEmails}
+            disabled={busy}
+            onChange={(newOrderEmails) => patch({ newOrderEmails })}
+          />
+        </div>
+        <div className="border-t border-border">
           {/*
             Opt-in, and the copy says whose mail it is. Enabling this sends from
             the merchant's own domain to their customers and lands on their
@@ -224,7 +247,7 @@ export function SiteControls({
             variant="ghost"
             className="text-error-text"
             disabled={busy}
-            onClick={() => setDeleteOpen(true)}
+            onClick={openDelete}
           >
             Delete
           </Button>
@@ -256,8 +279,8 @@ export function SiteControls({
       <ConfirmDialog
         open={deleteOpen}
         title="Delete this website?"
-        description={`Deleting ${current.name} permanently removes its categories, products, traffic and memberships. Recurring subscriptions are cancelled immediately without refunding past payments. Order history is kept.`}
-        confirmLabel="Delete"
+        description={`${current.name} and everything in it will be gone for good. To take it offline and keep everything, pause it instead.`}
+        confirmLabel="Delete for good"
         danger
         busy={busy}
         onClose={() => setDeleteOpen(false)}
@@ -274,7 +297,64 @@ export function SiteControls({
             setDeleteOpen(false);
           }
         }}
-      />
+      >
+        <DeletionImpact impact={impact} />
+      </ConfirmDialog>
     </fieldset>
+  );
+}
+
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/** What goes with the store, in numbers, so nobody finds out afterwards. */
+function DeletionImpact({ impact }: { impact: SiteDeletionImpact | "failed" | null }) {
+  if (impact === null) {
+    return (
+      <p role="status" className="mt-3 text-sm text-muted">
+        Counting what this website holds…
+      </p>
+    );
+  }
+  if (impact === "failed") {
+    return (
+      <p className="mt-3 text-sm leading-6 text-warning-text">
+        We couldn’t count what this website holds. Deleting it removes its products, customers, memberships, blog
+        posts, form messages and licence keys, and its orders can no longer be opened or refunded here.
+      </p>
+    );
+  }
+  const removed = [
+    impact.products > 0 && count(impact.products, "product"),
+    impact.customers > 0 && count(impact.customers, "customer"),
+    impact.blogPosts > 0 && count(impact.blogPosts, "blog post"),
+    impact.formSubmissions > 0 && count(impact.formSubmissions, "form message"),
+    impact.soldLicenceKeys > 0 && `${count(impact.soldLicenceKeys, "licence key")} customers have bought`,
+  ].filter((line): line is string => Boolean(line));
+  return (
+    <div className="mt-3 space-y-3 text-sm leading-6 text-foreground">
+      {removed.length > 0 ? (
+        <div>
+          <p className="font-medium">This removes:</p>
+          <ul className="list-disc pl-5">
+            {removed.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {impact.renewingMemberships > 0 ? (
+        <p>
+          {count(impact.renewingMemberships, "renewing membership")} will be cancelled now. Past payments are not
+          refunded.
+        </p>
+      ) : null}
+      {impact.orders > 0 ? (
+        <p>
+          You will no longer be able to open or refund {impact.orders === 1 ? "its" : "any of its"}{" "}
+          {count(impact.orders, "order")} here, and customers lose any download links. Export your orders first if
+          you need them.
+        </p>
+      ) : null}
+    </div>
   );
 }

@@ -162,6 +162,12 @@ export const sites = pgTable(
      */
     abandonedCartEmails: boolean("abandoned_cart_emails").notNull().default(false),
     /**
+     * Whether Markii emails the merchant about each new order (D66, migration
+     * 0066). On by default: it is Markii's own mail to the merchant, and a sale
+     * nobody hears about is worse than one email too many.
+     */
+    newOrderEmails: boolean("new_order_emails").notNull().default(true),
+    /**
      * Multi-language content (migration 0057): the language the store is
      * written in, served unprefixed, and the further languages it offers at
      * `/{code}/…`. Codes come from `STORE_LANGUAGES` (`@markii/renderer/i18n`)

@@ -547,6 +547,19 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — deleting a store is protected, and new-order emails (D65, D66) — screens built
+
+- **`deleteSite` now asks for a fresh second factor.** The step-up handler in `lib/api/client.ts` does the prompt
+  and the retry, so call it as before. `siteDeletionImpact(siteId)` (`lib/api/sites.ts`) returns what would be
+  lost; the delete dialog in `site-controls.tsx` shows it. **Do not say order history is kept**: the orders leave
+  the dashboard with the store.
+- **`deleteProduct` can answer `409`** with `details.reason: "licence_keys_sold"`. The message is written for the
+  merchant; show it.
+- **`Site.newOrderEmails`** (boolean, default true) is a toggle on the same screen.
+- `ConfirmDialog` takes `children`, shown under the description.
+- Every store, product, category and organization change is in the audit log now, under `sites.*`, `catalog.*` and
+  `org.updateProfile`. No other request or response changed.
+
 ### 🟢 New 2026-12-25 — team invitations work (D64, §16) — screens built
 
 - **`/invite/{id}`** (from the email) and **`/invite`** (someone signed in with no organization):

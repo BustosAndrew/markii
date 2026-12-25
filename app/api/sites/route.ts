@@ -1,12 +1,12 @@
 import { and, asc, count, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { badRequest, conflict, pagination, slugify } from "@/lib/api";
+import { invokeAction } from "@/lib/actions";
+import { badRequest, pagination } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
-import { assertGrowthAllowed } from "@/lib/billing/standing-guard";
-import { db, DEFAULT_PAYMENT_PROVIDERS, sites } from "@/lib/db";
+import { db, sites, type Site } from "@/lib/db";
 import { serializeSite, serializeSites } from "@/lib/queries";
 import { ownSitesForStaff } from "@/lib/tenancy";
-import { assertNoRedirectedSiteFields, isReservedSiteSlug, siteCreateSchema } from "@/lib/validation";
+import { assertNoRedirectedSiteFields, siteCreateSchema } from "@/lib/validation";
 
 export const GET = orgHandler(async (req, { session, orgId }) => {
   const sp = new URL(req.url).searchParams;
@@ -48,36 +48,17 @@ export const GET = orgHandler(async (req, { session, orgId }) => {
   });
 });
 
+/** `POST /api/sites` — delegates to `sites.create` (§22 rule 1). */
 export const POST = orgHandler(
-  async (req, { orgId }) => {
+  async (req, { session }) => {
     const body = await req.json();
-    // Same refusal as PATCH. A payout address is set through the action that
-    // demands billing permission and a fresh factor; a custom domain through the
-    // one that demands proof of ownership. Neither is a site field.
+    // A payout address and a custom domain each have an action of their own;
+    // refused by name here, because the parse below would drop them silently.
     assertNoRedirectedSiteFields(body);
-    const input = siteCreateSchema.parse(body);
-    /** A new storefront is growth on an unpaid plan — the day-7 rung of dunning (D10). */
-    await assertGrowthAllowed(orgId, "creating a storefront");
-    const slug = input.slug ?? slugify(input.name);
-    // A name like "Preview" slugifies onto a reserved Markii host.
-    if (isReservedSiteSlug(slug)) throw conflict(`site slug "${slug}" is reserved; choose another`);
-    // Site slugs are globally unique (they are subdomains), so this check stays
-    // deliberately unscoped — another org holding the slug is still a conflict.
-    const [existing] = await db
-      .select({ id: sites.id })
-      .from(sites)
-      .where(eq(sites.slug, slug))
-      .limit(1);
-    if (existing) throw conflict(`site slug "${slug}" is already taken`);
-    const [row] = await db
-      .insert(sites)
-      // orgId comes from the session, never the request body (§16).
-      // Written out so a database without migration 0061 still gets card (D58).
-      .values({ ...input, paymentProviders: input.paymentProviders ?? DEFAULT_PAYMENT_PROVIDERS, slug, orgId })
-      .returning();
-    // No cache invalidation here: a new site cannot carry a custom domain. One is
-    // attached afterwards through `domains.connect`, which invalidates its own.
-    return NextResponse.json(await serializeSite(row), { status: 201 });
+    const outcome = await invokeAction<Site>("sites.create", siteCreateSchema.parse(body), {
+      actor: session.actor,
+    });
+    return NextResponse.json(await serializeSite(outcome.result!), { status: 201 });
   },
   { permission: "cms.write", orgWide: true },
 );

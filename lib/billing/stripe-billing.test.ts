@@ -319,6 +319,8 @@ describe("billing action registration", () => {
       "platform.setEnterpriseTerms",
       "platform.suspendOrg",
       "platform.unsuspendOrg",
+      // Everything a store holds, gone with no way back (D65).
+      "sites.delete",
       // Every customer's personal data in one file (D53): access, all at once.
       "store.export",
       // A storefront key acts as any customer of its store (D53): granting access.
@@ -333,6 +335,8 @@ describe("billing action registration", () => {
   /** Every other change waits for the bill. Adding one here lets an unpaid account keep changing things. */
   it("keeps only the managed Stripe account's own screens, and the team, open on a billing hold", () => {
     expect(allActions().filter((a) => a.openOnBillingHold).map((a) => a.id)).toEqual([
+      // Where Markii's invoices are sent is fixed here (D65).
+      "org.updateProfile",
       "payments.openManagedSession",
       // An unpaid bill never stops a merchant securing their account, or bringing in whoever will pay it.
       "team.invite",

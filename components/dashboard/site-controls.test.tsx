@@ -3,12 +3,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Site } from "@/lib/api/types";
 import { SiteControls } from "./site-controls";
 
-const updateSite = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("@/lib/api/sites", () => ({ updateSite, deleteSite: vi.fn(), deploySite: vi.fn() }));
+const { updateSite, deleteSite, siteDeletionImpact } = vi.hoisted(() => ({
+  updateSite: vi.fn(),
+  deleteSite: vi.fn(),
+  siteDeletionImpact: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("@/lib/api/sites", () => ({ updateSite, deleteSite, siteDeletionImpact, deploySite: vi.fn() }));
 
 const site = (paymentProviders: Site["paymentProviders"]) =>
-  ({ slug: "tea", name: "Tea", status: "live", themeId: "studio", paymentProviders }) as Site;
+  ({ id: 7, slug: "tea", name: "Tea", status: "live", newOrderEmails: true, themeId: "studio", paymentProviders }) as Site;
 
 beforeEach(() => {
   updateSite.mockImplementation(async (_slug, body) => ({ ...site({ x402: false, stripe: true }), ...body }));
@@ -32,4 +36,48 @@ it("lets agents pay by card until the merchant refuses, and keeps the rails when
 it("does not offer the choice while the store takes no cards", () => {
   render(<SiteControls site={site({ x402: true, stripe: false })} canEdit />);
   expect(screen.queryByText("AI agents can pay by card")).toBeNull();
+});
+
+const nothing = {
+  products: 0,
+  customers: 0,
+  orders: 0,
+  blogPosts: 0,
+  formSubmissions: 0,
+  soldLicenceKeys: 0,
+  renewingMemberships: 0,
+};
+
+it("lets a store stop emailing the merchant about orders", async () => {
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit />);
+  const toggle = screen.getByRole("switch", { name: /New order emails/ });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(toggle);
+  await waitFor(() => expect(updateSite).toHaveBeenCalledWith("tea", { newOrderEmails: false }));
+});
+
+it("says what deleting a website takes with it before anyone can miss it", async () => {
+  siteDeletionImpact.mockResolvedValue({ ...nothing, products: 12, customers: 1, orders: 40, soldLicenceKeys: 3 });
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit />);
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(screen.getByRole("status").textContent).toContain("Counting");
+  expect(await screen.findByText("12 products")).toBeTruthy();
+  expect(screen.getByText("1 customer")).toBeTruthy();
+  expect(screen.getByText("3 licence keys customers have bought")).toBeTruthy();
+  expect(screen.getByRole("dialog").textContent).toContain("no longer be able to open or refund any of its 40 orders");
+  // Nothing about what the store does not have.
+  expect(screen.queryByText(/blog post|form message|membership/)).toBeNull();
+  expect(siteDeletionImpact).toHaveBeenCalledWith(7);
+  expect(deleteSite).not.toHaveBeenCalled();
+
+  deleteSite.mockResolvedValue({ deleted: true, id: 7 });
+  fireEvent.click(screen.getByRole("button", { name: "Delete for good" }));
+  await waitFor(() => expect(deleteSite).toHaveBeenCalledWith("tea"));
+});
+
+it("names the losses in words when they could not be counted", async () => {
+  siteDeletionImpact.mockRejectedValue(new Error("offline"));
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit />);
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(await screen.findByText(/couldn’t count/)).toBeTruthy();
 });

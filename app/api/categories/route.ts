@@ -1,9 +1,10 @@
 import { and, count, desc, eq, ilike, isNull, or, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { badRequest, boolParam, conflict, intParam, notFound, pagination, slugify } from "@/lib/api";
+import { invokeAction } from "@/lib/actions";
+import { badRequest, boolParam, intParam, pagination } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
-import { ownSites, siteScopeForStaff } from "@/lib/tenancy";
-import { categories, db, sites } from "@/lib/db";
+import { siteScopeForStaff } from "@/lib/tenancy";
+import { categories, db, type Category } from "@/lib/db";
 import { serializeCategories, serializeCategoryDetail } from "@/lib/queries";
 import { categoryCreateSchema } from "@/lib/validation";
 
@@ -44,34 +45,9 @@ export const GET = orgHandler(async (req, { session, orgId }) => {
   });
 });
 
-export const POST = orgHandler(async (req, { orgId }) => {
+/** Delegates to `catalog.createCategory` (§22 rule 1). */
+export const POST = orgHandler(async (req, { session }) => {
   const input = categoryCreateSchema.parse(await req.json());
-
-  const [site] = await db.select({ id: sites.id }).from(sites).where(and(eq(sites.id, input.siteId), ownSites(orgId))).limit(1);
-  if (!site) throw notFound("Site");
-
-  if (input.parentId != null) {
-    const [parent] = await db
-      .select({ id: categories.id, siteId: categories.siteId })
-      .from(categories)
-      .where(eq(categories.id, input.parentId))
-      .limit(1);
-    if (!parent) throw notFound("Parent category");
-    if (parent.siteId !== input.siteId)
-      throw badRequest("parent category belongs to a different site");
-  }
-
-  const slug = input.slug ?? slugify(input.name);
-  const [taken] = await db
-    .select({ id: categories.id })
-    .from(categories)
-    .where(and(eq(categories.siteId, input.siteId), eq(categories.slug, slug)))
-    .limit(1);
-  if (taken) throw conflict(`category slug "${slug}" already exists on this site`);
-
-  const [row] = await db
-    .insert(categories)
-    .values({ ...input, slug })
-    .returning();
-  return NextResponse.json(await serializeCategoryDetail(row), { status: 201 });
+  const outcome = await invokeAction<Category>("catalog.createCategory", input, { actor: session.actor });
+  return NextResponse.json(await serializeCategoryDetail(outcome.result!), { status: 201 });
 }, { permission: "catalog.write" });

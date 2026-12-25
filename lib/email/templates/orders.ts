@@ -58,7 +58,7 @@ function lineNote(line: OrderMailLine, t: MailStrings): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-function htmlLines(ctx: OrderMailContext): string {
+export function htmlLines(ctx: OrderMailContext): string {
   const t = mailStrings(ctx.lang);
   return lineTable(
     ctx.lines.map((l) => ({
@@ -71,7 +71,7 @@ function htmlLines(ctx: OrderMailContext): string {
   );
 }
 
-function textLines(ctx: OrderMailContext): string[] {
+export function textLines(ctx: OrderMailContext): string[] {
   const t = mailStrings(ctx.lang);
   return ctx.lines.map((l) => {
     const note = lineNote(l, t);
@@ -87,7 +87,7 @@ function textLines(ctx: OrderMailContext): string[] {
  * explicit zero as a claim, and on a rail with no tax configured that claim
  * would be one we cannot stand behind.
  */
-function htmlTotals(ctx: OrderMailContext): string {
+export function htmlTotals(ctx: OrderMailContext): string {
   const t = mailStrings(ctx.lang);
   const rows = [totalRow(t.subtotal, money(ctx.subtotalMinor, ctx.currency, ctx.lang))];
   if (ctx.discountMinor > 0) {
@@ -99,7 +99,7 @@ function htmlTotals(ctx: OrderMailContext): string {
   return totalsTable(rows);
 }
 
-function textTotals(ctx: OrderMailContext): string[] {
+export function textTotals(ctx: OrderMailContext): string[] {
   const t = mailStrings(ctx.lang);
   const out = [`  ${t.subtotal}: ${money(ctx.subtotalMinor, ctx.currency, ctx.lang)}`];
   if (ctx.discountMinor > 0) out.push(`  ${t.discount}: -${money(ctx.discountMinor, ctx.currency, ctx.lang)}`);

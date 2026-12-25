@@ -120,6 +120,8 @@ export const siteCreateSchema = z.object({
    * their customers, so it is theirs to switch on (§24).
    */
   abandonedCartEmails: z.boolean().optional(),
+  /** Markii's own email to the merchant about each new order. On by default (D66). */
+  newOrderEmails: z.boolean().optional(),
   googleSiteVerification: z.string().max(200).nullish(),
 });
 

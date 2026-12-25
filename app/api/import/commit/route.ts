@@ -19,8 +19,9 @@ import { importCommitSchema } from "@/lib/validation";
  * **Variants go through the registry.** A staged item carrying `options` and
  * `variants` gets them from one `catalog.setProductOptions` invocation, as the
  * person committing — audited, permission-checked, standing-checked. The
- * product row itself is still a direct insert, as `POST /api/products` is:
- * product creation has never been a registry action.
+ * product rows themselves are direct inserts rather than one
+ * `catalog.createProduct` each, which would put up to 1,000 rows in the audit
+ * log for one import.
  *
  * **Photos are copied into the org's own storage** once the products exist, so
  * the merchant can close the store they came from. Copying comes second on

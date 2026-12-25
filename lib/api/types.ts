@@ -69,6 +69,8 @@ export type Site = {
   googleSiteVerification: string | null;
   /** Recovery mail for abandoned carts (§24). Opt-in; false by default. */
   abandonedCartEmails: boolean;
+  /** Email the organization's billing address about each new order. On by default. */
+  newOrderEmails: boolean;
   /**
    * The language the store's products and pages are written in, served
    * unprefixed (migration 0057). Set with `translations.setLanguages`

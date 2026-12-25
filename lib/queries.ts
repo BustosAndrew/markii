@@ -12,6 +12,7 @@ import {
   products,
   sites,
   type Category,
+  type DbHandle,
   type Order,
   type Product,
   type Site,
@@ -553,11 +554,16 @@ export function orderListFilters(
 
 // ---------- slug helpers ----------
 
-/** Returns `base`, or `base-2`, `base-3`, … — first slug free on the site. */
-export async function uniqueProductSlug(siteId: number, base: string): Promise<string> {
+/**
+ * Returns `base`, or `base-2`, `base-3`, … — first slug free on the site.
+ *
+ * Pass the transaction when writing several in one: without it, a slug the
+ * transaction just took still looks free.
+ */
+export async function uniqueProductSlug(siteId: number, base: string, handle: DbHandle = db): Promise<string> {
   const taken = new Set(
     (
-      await db
+      await handle
         .select({ slug: products.slug })
         .from(products)
         .where(and(eq(products.siteId, siteId), sql`${products.slug} like ${base + "%"}`))
@@ -567,10 +573,10 @@ export async function uniqueProductSlug(siteId: number, base: string): Promise<s
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 }
 
-export async function uniqueCategorySlug(siteId: number, base: string): Promise<string> {
+export async function uniqueCategorySlug(siteId: number, base: string, handle: DbHandle = db): Promise<string> {
   const taken = new Set(
     (
-      await db
+      await handle
         .select({ slug: categories.slug })
         .from(categories)
         .where(and(eq(categories.siteId, siteId), sql`${categories.slug} like ${base + "%"}`))
@@ -614,11 +620,12 @@ export async function assertTiersOnSite(
   orgId: OrgId,
   siteId: number,
   tierIds: (number | null | undefined)[],
+  handle: DbHandle = db,
 ) {
   const wanted = [...new Set(tierIds.filter((id): id is number => id != null))];
   if (wanted.length === 0) return;
 
-  const rows = await db
+  const rows = await handle
     .select({ id: membershipTiers.id, siteId: membershipTiers.siteId })
     .from(membershipTiers)
     .where(

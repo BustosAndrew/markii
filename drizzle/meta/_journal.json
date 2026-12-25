@@ -463,6 +463,13 @@
       "when": 1798112493604,
       "tag": "0065_blob_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798191283008,
+      "tag": "0066_new_order_emails",
+      "breakpoints": true
     }
   ]
 }

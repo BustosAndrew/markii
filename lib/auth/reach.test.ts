@@ -58,6 +58,7 @@ describe("reach", () => {
     const elsewhere = allActions()
       .filter((a) => !orgModules.test(a.id) && a.orgWide)
       .map((a) => a.id);
-    expect(elsewhere).toEqual([]);
+    // The organization itself, and opening a store its members may not all reach.
+    expect(elsewhere.sort()).toEqual(["org.updateProfile", "sites.create"]);
   });
 });

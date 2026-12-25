@@ -886,7 +886,7 @@ export function ProductForm({
           <ConfirmDialog
             open={deleteOpen}
             title="Delete this product?"
-            description="It will also be removed from suggested products and add-ons elsewhere."
+            description="It is gone for good, and removed from suggested products and add-ons elsewhere. Past orders keep their record of it. To stop selling it and keep it, turn it off instead."
             confirmLabel="Delete"
             danger
             busy={busy}

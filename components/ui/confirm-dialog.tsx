@@ -13,6 +13,7 @@ export function ConfirmDialog({
   busy,
   onConfirm,
   onClose,
+  children,
 }: {
   open: boolean;
   title: string;
@@ -22,6 +23,8 @@ export function ConfirmDialog({
   busy?: boolean;
   onConfirm: () => void;
   onClose: () => void;
+  /** Detail under the description: what exactly is affected. */
+  children?: React.ReactNode;
 }) {
   const titleId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -74,6 +77,7 @@ export function ConfirmDialog({
               {title}
             </h2>
             <p className="mt-1.5 text-sm leading-6 text-muted">{description}</p>
+            {children}
           </div>
         </div>
         <div className="mt-6 flex justify-end gap-2">

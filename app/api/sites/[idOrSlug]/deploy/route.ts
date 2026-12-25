@@ -1,13 +1,13 @@
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { invokeAction } from "@/lib/actions";
+import type { HostOutcome } from "@/lib/actions/definitions/sites";
 import { orgHandler } from "@/lib/auth/handler";
-import { assertGrowthAllowed } from "@/lib/billing/standing-guard";
-import { db, sites } from "@/lib/db";
-import { attachTenantHost, isPlatformConfigured } from "@/lib/domains/platform";
+import type { Site } from "@/lib/db";
 import { resolveSite, storefrontUrl } from "@/lib/queries";
 
 /**
- * `POST /api/sites/:idOrSlug/deploy` (§2) — publish a storefront.
+ * `POST /api/sites/:idOrSlug/deploy` (§2) — publish a storefront, by delegating
+ * to `sites.publish` (§22 rule 1).
  *
  * **Publishing is also when the storefront's own hostname is attached to the
  * hosting platform.** `{slug}.{ROOT_DOMAIN}` resolves through a wildcard DNS
@@ -19,37 +19,20 @@ import { resolveSite, storefrontUrl } from "@/lib/queries";
  * reachable, and every registration spends one of the project's domain slots.
  */
 export const POST = orgHandler(
-  async (_req, { params, orgId }) => {
+  async (_req, { params, orgId, session }) => {
     const { idOrSlug } = await params;
     const site = await resolveSite(idOrSlug, orgId);
-    /** The growth rung of dunning (D10) — see the sibling check on `PATCH`. */
-    if (site.status !== "live") await assertGrowthAllowed(orgId, "publishing a storefront");
-    const [row] = await db
-      .update(sites)
-      .set({ status: "live", updatedAt: new Date() })
-      .where(eq(sites.id, site.id))
-      .returning();
-
-    /**
-     * Attempted after the status write, and its outcome is **reported rather
-     * than swallowed**. The store really is published either way, so failing
-     * the request would be a lie in the other direction — but returning a
-     * `storefrontUrl` while silently knowing it does not answer is exactly the
-     * fabricated-success this codebase refuses. `hostAttached: false` is what
-     * lets a screen say "published, not reachable yet" instead of guessing.
-     */
-    const attach = await attachTenantHost(row.slug);
-
+    const outcome = await invokeAction<{ site: Site; host: HostOutcome }>(
+      "sites.publish",
+      { siteId: site.id },
+      { actor: session.actor },
+    );
+    const { site: row, host } = outcome.result!;
     return NextResponse.json({
       status: row.status,
       storefrontUrl: storefrontUrl(row),
-      hostAttached: attach.ok,
-      hostProblem: attach.ok
-        ? null
-        : isPlatformConfigured()
-          ? attach.message
-          : "Markii has not finished connecting its hosting platform, so this address is not " +
-            "reachable yet. Nothing for you to do.",
+      hostAttached: host.hostAttached,
+      hostProblem: host.hostProblem,
     });
   },
   // Publishing a storefront is a write, and not one a viewer or analyst should make.

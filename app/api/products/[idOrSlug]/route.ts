@@ -1,9 +1,8 @@
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { invokeAction } from "@/lib/actions";
 import { intParam } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
-import { db, products, type Product } from "@/lib/db";
+import type { Product } from "@/lib/db";
 import { resolveProduct, serializeProductDetail } from "@/lib/queries";
 import { productUpdateSchema } from "@/lib/validation";
 
@@ -37,25 +36,18 @@ export const PATCH = orgHandler(async (req, { params, orgId, session }) => {
   return NextResponse.json(await serializeProductDetail(outcome.result!));
 }, { permission: "catalog.write" });
 
-export const DELETE = orgHandler(async (req, { params, orgId }) => {
+/**
+ * Delegates to `catalog.deleteProduct`. Refuses (`409`, `details.reason:
+ * "licence_keys_sold"`) a product whose keys customers have bought (D65).
+ */
+export const DELETE = orgHandler(async (req, { params, orgId, session }) => {
   const { idOrSlug } = await params;
   const sp = new URL(req.url).searchParams;
   const product = await resolveProduct(idOrSlug, orgId, intParam(sp, "siteId"));
-
-  // scrub references from sibling products' suggestions and add-ons
-  const siblings = await db.select().from(products).where(eq(products.siteId, product.siteId));
-  for (const s of siblings) {
-    if (s.id === product.id) continue;
-    const suggested = s.suggestedProductIds.filter((id) => id !== product.id);
-    const addOns = s.addOns.filter((a) => a.productId !== product.id);
-    if (suggested.length !== s.suggestedProductIds.length || addOns.length !== s.addOns.length) {
-      await db
-        .update(products)
-        .set({ suggestedProductIds: suggested, addOns, updatedAt: new Date() })
-        .where(eq(products.id, s.id));
-    }
-  }
-
-  await db.delete(products).where(eq(products.id, product.id));
-  return NextResponse.json({ deleted: true, id: product.id });
+  const outcome = await invokeAction<{ deleted: boolean; id: number }>(
+    "catalog.deleteProduct",
+    { productId: product.id },
+    { actor: session.actor },
+  );
+  return NextResponse.json(outcome.result);
 }, { permission: "catalog.write" });

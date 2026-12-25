@@ -1,10 +1,10 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, count, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
-import { badRequest, conflict, notFound } from "../../api";
-import { categories, products, productOptions, sites, variants } from "../../db";
-import { assertTiersOnSite, uniqueProductSlug } from "../../queries";
+import { ApiError, badRequest, conflict, notFound, slugify } from "../../api";
+import { categories, licenceKeys, products, productOptions, sites, variants, type Category, type Product } from "../../db";
+import { assertTiersOnSite, uniqueCategorySlug, uniqueProductSlug } from "../../queries";
 import { ownSites, siteScope } from "../../tenancy";
-import { productUpdateSchema } from "../../validation";
+import { categoryCreateSchema, categoryUpdateSchema, productCreateSchema, productUpdateSchema } from "../../validation";
 import { stockNeverCounted } from "../../commerce/live-stock";
 import { optionKey, planMatrix, type OptionSpec } from "../../commerce/variants";
 import { movedPathDiffs, redirectMovedPath } from "../../storefront/redirect-moves";
@@ -346,7 +346,7 @@ export const updateProduct = defineAction({
     await assertTiersOnSite(orgId, targetSiteId, [
       input.requiresTierId !== undefined ? input.requiresTierId : product.requiresTierId,
       input.grantsTierId !== undefined ? input.grantsTierId : product.grantsTierId,
-    ]);
+    ], ctx.db);
 
     /** Becoming a membership stops a count nobody ever set (D61). In the diff, so an undo turns it back on. */
     const becomesMembership = input.grantsTierId != null && product.grantsTierId == null;
@@ -367,7 +367,7 @@ export const updateProduct = defineAction({
         .limit(1);
       if (taken) throw conflict(`product slug "${slug}" already exists on this site`);
     } else if (siteChanged) {
-      slug = await uniqueProductSlug(targetSiteId, product.slug);
+      slug = await uniqueProductSlug(targetSiteId, product.slug, ctx.db);
     }
 
     const next: Record<string, unknown> = {
@@ -416,5 +416,501 @@ export const updateProduct = defineAction({
       for (const d of movedPathDiffs(moved)) ctx.recordDiff(d);
     }
     return row;
+  },
+});
+
+/** The audit row keeps which row it was, not a second copy of a whole product. */
+const rowForAudit = (row: { id: number; siteId: number; slug: string }) => ({
+  id: row.id,
+  siteId: row.siteId,
+  slug: row.slug,
+});
+
+async function assertOwnSite(ctx: ActionContext, siteId: number, what: string): Promise<void> {
+  const [site] = await ctx.db
+    .select({ id: sites.id })
+    .from(sites)
+    .where(and(eq(sites.id, siteId), ownSites(ctx.actor.orgId!)))
+    .limit(1);
+  if (!site) throw notFound(what);
+}
+
+async function categoryInScope(ctx: ActionContext, categoryId: number, what = "Category"): Promise<Category> {
+  if (!ctx.actor.orgId) throw notFound(what);
+  const [row] = await ctx.db
+    .select()
+    .from(categories)
+    .where(and(eq(categories.id, categoryId), siteScope(ctx.actor.orgId, categories.siteId)))
+    .limit(1);
+  if (!row) throw notFound(what);
+  return row;
+}
+
+export const createProduct = defineAction({
+  id: "catalog.createProduct",
+  description:
+    "Add a product to a store. priceCents is in minor units of its currency. Without a slug, one is made from " +
+    "the name. Give it options and variants afterwards with catalog.setProductOptions.",
+  input: productCreateSchema,
+  permission: "catalog.write",
+  riskTier: "low",
+  /** It may have been sold by the time anyone presses undo. Delete it, or turn it off. */
+  undoable: false,
+  redactResult: rowForAudit,
+  async run(input, ctx) {
+    const orgId = ctx.actor.orgId;
+    if (!orgId) throw notFound("Site");
+    await assertOwnSite(ctx, input.siteId, "Site");
+    if (input.categoryId != null) {
+      const category = await categoryInScope(ctx, input.categoryId);
+      if (category.siteId !== input.siteId) throw conflict("category belongs to a different site");
+    }
+    // Cross-tenant guard: the FK proves a tier exists, not that it is yours.
+    await assertTiersOnSite(orgId, input.siteId, [input.requiresTierId, input.grantsTierId], ctx.db);
+
+    const slug = input.slug ?? slugify(input.name);
+    const [taken] = await ctx.db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.siteId, input.siteId), eq(products.slug, slug)))
+      .limit(1);
+    if (taken) throw conflict(`product slug "${slug}" already exists on this site`);
+
+    const [row] = await ctx.db
+      .insert(products)
+      .values({
+        ...input,
+        slug,
+        // A membership has nothing to run out of, unless the merchant gave it a number (D61).
+        trackStock: input.trackStock ?? !(input.grantsTierId != null && !input.stock),
+      })
+      .returning();
+    ctx.recordDiff({
+      entity: "product",
+      entityId: String(row.id),
+      path: "created",
+      before: null,
+      after: { siteId: row.siteId, name: row.name, slug: row.slug, priceCents: row.priceCents, currency: row.currency },
+    });
+    return row;
+  },
+});
+
+export const duplicateProduct = defineAction({
+  id: "catalog.duplicateProduct",
+  description:
+    "Copy a product, within its store or to another of the organization's stores. The copy gets its own slug and " +
+    "no SKU. Variants, memberships and digital files are not copied.",
+  input: z.object({
+    productId: z.number().int().positive(),
+    /** The store to copy it to. Left out, its own. */
+    siteId: z.number().int().positive().optional(),
+    categoryId: z.number().int().positive().nullish(),
+  }),
+  permission: "catalog.write",
+  riskTier: "low",
+  undoable: false,
+  redactResult: rowForAudit,
+  async run(input, ctx) {
+    const product = await ownedProduct(ctx, input.productId);
+    const targetSiteId = input.siteId ?? product.siteId;
+    const sameSite = targetSiteId === product.siteId;
+    if (!sameSite) await assertOwnSite(ctx, targetSiteId, "Target site");
+
+    const categoryId =
+      input.categoryId !== undefined ? input.categoryId : sameSite ? product.categoryId : null;
+    if (categoryId != null) {
+      const category = await categoryInScope(ctx, categoryId);
+      if (category.siteId !== targetSiteId) throw badRequest("category belongs to a different site");
+    }
+
+    const [copy] = await ctx.db
+      .insert(products)
+      .values({
+        ...copiedFields(product),
+        siteId: targetSiteId,
+        categoryId,
+        slug: await uniqueProductSlug(targetSiteId, sameSite ? `${product.slug}-copy` : product.slug, ctx.db),
+        suggestedProductIds: sameSite ? product.suggestedProductIds : [],
+        addOns: sameSite ? product.addOns : [],
+      })
+      .returning();
+    ctx.recordDiff({
+      entity: "product",
+      entityId: String(copy.id),
+      path: "created",
+      before: null,
+      after: { siteId: copy.siteId, name: copy.name, slug: copy.slug, copiedFrom: product.id },
+    });
+    return copy;
+  },
+});
+
+/** What a copy of a product takes with it, whichever store it lands in. */
+function copiedFields(product: Product) {
+  return {
+    name: product.name,
+    description: product.description,
+    priceCents: product.priceCents,
+    currency: product.currency,
+    sku: null, // SKUs identify one sellable item; copies get their own
+    stock: product.stock,
+    images: product.images,
+    enabled: product.enabled,
+    taxable: product.taxable,
+    trackStock: product.trackStock,
+    showStock: product.showStock,
+  };
+}
+
+export const deleteProduct = defineAction({
+  id: "catalog.deleteProduct",
+  description:
+    "Delete a product for good, with its variants, stock history and unsold licence keys, and remove it from " +
+    "other products' suggestions and add-ons. Past orders keep their own copy of what was bought. Refused once " +
+    "it has sold a licence key, because the buyer's key would go too: turn it off with catalog.updateProduct " +
+    "(enabled: false) instead.",
+  input: z.object({ productId: z.number().int().positive() }),
+  permission: "catalog.write",
+  /** `medium`, not `high`: catalogue-syncing integrations delete with a token (see `catalog.updateProduct`). */
+  riskTier: "medium",
+  undoable: false,
+  async run(input, ctx) {
+    const product = await ownedProduct(ctx, input.productId);
+
+    /**
+     * A sold key is the thing the customer bought, and the delete would take
+     * it (D65). Locked, so a sale claiming one right now is waited for and
+     * counted rather than missed.
+     */
+    const keys = await ctx.db
+      .select({ assignedAt: licenceKeys.assignedAt })
+      .from(licenceKeys)
+      .where(eq(licenceKeys.productId, product.id))
+      .for("update");
+    const soldKeys = keys.filter((k) => k.assignedAt !== null).length;
+    if (soldKeys > 0) {
+      throw new ApiError(
+        "CONFLICT",
+        409,
+        `${soldKeys === 1 ? "A customer has" : "Customers have"} bought ${soldKeys} licence ${
+          soldKeys === 1 ? "key" : "keys"
+        } for this product, and deleting it would delete ${soldKeys === 1 ? "that key" : "those keys"} too. ` +
+          "Turn the product off instead: it leaves your store and the keys are kept.",
+        { reason: "licence_keys_sold", soldKeys },
+      );
+    }
+
+    // Scrub references from sibling products' suggestions and add-ons.
+    const siblings = await ctx.db
+      .select()
+      .from(products)
+      .where(and(eq(products.siteId, product.siteId), ne(products.id, product.id)));
+    for (const s of siblings) {
+      const suggestedProductIds = s.suggestedProductIds.filter((id) => id !== product.id);
+      const addOns = s.addOns.filter((a) => a.productId !== product.id);
+      if (suggestedProductIds.length === s.suggestedProductIds.length && addOns.length === s.addOns.length) continue;
+      await ctx.db
+        .update(products)
+        .set({ suggestedProductIds, addOns, updatedAt: new Date() })
+        .where(eq(products.id, s.id));
+      if (addOns.length !== s.addOns.length) {
+        ctx.recordDiff({ entity: "product", entityId: String(s.id), path: "addOns", before: s.addOns, after: addOns });
+      }
+      if (suggestedProductIds.length !== s.suggestedProductIds.length) {
+        ctx.recordDiff({
+          entity: "product",
+          entityId: String(s.id),
+          path: "suggestedProductIds",
+          before: s.suggestedProductIds,
+          after: suggestedProductIds,
+        });
+      }
+    }
+
+    await ctx.db.delete(products).where(eq(products.id, product.id));
+    ctx.recordDiff({
+      entity: "product",
+      entityId: String(product.id),
+      path: "deleted",
+      before: {
+        siteId: product.siteId,
+        name: product.name,
+        slug: product.slug,
+        sku: product.sku,
+        priceCents: product.priceCents,
+        currency: product.currency,
+        unsoldLicenceKeys: keys.length,
+      },
+      after: null,
+    });
+    return { deleted: true, id: product.id };
+  },
+});
+
+// ---------- categories ----------
+
+/** The category plus all its descendants (site-scoped tree walk). */
+async function subtree(ctx: ActionContext, category: Category): Promise<Category[]> {
+  const all = await ctx.db.select().from(categories).where(eq(categories.siteId, category.siteId));
+  const byParent = new Map<number, Category[]>();
+  for (const c of all) {
+    if (c.parentId != null) byParent.set(c.parentId, [...(byParent.get(c.parentId) ?? []), c]);
+  }
+  const result: Category[] = [];
+  const queue = [category];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    result.push(cur);
+    queue.push(...(byParent.get(cur.id) ?? []));
+  }
+  return result;
+}
+
+async function assertCategorySlugFree(ctx: ActionContext, siteId: number, slug: string, exceptId?: number) {
+  const [taken] = await ctx.db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(
+      and(
+        eq(categories.siteId, siteId),
+        eq(categories.slug, slug),
+        exceptId === undefined ? undefined : ne(categories.id, exceptId),
+      ),
+    )
+    .limit(1);
+  if (taken) throw conflict(`category slug "${slug}" already exists on this site`);
+}
+
+export const createCategory = defineAction({
+  id: "catalog.createCategory",
+  description:
+    "Add a category to a store. parentId is another category of the same store, for a subcategory. Without a " +
+    "slug, one is made from the name.",
+  input: categoryCreateSchema,
+  permission: "catalog.write",
+  riskTier: "low",
+  undoable: true,
+  /** Deleting one keeps its products, so taking it back loses nothing but the category. */
+  inverse(recorded) {
+    const id = Number(recorded.diff.find((d) => d.path === "created")?.entityId);
+    return id ? { actionId: "catalog.deleteCategory", input: { categoryId: id }, conflictCheck: "none" } : null;
+  },
+  redactResult: rowForAudit,
+  async run(input, ctx) {
+    if (!ctx.actor.orgId) throw notFound("Site");
+    await assertOwnSite(ctx, input.siteId, "Site");
+    if (input.parentId != null) {
+      const parent = await categoryInScope(ctx, input.parentId, "Parent category");
+      if (parent.siteId !== input.siteId) throw badRequest("parent category belongs to a different site");
+    }
+    const slug = input.slug ?? slugify(input.name);
+    await assertCategorySlugFree(ctx, input.siteId, slug);
+
+    const [row] = await ctx.db.insert(categories).values({ ...input, slug }).returning();
+    ctx.recordDiff({
+      entity: "category",
+      entityId: String(row.id),
+      path: "created",
+      before: null,
+      after: { siteId: row.siteId, name: row.name, slug: row.slug, parentId: row.parentId },
+    });
+    return row;
+  },
+});
+
+export const updateCategory = defineAction({
+  id: "catalog.updateCategory",
+  description:
+    "Change a category's name, slug, description, image, parent or whether it is shown. Only the fields supplied " +
+    "change. parentId is another category of the same store, or null for the top level. Passing siteId moves the " +
+    "category to another of the organization's stores, with its subcategories and all their products.",
+  input: categoryUpdateSchema.extend({ categoryId: z.number().int().positive() }),
+  permission: "catalog.write",
+  /** `medium` for the move, which can carry a whole branch of the catalogue to another store. */
+  riskTier: "medium",
+  undoable: true,
+  inverse: patchInverse({
+    actionId: "catalog.updateCategory",
+    idField: "categoryId",
+    // What came along may have been given a new slug on arrival, which a move back would not restore.
+    map: { movedWith: () => null },
+  }),
+  redactResult: rowForAudit,
+  async run({ categoryId, ...input }, ctx) {
+    const category = await categoryInScope(ctx, categoryId);
+    const targetSiteId = input.siteId ?? category.siteId;
+    const siteChanged = targetSiteId !== category.siteId;
+    // Org-scoped: without it this moves the category, and every product in its
+    // subtree, into another tenant's store. Same rule as catalog.updateProduct.
+    if (siteChanged) await assertOwnSite(ctx, targetSiteId, "Target site");
+
+    // Parent validation: must exist, same site, and not create a cycle.
+    if (input.parentId != null) {
+      if (input.parentId === category.id) throw badRequest("a category cannot be its own parent");
+      const parent = await categoryInScope(ctx, input.parentId, "Parent category");
+      if (parent.siteId !== targetSiteId) throw badRequest("parent category belongs to a different site");
+      if ((await subtree(ctx, category)).some((d) => d.id === input.parentId)) {
+        throw badRequest("cannot move a category under one of its own subcategories");
+      }
+    }
+    if (input.slug && (input.slug !== category.slug || siteChanged)) {
+      await assertCategorySlugFree(ctx, targetSiteId, input.slug, category.id);
+    }
+
+    const next: Record<string, unknown> = {
+      ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)),
+      siteId: targetSiteId,
+    };
+
+    // Cross-site move: bring the whole subtree and its products along.
+    if (siteChanged) {
+      if (!input.slug) next.slug = await uniqueCategorySlug(targetSiteId, category.slug, ctx.db);
+      // Moving detaches from the old parent unless a new one was given.
+      if (input.parentId === undefined) next.parentId = null;
+
+      const branch = await subtree(ctx, category);
+      // First, so a subcategory cannot be handed the slug this one just took.
+      await ctx.db
+        .update(categories)
+        .set({ siteId: targetSiteId, slug: next.slug as string })
+        .where(eq(categories.id, category.id));
+      for (const c of branch) {
+        if (c.id === category.id) continue;
+        await ctx.db
+          .update(categories)
+          .set({ siteId: targetSiteId, slug: await uniqueCategorySlug(targetSiteId, c.slug, ctx.db), updatedAt: new Date() })
+          .where(eq(categories.id, c.id));
+      }
+      const movedProducts = await ctx.db
+        .select({ id: products.id, slug: products.slug })
+        .from(products)
+        .where(inArray(products.categoryId, branch.map((c) => c.id)));
+      for (const p of movedProducts) {
+        await ctx.db
+          .update(products)
+          .set({ siteId: targetSiteId, slug: await uniqueProductSlug(targetSiteId, p.slug, ctx.db), updatedAt: new Date() })
+          .where(eq(products.id, p.id));
+      }
+      if (branch.length > 1 || movedProducts.length > 0) {
+        ctx.recordDiff({
+          entity: "category",
+          entityId: String(category.id),
+          path: "movedWith",
+          before: null,
+          after: { subcategories: branch.length - 1, products: movedProducts.length },
+        });
+      }
+    }
+
+    const current = category as Record<string, unknown>;
+    const changed = Object.entries(next).filter(([key, after]) => !sameValue(current[key], after));
+    // A form that saves every field is answered with the category, unchanged.
+    if (changed.length === 0) return category;
+    for (const [path, after] of changed) {
+      ctx.recordDiff({
+        entity: "category",
+        entityId: String(category.id),
+        path,
+        before: current[path] ?? null,
+        after: after ?? null,
+      });
+    }
+    const [row] = await ctx.db
+      .update(categories)
+      .set({ ...Object.fromEntries(changed), updatedAt: new Date() })
+      .where(eq(categories.id, category.id))
+      .returning();
+    return row;
+  },
+});
+
+export const deleteCategory = defineAction({
+  id: "catalog.deleteCategory",
+  description:
+    "Delete a category. Its products are kept, without a category, and its subcategories move to the top level.",
+  input: z.object({ categoryId: z.number().int().positive() }),
+  permission: "catalog.write",
+  riskTier: "medium",
+  undoable: false,
+  async run(input, ctx) {
+    const category = await categoryInScope(ctx, input.categoryId);
+    const [[inIt], [under]] = [
+      await ctx.db.select({ n: count() }).from(products).where(eq(products.categoryId, category.id)),
+      await ctx.db.select({ n: count() }).from(categories).where(eq(categories.parentId, category.id)),
+    ];
+    // FK rules: products.categoryId → null, children.parentId → null (promoted).
+    await ctx.db.delete(categories).where(eq(categories.id, category.id));
+    ctx.recordDiff({
+      entity: "category",
+      entityId: String(category.id),
+      path: "deleted",
+      before: {
+        siteId: category.siteId,
+        name: category.name,
+        slug: category.slug,
+        parentId: category.parentId,
+        products: inIt.n,
+        subcategories: under.n,
+      },
+      after: null,
+    });
+    return { deleted: true, id: category.id };
+  },
+});
+
+export const duplicateCategory = defineAction({
+  id: "catalog.duplicateCategory",
+  description:
+    "Copy a category, within its store or to another of the organization's stores, with copies of its products " +
+    "unless includeProducts is false. Subcategories and variants are not copied.",
+  input: z.object({
+    categoryId: z.number().int().positive(),
+    /** The store to copy it to. Left out, its own. */
+    siteId: z.number().int().positive().optional(),
+    includeProducts: z.boolean().default(true),
+  }),
+  permission: "catalog.write",
+  riskTier: "medium",
+  undoable: false,
+  redactResult: rowForAudit,
+  async run(input, ctx) {
+    const category = await categoryInScope(ctx, input.categoryId);
+    const targetSiteId = input.siteId ?? category.siteId;
+    const sameSite = targetSiteId === category.siteId;
+    if (!sameSite) await assertOwnSite(ctx, targetSiteId, "Target site");
+
+    const [copy] = await ctx.db
+      .insert(categories)
+      .values({
+        siteId: targetSiteId,
+        parentId: sameSite ? category.parentId : null,
+        name: category.name,
+        slug: await uniqueCategorySlug(targetSiteId, sameSite ? `${category.slug}-copy` : category.slug, ctx.db),
+        description: category.description,
+        imageUrl: category.imageUrl,
+        enabled: category.enabled,
+      })
+      .returning();
+
+    const originals = input.includeProducts
+      ? await ctx.db.select().from(products).where(eq(products.categoryId, category.id))
+      : [];
+    for (const p of originals) {
+      await ctx.db.insert(products).values({
+        ...copiedFields(p),
+        siteId: targetSiteId,
+        categoryId: copy.id,
+        slug: await uniqueProductSlug(targetSiteId, sameSite ? `${p.slug}-copy` : p.slug, ctx.db),
+      });
+    }
+    ctx.recordDiff({
+      entity: "category",
+      entityId: String(copy.id),
+      path: "created",
+      before: null,
+      after: { siteId: copy.siteId, name: copy.name, slug: copy.slug, copiedFrom: category.id, products: originals.length },
+    });
+    return copy;
   },
 });

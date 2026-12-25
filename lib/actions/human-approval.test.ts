@@ -60,6 +60,7 @@ describe("the high-tier actions this gate protects", () => {
       .map((d) => d.id);
 
     expect(high).toContain("customers.delete");
+    expect(high).toContain("sites.delete");
     expect(high).toContain("orders.refund");
     expect(high).toContain("payments.connectRail");
     expect(high).toContain("billing.invoiceAssessments");
