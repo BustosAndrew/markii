@@ -309,7 +309,7 @@ export async function permitUpload(input: {
 }
 
 export type FileInfoResult =
-  | { ok: true; bytes: number; contentType: string }
+  | { ok: true; bytes: number; contentType: string; uploadedAt: Date }
   | StorageUnavailable
   | { ok: false; code: "not_found" | "lookup_failed"; message: string };
 
@@ -319,7 +319,7 @@ export async function fileInfo(bucket: Bucket, path: string): Promise<FileInfoRe
   if (!auth) return unavailable();
   try {
     const found = await head(path, { ...auth, ...control() });
-    return { ok: true, bytes: found.size, contentType: found.contentType };
+    return { ok: true, bytes: found.size, contentType: found.contentType, uploadedAt: found.uploadedAt };
   } catch (err) {
     return { ok: false, code: err instanceof BlobNotFoundError ? "not_found" : "lookup_failed", message: messageOf(err) };
   }
@@ -330,6 +330,25 @@ export async function deleteFile(bucket: Bucket, path: string): Promise<void> {
   const auth = credentials(bucket);
   if (!auth) return;
   await del(path, { ...auth, ...control() });
+}
+
+/** Removes several files at once, 1,000 at most. Missing ones are not an error. */
+export async function deleteFiles(bucket: Bucket, paths: string[]): Promise<void> {
+  const auth = credentials(bucket);
+  if (auth && paths.length > 0) await del(paths, { ...auth, abortSignal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS) });
+}
+
+export type StoredFile = { path: string; bytes: number; uploadedAt: Date };
+
+/** One page of what is stored, of everything or of one folder. No `cursor` in the answer means that was the last. */
+export async function listFiles(bucket: Bucket, input: { folder?: string; cursor?: string }): Promise<{ files: StoredFile[]; cursor?: string }> {
+  const auth = credentials(bucket);
+  if (!auth) return { files: [] };
+  const page = await list({ ...auth, ...control(), prefix: input.folder, limit: 1000, cursor: input.cursor });
+  return {
+    files: page.blobs.map((b) => ({ path: b.pathname, bytes: b.size, uploadedAt: b.uploadedAt })),
+    cursor: page.hasMore ? page.cursor : undefined,
+  };
 }
 
 /**
@@ -347,11 +366,11 @@ export async function deleteFolder(bucket: Bucket, folder: string, keep?: string
   try {
     let cursor: string | undefined;
     do {
-      const page = await list({ ...auth, ...control(), prefix: folder, limit: 1000, cursor });
-      const paths = page.blobs.map((b) => b.pathname).filter((path) => path.startsWith(folder) && !(keep && path.startsWith(keep)));
-      if (paths.length > 0) await del(paths, { ...auth, abortSignal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS) });
+      const page = await listFiles(bucket, { folder, cursor });
+      const paths = page.files.map((f) => f.path).filter((path) => path.startsWith(folder) && !(keep && path.startsWith(keep)));
+      await deleteFiles(bucket, paths);
       deleted += paths.length;
-      cursor = page.hasMore ? page.cursor : undefined;
+      cursor = page.cursor;
     } while (cursor);
     return { ok: true, deleted };
   } catch (err) {

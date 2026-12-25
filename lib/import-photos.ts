@@ -66,11 +66,11 @@ async function copyPhoto(url: string, orgId: string): Promise<PhotoCopy> {
     const type = sniffType(bytes);
     if (!type) return { ok: false, reason: "it is not a PNG, JPG or WebP image" };
 
-    /** The path is the content, so the same photo on two products is stored once. */
+    /** The path is the content, so the same photo on two products is stored once. Written again rather than skipped: that dates it today, so the nightly cleanup leaves it alone. */
     const hash = createHash("sha256").update(bytes).digest("hex");
     const path = `${orgId}/product-photos/${hash}.${ASSET_TYPES[type]}`;
-    const put = await uploadFile({ bucket: PUBLIC_BUCKET, path, body: Buffer.from(bytes), contentType: type });
-    const stored = put.ok || put.code === "already_exists" ? publicMediaUrl(path) : null;
+    const put = await uploadFile({ bucket: PUBLIC_BUCKET, path, body: Buffer.from(bytes), contentType: type, upsert: true });
+    const stored = put.ok ? publicMediaUrl(path) : null;
     return stored ? { ok: true, url: stored } : { ok: false, reason: "it could not be stored" };
   } catch {
     // The download stalled or broke off part-way.

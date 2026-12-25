@@ -18,6 +18,10 @@
       "schedule": "0 4 * * *"
     },
     {
+      "path": "/api/cron/storage-cleanup",
+      "schedule": "0 5 * * *"
+    },
+    {
       "path": "/api/cron/google-sync",
       "schedule": "20 * * * *"
     },

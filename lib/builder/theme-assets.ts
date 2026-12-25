@@ -152,9 +152,10 @@ export async function unbundleImages(
     const url = publicMediaUrl(path);
     if (!url) throw configurationRequired();
     if (opts.store) {
-      const put = await uploadFile({ bucket: PUBLIC_BUCKET, path, body: data, contentType: asset.contentType });
+      // Written again when it is already there: that dates it today, so the nightly cleanup leaves it alone.
+      const put = await uploadFile({ bucket: PUBLIC_BUCKET, path, body: data, contentType: asset.contentType, upsert: true });
       if (!put.ok && put.code === "configuration_required") throw configurationRequired();
-      if (!put.ok && put.code !== "already_exists") {
+      if (!put.ok) {
         throw new ApiError("UPSTREAM_ERROR", 502, "An image in this theme package could not be stored. Nothing was imported; try again.", {
           reason: put.code,
         });

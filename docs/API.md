@@ -2075,7 +2075,7 @@ Never return an invitation as "delivered" unless a mail provider actually accept
 
 ---
 
-### Closing an account — `org.close`, `org.reopen` ✅ LIVE (D70, migration 0067 must be applied first)
+### Closing an account — `org.close`, `org.reopen` ✅ LIVE (D70, migration 0067, applied)
 
 Both are registry actions (`POST /api/actions/…`, no input) and belong to **the owner alone**: any other person, role or
 token gets `403`, a dry run included.
@@ -4181,6 +4181,21 @@ everything in place for the next night, until 60 days after closing, when the da
 the sign-up review address. A suspended account waits. `?orgId=` runs one.
 
 Answers `{ due, erased, waiting, problems[] }`.
+
+### `GET /api/cron/storage-cleanup` — ✅ LIVE (D71)
+
+Daily at `0 5 * * *`. Deletes stored files that nothing uses (`lib/storage/cleanup.ts`):
+
+- **Photos** 30 days after they were stored, when no table mentions them and no change recorded in the last 30 days does.
+  Undoing an older change can therefore bring back an address whose photo is gone.
+- **Theme, Next.js and store exports, and theme files uploaded but not imported**, after 2 days. Their links last a day at most.
+- **Sold files and marketplace themes** no row holds, after 2 days.
+
+A path it does not recognize, or a folder of an organization not in this database, is left alone and counted. If the
+database cannot be read, nothing is deleted. Runs stop after 200 seconds and start again the next night. Mints no actor.
+`?dryRun=1` counts and deletes nothing; `?orgId=` looks at one organization.
+
+Answers `{ ok, stores: [{ bucket, checked, deleted, bytes, unrecognized, finished, problem? }] }`.
 
 ### `GET /api/cron/t12-rollup` — ✅ LIVE (§4.5)
 

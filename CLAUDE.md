@@ -902,6 +902,10 @@ standing `closed`, `403 ACCOUNT_CLOSED`, offline at once, erased after 30 days b
 **A new table must be deleted there or listed in `lib/account/erasure.ts` with a reason to keep it**; a unit test holds it. A new
 outside resource (a domain, a file outside `{orgId}/`, a subscription) needs a step in `releaseOutside`.
 
+**Unused stored files are deleted nightly** (D71, 2026-12-25, `lib/storage/cleanup.ts`): photos after 30 days, exports after 2. **A new
+kind of stored file is added to `kindOf`**, or it is kept for good, and anything stored outside the database's view (a photo
+only a third party links to) is not "in use". A photo's name must be a UUID or SHA-256, which is what the search looks for.
+
 **Team invitations work as of 2026-12-25** (D64, `lib/auth/invitations.ts`, no migration). They had never
 been acceptable: nothing set `userId` on an invited row. **The confirmed email address admits someone,
 never the link.** An invited person who signs up gets no org of their own, so **a session with no
