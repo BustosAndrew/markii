@@ -86,7 +86,7 @@ describe("team invitations", () => {
   it("leaves the whole story in the audit log", async () => {
     const log = await owner.get("/api/org/audit");
     expect(log.status).toBe(200);
-    const ids = log.json.items.map((i: { actionId: string }) => i.actionId);
+    const ids = log.json.items.map((i: { action: string }) => i.action);
     expect(ids).toContain("team.invite");
     expect(ids).toContain("team.acceptInvitation");
   });

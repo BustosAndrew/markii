@@ -194,10 +194,9 @@ describe("MCP protocol conformance", () => {
   }, 60_000);
 
   it("leaves no audit rows behind from a handshake", async () => {
-    const [{ n }] = await sql`select count(*)::int as n from action_invocations
-      where org_id = ${orgId}`;
-    // Nothing above invoked an action: a handshake and some listing only.
-    expect(n).toBe(0);
+    const rows = await sql`select action_id from action_invocations where org_id = ${orgId}`;
+    // Only the setup's own token (D64). Nothing above invoked an action: a handshake and some listing.
+    expect(rows.map((r) => r.action_id)).toEqual(["tokens.create"]);
   }, 60_000);
 
   /**
