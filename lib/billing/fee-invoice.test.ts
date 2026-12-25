@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   assessmentBillable,
+  createFeeInvoiceItem,
   feeLineDescription,
   unattemptedAfterStop,
   type BillableAssessment,
@@ -150,5 +151,48 @@ describe("unattemptedAfterStop", () => {
   /** Nothing left to report is an empty list, never a fabricated entry. */
   it("reports nothing when the failure was the last one", () => {
     expect(unattemptedAfterStop([], "fa_9")).toEqual([]);
+  });
+});
+
+/** The sweep is monthly and Stripe forgets an idempotency key in a day, so the key alone would bill a period twice. */
+describe("createFeeInvoiceItem", () => {
+  const fetchMock = vi.fn();
+  const answer = (body: unknown, status = 200) =>
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status }));
+  const raise = () => createFeeInvoiceItem({ customerId: "cus_1", assessment: base, description: "Fee" });
+  const line = (id: string, assessment: string) => ({ id, metadata: { markii_assessment_id: assessment } });
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("raises the line when no earlier run did", async () => {
+    answer({ data: [line("ii_other", "fa_0")], has_more: false });
+    answer({ id: "ii_new" });
+    expect(await raise()).toEqual({ ok: true, invoiceItemId: "ii_new" });
+    const asked = new URL(fetchMock.mock.calls[0][0]);
+    expect(asked.searchParams.get("customer")).toBe("cus_1");
+    expect(asked.searchParams.get("created[gte]")).toBe(String(base.periodEnd.getTime() / 1000));
+    expect(fetchMock.mock.calls[1][1].method).toBe("POST");
+  });
+
+  it("takes the line an earlier run raised without hearing back, on whichever page it is", async () => {
+    answer({ data: [line("ii_other", "fa_0")], has_more: true });
+    answer({ data: [line("ii_lost", base.id)], has_more: false });
+    expect(await raise()).toEqual({ ok: true, invoiceItemId: "ii_lost" });
+    expect(new URL(fetchMock.mock.calls[1][0]).searchParams.get("starting_after")).toBe("ii_other");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("raises nothing when it cannot find out", async () => {
+    answer({ error: { message: "Down" } }, 503);
+    expect(await raise()).toMatchObject({ ok: false, code: "unavailable", message: "Down" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

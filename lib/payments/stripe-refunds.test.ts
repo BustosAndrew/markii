@@ -207,3 +207,38 @@ describe("accepted", () => {
     expect(accepted("canceled")).toBe(false);
   });
 });
+
+/** Told "refused", a merchant sends the money again by hand. */
+describe("a refund Stripe did not settle", () => {
+  const refund = () =>
+    createStripeRefund({
+      accountId: ACCOUNT,
+      paymentIntentId: INTENT,
+      amountMinor: 500,
+      currency: "USD",
+      reason: "requested_by_customer",
+      idempotencyKey: "k",
+      orderId: 1,
+      returnSalesFee: false,
+    });
+
+  it("is unknown when no answer came", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("socket hang up")));
+    expect(await refund()).toMatchObject({ ok: false, unknown: true });
+  });
+
+  it.each([
+    [409, { error: { code: "idempotency_key_in_use", message: "in progress" } }],
+    [500, { error: { message: "Something went wrong" } }],
+    [200, {}],
+  ])("is unknown on a %s that settles nothing", async (status, body) => {
+    stubStripe(body, status);
+    expect(await refund()).toMatchObject({ ok: false, unknown: true });
+  });
+
+  it("is a refusal when Stripe says no", async () => {
+    stubStripe({ error: { message: "Insufficient funds" } }, 400);
+    expect(await refund()).toMatchObject({ ok: false, unknown: false, reason: "Insufficient funds" });
+  });
+});

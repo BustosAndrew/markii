@@ -1,6 +1,7 @@
 import "server-only";
 import type { MembershipInterval } from "../db";
 import type { TaxAddress } from "../payments/stripe-tax";
+import { stripeFetch } from "../http/outbound";
 
 /**
  * Recurring memberships (§18.9) — a shopper subscribing to a **merchant's**
@@ -74,7 +75,7 @@ async function call<T>(
 
   let res: Response;
   try {
-    res = await fetch(`${API}${path}`, { method: init.method, headers, body: init.body?.toString() });
+    res = await stripeFetch(`${API}${path}`, { method: init.method, headers, body: init.body?.toString() });
   } catch (e) {
     return {
       ok: false,

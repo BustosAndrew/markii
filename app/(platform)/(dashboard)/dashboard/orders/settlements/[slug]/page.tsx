@@ -3,11 +3,11 @@ import { siteFinancesExportUrl } from "@/lib/api/finances";
 import { getSiteFinances } from "@/lib/api/server";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import type { Order } from "@/lib/api/types";
+import { ExportCsv } from "@/components/dashboard/export-csv";
 import { OrdersSubnav } from "@/components/dashboard/orders-subnav";
 import { FinancesDetailFilters } from "@/components/dashboard/finances-detail-filters";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { TransactionsTable } from "@/components/dashboard/transactions-table";
-import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MoneyText } from "@/components/ui/money-text";
 import { PageHeader } from "@/components/ui/page-header";
@@ -58,9 +58,7 @@ export default async function SettlementDetailPage({
         title={data.site.name}
         description="Orders, sales volume by rail, and CSV export."
         actions={
-          <ButtonLink href={exportHref} variant="secondary">
-            Export CSV
-          </ButtonLink>
+          <ExportCsv href={exportHref} total={data.transactions.total} />
         }
       />
       <OrdersSubnav />

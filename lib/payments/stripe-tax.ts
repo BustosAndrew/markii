@@ -1,5 +1,6 @@
 import "server-only";
 import type { FiledSale, ReversalParts } from "../commerce/tax-lines";
+import { READ_TIMEOUT_MS, stripeFetch } from "../http/outbound";
 
 /**
  * Stripe Tax over the Connect account (§18.6, `docs/DECISIONS.md` G3).
@@ -97,6 +98,7 @@ async function call<T>(
   /** Null reads instead of creating. */
   body: URLSearchParams | null,
   idempotencyKey?: string,
+  timeoutMs?: number,
 ): Promise<(T & { ok: true }) | StripeTaxFailure> {
   const key = secret();
   if (!key) {
@@ -105,7 +107,7 @@ async function call<T>(
 
   let res: Response;
   try {
-    res = await fetch(`${API}${path}`, {
+    res = await stripeFetch(`${API}${path}`, {
       method: body ? "POST" : "GET",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -114,7 +116,7 @@ async function call<T>(
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       body: body?.toString(),
-    });
+    }, timeoutMs);
   } catch (e) {
     return {
       ok: false,
@@ -318,7 +320,7 @@ export async function createTaxCalculation(input: {
     tax_breakdown?: BreakdownRow[];
     line_items?: StripeLineList | null;
     expires_at?: number | null;
-  }>("/tax/calculations", input.accountId, body);
+  }>("/tax/calculations", input.accountId, body, undefined, READ_TIMEOUT_MS);
   if (!res.ok) return res;
 
   return {
@@ -500,7 +502,7 @@ export async function taxAccountStatus(
 
   let settings: Response;
   try {
-    settings = await fetch(`${API}/tax/settings`, { headers });
+    settings = await stripeFetch(`${API}/tax/settings`, { headers });
   } catch (e) {
     return {
       ok: false,
@@ -524,7 +526,7 @@ export async function taxAccountStatus(
    */
   let activeRegistrations: number | null = null;
   try {
-    const regs = await fetch(`${API}/tax/registrations?status=active&limit=100`, { headers });
+    const regs = await stripeFetch(`${API}/tax/registrations?status=active&limit=100`, { headers });
     if (regs.ok) {
       const body = (await regs.json().catch(() => ({}))) as { data?: unknown[] };
       activeRegistrations = Array.isArray(body.data) ? body.data.length : null;

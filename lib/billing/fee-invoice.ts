@@ -1,4 +1,5 @@
 import "server-only";
+import { stripeFetch } from "../http/outbound";
 
 /**
  * Turning a closed threshold-fee assessment into money actually owed (§17,
@@ -175,6 +176,49 @@ export function unattemptedAfterStop(
   }));
 }
 
+/** Everything but the method and body, which is all that differs between the two calls here. */
+const headersFor = (secret: string) => ({ authorization: `Bearer ${secret}`, "Stripe-Version": API_VERSION });
+
+/**
+ * The line an earlier run already raised for this assessment, if there is one.
+ *
+ * Stripe forgets an idempotency key after about a day and the sweep runs once a
+ * month, so the key alone does not cover a line Stripe created whose answer never
+ * arrived: the next sweep would have billed the same period again.
+ */
+async function raisedItem(
+  secret: string,
+  customerId: string,
+  assessment: BillableAssessment,
+): Promise<{ ok: true; id: string | null } | FeeInvoiceFailure> {
+  const query = new URLSearchParams({
+    customer: customerId,
+    limit: "100",
+    // A line is raised once its period is over, so nothing older can be it.
+    "created[gte]": String(Math.floor(assessment.periodEnd.getTime() / 1000)),
+  });
+  for (;;) {
+    let res: Response;
+    try {
+      res = await stripeFetch(`${API}/invoiceitems?${query}`, { headers: headersFor(secret) });
+    } catch (e) {
+      return { ok: false, code: "unavailable", message: e instanceof Error ? e.message : "Could not reach Stripe." };
+    }
+    const json = (await res.json().catch(() => ({}))) as {
+      data?: { id: string; metadata?: Record<string, string> }[];
+      has_more?: boolean;
+      error?: { message?: string };
+    };
+    if (!res.ok || !json.data) {
+      return { ok: false, code: "unavailable", message: json.error?.message ?? `Stripe returned ${res.status}.` };
+    }
+    const found = json.data.find((i) => i.metadata?.markii_assessment_id === assessment.id);
+    const last = json.data.at(-1);
+    if (found || !json.has_more || !last) return { ok: true, id: found?.id ?? null };
+    query.set("starting_after", last.id);
+  }
+}
+
 /**
  * Adds the fee to the customer's next invoice.
  *
@@ -183,7 +227,8 @@ export function unattemptedAfterStop(
  * because the caller writes `invoiced = true` in a transaction that can roll
  * back after this call has already succeeded. Without the key, the retry bills
  * the merchant twice for one period — the exact dispute `docs/BACKEND.md` warns
- * idempotency keys exist to prevent.
+ * idempotency keys exist to prevent. {@link raisedItem} covers a retry that comes
+ * after Stripe has forgotten the key.
  */
 export async function createFeeInvoiceItem(input: {
   customerId: string;
@@ -200,6 +245,10 @@ export async function createFeeInvoiceItem(input: {
         "This deployment needs additional platform configuration. Contact your Markii admin.",
     };
   }
+
+  const earlier = await raisedItem(secret, input.customerId, input.assessment);
+  if (!earlier.ok) return earlier;
+  if (earlier.id) return { ok: true, invoiceItemId: earlier.id };
 
   const body = new URLSearchParams({
     customer: input.customerId,
@@ -218,12 +267,11 @@ export async function createFeeInvoiceItem(input: {
 
   let res: Response;
   try {
-    res = await fetch(`${API}/invoiceitems`, {
+    res = await stripeFetch(`${API}/invoiceitems`, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
-        authorization: `Bearer ${secret}`,
-        "Stripe-Version": API_VERSION,
+        ...headersFor(secret),
         "Idempotency-Key": `markii_fee_${input.assessment.id}`,
       },
       body: body.toString(),

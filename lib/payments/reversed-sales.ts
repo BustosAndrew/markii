@@ -6,6 +6,7 @@ import { recordUsage } from "../commerce/orders";
 import type { ProductClass } from "../commerce/product-class";
 import { db, orderEvents, orders, sites, usageRecords } from "../db";
 import { reversalDue } from "./reversal";
+import { stripeFetch } from "../http/outbound";
 
 /**
  * Taking a sale back off the merchant's net sales when the money went back
@@ -46,7 +47,7 @@ export type ReversedCharge = {
 async function read<T>(account: string, path: string): Promise<T | null> {
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) throw new Error("Markii has no Stripe credentials configured.");
-  const res = await fetch(`${API}${path}`, {
+  const res = await stripeFetch(`${API}${path}`, {
     headers: { authorization: `Bearer ${secret}`, "Stripe-Version": API_VERSION, "Stripe-Account": account },
   });
   const json = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; code?: string } };

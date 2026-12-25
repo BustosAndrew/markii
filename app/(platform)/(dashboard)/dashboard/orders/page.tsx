@@ -1,8 +1,8 @@
 import Link from "next/link";
+import { ExportCsv } from "@/components/dashboard/export-csv";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { OrdersSubnav } from "@/components/dashboard/orders-subnav";
 import { Badge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListFilters } from "@/components/ui/list-filters";
 import { PageHeader } from "@/components/ui/page-header";
@@ -239,19 +239,8 @@ export default async function OrdersPage({
         description="Every order across your stores, on whichever rail it was paid."
         actions={
           orders.data && orders.data.items.length > 0 ? (
-            /*
-              The export applies these same filters, so the file matches this
-              screen. `download` keeps the router out of it — this response is an
-              attachment, not a page.
-            */
-            <ButtonLink
-              href={ordersExportUrl(filters)}
-              download
-              prefetch={false}
-              variant="secondary"
-            >
-              Export CSV
-            </ButtonLink>
+            // The same filters as the list, so the file matches this screen.
+            <ExportCsv href={ordersExportUrl(filters)} total={orders.data.total} />
           ) : undefined
         }
       />

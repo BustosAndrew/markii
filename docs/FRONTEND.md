@@ -547,6 +547,14 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — exports are whole or refused, and a refund can be unconfirmed (D68) — screens built
+
+- `GET /api/finances/sites/:idOrSlug/export` used to stop at 1,000 rows silently. It now refuses over 10,000 with
+  `400`, as the orders export does. Draw either one with `ExportCsv` (`components/dashboard/export-csv.tsx`) and pass
+  the list's `total`: it says the list is too long instead of offering a download that fails.
+- `orders.refund` can answer `502` with `details.refund: "unconfirmed"`: Stripe did not answer, so the money may
+  have gone back. Show the message as it is, and never as "refund failed".
+
 ### 🟢 New 2026-12-25 — Google sync sends everything, a page at a time (D67, §8) — screens built
 
 - **`syncGoogle(cursor?)` returns one `GoogleSyncPage`.** Call it again with `nextCursor` until it is null; the loop is in

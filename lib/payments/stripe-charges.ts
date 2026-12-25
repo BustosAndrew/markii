@@ -21,6 +21,7 @@ import "server-only";
  */
 
 import { matchedPublishableKey } from "../stripe-mode";
+import { READ_TIMEOUT_MS, stripeFetch } from "../http/outbound";
 
 const PAYMENT_INTENTS = "https://api.stripe.com/v1/payment_intents";
 
@@ -76,7 +77,7 @@ export async function createPaymentIntent(input: {
 
   let res: Response;
   try {
-    res = await fetch(PAYMENT_INTENTS, {
+    res = await stripeFetch(PAYMENT_INTENTS, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -166,7 +167,7 @@ export async function cancelPaymentIntent(
   if (!secret) return "unknown";
 
   try {
-    const res = await fetch(`${PAYMENT_INTENTS}/${encodeURIComponent(paymentIntentId)}/cancel`, {
+    const res = await stripeFetch(`${PAYMENT_INTENTS}/${encodeURIComponent(paymentIntentId)}/cancel`, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -174,7 +175,8 @@ export async function cancelPaymentIntent(
         "Stripe-Account": accountId,
       },
       body: "cancellation_reason=abandoned",
-    });
+      // A shopper is waiting, and the read below settles a lost answer.
+    }, READ_TIMEOUT_MS);
     const json = (await res.json().catch(() => ({}))) as { status?: string };
     if (res.ok && json.status === "canceled") return "canceled";
   } catch {
@@ -217,7 +219,7 @@ export async function retrievePaymentIntent(
   if (!secret) return { ok: false, reason: "Markii has no Stripe credentials configured." };
 
   try {
-    const res = await fetch(`${PAYMENT_INTENTS}/${encodeURIComponent(paymentIntentId)}`, {
+    const res = await stripeFetch(`${PAYMENT_INTENTS}/${encodeURIComponent(paymentIntentId)}`, {
       headers: { authorization: `Bearer ${secret}`, "Stripe-Account": accountId },
     });
     const json = (await res.json().catch(() => ({}))) as {

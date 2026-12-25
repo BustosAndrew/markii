@@ -5,6 +5,7 @@ import { allocate } from "../commerce/allocation";
 import { recordUsage } from "../commerce/orders";
 import { db, orders, sites, usageRecords } from "../db";
 import type { ReversedCharge } from "./reversed-sales";
+import { stripeFetch } from "../http/outbound";
 
 /**
  * Giving Markii's sales fee back when a sale is refunded, or lost to a dispute (D59).
@@ -42,7 +43,7 @@ export function feeDueBack(feeMinor: number, chargeMinor: number, refundedMinor:
 async function call<T>(path: string, init: { body?: URLSearchParams; idempotencyKey?: string } = {}): Promise<T | null> {
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) throw new Error("Markii has no Stripe credentials configured.");
-  const res = await fetch(`${FEES}/${path}`, {
+  const res = await stripeFetch(`${FEES}/${path}`, {
     method: init.body ? "POST" : "GET",
     headers: {
       authorization: `Bearer ${secret}`,

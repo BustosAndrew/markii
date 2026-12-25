@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomBytes } from "node:crypto";
+import { stripeFetch } from "../http/outbound";
 
 /**
  * Stripe Connect Standard OAuth (D4).
@@ -99,7 +100,7 @@ export async function exchangeCode(code: string): Promise<ConnectExchange> {
 
   let res: Response;
   try {
-    res = await fetch(OAUTH_TOKEN, {
+    res = await stripeFetch(OAUTH_TOKEN, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -172,7 +173,7 @@ export async function fetchAccount(accountId: string): Promise<ConnectAccount | 
   if (!secret) return null;
 
   try {
-    const res = await fetch(`${ACCOUNTS}/${encodeURIComponent(accountId)}`, {
+    const res = await stripeFetch(`${ACCOUNTS}/${encodeURIComponent(accountId)}`, {
       headers: { authorization: `Bearer ${secret}` },
     });
     if (!res.ok) return null;

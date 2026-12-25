@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { badRequest, conflict, notFound } from "../../api";
+import { ApiError, badRequest, conflict, notFound } from "../../api";
 import {
   checkoutSessions,
   db,
@@ -261,6 +261,17 @@ async function executeProcessorRefund(
    * balance" and "charge has already been refunded" are different problems with
    * different fixes, and the merchant is the one who has to act on either.
    */
+  if (!result.ok && result.unknown) {
+    throw new ApiError(
+      "UPSTREAM_ERROR",
+      502,
+      "Stripe did not confirm this refund, so the money may or may not have gone back. Nothing is " +
+        "recorded here yet. Wait a minute, then make the same refund again for the same amount: " +
+        "today that cannot pay the customer twice. After today, or if it keeps failing, look at " +
+        "the payment in Stripe first.",
+      { reason: result.reason, refund: "unconfirmed" },
+    );
+  }
   if (!result.ok) throw conflict(`Stripe refused the refund: ${result.reason}`);
 
   return { refundId: result.refundId, status: result.status };

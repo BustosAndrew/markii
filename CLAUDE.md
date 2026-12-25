@@ -885,6 +885,11 @@ merchant would miss joins `SiteDeletionImpact`.** `/api/import/commit` still ins
 **The merchant is emailed about each new order** (D66, `lib/email/new-order.ts`, `sites.newOrderEmails`, on by
 default; migration 0066, applied): platform mail to `billingEmail`, 200 a day per store.
 
+**Every call to an outside service has a time limit** (D68, 2026-12-25): use `stripeFetch` / `fetchWithin`
+(`lib/http/outbound.ts`), never a bare `fetch` in server code; a unit test holds it. **No answer is not a refusal**: a write
+that timed out may have happened, so say so and make the retry safe. Stripe forgets an idempotency key after a day, so
+anything retried later looks for what it made first (`raisedItem` in `lib/billing/fee-invoice.ts`).
+
 **Google Merchant sync uses the Merchant API and sends every product** (D67, 2026-12-25, `lib/google-merchant/`), one page per
 `integrations.syncProducts` call. **Never hand a pasted Google credential to `GoogleAuth`**: some types make it read a server
 file and post it to an address in the JSON. `parseServiceAccount` keeps the two fields signing needs.

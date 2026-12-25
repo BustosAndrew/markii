@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createVerify } from "node:crypto";
+import { fetchWithin } from "../http/outbound";
 
 /**
  * Amazon SNS message verification.
@@ -95,7 +96,7 @@ async function signingCertificate(url: string): Promise<string | null> {
   if (cached) return cached;
 
   try {
-    const res = await fetch(url);
+    const res = await fetchWithin("SNS", url);
     if (!res.ok) return null;
     const pem = await res.text();
     if (!pem.includes("BEGIN CERTIFICATE")) return null;
@@ -143,7 +144,7 @@ export async function verifySnsMessage(
 export async function confirmSubscription(subscribeUrl: string): Promise<boolean> {
   if (!isAwsSnsUrl(subscribeUrl)) return false;
   try {
-    const res = await fetch(subscribeUrl);
+    const res = await fetchWithin("SNS", subscribeUrl);
     return res.ok;
   } catch {
     return false;

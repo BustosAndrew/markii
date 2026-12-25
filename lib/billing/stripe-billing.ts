@@ -132,16 +132,22 @@ async function call<T>(
 
   let res: Response;
   try {
-    res = await fetch(`${API}${path}`, {
+    res = await stripeFetch(`${API}${path}`, {
       method: init.method,
       headers,
       body: init.body?.toString(),
     });
   } catch (e) {
+    const changes = init.method !== "GET" && path !== "/invoices/create_preview";
     return {
       ok: false,
       code: "unavailable",
-      message: e instanceof Error ? e.message : "Could not reach Stripe.",
+      message:
+        (e instanceof Error ? e.message : "Could not reach Stripe.") +
+        /** Not a refusal: the plan may have changed, and the webhook will say so here within a minute. */
+        (changes
+          ? " The change may still have gone through: wait a minute and check before trying again."
+          : " Try again in a minute."),
     };
   }
 
@@ -183,6 +189,7 @@ import {
   productIdFor,
   type BillingInterval,
 } from "./price-catalog";
+import { stripeFetch } from "../http/outbound";
 
 export type ResolvedPrice = { id: string; unitAmountMinor: number; currency: string; interval: BillingInterval };
 

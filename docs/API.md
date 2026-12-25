@@ -964,7 +964,10 @@ call, but `GET /api/orders/:id` exists if you want one.
 ### `GET /api/finances/sites/:idOrSlug/export`
 Same filters as above. → `text/csv` download
 (`Content-Disposition: attachment; filename="demo-store-transactions.csv"`).
-Columns: `id,date,product,quantity,amount,currency,provider,status,tx_hash,agent`.
+Columns: `id,date,product,quantity,amount,currency,provider,status,tx_hash,agent`. Newest first.
+
+**Over 10,000 rows it answers `400`**, like `GET /api/orders/export` (§13), and for the same reason. Until
+2026-12-25 it stopped at 1,000 rows without saying so.
 
 ### `GET /api/orders/:id`
 → single **Order**.
@@ -3060,6 +3063,11 @@ connected to the merchant's Stripe account, or when `processorReference` is also
 belongs to `manual`; accepting it would overwrite what the merchant typed with Stripe's own id).
 Each refusal names the missing thing, because a disconnected account and an unreversible rail need
 different actions from different people.
+
+**No answer from Stripe is `502 UPSTREAM_ERROR` with `details.refund: "unconfirmed"`, never a refusal**
+(D68). The money may have gone back, and nothing is recorded. Making the same refund again for the same
+amount is safe for about a day, because it carries the same idempotency key; after that, look at the
+payment in Stripe first.
 
 **A `pending` Stripe refund counts as issued.** Most card refunds return `succeeded` at once, but
 some settle asynchronously, and refusing those would leave money moving at Stripe with nothing

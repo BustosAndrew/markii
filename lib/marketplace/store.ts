@@ -8,6 +8,7 @@ import { stripeConfigured } from "@/lib/payments";
 import { PRIVATE_BUCKET, uploadFile } from "@/lib/storage";
 import { packageFromDesign } from "@markii/renderer/theme-package";
 import type { NodeInput } from "@markii/renderer/tree";
+import { stripeFetch } from "../http/outbound";
 
 /**
  * The marketplace's server half (D53, D54): freezing a store's design into a
@@ -118,7 +119,7 @@ async function onSellerAccount<T>(accountId: string, path: string, init: { metho
   if (init.idempotencyKey) headers["Idempotency-Key"] = init.idempotencyKey;
   let res: Response;
   try {
-    res = await fetch(`${API}${path}`, { method: init.method, headers, body: init.body?.toString() });
+    res = await stripeFetch(`${API}${path}`, { method: init.method, headers, body: init.body?.toString() });
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Could not reach Stripe." };
   }

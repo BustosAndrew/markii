@@ -640,6 +640,17 @@ describe("order operations", () => {
     expect((await merchant.get("/api/orders/export?status=refunded")).status).toBe(400);
   });
 
+  it("exports every transaction the store's settlement screen counts", async () => {
+    const path = `/api/finances/sites/${site.id}`;
+    const { json } = await merchant.get(path);
+    const csv = await merchant.getRaw(`${path}/export`);
+    expect(csv.status).toBe(200);
+    const rows = csv.text.trim().split("\r\n");
+    expect(rows[0]).toBe("id,date,product,quantity,amount,currency,provider,status,tx_hash,agent");
+    expect(json.transactions.total).toBeGreaterThan(0);
+    expect(rows.length - 1).toBe(json.transactions.total);
+  });
+
   it("exports the same orders the list shows, as a csv", async () => {
     const list = await merchant.get(`/api/orders?siteId=${site.id}&limit=100`);
     const csv = await merchant.getRaw(`/api/orders/export?siteId=${site.id}`);

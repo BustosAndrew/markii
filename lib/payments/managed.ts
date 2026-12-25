@@ -1,5 +1,6 @@
 import "server-only";
 import { readAccount, type ConnectAccount, type StripeAccountBody } from "./connect";
+import { stripeFetch } from "../http/outbound";
 
 /**
  * Markii Payments (D56): a Stripe account **Markii opens for the merchant**, for
@@ -45,7 +46,7 @@ async function platformPost<T>(
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) return { ok: false, reason: "Markii has no Stripe credentials configured." };
   try {
-    const res = await fetch(`${API}${path}`, {
+    const res = await stripeFetch(`${API}${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",

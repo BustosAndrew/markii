@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { MailInput, SendResult } from "./types";
+import { fetchWithin } from "../http/outbound";
 
 /**
  * Resend transport — **Markii's own mail only** (G1).
@@ -35,7 +36,7 @@ export async function sendViaResend(input: MailInput): Promise<SendResult> {
   }
 
   try {
-    const res = await fetch(ENDPOINT, {
+    const res = await fetchWithin("The email service", ENDPOINT, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${cfg.apiKey}`,

@@ -2,6 +2,7 @@ import "server-only";
 
 import { signRequest, type AwsCredentials } from "./sigv4";
 import type { MailInput, SendResult } from "./types";
+import { fetchWithin } from "../http/outbound";
 
 /**
  * SES v2 transport — **merchant mail only** (G1): order confirmations, shipping
@@ -89,7 +90,7 @@ async function call(
   });
 
   try {
-    const res = await fetch(signed.url, {
+    const res = await fetchWithin("The email service", signed.url, {
       method: signed.method,
       headers: signed.headers,
       ...(signed.body ? { body: signed.body } : {}),

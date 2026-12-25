@@ -1,4 +1,5 @@
 import "server-only";
+import { stripeFetch } from "../http/outbound";
 
 /**
  * Card refunds via Stripe Connect Standard (§18.7).
@@ -37,7 +38,15 @@ export type StripeRefundResult =
       amountMinor: number;
       currency: string;
     }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      /**
+       * Stripe did not say no; it did not say. The money may have gone back, so
+       * this must never be reported as a refund that was refused.
+       */
+      unknown?: boolean;
+    };
 
 /**
  * Issues a refund against a PaymentIntent on a connected account.
@@ -81,7 +90,7 @@ export async function createStripeRefund(input: {
 
   let res: Response;
   try {
-    res = await fetch(REFUNDS, {
+    res = await stripeFetch(REFUNDS, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -93,7 +102,7 @@ export async function createStripeRefund(input: {
       body: body.toString(),
     });
   } catch (e) {
-    return { ok: false, reason: e instanceof Error ? e.message : "Could not reach Stripe." };
+    return { ok: false, unknown: true, reason: e instanceof Error ? e.message : "Could not reach Stripe." };
   }
 
   const json = (await res.json().catch(() => ({}))) as {
@@ -120,7 +129,12 @@ export async function createStripeRefund(input: {
     // Stripe's own wording. "Charge has already been refunded" and "insufficient
     // funds in your Stripe balance" need completely different actions from a
     // merchant, and a generic failure hides which one they are looking at.
-    return { ok: false, reason: json.error?.message ?? `Stripe returned ${res.status}.` };
+    return {
+      ok: false,
+      reason: json.error?.message ?? `Stripe returned ${res.status}.`,
+      /** The same refund is still being made, or Stripe failed part way through one. */
+      unknown: json.error?.code === "idempotency_key_in_use" || res.status >= 500 || res.ok,
+    };
   }
 
   /**
