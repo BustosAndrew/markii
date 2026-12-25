@@ -303,6 +303,12 @@ refund, keep it* for files but not for memberships would only move the hole. **I
 unused time that order added** (2026-12-22, `lib/commerce/membership-grants.ts`, recorded on the order's
 timeline), and never revokes a membership Stripe is still renewing.
 
+**A renewal that is not paid is told to the member and the merchant** (D73, 2026-12-25,
+`lib/commerce/membership-failures.ts`; migration 0068 must be applied first), once per invoice. `renewalFailedAt` is
+**never a status**: access still runs to `endsAt`. **A missing `next_payment_attempt` does not mean Stripe gave up**; the
+subscription ending does. Needs `invoice.payment_failed`, `invoice.payment_action_required` and
+`customer.subscription.deleted` on the Connect endpoint.
+
 **An add-on is a product that was sold, not only a price** (2026-12-22, `lib/commerce/add-ons.ts`). It has
 no order line of its own (`order_lines.addOns` on its parent's), so **anything that acts on a line's product
 must act on its add-ons too**: delivery, licence keys, memberships, stock and fee class all missed them.

@@ -1102,6 +1102,14 @@ export const customerMemberships = pgTable(
      * redelivery of an old one never must.
      */
     lastRenewalInvoiceId: text("last_renewal_invoice_id"),
+    /**
+     * When the renewal payment last failed, cleared by the next one that works
+     * (D73). **Not a status**: access still runs to `ends_at`. It is what the
+     * member and the merchant are shown.
+     */
+    renewalFailedAt: timestamp("renewal_failed_at", { withTimezone: true }),
+    /** The unpaid Stripe invoice: what "Pay now" opens, and what stops a retry sending the mail again. */
+    renewalFailedInvoiceId: text("renewal_failed_invoice_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

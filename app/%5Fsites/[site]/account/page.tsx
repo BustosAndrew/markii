@@ -62,6 +62,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
           revokedAt: customerMemberships.revokedAt,
           stripeSubscriptionId: customerMemberships.stripeSubscriptionId,
           renewalCanceledAt: customerMemberships.renewalCanceledAt,
+          renewalFailedAt: customerMemberships.renewalFailedAt,
         })
         .from(customerMemberships)
         .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
@@ -155,6 +156,12 @@ export default async function AccountPage({ params, searchParams }: Props) {
                             state: renews ? a.renewsAutomatically : m.stripeSubscriptionId ? a.willNotRenew : a.oneOff,
                           })}
                         </p>
+                        {renews && m.renewalFailedAt ? (
+                          <p className="sf-gate sf-gate-locked">
+                            {a.renewalFailed}{" "}
+                            <a href={`${baseUrl}/api/account/memberships/${m.id}/pay`}>{a.payNow}</a>
+                          </p>
+                        ) : null}
                         {renews ? (
                           <form
                             className="sf-form"

@@ -102,6 +102,22 @@ export const REQUIRED_CONNECT_EVENTS: RequiredEvent[] = [
       "Recurring memberships stop renewing. Stripe is the scheduler (§18.9); nothing here runs a " +
       "clock, so without this event `endsAt` is never extended and paid members lose access.",
   },
+  {
+    type: "invoice.payment_failed",
+    reason:
+      "A member whose renewal payment fails is never told, and neither is the merchant (D73). They " +
+      "find out when their access stops.",
+  },
+  {
+    type: "invoice.payment_action_required",
+    reason: "Same as payment_failed, for a bank that wants the member to confirm the payment.",
+  },
+  {
+    type: "customer.subscription.deleted",
+    reason:
+      "A membership Stripe gave up on, or that was cancelled in Stripe, goes on saying it renews, " +
+      "and nobody is told it ended unpaid (D73).",
+  },
 ];
 
 /**

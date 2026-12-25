@@ -2356,6 +2356,8 @@ money, on the platform account):
 > against Stripe rather than trust it. `billing.changePlan` and `billing.setCancellation` do
 > (`classifySubscription` in `lib/billing/stripe-billing.ts`); before they did, an org holding an
 > expired subscription could neither subscribe nor cancel from any screen.
+| `invoice.payment_failed` · `invoice.payment_action_required`, **on a connected account** | **2026-12-25, D73.** A member's renewal was not paid: marks the membership and tells the member and the merchant, once per invoice (§18.9). Moves no access |
+| `customer.subscription.deleted`, **on a connected account** | **2026-12-25, D73.** The membership stops saying it renews (`renewalCanceledAt`). Access still runs to `endsAt`. Both are told when it ended unpaid |
 | `invoice.paid` · `invoice.payment_failed` | Re-reads the subscription and mirrors it. `paid` is what turns an `incomplete` signup into a paying customer |
 
 **The billing handlers refuse any event carrying a connected account** (`platformOnly`). A
@@ -3271,6 +3273,31 @@ the merchant's reputation. Three properties are load-bearing:
 
 The routes accept a form-encoded body and answer `303`, so the account page needs **no client
 JavaScript** — `CLAUDE.md` sanctions only three storefront islands and an account page is not one.
+
+### A renewal that is not paid — ✅ LIVE (2026-12-25, D73, migration 0068)
+
+Stripe raises `invoice.payment_failed` (or `invoice.payment_action_required`, when a bank wants the
+cardholder to confirm) on the merchant's account. Until 2026-12-25 nothing happened, so neither the
+member nor the merchant knew. Now (`lib/commerce/membership-failures.ts`):
+
+- The membership carries **`renewalFailedAt`**, on `GET /api/customers/:id/memberships`,
+  `memberships.grant` / `revoke` and the shopper's `GET /api/account/memberships`. The next payment that
+  works clears it. **It moves no access**: that still runs to `endsAt`.
+- **The member gets one email per invoice**, however often Stripe retries, from the store and in their
+  language, linking to Stripe's own page for that invoice, where any card works.
+- **`GET /_sites/{slug}/api/account/memberships/{id}/pay`** sends a signed-in member to that page. The
+  account page links to it while a payment is owed. Refusals go back to `/account?error=`.
+- **The merchant gets one from Markii**, at the billing email, saying whether the member's own mail went.
+  50 a day per store.
+- When Stripe ends the subscription, both are told if it was for non-payment. One cancelled in Stripe by
+  hand is recorded (`renewalCanceledAt`) and mails nobody.
+- **A missing retry date is never read as "gave up".** Stripe leaves it out for accounts using its
+  automations.
+- A store that is offline mails nobody. A first payment that fails does nothing: the shopper is on the
+  checkout page.
+
+**The three events must be on the Connect endpoint in the Stripe dashboard**; `pnpm stripe:webhooks`
+reports them until they are.
 
 ### Status is derived, never stored
 

@@ -37,6 +37,7 @@ import {
   siteForMembershipSubscription,
   siteHalted,
 } from "@/lib/billing/standing-guard";
+import { recordRenewalFailure, recordSubscriptionEnded } from "@/lib/commerce/membership-failures";
 import { syncMembershipCollection } from "@/lib/commerce/membership-holds";
 import {
   pauseMembershipCollection,
@@ -295,18 +296,17 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
      * ending, not Markii's billing. It revokes nothing: `ends_at` already covers
      * the period they paid for and status is derived from it, so access lapses
      * on its own once nothing extends it. Ending it here would delete time the
-     * member had bought.
+     * member had bought. What it does record is that nothing will renew it, and
+     * it tells them both when that is because the payment failed (D73).
      */
-    if (event.account) {
-      return {
-        changed: false,
-        detail:
-          "Shopper membership subscription ended on a connected account. Access runs to ends_at " +
-          "and lapses on its own (§18.9); nothing to revoke.",
-      };
+    const sub = event.data.object as {
+      id?: string;
+      customer?: string;
+      cancellation_details?: { reason?: string | null } | null;
+    };
+    if (event.account && sub.id) {
+      return tellAfter(await recordSubscriptionEnded(event.account, sub.id, sub.cancellation_details?.reason ?? null));
     }
-
-    const sub = event.data.object as { id?: string; customer?: string };
     if (!sub.id) return { changed: false, detail: "Event carried no subscription id." };
 
     const orgId = await orgForSubscription(sub.id, sub.customer);
@@ -436,6 +436,8 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
    * the subscription itself carries.
    */
   "invoice.payment_failed": invoiceSettled,
+  /** The bank wants the cardholder to confirm. To a member it is the same: the renewal is not paid until they act. */
+  "invoice.payment_action_required": invoiceSettled,
 
   /**
    * A charge on the merchant's account was refunded — **by anyone**.
@@ -967,6 +969,15 @@ async function invoiceSettled(event: StripeEventEnvelope): Promise<HandlerResult
   };
 }
 
+/** Sends the notices once Stripe has its answer: two mails take longer than it should wait. */
+function tellAfter(outcome: HandlerResult & { notify?: () => Promise<void> }): HandlerResult {
+  const { notify, ...result } = outcome;
+  if (notify) {
+    after(() => notify().catch((e) => console.error("[webhook] membership notice failed", e)));
+  }
+  return result;
+}
+
 /**
  * A shopper's recurring membership was paid for (§18.9) — **the only thing that
  * grants recurring access.**
@@ -977,23 +988,17 @@ async function invoiceSettled(event: StripeEventEnvelope): Promise<HandlerResult
  * `payment_intent.succeeded` follows for one-off orders — Stripe saying money
  * moved is the authority, and nothing else is.
  *
- * `invoice.payment_failed` deliberately does **nothing**: `ends_at` already
- * covers the period the member paid for, status is derived from it, and Stripe
- * retries for days. Access lapses on its own if the retries never succeed, which
- * is both correct and kinder than revoking on a first decline.
+ * `invoice.payment_failed` moves **no access**: `ends_at` already covers the
+ * period the member paid for and status is derived from it. It is recorded, and
+ * the member and the merchant are told once per invoice (D73).
  */
 async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerResult> {
-  if (event.type !== "invoice.paid") {
-    return {
-      changed: false,
-      detail:
-        `${event.type} on a connected account changes no membership — access already runs to ` +
-        "ends_at, and Stripe retries a failed payment for days.",
-    };
-  }
-
   const invoice = event.data.object as {
     id?: string;
+    amount_remaining?: number;
+    amount_due?: number;
+    hosted_invoice_url?: string | null;
+    next_payment_attempt?: number | null;
     subscription?: string | { id?: string };
     parent?: { subscription_details?: { subscription?: string | { id?: string } } };
     lines?: { data?: { period?: { start?: number; end?: number } }[] };
@@ -1007,6 +1012,18 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
   const subscriptionId = typeof raw === "string" ? raw : (raw?.id ?? null);
   if (!subscriptionId || !invoice.id) {
     return { changed: false, detail: "Connected-account invoice is not for a subscription." };
+  }
+
+  if (event.type !== "invoice.paid") {
+    return tellAfter(
+      await recordRenewalFailure(event.account!, subscriptionId, {
+        id: invoice.id,
+        amountMinor: invoice.amount_remaining ?? invoice.amount_due ?? 0,
+        currency: (invoice.currency ?? "usd").toUpperCase(),
+        payUrl: invoice.hosted_invoice_url ?? null,
+        retryAt: invoice.next_payment_attempt ? new Date(invoice.next_payment_attempt * 1000) : null,
+      }),
+    );
   }
 
   /**
@@ -1243,6 +1260,7 @@ const EXPECTED_TYPES = new Set([
   "customer.subscription.deleted",
   "invoice.paid",
   "invoice.payment_failed",
+  "invoice.payment_action_required",
   "payment_intent.succeeded",
   "payment_intent.payment_failed",
   "payment_intent.canceled",

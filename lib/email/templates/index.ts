@@ -54,6 +54,9 @@ export const TEMPLATE_IDS = [
   "auth_email_change",
   /** The one merchant email a shopper did not ask for — see templates/cart.ts. */
   "abandoned_cart",
+  /** A membership renewal that failed, and one that ended unpaid (D73). */
+  "membership_renewal_failed",
+  "membership_ended",
 ] as const;
 
 export type TemplateId = (typeof TEMPLATE_IDS)[number];

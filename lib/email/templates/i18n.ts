@@ -113,6 +113,19 @@ const EN = {
   changeNewLead: "Confirm this address to finish moving your {store} account to it.",
   changeNewCta: "Confirm this address",
   changeNewClosing: "If you did not ask for this, ignore it — the change will not take effect without a confirmation from the account's current address as well.",
+  renewalFailedSubject: "Your {tier} membership payment did not go through — {store}",
+  renewalFailedHeading: "Your payment did not go through",
+  renewalFailedBody: "We could not take the payment of {amount} for your {tier} membership at {store}.",
+  renewalFailedNext: "You can pay now with this card or another one. If your bank wants you to confirm the payment, you can do that there too. We may also try your card again over the next few days.",
+  renewalFailedCta: "Pay now",
+  memberAccessUntil: "You still have access until {date}.",
+  memberAccessPaused: "Your access is on hold until the payment goes through.",
+  memberAccessOver: "You no longer have access.",
+  memberEndedSubject: "Your {tier} membership has ended — {store}",
+  memberEndedHeading: "Your membership has ended",
+  memberEndedBody: "We could not take the payment for your {tier} membership at {store}, so it will not renew. You will not be charged for it again.",
+  memberEndedNext: "You are welcome to join again at any time.",
+  memberEndedCta: "Visit the store",
 };
 
 export type MailStrings = typeof EN;
@@ -216,6 +229,19 @@ const ES: MailStrings = {
   changeNewLead: "Confirma esta dirección para terminar de mover tu cuenta de {store} a ella.",
   changeNewCta: "Confirmar esta dirección",
   changeNewClosing: "Si no lo pediste, ignóralo: el cambio no se aplicará sin una confirmación también desde la dirección actual de la cuenta.",
+  renewalFailedSubject: "No se pudo cobrar tu membresía {tier} — {store}",
+  renewalFailedHeading: "No se pudo completar tu pago",
+  renewalFailedBody: "No pudimos cobrar {amount} por tu membresía {tier} en {store}.",
+  renewalFailedNext: "Puedes pagar ahora con esta tarjeta o con otra. Si tu banco necesita que confirmes el pago, también puedes hacerlo allí. Es posible que volvamos a intentar el cobro en los próximos días.",
+  renewalFailedCta: "Pagar ahora",
+  memberAccessUntil: "Sigues teniendo acceso hasta el {date}.",
+  memberAccessPaused: "Tu acceso queda en pausa hasta que se complete el pago.",
+  memberAccessOver: "Ya no tienes acceso.",
+  memberEndedSubject: "Tu membresía {tier} ha terminado — {store}",
+  memberEndedHeading: "Tu membresía ha terminado",
+  memberEndedBody: "No pudimos cobrar tu membresía {tier} en {store}, así que no se renovará. No se te volverá a cobrar por ella.",
+  memberEndedNext: "Puedes volver a unirte cuando quieras.",
+  memberEndedCta: "Visitar la tienda",
 };
 
 const FR: MailStrings = {
@@ -318,6 +344,19 @@ const FR: MailStrings = {
   changeNewLead: "Confirmez cette adresse pour terminer le transfert de votre compte {store} vers elle.",
   changeNewCta: "Confirmer cette adresse",
   changeNewClosing: "Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : le changement ne prendra pas effet sans une confirmation depuis l’adresse actuelle du compte.",
+  renewalFailedSubject: "Le paiement de votre adhésion {tier} n’a pas abouti — {store}",
+  renewalFailedHeading: "Votre paiement n’a pas abouti",
+  renewalFailedBody: "Nous n’avons pas pu prélever {amount} pour votre adhésion {tier} chez {store}.",
+  renewalFailedNext: "Vous pouvez payer maintenant avec cette carte ou une autre. Si votre banque vous demande de confirmer le paiement, vous pourrez le faire au même endroit. Il se peut aussi que nous réessayions votre carte dans les prochains jours.",
+  renewalFailedCta: "Payer maintenant",
+  memberAccessUntil: "Vous conservez votre accès jusqu’au {date}.",
+  memberAccessPaused: "Votre accès est suspendu jusqu’à ce que le paiement aboutisse.",
+  memberAccessOver: "Vous n’avez plus accès.",
+  memberEndedSubject: "Votre adhésion {tier} a pris fin — {store}",
+  memberEndedHeading: "Votre adhésion a pris fin",
+  memberEndedBody: "Nous n’avons pas pu prélever le paiement de votre adhésion {tier} chez {store}, elle ne sera donc pas renouvelée. Vous ne serez plus débité pour celle-ci.",
+  memberEndedNext: "Vous pouvez adhérer de nouveau à tout moment.",
+  memberEndedCta: "Visiter la boutique",
 };
 
 const DE: MailStrings = {
@@ -420,6 +459,19 @@ const DE: MailStrings = {
   changeNewLead: "Bestätige diese Adresse, um dein Konto bei {store} auf sie umzustellen.",
   changeNewCta: "Diese Adresse bestätigen",
   changeNewClosing: "Wenn du das nicht angefragt hast, ignoriere es – ohne eine Bestätigung auch von der bisherigen Adresse des Kontos wird die Änderung nicht wirksam.",
+  renewalFailedSubject: "Die Zahlung für deine Mitgliedschaft {tier} ist fehlgeschlagen — {store}",
+  renewalFailedHeading: "Deine Zahlung ist fehlgeschlagen",
+  renewalFailedBody: "Wir konnten {amount} für deine Mitgliedschaft {tier} bei {store} nicht abbuchen.",
+  renewalFailedNext: "Du kannst jetzt mit dieser oder einer anderen Karte bezahlen. Wenn deine Bank eine Bestätigung verlangt, kannst du sie dort ebenfalls geben. Möglicherweise versuchen wir es in den nächsten Tagen noch einmal mit deiner Karte.",
+  renewalFailedCta: "Jetzt bezahlen",
+  memberAccessUntil: "Du hast noch bis {date} Zugang.",
+  memberAccessPaused: "Dein Zugang ruht, bis die Zahlung erfolgt ist.",
+  memberAccessOver: "Du hast keinen Zugang mehr.",
+  memberEndedSubject: "Deine Mitgliedschaft {tier} ist beendet — {store}",
+  memberEndedHeading: "Deine Mitgliedschaft ist beendet",
+  memberEndedBody: "Wir konnten die Zahlung für deine Mitgliedschaft {tier} bei {store} nicht abbuchen, deshalb wird sie nicht verlängert. Dafür wird dir nichts mehr berechnet.",
+  memberEndedNext: "Du kannst jederzeit wieder Mitglied werden.",
+  memberEndedCta: "Zum Shop",
 };
 
 const IT: MailStrings = {
@@ -522,6 +574,19 @@ const IT: MailStrings = {
   changeNewLead: "Conferma questo indirizzo per completare lo spostamento del tuo account {store}.",
   changeNewCta: "Conferma questo indirizzo",
   changeNewClosing: "Se non l'hai chiesto tu, ignoralo: la modifica non avrà effetto senza una conferma anche dall'indirizzo attuale dell'account.",
+  renewalFailedSubject: "Il pagamento della tua iscrizione {tier} non è andato a buon fine — {store}",
+  renewalFailedHeading: "Il tuo pagamento non è andato a buon fine",
+  renewalFailedBody: "Non siamo riusciti ad addebitare {amount} per la tua iscrizione {tier} su {store}.",
+  renewalFailedNext: "Puoi pagare ora con questa carta o con un’altra. Se la tua banca ti chiede di confermare il pagamento, puoi farlo nella stessa pagina. Potremmo anche riprovare con la tua carta nei prossimi giorni.",
+  renewalFailedCta: "Paga ora",
+  memberAccessUntil: "Hai ancora accesso fino al {date}.",
+  memberAccessPaused: "Il tuo accesso è sospeso finché il pagamento non va a buon fine.",
+  memberAccessOver: "Non hai più accesso.",
+  memberEndedSubject: "La tua iscrizione {tier} è terminata — {store}",
+  memberEndedHeading: "La tua iscrizione è terminata",
+  memberEndedBody: "Non siamo riusciti ad addebitare il pagamento della tua iscrizione {tier} su {store}, quindi non si rinnoverà. Non ti verrà più addebitato nulla per questa iscrizione.",
+  memberEndedNext: "Puoi iscriverti di nuovo in qualsiasi momento.",
+  memberEndedCta: "Visita il negozio",
 };
 
 const PT: MailStrings = {
@@ -624,6 +689,19 @@ const PT: MailStrings = {
   changeNewLead: "Confirme este endereço para concluir a mudança da sua conta na {store} para ele.",
   changeNewCta: "Confirmar este endereço",
   changeNewClosing: "Se você não pediu isso, ignore — a alteração não terá efeito sem uma confirmação também do endereço atual da conta.",
+  renewalFailedSubject: "O pagamento da sua assinatura {tier} não foi concluído — {store}",
+  renewalFailedHeading: "Seu pagamento não foi concluído",
+  renewalFailedBody: "Não conseguimos cobrar {amount} pela sua assinatura {tier} na {store}.",
+  renewalFailedNext: "Você pode pagar agora com este cartão ou com outro. Se o seu banco pedir que você confirme o pagamento, dá para fazer isso no mesmo lugar. Também podemos tentar cobrar o seu cartão novamente nos próximos dias.",
+  renewalFailedCta: "Pagar agora",
+  memberAccessUntil: "Você ainda tem acesso até {date}.",
+  memberAccessPaused: "Seu acesso fica suspenso até o pagamento ser concluído.",
+  memberAccessOver: "Você não tem mais acesso.",
+  memberEndedSubject: "Sua assinatura {tier} terminou — {store}",
+  memberEndedHeading: "Sua assinatura terminou",
+  memberEndedBody: "Não conseguimos cobrar o pagamento da sua assinatura {tier} na {store}, por isso ela não será renovada. Você não será cobrado por ela novamente.",
+  memberEndedNext: "Você pode assinar de novo quando quiser.",
+  memberEndedCta: "Visitar a loja",
 };
 
 const JA: MailStrings = {
@@ -724,6 +802,19 @@ const JA: MailStrings = {
   changeNewLead: "このアドレスを確認して、{store} のアカウントの移行を完了してください。",
   changeNewCta: "このアドレスを確認",
   changeNewClosing: "お心当たりがない場合は、このメールを無視してください。アカウントの現在のアドレスからの確認もない限り、変更は反映されません。",
+  renewalFailedSubject: "「{tier}」会員のお支払いが完了しませんでした — {store}",
+  renewalFailedHeading: "お支払いが完了しませんでした",
+  renewalFailedBody: "{store} の「{tier}」会員の {amount} をお支払いいただけませんでした。",
+  renewalFailedNext: "このカードまたは別のカードで今すぐお支払いいただけます。銀行から確認を求められている場合も、同じページで確認できます。今後数日のうちに、もう一度カードへの請求を試みることがあります。",
+  renewalFailedCta: "今すぐ支払う",
+  memberAccessUntil: "{date} までは引き続きご利用いただけます。",
+  memberAccessPaused: "お支払いが完了するまで、ご利用が一時停止されます。",
+  memberAccessOver: "現在はご利用いただけません。",
+  memberEndedSubject: "「{tier}」会員が終了しました — {store}",
+  memberEndedHeading: "会員資格が終了しました",
+  memberEndedBody: "{store} の「{tier}」会員のお支払いを確認できなかったため、更新されません。この会員について今後請求されることはありません。",
+  memberEndedNext: "いつでも再度ご加入いただけます。",
+  memberEndedCta: "ストアを見る",
 };
 
 export const MAIL_CATALOGUES: Readonly<Record<string, MailStrings>> = { en: EN, es: ES, fr: FR, de: DE, it: IT, pt: PT, ja: JA };

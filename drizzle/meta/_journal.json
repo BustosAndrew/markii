@@ -477,6 +477,13 @@
       "when": 1798195846610,
       "tag": "0067_account_closure",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798200046366,
+      "tag": "0068_membership_renewal_failures",
+      "breakpoints": true
     }
   ]
 }

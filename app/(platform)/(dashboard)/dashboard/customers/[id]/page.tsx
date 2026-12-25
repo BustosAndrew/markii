@@ -124,6 +124,11 @@ export default async function CustomerDetailPage({
                       <p className="mt-0.5 text-xs text-muted">
                         {m.source === "purchase" ? "Purchased" : "Granted by staff"} · {billingLabel}
                       </p>
+                      {m.renewalFailedAt ? (
+                        <p className="mt-1 text-xs font-medium text-warning-text">
+                          Renewal payment failed on {new Date(m.renewalFailedAt).toLocaleDateString()}. It is still unpaid.
+                        </p>
+                      ) : null}
                       {m.renews && !m.renewalCanceledAt ? (
                         <p className="mt-1 text-xs text-muted">
                           Check Stripe for current billing status. This record doesn’t confirm the next charge.

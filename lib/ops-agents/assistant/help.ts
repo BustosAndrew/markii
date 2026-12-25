@@ -246,7 +246,9 @@ A members-only post or page shows everyone else its title, cover and your excerp
 
 A new membership product has no stock count unless you give it one: tick Keep count of stock on the product to sell a limited number of places.
 
-A membership product can renew monthly or yearly. Renewals are a subscription on your Stripe account, so the shopper pays you directly; shoppers must sign in to buy one, and can cancel their own renewal (access runs to the end of what they paid for). Recurring memberships require Stripe Tax on the store.`,
+A membership product can renew monthly or yearly. Renewals are a subscription on your Stripe account, so the shopper pays you directly; shoppers must sign in to buy one, and can cancel their own renewal (access runs to the end of what they paid for). Recurring memberships require Stripe Tax on the store.
+
+If a renewal payment fails, the member is emailed a link to pay with the same card or another one, and you are emailed too, at your billing email. The customer's page shows that the payment is still owed. Access runs to the end of what they last paid for and comes back when they pay. How often Stripe tries the card again, and when it gives up, is set in your own Stripe account.`,
       links: [{ label: "Memberships", href: "/dashboard/memberships" }],
     },
     {

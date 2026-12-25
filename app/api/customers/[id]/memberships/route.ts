@@ -43,6 +43,7 @@ export const GET = orgHandler(
         createdAt: customerMemberships.createdAt,
         stripeSubscriptionId: customerMemberships.stripeSubscriptionId,
         renewalCanceledAt: customerMemberships.renewalCanceledAt,
+        renewalFailedAt: customerMemberships.renewalFailedAt,
       })
       .from(customerMemberships)
       .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
@@ -70,6 +71,8 @@ export const GET = orgHandler(
            */
           renews,
           renewalCanceledAt: r.renewalCanceledAt?.toISOString() ?? null,
+          /** The renewal payment failed and is still owed (D73). Null once paid, or once nothing renews. */
+          renewalFailedAt: renews ? (r.renewalFailedAt?.toISOString() ?? null) : null,
           accessEndsAt: r.endsAt?.toISOString() ?? null,
           cancellable: renews,
         };

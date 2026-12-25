@@ -369,6 +369,24 @@ export async function invoiceSalesFee(accountId: string, invoiceId: string): Pro
   }, 0);
 }
 
+/**
+ * Where a member pays an invoice that failed: Stripe's own page, on the
+ * merchant's account. Asked for each time, because the address expires. Null
+ * when there is nothing left to pay.
+ */
+export async function invoicePaymentPage(
+  accountId: string,
+  invoiceId: string,
+): Promise<{ ok: true; url: string | null } | MembershipBillingFailure> {
+  const res = await call<{ status?: string; hosted_invoice_url?: string | null }>(
+    accountId,
+    `/invoices/${encodeURIComponent(invoiceId)}`,
+    { method: "GET" },
+  );
+  if (!res.ok) return res;
+  return { ok: true, url: res.data.status === "open" ? (res.data.hosted_invoice_url ?? null) : null };
+}
+
 /** A subscription the shopper already has, as far as buying another is concerned. */
 export type ExistingSubscription = {
   id: string;

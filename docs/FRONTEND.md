@@ -547,6 +547,12 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — failed membership renewals are reported (D73, §18.9) — screens built
+
+`CustomerMembership` has **`renewalFailedAt`** (`string | null`): the renewal payment failed and is still
+owed. The customer page shows it; the storefront account page shows it with a **Pay now** link. It is not a
+status: a member can be `active` and owe a payment.
+
 ### 🟢 New 2026-12-25 — shopper password reset and order history (D72, §18.3) — screens built
 
 Storefront pages, server-rendered with no client JavaScript: `/account` lists orders and has a

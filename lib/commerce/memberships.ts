@@ -370,6 +370,8 @@ export async function extendRenewedMembership(
        */
       revokedAt: null,
       lastRenewalInvoiceId: input.invoiceId,
+      renewalFailedAt: null,
+      renewalFailedInvoiceId: null,
       updatedAt: now,
     })
     .where(eq(customerMemberships.id, membership.id));
@@ -486,6 +488,8 @@ export async function grantSubscriptionMembership(
         stripeAccountId: input.stripeAccountId,
         lastRenewalInvoiceId: input.invoiceId,
         renewalCanceledAt: null,
+        renewalFailedAt: null,
+        renewalFailedInvoiceId: null,
         orderId: null,
         updatedAt: now,
       },

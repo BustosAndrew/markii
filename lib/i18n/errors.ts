@@ -86,6 +86,8 @@ const EN = {
   signInMemberships: "Sign in to see your memberships",
   signInManageMembership: "Sign in to manage your membership",
   membershipNotFound: "Membership not found",
+  nothingToPay: "There is nothing to pay on this membership right now.",
+  payPageUnavailable: "The payment page could not be opened. Try again in a few minutes.",
   membershipOneOff:
     '"{tier}" does not renew — it was a one-off purchase, and it simply ends when its period does. There is nothing to cancel.',
   renewalAlreadyStopped: "This membership was already set to stop renewing.",
@@ -255,6 +257,8 @@ const ES: ErrorStrings = {
   signInMemberships: "Inicia sesión para ver tus membresías",
   signInManageMembership: "Inicia sesión para gestionar tu membresía",
   membershipNotFound: "No se encontró la membresía",
+  nothingToPay: "Ahora mismo no hay nada que pagar en esta membresía.",
+  payPageUnavailable: "No se pudo abrir la página de pago. Inténtalo de nuevo en unos minutos.",
   membershipOneOff:
     '"{tier}" no se renueva: fue una compra única y termina cuando acaba su periodo. No hay nada que cancelar.',
   renewalAlreadyStopped: "Esta membresía ya estaba configurada para no renovarse.",
@@ -427,6 +431,8 @@ const FR: ErrorStrings = {
   signInMemberships: "Connectez-vous pour voir vos adhésions",
   signInManageMembership: "Connectez-vous pour gérer votre adhésion",
   membershipNotFound: "Adhésion introuvable",
+  nothingToPay: "Il n’y a rien à payer pour cette adhésion pour le moment.",
+  payPageUnavailable: "La page de paiement n’a pas pu être ouverte. Réessayez dans quelques minutes.",
   membershipOneOff:
     "« {tier} » ne se renouvelle pas — c’était un achat ponctuel, qui prend fin avec sa période. Il n’y a rien à annuler.",
   renewalAlreadyStopped: "Le renouvellement de cette adhésion était déjà arrêté.",
@@ -596,6 +602,8 @@ const DE: ErrorStrings = {
   signInMemberships: "Melde dich an, um deine Mitgliedschaften zu sehen",
   signInManageMembership: "Melde dich an, um deine Mitgliedschaft zu verwalten",
   membershipNotFound: "Mitgliedschaft nicht gefunden",
+  nothingToPay: "Für diese Mitgliedschaft ist gerade nichts zu bezahlen.",
+  payPageUnavailable: "Die Zahlungsseite konnte nicht geöffnet werden. Versuche es in ein paar Minuten noch einmal.",
   membershipOneOff:
     "„{tier}“ verlängert sich nicht – es war ein einmaliger Kauf und endet mit seinem Zeitraum. Es gibt nichts zu kündigen.",
   renewalAlreadyStopped: "Diese Mitgliedschaft war bereits so eingestellt, dass sie sich nicht verlängert.",
@@ -763,6 +771,8 @@ const IT: ErrorStrings = {
   signInMemberships: "Accedi per vedere le tue iscrizioni",
   signInManageMembership: "Accedi per gestire la tua iscrizione",
   membershipNotFound: "Iscrizione non trovata",
+  nothingToPay: "Al momento non c’è nulla da pagare per questa iscrizione.",
+  payPageUnavailable: "Non è stato possibile aprire la pagina di pagamento. Riprova tra qualche minuto.",
   membershipOneOff:
     "“{tier}” non si rinnova: è stato un acquisto singolo e termina semplicemente alla fine del suo periodo. Non c’è nulla da annullare.",
   renewalAlreadyStopped: "Il rinnovo di questa iscrizione era già stato interrotto.",
@@ -931,6 +941,8 @@ const PT: ErrorStrings = {
   signInMemberships: "Entre para ver suas assinaturas",
   signInManageMembership: "Entre para gerenciar sua assinatura",
   membershipNotFound: "Assinatura não encontrada",
+  nothingToPay: "Não há nada a pagar nesta assinatura no momento.",
+  payPageUnavailable: "Não foi possível abrir a página de pagamento. Tente novamente em alguns minutos.",
   membershipOneOff:
     "“{tier}” não renova — foi uma compra avulsa e simplesmente termina quando o período acaba. Não há nada para cancelar.",
   renewalAlreadyStopped: "Esta assinatura já estava configurada para não renovar.",
@@ -1096,6 +1108,8 @@ const JA: ErrorStrings = {
   signInMemberships: "会員資格を確認するにはログインしてください",
   signInManageMembership: "会員資格を管理するにはログインしてください",
   membershipNotFound: "会員資格が見つかりません",
+  nothingToPay: "現在、この会員資格でお支払いいただくものはありません。",
+  payPageUnavailable: "お支払いページを開けませんでした。数分後にもう一度お試しください。",
   membershipOneOff: "「{tier}」は自動更新されません。単発のご購入のため、期間の終了とともに終了します。解約の手続きは不要です。",
   renewalAlreadyStopped: "この会員資格はすでに自動更新が停止されています。",
   renewalUnavailable: "現在、ここではこの会員資格を解約できません。",

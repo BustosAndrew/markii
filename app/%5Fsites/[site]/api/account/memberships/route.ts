@@ -35,6 +35,7 @@ export const GET = handler(async (_req, { params }) => {
       source: customerMemberships.source,
       stripeSubscriptionId: customerMemberships.stripeSubscriptionId,
       renewalCanceledAt: customerMemberships.renewalCanceledAt,
+      renewalFailedAt: customerMemberships.renewalFailedAt,
     })
     .from(customerMemberships)
     .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
@@ -63,6 +64,8 @@ export const GET = handler(async (_req, { params }) => {
          */
         renews,
         renewalCanceledAt: m.renewalCanceledAt?.toISOString() ?? null,
+        /** The renewal payment failed and is still owed (D73). Null once paid, or once nothing renews. */
+        renewalFailedAt: renews ? (m.renewalFailedAt?.toISOString() ?? null) : null,
         /** When access actually stops if nothing renews it. */
         accessEndsAt: m.endsAt?.toISOString() ?? null,
         /** Whether `DELETE …/{id}/renewal` would do anything. */

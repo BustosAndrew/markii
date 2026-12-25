@@ -51,6 +51,8 @@ export type CustomerMembership = {
    */
   renews: boolean;
   renewalCanceledAt: string | null;
+  /** The renewal payment failed and is still owed (D73). Null once paid, or once nothing renews. */
+  renewalFailedAt: string | null;
   /** When access stops if nothing renews it. Same as `endsAt`; named for clarity. */
   accessEndsAt: string | null;
   /** Shopper cancel-renewal would apply; merchants revoke via `memberships.revoke`. */

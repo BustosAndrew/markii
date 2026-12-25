@@ -355,6 +355,7 @@ export const grantMembership = defineAction({
       createdAt: row.createdAt.toISOString(),
       renews,
       renewalCanceledAt: row.renewalCanceledAt?.toISOString() ?? null,
+      renewalFailedAt: renews ? (row.renewalFailedAt?.toISOString() ?? null) : null,
       accessEndsAt: row.endsAt?.toISOString() ?? null,
       cancellable: renews,
     };
@@ -441,6 +442,7 @@ export const revokeMembership = defineAction({
         createdAt: row.createdAt.toISOString(),
         renews,
         renewalCanceledAt: row.renewalCanceledAt?.toISOString() ?? null,
+        renewalFailedAt: renews ? (row.renewalFailedAt?.toISOString() ?? null) : null,
         accessEndsAt: row.endsAt?.toISOString() ?? null,
         cancellable: renews,
         alreadyRevoked,
