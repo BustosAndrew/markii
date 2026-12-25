@@ -64,6 +64,25 @@ jobs:
         run: pnpm exec eslint
 
   # ---------------------------------------------------------------------------
+  # Known holes in what ships. Its own job, so a newly published advisory shows
+  # up beside the tests rather than hiding whether they passed.
+  #
+  # `critical` only: some lower ones sit in cheerio and googleapis with no fix
+  # those packages accept yet, and a check that is always red is not read.
+  # `pnpm audit --prod` lists them.
+  # ---------------------------------------------------------------------------
+  audit:
+    name: critical package advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - run: pnpm audit --prod --audit-level=critical
+
+  # ---------------------------------------------------------------------------
   # The real thing: a disposable Supabase stack, migrations, a built app, and
   # the integration suite driving it over HTTP.
   # ---------------------------------------------------------------------------
