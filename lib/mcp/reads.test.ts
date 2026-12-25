@@ -15,6 +15,7 @@ import { callReadTool, findReadTool, READ_TOOLS, readToolNames } from "./reads";
  */
 const READ_BY: Record<string, string> = {
   siteId: "read_sites",
+  storeIds: "read_sites",
   fromSiteId: "read_sites",
   sourceSiteId: "read_sites",
   productId: "read_products",
@@ -60,6 +61,8 @@ const NOT_READ: Record<string, string> = {
   listingId: "the theme marketplace is a dashboard flow: terms to accept, a purchase to confirm",
   purchaseId: "the theme marketplace is a dashboard flow: terms to accept, a purchase to confirm",
   keyId: "credentials are managed by a person",
+  tokenId: "credentials are managed by a person",
+  memberId: "who is on the team is managed by a person, on the team screen",
   submissionId: "messages are written by strangers and are personal data; a person reads them",
   entryId: "the blocklist sits beside those messages",
 };

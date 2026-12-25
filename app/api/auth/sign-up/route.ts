@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ApiError, appUrl, badRequest, handler } from "@/lib/api";
 import { setUserKind } from "@/lib/auth/admin";
-import { ensureFirstOrg } from "@/lib/auth/provisioning";
+import { ensureFirstOrgUnlessInvited } from "@/lib/auth/provisioning";
 import { enforceAuthLimit, readJsonBody } from "@/lib/auth/rate-limits";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { signUpSchema } from "@/lib/validation";
@@ -58,7 +58,7 @@ export const POST = handler(async (req) => {
   // Idempotent: Supabase intentionally returns a plausible user for an existing
   // address so sign-up cannot enumerate accounts, so this must not mint a
   // second org on a repeat submission.
-  await ensureFirstOrg(data.user.id, email, name);
+  await ensureFirstOrgUnlessInvited(data.user.id, email, name);
 
   // No session means email confirmation is on and the user must click through.
   // Say so plainly rather than implying they are signed in.

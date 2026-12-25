@@ -45,6 +45,8 @@ import { GET as setupGET } from "@/app/api/setup/route";
 import { GET as orgAuditGET } from "@/app/api/org/audit/route";
 import { GET as orgSessionsGET } from "@/app/api/org/sessions/route";
 import { GET as staffGET } from "@/app/api/org/staff/route";
+import { GET as invitationsGET } from "@/app/api/invitations/route";
+import { GET as invitationGET } from "@/app/api/invitations/[id]/route";
 import { GET as tokensGET } from "@/app/api/org/tokens/route";
 import { GET as membershipTiersGET } from "@/app/api/memberships/tiers/route";
 import { GET as productsGET } from "@/app/api/products/route";
@@ -70,6 +72,7 @@ import { GET as builderPageGET } from "@/app/api/builder/sites/[idOrSlug]/pages/
 import { GET as collectionGET } from "@/app/api/collections/[idOrHandle]/route";
 import { GET as orgDomainsGET } from "@/app/api/settings/domains/route";
 import { buildQuery, type QueryValue } from "./client";
+import type { InvitationDetail, MyInvitations } from "./invitations";
 import type {
   Addon,
   AddonResponse,
@@ -411,6 +414,13 @@ export const getMe = cache(() => call<MeResponse>(meGET, "/api/me"));
 
 /** The first-run setup checklist (§28). Derived per call — refetch, never patch locally. */
 export const getSetupStatus = () => call<SetupChecklist>(setupGET, "/api/setup");
+
+/** One open invitation, readable without a session. `404` once it is used or cancelled. */
+export const getInvitation = (id: string) =>
+  call<InvitationDetail>(invitationGET, `/api/invitations/${encodeURIComponent(id)}`, undefined, { id });
+
+/** Open invitations for the signed-in address. Works for someone with no organization. */
+export const listInvitations = () => call<MyInvitations>(invitationsGET, "/api/invitations");
 
 export const listStaff = () => call<{ items: StaffMember[] }>(staffGET, "/api/org/staff");
 

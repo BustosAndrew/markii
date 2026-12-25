@@ -51,14 +51,21 @@ export default async function DashboardLayout({
     if (path) redirect(`${path}?next=/dashboard`);
   }
 
-  const me = await loadOrError(() => getMe());
+  // Signed in and past MFA, yet refused: they belong to no organization.
+  const { data: me } = await loadOrError(() =>
+    getMe().catch((err) => {
+      if (err instanceof ApiClientError && err.status === 401) return "no_organization" as const;
+      throw err;
+    }),
+  );
+  if (me === "no_organization") redirect("/invite");
 
   return (
     <MfaStepUpProvider>
       <AgentsHost>
         <div className="flex min-h-dvh flex-col bg-background text-foreground lg:flex-row">
-          <MobileNav me={me.data} />
-          <DashboardSidebar me={me.data} />
+          <MobileNav me={me} />
+          <DashboardSidebar me={me} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <header className="sticky top-0 z-40 hidden h-16 shrink-0 items-center justify-end gap-3 border-b border-border-nav bg-surface px-6 lg:flex">
               <AgentsNavMenu />
@@ -69,7 +76,7 @@ export default async function DashboardLayout({
                 Above the page, on every page. The reminder email can be unscheduled
                 or bounce; this cannot — it renders from state derived on the request.
               */}
-              {me.data?.standing ? <TrialBanner standing={me.data.standing} /> : null}
+              {me?.standing ? <TrialBanner standing={me.standing} /> : null}
               {children}
             </main>
           </div>

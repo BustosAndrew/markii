@@ -45,9 +45,18 @@ const copy: Record<
   },
 };
 
-export function AuthForm({ mode }: { mode: AuthMode }) {
+export function AuthForm({
+  mode,
+  invitation = null,
+}: {
+  mode: AuthMode;
+  /** Arriving from a team invitation, which only this address can accept. */
+  invitation?: { id: string; email: string; orgName: string } | null;
+}) {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(invitation?.email ?? "");
+  const afterMfa = `/mfa?next=${encodeURIComponent(invitation ? `/invite/${invitation.id}` : "/dashboard")}`;
+  const invite = invitation ? `?invite=${encodeURIComponent(invitation.id)}` : "";
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
@@ -69,7 +78,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       if (mode === "sign-in") {
         await signIn({ email, password });
         // MFA is a second step — /mfa reads the gate and sends enroll or challenge.
-        router.replace("/mfa?next=/dashboard");
+        router.replace(afterMfa);
         router.refresh();
       } else if (mode === "sign-up") {
         const result = await signUp({ email, password, name: name.trim() || undefined });
@@ -78,7 +87,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
             "Account created. Check your inbox to confirm your email, then sign in.",
           );
         } else {
-          router.replace("/mfa?next=/dashboard");
+          router.replace(afterMfa);
           router.refresh();
         }
       } else {
@@ -112,7 +121,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         </div>
 
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">{content.title}</h1>
-        <p className="mt-2 text-sm leading-6 text-muted">{content.description}</p>
+        <p className="mt-2 text-sm leading-6 text-muted">
+          {invitation ? `To join ${invitation.orgName}, use the address you were invited with.` : content.description}
+        </p>
 
         {!live ? (
           <div className="mt-6 rounded-[var(--radius-control)] border border-border bg-surface-elevated p-4 text-sm leading-6 text-muted">
@@ -150,6 +161,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                 type="email"
                 autoComplete="email"
                 value={email}
+                readOnly={invitation !== null}
                 onChange={(event) => setEmail(event.target.value)}
                 required
               />
@@ -182,7 +194,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         </form>
 
         <div className="mt-6 flex items-center justify-between gap-3 text-sm">
-          <Link href={content.secondary.href} className="text-muted hover:text-foreground">
+          <Link href={`${content.secondary.href}${invite}`} className="text-muted hover:text-foreground">
             {content.secondary.label}
           </Link>
           {mode !== "reset-password" ? (

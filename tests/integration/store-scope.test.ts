@@ -140,14 +140,27 @@ describe("per-store scoping", () => {
    * because a `FORBIDDEN` would mean the wrong check fired.
    */
   describe("org-wide changes and grants", () => {
-    const tokenFrom = async (as: string, body: unknown) => {
-      const res = await fetch(`${BASE_URL}/api/org/tokens`, {
+    /**
+     * As a **dry run**: granting is for a person, so a token is refused outright
+     * (D64, below) and only a proposal reaches the rule tested here.
+     */
+    const propose = async (as: string, action: string, body: unknown) => {
+      const res = await fetch(`${BASE_URL}/api/actions/${action}?dryRun=1`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${as}` },
         body: JSON.stringify(body),
       });
       return { status: res.status, json: await res.json() };
     };
+
+    it("refuses to let a token mint a token or invite anyone, whatever its role", async () => {
+      const token = await call("POST", "/api/org/tokens", { label: "child", role: "viewer" });
+      expect(token.status).toBe(403);
+      expect(token.json.error.code).toBe("HUMAN_APPROVAL_REQUIRED");
+      const invite = await call("POST", "/api/org/staff/invite", { email: `x-${Date.now()}@example.com`, role: "viewer" });
+      expect(invite.status).toBe(403);
+      expect(invite.json.error.code).toBe("HUMAN_APPROVAL_REQUIRED");
+    });
 
     it("refuses an org-wide action from a store-scoped administrator", async () => {
       const r = await call("POST", "/api/actions/billing.setCancellation", { cancelAtPeriodEnd: true });
@@ -165,44 +178,52 @@ describe("per-store scoping", () => {
     });
 
     it("cannot mint a token wider than itself, and defaults to its own stores", async () => {
-      const wide = await tokenFrom(bearer, { label: "wider", role: "viewer", storeIds: "all" });
+      const wide = await propose(bearer, "tokens.create", { label: "wider", role: "viewer", storeIds: "all" });
       expect(wide.status).toBe(403);
       expect(wide.json.error.code).toBe("BEYOND_YOUR_ACCESS");
 
-      const other = await tokenFrom(bearer, { label: "other store", role: "viewer", storeIds: [siteB] });
+      const other = await propose(bearer, "tokens.create", { label: "other store", role: "viewer", storeIds: [siteB] });
       expect(other.status).toBe(403);
 
-      const narrow = await tokenFrom(bearer, { label: "inherits", role: "viewer" });
-      expect(narrow.status).toBe(201);
-      expect(narrow.json.storeIds).toEqual([siteA]);
+      const narrow = await propose(bearer, "tokens.create", { label: "inherits", role: "viewer" });
+      expect(narrow.status).toBe(200);
+      expect(narrow.json.result.storeIds).toEqual([siteA]);
+      // A proposal never carries a secret.
+      expect(narrow.json.result.token).toBe("");
     });
 
     it("a developer cannot mint an administrator token", async () => {
       const dev = await merchant.post("/api/org/tokens", { label: "dev", role: "developer" });
       expect(dev.status).toBe(201);
-      const escalated = await tokenFrom(dev.json.token, { label: "escalated", role: "administrator" });
+      const escalated = await propose(dev.json.token, "tokens.create", { label: "escalated", role: "administrator" });
       expect(escalated.status).toBe(403);
       expect(escalated.json.error.details.reason).toBe("role");
       // Its own role or narrower is fine.
-      expect((await tokenFrom(dev.json.token, { label: "dev child", role: "viewer" })).status).toBe(201);
+      expect((await propose(dev.json.token, "tokens.create", { label: "dev child", role: "viewer" })).status).toBe(200);
     });
 
     it("invites within its own stores, and cannot manage a member with wider reach", async () => {
       const stamp = Date.now();
-      const wide = await call("POST", "/api/org/staff/invite", { email: `wide-${stamp}@example.com`, role: "viewer", storeIds: "all" });
+      const wide = await propose(bearer, "team.invite", { email: `wide-${stamp}@example.com`, role: "viewer", storeIds: "all" });
       expect(wide.status).toBe(403);
       expect(wide.json.error.code).toBe("BEYOND_YOUR_ACCESS");
 
-      const own = await call("POST", "/api/org/staff/invite", { email: `own-${stamp}@example.com`, role: "viewer" });
-      expect(own.status).toBe(201);
-      expect(own.json.storeIds).toEqual([siteA]);
-      // …and may not then widen them.
-      const widened = await call("PATCH", `/api/org/staff/${own.json.id}`, { storeIds: "all" });
+      const own = await propose(bearer, "team.invite", { email: `own-${stamp}@example.com`, role: "viewer" });
+      expect(own.status).toBe(200);
+      expect(own.json.result.storeIds).toEqual([siteA]);
+
+      // …and may not widen someone within their reach.
+      const within = await merchant.post("/api/org/staff/invite", {
+        email: `within-${stamp}@example.com`, role: "viewer", storeIds: [siteA],
+      });
+      expect(within.status).toBe(201);
+      const widened = await propose(bearer, "team.updateMember", { memberId: within.json.id, storeIds: "all" });
       expect(widened.status).toBe(403);
+      expect(widened.json.error.code).toBe("BEYOND_YOUR_ACCESS");
 
       const allStores = await merchant.post("/api/org/staff/invite", { email: `all-${stamp}@example.com`, role: "viewer" });
       expect(allStores.status).toBe(201);
-      const touched = await call("PATCH", `/api/org/staff/${allStores.json.id}`, { status: "disabled" });
+      const touched = await propose(bearer, "team.updateMember", { memberId: allStores.json.id, role: "analyst" });
       expect(touched.status).toBe(403);
       expect(touched.json.error.code).toBe("BEYOND_YOUR_ACCESS");
       expect((await call("DELETE", `/api/org/staff/${allStores.json.id}`)).status).toBe(403);

@@ -1,11 +1,10 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { forbidden, handler, unauthorized } from "@/lib/api";
 import {
-  ACTIVE_ORG_COOKIE,
   getAuthUser,
   listMemberships,
+  setActiveOrg,
 } from "@/lib/auth/session";
 
 /**
@@ -31,16 +30,7 @@ export const POST = handler(async (req) => {
   const target = memberships.find((m) => m.org.id === orgId);
   if (!target) throw forbidden("You are not a member of that organization");
 
-  const store = await cookies();
-  store.set(ACTIVE_ORG_COOKIE, orgId, {
-    // Deliberately not httpOnly: this is a preference, not a credential, and the
-    // dashboard reads it to highlight the current org.
-    httpOnly: false,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-  });
+  await setActiveOrg(orgId);
 
   return NextResponse.json({ orgId, name: target.org.name, slug: target.org.slug });
 });

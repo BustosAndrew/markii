@@ -323,17 +323,31 @@ describe("billing action registration", () => {
       "store.export",
       // A storefront key acts as any customer of its store (D53): granting access.
       "storefront.createKey",
+      // Who may act here, and as what (D64).
+      "team.invite",
+      "team.updateMember",
+      "tokens.create",
     ]);
   });
 
   /** Every other change waits for the bill. Adding one here lets an unpaid account keep changing things. */
-  it("keeps only the managed Stripe account's own screens open on a billing hold", () => {
-    expect(allActions().filter((a) => a.openOnBillingHold).map((a) => a.id)).toEqual(["payments.openManagedSession"]);
+  it("keeps only the managed Stripe account's own screens, and the team, open on a billing hold", () => {
+    expect(allActions().filter((a) => a.openOnBillingHold).map((a) => a.id)).toEqual([
+      "payments.openManagedSession",
+      // An unpaid bill never stops a merchant securing their account, or bringing in whoever will pay it.
+      "team.invite",
+      "team.resendInvitation",
+      "team.updateMember",
+    ]);
   });
 
   /** This one gets past a suspension too. Only an action that can do nothing but remove access belongs here. */
-  it("keeps only revoking a leaked key open on every hold", () => {
-    expect(allActions().filter((a) => a.openOnAnyHold).map((a) => a.id)).toEqual(["storefront.revokeKey"]);
+  it("keeps only cutting off access open on every hold", () => {
+    expect(allActions().filter((a) => a.openOnAnyHold).map((a) => a.id)).toEqual([
+      "storefront.revokeKey",
+      "team.removeMember",
+      "tokens.revoke",
+    ]);
   });
 
   /**

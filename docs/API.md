@@ -1731,9 +1731,28 @@ delivered when no mail service is wired.
 > there is one owner, recorded on `organizations.ownerId`, changed only by explicit transfer, and
 > neither the owner's staff row nor your own may be edited through the staff routes.
 >
-> **Invitations do not send email yet.** `POST /api/org/staff/invite` creates a real `invited`
-> record and returns `invitationEmail: { sent: false, reason }` — §16 requires that an invitation is
-> never reported as delivered unless a provider accepted it, and `lib/email/` is `docs/BACKEND.md` §6.
+> ✅ **Invitations work end to end (2026-12-25, D64).** Until then an invitation was a row nothing ever
+> connected to a person: it used a seat, sent no mail, and signing up with the invited address made a
+> separate organization. Now `POST /api/org/staff/invite` emails a link and answers with `inviteUrl`
+> and `invitationEmail: { sent: true } | { sent: false, reason }` — never reported as sent unless the
+> provider accepted it, and the link is there to pass on by hand when it did not.
+>
+> - **The invited address is the credential, not the link.** Accepting needs a signed-in merchant
+>   account with that **confirmed** address and MFA done, so a forwarded link lets nobody in.
+> - An invitation is the `staff` row itself (`status: "invited"`, no `userId`). It does not expire;
+>   removing the member cancels it. `PATCH` may change its role and stores but not its status (`409`).
+> - **Signing up with an open invitation makes no organization.** Such a person has a session and no
+>   org, so `GET /api/me` and every org route answer `401`; the dashboard sends them to `/invite`,
+>   where they join or make their own.
+> - Mail is capped at 50 a day per organization and 5 a day per address (`429 RATE_LIMITED`).
+>
+> ✅ **Team and token changes are registry actions** — `team.invite`, `team.resendInvitation`,
+> `team.updateMember`, `team.removeMember`, `tokens.create`, `tokens.revoke` — so each one is in the
+> audit log; accepting is recorded as `team.acceptInvitation`. **Granting** access (invite, update,
+> create a token) is `high` and needs a fresh second factor: the dashboard gets `403 MFA_REQUIRED` when
+> it is stale, and **an API token is refused with `HUMAN_APPROVAL_REQUIRED`** and may only propose.
+> **Removing** it needs neither, and works while the account is held or suspended. The REST routes
+> below delegate to them.
 >
 > ✅ `sites.orgId` and `integrations.orgId` are now **`NOT NULL`** (migration `0005`, with a guard
 > that names any orphans rather than failing on a bare constraint violation).
@@ -1940,12 +1959,17 @@ whose window ended more than a day ago are swept by the nightly cron (§25).
 | `GET` | `/api/me` | Current user, org, role, entitlements — one call to boot the dashboard. **Cookie-only: answers `401` to an API token**, since a token has no user and no org switcher. Programmatic callers want `GET /api/org` |
 | `GET`/`PATCH` | `/api/org` | Org profile, billing email, currency. `GET` also returns `billingAddress` (G3, 2026-09-13) — **read-only here**; it moves through `billing.updateBillingAddress` because the write also goes to Stripe |
 | `GET` | `/api/org/staff` | List staff |
-| `POST` | `/api/org/staff/invite` | `{ email, role, storeIds }` → `201`, `status: "invited"` |
-| `PATCH`/`DELETE` | `/api/org/staff/:id` | Change role/scope, remove |
+| `POST` | `/api/org` | Makes a first organization for a signed-in person who has none → `201`. `403` if they already belong to one, or their access was turned off. Cookie-only |
+| `POST` | `/api/org/staff/invite` | `{ email, role, storeIds }` → `201`, `status: "invited"`, `inviteUrl`, `invitationEmail`. `409` when already invited or a member |
+| `POST` | `/api/org/staff/:id/resend` | Emails an open invitation again → same shape as invite. `409` once accepted |
+| `PATCH`/`DELETE` | `/api/org/staff/:id` | Change role/scope, remove (or cancel an invitation) |
+| `GET` | `/api/invitations` | The signed-in person's own open invitations: `{ email, hasOrganization, items[] }`. Cookie-only; works with no organization |
+| `GET` | `/api/invitations/:id` | Public, by its unguessable id: `{ id, orgName, role, email, signedInAs, emailMatches }`. `404` once accepted or cancelled |
+| `POST` | `/api/invitations/:id/accept` | Joins, and makes that organization the active one → `{ orgId, orgName, role }`. `403` for another or unconfirmed address, or `MFA_REQUIRED`; `404` once used |
 | `GET` | `/api/org/audit` | ✅ Audit log: actor (resolved to a name), action, `entities[]`, `changes[]`, IP, `occurredAt`. Requires `org.audit` — owner/administrator only |
 | `GET` | `/api/org/sessions` | ✅ The **caller's own** live sessions: `{ id, userAgent, ip, createdAt, lastActiveAt, current }`, most recently active first. Cookie-only — `401` to an API token |
 | `DELETE` | `/api/org/sessions/:id` | ✅ Sign that device out → `{ deleted, id, wasCurrent }`. The current session is a valid target. **404** for anyone else's, never 403. Kills the refresh chain immediately; an access token already issued lives out its hour |
-| `GET`/`POST` | `/api/org/tokens` · `DELETE /api/org/tokens/:id` | Scoped API/MCP tokens (§22) |
+| `GET`/`POST` | `/api/org/tokens` · `DELETE /api/org/tokens/:id` | Scoped API/MCP tokens (§22). Creating one needs a person: an API token gets `403 HUMAN_APPROVAL_REQUIRED` |
 
 `GET /api/me` — the shape the dashboard boots from, and the **only** way a screen learns who the
 user is. Never read identity from a client-side session:

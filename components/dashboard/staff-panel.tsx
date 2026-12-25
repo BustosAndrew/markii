@@ -8,8 +8,11 @@ import {
   grantableRoles,
   inviteStaff,
   reachesAllStores,
+  resendInvitation,
+  ROLE_LABEL,
   storesWithinReach,
   updateStaff,
+  type InvitedMember,
   type StaffMember,
   type StaffRole,
 } from "@/lib/api/org";
@@ -18,23 +21,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Select } from "@/components/ui/field";
-
-/**
- * `owner` is deliberately absent. There is exactly one owner, recorded on
- * `organizations.ownerId`, and it changes only by an explicit transfer —
- * handing it out here would make "who owns billing" ambiguous. The API refuses
- * it too; leaving it out of the picker means nobody discovers that by being
- * rejected.
- */
-const ROLE_LABEL: Record<StaffRole, string> = {
-  owner: "Owner",
-  administrator: "Administrator",
-  catalog_manager: "Catalog manager",
-  commerce_manager: "Commerce manager",
-  analyst: "Analyst",
-  developer: "Developer",
-  viewer: "Viewer",
-};
 
 export function StaffPanel({
   staff,
@@ -56,6 +42,7 @@ export function StaffPanel({
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<StaffMember | null>(null);
   const [email, setEmail] = useState("");
+  const [invited, setInvited] = useState<InvitedMember | null>(null);
   const canChange = canManageStaff(callerRole);
   const roles = grantableRoles(callerRole);
   const [role, setRole] = useState<StaffRole>(roles[0] ?? "viewer");
@@ -67,6 +54,7 @@ export function StaffPanel({
   async function run(key: string, fn: () => Promise<unknown>) {
     setBusy(key);
     setError(null);
+    setInvited(null);
     try {
       await fn();
       router.refresh();
@@ -162,13 +150,22 @@ export function StaffPanel({
                   </td>
                   <td className="py-3 text-right">
                     {canManage ? (
-                      <Button
-                        variant="secondary"
-                        disabled={busy !== null}
-                        onClick={() => setRemoving(m)}
-                      >
-                        Remove
-                      </Button>
+                      <div className="flex justify-end gap-2">
+                        {m.status === "invited" ? (
+                          <Button
+                            variant="secondary"
+                            disabled={busy !== null}
+                            onClick={() =>
+                              void run(`resend-${m.id}`, async () => setInvited(await resendInvitation(m.id)))
+                            }
+                          >
+                            {busy === `resend-${m.id}` ? "Sending…" : "Send again"}
+                          </Button>
+                        ) : null}
+                        <Button variant="secondary" disabled={busy !== null} onClick={() => setRemoving(m)}>
+                          {m.status === "invited" ? "Cancel" : "Remove"}
+                        </Button>
+                      </div>
                     ) : (
                       <span className="text-xs text-muted">{isOwner ? "Owner" : isSelf ? "You" : canChange ? "Beyond your stores" : null}</span>
                     )}
@@ -188,7 +185,7 @@ export function StaffPanel({
             const value = email.trim();
             if (!value) return;
             void run("invite", async () => {
-              await inviteStaff({
+              const member = await inviteStaff({
                 email: value,
                 role,
                 ...(scope === "all"
@@ -198,6 +195,7 @@ export function StaffPanel({
                     : { storeIds: [Number(scope)] }),
               });
               setEmail("");
+              setInvited(member);
             });
           }}
         >
@@ -271,13 +269,31 @@ export function StaffPanel({
 
       {error ? <FieldError>{error}</FieldError> : null}
 
+      <div role="status" className="mt-3 text-sm leading-6 empty:hidden">
+        {invited?.invitationEmail.sent ? (
+          <p className="text-success-text">Invitation sent to {invited.email}.</p>
+        ) : invited ? (
+          <div className="rounded-[var(--radius-control)] border border-warning-border bg-warning-bg px-4 py-3 text-warning-text">
+            <p>
+              {invited.email} is invited, but the email could not be sent. Send them this link yourself. It only
+              works for that address.
+            </p>
+            <p className="mt-1 font-mono text-xs break-all">{invited.inviteUrl}</p>
+          </div>
+        ) : null}
+      </div>
+
       <ConfirmDialog
         open={removing !== null}
         danger
         busy={busy?.startsWith("remove-") ?? false}
-        title={`Remove ${removing?.email ?? ""}?`}
-        description="They lose access to this organization immediately. Anything they already did stays on the record — removing someone does not rewrite history."
-        confirmLabel="Remove member"
+        title={`${removing?.status === "invited" ? "Cancel the invitation for" : "Remove"} ${removing?.email ?? ""}?`}
+        description={
+          removing?.status === "invited"
+            ? "The link in their email stops working. You can invite them again later."
+            : "They lose access to this organization immediately. Anything they already did stays on the record — removing someone does not rewrite history."
+        }
+        confirmLabel={removing?.status === "invited" ? "Cancel invitation" : "Remove member"}
         onClose={() => setRemoving(null)}
         onConfirm={() => {
           const target = removing;

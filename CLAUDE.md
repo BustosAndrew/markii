@@ -876,6 +876,13 @@ the helpers for any org check** — a hand-written `eq(sites.orgId, …)` gets n
 a scoped member manages no one wider (`403 BEYOND_YOUR_ACCESS`). That closed a developer minting an
 administrator token. **A new org-level action gets `orgWide: true`**; a unit test pins the modules.
 
+**Team invitations work as of 2026-12-25** (D64, `lib/auth/invitations.ts`, no migration). They had never
+been acceptable: nothing set `userId` on an invited row. **The confirmed email address admits someone,
+never the link.** An invited person who signs up gets no org of their own, so **a session with no
+organization is a real state**: `/api/me` answers it `401` and the dashboard sends it to `/invite`. Team
+and token changes are actions (`lib/actions/definitions/team.ts`): **granting access is `high` with
+step-up, so an API token can only propose it; taking it away is open on any hold.**
+
 **Custom storefront domains are verified as of 2026-08-14, and that closed the same shape of hole
 one more time.** `sites.customDomain` was free text any `cms.write` role could write, and `proxy.ts`
 routes on it — so an org could claim a hostname it did not own and answer for it the moment that

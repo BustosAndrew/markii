@@ -547,6 +547,19 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — team invitations work (D64, §16) — screens built
+
+- **`/invite/{id}`** (from the email) and **`/invite`** (someone signed in with no organization):
+  `components/auth/invitation-card.tsx`, over `lib/api/invitations.ts`. Sign-up and sign-in take
+  `?invite={id}`, which fixes the email field and returns there after MFA.
+- **A signed-in person can now have no organization.** `GET /api/me` answers them `401`; the dashboard
+  layout sends them to `/invite`.
+- `inviteStaff()` and `resendInvitation()` return `InvitedMember`: show "sent" only when
+  `invitationEmail.sent` is true, otherwise offer `inviteUrl` to copy. A member with `status: "invited"`
+  has no `userId`; the team page offers **Send again** and **Cancel**.
+- Inviting, changing a role and creating a token can answer `403 MFA_REQUIRED`; the existing step-up
+  prompt handles it. Creating a token is also refused once the free month has ended.
+
 ### 🟢 New 2026-12-22 — imports copy photos into Markii; `commitImport` sends batches (§5)
 
 - **`commitImport(body, { onProgress })`**: the second argument is options now, not `RequestInit`. It

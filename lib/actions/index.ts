@@ -42,6 +42,7 @@ import "./definitions/blog";
 import "./definitions/forms";
 import "./definitions/marketplace";
 import "./definitions/translations";
+import "./definitions/team";
 
 export { defineAction, getAction, allActions, describeAction } from "./registry";
 export {

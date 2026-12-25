@@ -42,6 +42,16 @@ export type StaffRole =
   | "developer"
   | "viewer";
 
+export const ROLE_LABEL: Record<StaffRole, string> = {
+  owner: "Owner",
+  administrator: "Administrator",
+  catalog_manager: "Catalog manager",
+  commerce_manager: "Commerce manager",
+  analyst: "Analyst",
+  developer: "Developer",
+  viewer: "Viewer",
+};
+
 /** `org.audit` resolves only for these two roles — gate the nav on this. */
 export function canReadOrgAudit(role: StaffRole | null | undefined): boolean {
   return role === "owner" || role === "administrator";
@@ -233,6 +243,7 @@ export type Organization = {
 export type StaffMember = {
   id: string;
   orgId: string;
+  /** Empty until an invitation is accepted. */
   userId: string;
   name: string;
   email: string;
@@ -240,6 +251,15 @@ export type StaffMember = {
   storeIds: number[] | "all";
   status: "active" | "invited" | "disabled";
   lastActiveAt: string | null;
+};
+
+/**
+ * What inviting returns. `sent` is true only when a mail provider accepted it;
+ * otherwise show `inviteUrl` so the inviter can pass it on themselves.
+ */
+export type InvitedMember = StaffMember & {
+  inviteUrl: string;
+  invitationEmail: { sent: true } | { sent: false; reason: string };
 };
 
 export type OrgMembership = {
@@ -436,12 +456,19 @@ export function listStaff(init?: RequestInit) {
   );
 }
 
+/** `team.invite`: expect `403 MFA_REQUIRED`, which the step-up modal handles. */
 export function inviteStaff(
   body: { email: string; role: StaffRole; storeIds?: number[] | "all" },
   init?: RequestInit,
 ) {
   return callWhenLive(STAFF_API_LIVE, ORG_SECTION, () =>
-    apiPost<StaffMember>("/api/org/staff/invite", body, init),
+    apiPost<InvitedMember>("/api/org/staff/invite", body, init),
+  );
+}
+
+export function resendInvitation(id: string, init?: RequestInit) {
+  return callWhenLive(STAFF_API_LIVE, ORG_SECTION, () =>
+    apiPost<InvitedMember>(`/api/org/staff/${encodeURIComponent(id)}/resend`, undefined, init),
   );
 }
 

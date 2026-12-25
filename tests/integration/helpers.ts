@@ -336,11 +336,11 @@ export async function enrollMfa(client: Client): Promise<{ secret: string; recov
 export async function signUpMerchant(
   client: Client,
   label: string,
-  opts: { domain?: string } = {},
+  opts: { domain?: string; email?: string } = {},
 ) {
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   // Supabase rejects `.test` and `example.com`; markii.shop is a real domain.
-  const email = `test-${label}-${stamp}@${opts.domain ?? "markii.shop"}`;
+  const email = opts.email ?? `test-${label}-${stamp}@${opts.domain ?? "markii.shop"}`;
   const password = `Tv!${stamp}aA9`;
 
   await createConfirmedStaffUser(email, password);

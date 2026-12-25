@@ -16,6 +16,7 @@ import {
 import { getSupabaseServerClient } from "../supabase/server";
 import { bearerFrom, hashesMatch, hashToken } from "./tokens";
 import { assertMfaSatisfied } from "./mfa";
+import type { InvitedUser } from "./invitations";
 import { requestContextFrom } from "./request-context";
 import { isStaffUser } from "./user-kind";
 
@@ -43,11 +44,21 @@ export type Session = {
  * Sign-up's first request and the recovery flow both need identity before any
  * org exists, so this is separate from `getSession`.
  */
-export async function getAuthUser(): Promise<{
-  id: string;
-  email: string | null;
-  name: string | null;
-} | null> {
+export async function getAuthUser(): Promise<Session["user"] | null> {
+  const user = await staffAccount();
+  if (!user) return null;
+  return { id: user.id, email: user.email, name: user.name };
+}
+
+/**
+ * The same account, plus whether its address is confirmed — the one thing that
+ * authorizes accepting an invitation (`lib/auth/invitations.ts`).
+ */
+export async function getInvitedUser(): Promise<InvitedUser | null> {
+  return staffAccount();
+}
+
+async function staffAccount(): Promise<InvitedUser | null> {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return null;
 
@@ -69,8 +80,22 @@ export async function getAuthUser(): Promise<{
   return {
     id: user.id,
     email: user.email ?? null,
+    emailConfirmed: Boolean(user.email_confirmed_at),
     name: (user.user_metadata?.name as string | undefined) ?? null,
   };
+}
+
+/** Point the browser at one of the user's organizations. Grants nothing: see `ACTIVE_ORG_COOKIE`. */
+export async function setActiveOrg(orgId: string): Promise<void> {
+  (await cookies()).set(ACTIVE_ORG_COOKIE, orgId, {
+    // Deliberately not httpOnly: this is a preference, not a credential, and the
+    // dashboard reads it to highlight the current org.
+    httpOnly: false,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
 }
 
 /** Every org the user is an active member of, oldest first. */

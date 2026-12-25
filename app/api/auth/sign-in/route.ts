@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, handler, unauthorized } from "@/lib/api";
-import { ensureFirstOrg } from "@/lib/auth/provisioning";
+import { ensureFirstOrgUnlessInvited } from "@/lib/auth/provisioning";
 import { enforceAuthLimit, readJsonBody } from "@/lib/auth/rate-limits";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { credentialsSchema } from "@/lib/validation";
@@ -38,7 +38,7 @@ export const POST = handler(async (req) => {
   // is a signed-in user with nowhere to go.
   const metaName =
     typeof data.user.user_metadata?.name === "string" ? data.user.user_metadata.name : null;
-  await ensureFirstOrg(data.user.id, data.user.email ?? email, metaName);
+  await ensureFirstOrgUnlessInvited(data.user.id, data.user.email ?? email, metaName);
 
   return NextResponse.json({ ok: true });
 });

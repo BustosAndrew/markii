@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { slugify } from "../api";
 import { trialEndFrom } from "../billing/standing";
 import { db, organizations, staff, type Organization } from "../db";
+import { invitationsFor } from "./invitations";
 
 /** Prefixed ids, so a value in a log says what it is without a lookup. */
 export function newId(prefix: string) {
@@ -93,4 +94,24 @@ export async function ensureFirstOrg(
   });
 
   return { org, created: true };
+}
+
+/**
+ * What sign-up and sign-in call: a first organization, unless somebody has
+ * invited this address into theirs.
+ *
+ * An invited person would otherwise get an empty store of their own, with its
+ * own free month running out, beside the one they came to join. They choose at
+ * `/invite` instead, and creating their own is one of the choices — so an
+ * invitation nobody wanted costs one click and never blocks an account.
+ */
+export async function ensureFirstOrgUnlessInvited(
+  userId: string,
+  email: string,
+  name?: string | null,
+): Promise<void> {
+  const [member] = await db.select({ id: staff.id }).from(staff).where(eq(staff.userId, userId)).limit(1);
+  if (member) return;
+  if ((await invitationsFor(email)).length > 0) return;
+  await ensureFirstOrg(userId, email, name);
 }
