@@ -547,6 +547,13 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — shopper password reset and order history (D72, §18.3) — screens built
+
+Storefront pages, server-rendered with no client JavaScript: `/account` lists orders and has a
+change-password form, `/account/orders/{id}` shows one order, `/account/reset` handles a forgotten
+password. Nothing changed for the dashboard. The labels are in `labels.account`
+(`@markii/renderer/i18n`), in every language.
+
 ### 🟢 New 2026-12-25 — closing an account, and a daily Google sync (D69, D70, §16, §8) — screens built
 
 - **`AccountStanding` has a `closed` state** with `since` and `eraseAt`. Treat it like `suspended` for holds

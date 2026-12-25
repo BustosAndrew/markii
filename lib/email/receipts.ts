@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { tenantBaseUrl } from "../api";
 import { deliveryForOrder } from "../commerce/delivery";
 import { db, orderEvents, orders, sites } from "../db";
-import { localizedOrderLines, orderLinesFor, orderMailContext } from "./context";
+import { accountOrderUrl, localizedOrderLines, orderLinesFor, orderMailContext } from "./context";
 import { sendDeliveryMail } from "./deliver";
 import { sendMerchantMail } from "./index";
 import { orderConfirmation } from "./templates";
@@ -36,7 +36,16 @@ import type { SendResult } from "./types";
 export async function sendCompletionMail(orderId: number): Promise<void> {
   try {
     const [row] = await db
-      .select({ order: orders, slug: sites.slug, name: sites.name, orgId: sites.orgId, defaultLanguage: sites.defaultLanguage })
+      .select({
+        order: orders,
+        slug: sites.slug,
+        name: sites.name,
+        orgId: sites.orgId,
+        defaultLanguage: sites.defaultLanguage,
+        customDomain: sites.customDomain,
+        domainStatus: sites.domainStatus,
+        languages: sites.languages,
+      })
       .from(orders)
       .innerJoin(sites, eq(sites.id, orders.siteId))
       .where(eq(orders.id, orderId))
@@ -47,7 +56,13 @@ export async function sendCompletionMail(orderId: number): Promise<void> {
 
     const lines = await localizedOrderLines(order, await orderLinesFor(order.id));
     const confirmation = orderConfirmation(
-      orderMailContext({ order, lines, storeName: row.name, storeLanguage: row.defaultLanguage }),
+      orderMailContext({
+        order,
+        lines,
+        storeName: row.name,
+        storeLanguage: row.defaultLanguage,
+        orderUrl: accountOrderUrl(order, row),
+      }),
     );
     const sent = await sendMerchantMail(row.orgId, {
       to,

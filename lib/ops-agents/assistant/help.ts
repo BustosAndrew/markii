@@ -231,6 +231,8 @@ Each file can be up to ${limitLabel(MAX_FILE_BYTES)}. All your files together co
 
 Files are stored privately and each download link is signed, limited, and throttled, so download limits mean something. You can reissue or revoke a buyer's access from the order. A refund revokes access too.
 
+Shoppers with an account on your store can also find their downloads and licence keys there, on the order's page, after typing their password. The same account page lists their orders with tracking, and lets them reset a forgotten password. An order bought as a guest shows up once they sign up with the same email and confirm it.
+
 Licence keys are loaded on the product's page, under Licence keys, one per line. They are keys your own system issued — Markii never generates them. Each unit sold takes one and a refund puts it back. Keys cannot be removed once added. If a product runs out it still sells, but the buyer gets no key: the order's timeline says so, and you send that key yourself, because keys added later go to new orders only.`,
       links: [{ label: "Digital delivery", href: "/dashboard/delivery" }],
     },

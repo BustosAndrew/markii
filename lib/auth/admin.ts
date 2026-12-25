@@ -91,3 +91,16 @@ export async function removeAllMfaFactors(
     ? { ok: false, removed, reason: failures.join("; ") }
     : { ok: true, removed };
 }
+
+/**
+ * A one-time token that proves control of this address, for a password reset
+ * mail Markii sends itself. Null when Supabase will not make one. It replaces
+ * any earlier one, so only the newest link works. **It is a credential: never log it.**
+ */
+export async function recoveryToken(email: string): Promise<string | null> {
+  const admin = adminClient();
+  if (!admin) return null;
+  const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email });
+  if (error) console.error("[auth] could not make a reset link", error.message);
+  return data?.properties?.hashed_token ?? null;
+}

@@ -176,6 +176,12 @@ const EN = {
 
   // Notices after a shopper account action (2026-12-07)
   checkEmailToConfirm: "Check your email to confirm your address.",
+  enterValidEmail: "Enter a valid email address.",
+  resetLinkSent: "If that address has an account, a link is on its way. It can take a few minutes.",
+  resetLinkInvalid: "That link has already been used or has expired. Ask for a new one.",
+  currentPasswordWrong: "That is not your current password.",
+  passwordChanged: "Your password has been changed.",
+  signInFirst: "Sign in first.",
 };
 
 export type ShopperErrorId = keyof typeof EN;
@@ -339,6 +345,12 @@ const ES: ErrorStrings = {
 
   // Notices after a shopper account action (2026-12-07)
   checkEmailToConfirm: "Revisa tu correo electrónico para confirmar tu dirección.",
+  enterValidEmail: "Introduce un correo electrónico válido.",
+  resetLinkSent: "Si esa dirección tiene una cuenta, el enlace va en camino. Puede tardar unos minutos.",
+  resetLinkInvalid: "Ese enlace ya se usó o ha caducado. Pide uno nuevo.",
+  currentPasswordWrong: "Esa no es tu contraseña actual.",
+  passwordChanged: "Tu contraseña se ha cambiado.",
+  signInFirst: "Primero inicia sesión.",
 };
 
 /**
@@ -505,6 +517,12 @@ const FR: ErrorStrings = {
 
   // Notices after a shopper account action (2026-12-07)
   checkEmailToConfirm: "Consultez vos e-mails pour confirmer votre adresse.",
+  enterValidEmail: "Saisissez une adresse e-mail valide.",
+  resetLinkSent: "Si cette adresse a un compte, un lien vient d’être envoyé. Il peut mettre quelques minutes à arriver.",
+  resetLinkInvalid: "Ce lien a déjà été utilisé ou a expiré. Demandez-en un nouveau.",
+  currentPasswordWrong: "Ce n’est pas votre mot de passe actuel.",
+  passwordChanged: "Votre mot de passe a été modifié.",
+  signInFirst: "Connectez-vous d’abord.",
 };
 
 const DE: ErrorStrings = {
@@ -668,6 +686,12 @@ const DE: ErrorStrings = {
 
   // Notices after a shopper account action (2026-12-07)
   checkEmailToConfirm: "Sieh in deinem Postfach nach, um deine Adresse zu bestätigen.",
+  enterValidEmail: "Gib eine gültige E-Mail-Adresse ein.",
+  resetLinkSent: "Wenn es zu dieser Adresse ein Konto gibt, ist ein Link unterwegs. Das kann ein paar Minuten dauern.",
+  resetLinkInvalid: "Dieser Link wurde schon benutzt oder ist abgelaufen. Fordere einen neuen an.",
+  currentPasswordWrong: "Das ist nicht dein aktuelles Passwort.",
+  passwordChanged: "Dein Passwort wurde geändert.",
+  signInFirst: "Melde dich zuerst an.",
 };
 
 const IT: ErrorStrings = {
@@ -829,6 +853,12 @@ const IT: ErrorStrings = {
 
   // Notices after a shopper account action (2026-12-07)
   checkEmailToConfirm: "Controlla la tua email per confermare il tuo indirizzo.",
+  enterValidEmail: "Inserisci un indirizzo email valido.",
+  resetLinkSent: "Se a questo indirizzo corrisponde un account, il link è in arrivo. Può richiedere qualche minuto.",
+  resetLinkInvalid: "Questo link è già stato usato o è scaduto. Richiedine uno nuovo.",
+  currentPasswordWrong: "Questa non è la tua password attuale.",
+  passwordChanged: "La tua password è stata cambiata.",
+  signInFirst: "Prima accedi.",
 };
 
 /** "Assinatura" is the storefront's word for a membership; a renewing one is "assinatura recorrente". */
@@ -991,6 +1021,12 @@ const PT: ErrorStrings = {
 
   // Notices after a shopper account action (2026-12-07)
   checkEmailToConfirm: "Verifique seu e-mail para confirmar seu endereço.",
+  enterValidEmail: "Informe um endereço de e-mail válido.",
+  resetLinkSent: "Se esse endereço tiver uma conta, o link está a caminho. Pode levar alguns minutos.",
+  resetLinkInvalid: "Esse link já foi usado ou expirou. Peça um novo.",
+  currentPasswordWrong: "Essa não é sua senha atual.",
+  passwordChanged: "Sua senha foi alterada.",
+  signInFirst: "Entre primeiro.",
 };
 
 const JA: ErrorStrings = {
@@ -1149,6 +1185,12 @@ const JA: ErrorStrings = {
 
   // Notices after a shopper account action (2026-12-07)
   checkEmailToConfirm: "メールを確認して、メールアドレスを認証してください。",
+  enterValidEmail: "有効なメールアドレスを入力してください。",
+  resetLinkSent: "このメールアドレスのアカウントがある場合は、リンクをお送りしました。届くまで数分かかることがあります。",
+  resetLinkInvalid: "このリンクは使用済みか、有効期限が切れています。新しいリンクをリクエストしてください。",
+  currentPasswordWrong: "現在のパスワードが正しくありません。",
+  passwordChanged: "パスワードを変更しました。",
+  signInFirst: "先にログインしてください。",
 };
 
 export const ERROR_CATALOGUES: Readonly<Record<string, ErrorStrings>> = {

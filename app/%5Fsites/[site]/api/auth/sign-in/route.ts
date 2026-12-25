@@ -31,6 +31,12 @@ export const POST = handler(async (req, { params }) => {
   const language = await shopperLanguage(site);
   // Back to the account page in the language the form was posted from (D55).
   const account = `${storefrontUrl(site)}${language ? `/${language}` : ""}/account`;
+  /**
+   * An order's page asks for the password again before showing its downloads
+   * (D72), by posting here. A number and never a path: a path taken from a form
+   * would be somewhere to send people from a page they trust.
+   */
+  const returnTo = /^\d{1,9}$/.test(values.order ?? "") ? `${account}/orders/${values.order}` : account;
 
   /**
    * A plain form post gets a redirect, not JSON — there is no JavaScript on the
@@ -39,7 +45,7 @@ export const POST = handler(async (req, { params }) => {
    * rendered HTML.
    */
   const fail = (message: string) =>
-    NextResponse.redirect(`${account}?error=${encodeURIComponent(message)}`, { status: 303 });
+    NextResponse.redirect(`${returnTo}?error=${encodeURIComponent(message)}`, { status: 303 });
 
   /**
    * Counted before validation and keyed on the caller's address and the
@@ -93,7 +99,7 @@ export const POST = handler(async (req, { params }) => {
 
   const customer = await ensureCustomerForShopper(site.id, data.user);
 
-  if (isFormPost) return NextResponse.redirect(account, { status: 303 });
+  if (isFormPost) return NextResponse.redirect(returnTo, { status: 303 });
 
   return NextResponse.json({
     ok: true,

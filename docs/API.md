@@ -3249,6 +3249,26 @@ the merchant's reputation. Three properties are load-bearing:
   mitigation 1). One shopper signed in across two stores is one auth user with two customer records;
   gating on the session alone would hand store A's members access to store B's catalog.
 
+**Password reset, password change and orders** (✅ LIVE 2026-12-25, D72):
+
+| Route (store host) | What it does |
+|---|---|
+| `POST /api/auth/reset-password` | `{ email }`. Mails a link from the store. `{ ok: true }` for every address, known or not. `429` past the §16 reset limits |
+| `POST /api/auth/update-password` | `{ token, password }` from the link, or `{ currentPassword, password }` with a session. Ends every other session and signs this browser in. `400` for a spent or expired link, a wrong current password, or a refused new one (`details.token` is then a fresh link token); `401` with neither a token nor a session |
+| `/account/reset` | asks for the link; with `?token=`, asks for the new password. Showing it never spends the token |
+| `/account?page=` | the shopper's orders, 20 a page, above memberships |
+| `/account/orders/{id}` | one order: items, totals, refunds, shipments with tracking, downloads and licence keys. Signed out, it goes to `/account?order={id}` and returns after sign-in |
+
+- **An order is theirs** when `orders.customerId` is their record at this store, or it was a guest
+  order placed with the address they have **confirmed with Supabase**. Never the address on the
+  customer record, which a merchant can edit. Anyone else's order is a 404. Only `success` and
+  `cancel` orders show.
+- **Downloads and licence keys need a password typed in the last 15 minutes** (D40), read from the
+  session's AMR. The page asks for it with a form that posts to `sign-in` with `order`, a number only.
+- **A merchant's account cannot be reset or changed here**, and gets no mail if someone tries.
+- The order confirmation carries a **View order** button when the order belongs to an account. A
+  guest's does not.
+
 The routes accept a form-encoded body and answer `303`, so the account page needs **no client
 JavaScript** — `CLAUDE.md` sanctions only three storefront islands and an account page is not one.
 
@@ -4254,7 +4274,7 @@ preview tabs):
 | `/collections` · `/collections/{handle}` | published collections — index, and one collection as product cards with a Schema.org `CollectionPage` + `ItemList` of the product URLs. Manual order or rules evaluated per request; enabled products only; an unpublished handle is a 404 like one that never existed. Also in `llms.txt` (`## Collections`), the sitemap, and the header nav once any is published | ✅ LIVE (2026-09-14, §18.2) |
 | `/pages/{handle}` | a builder page, once published — `WebPage` / `FAQPage` / `ItemList` JSON-LD, Open Graph, canonical | ✅ LIVE (2026-10-31, §19 — this row said PLANNED until 2026-11-12) |
 | `/blog` · `/blog/{handle}` · `/blog/feed.xml` | the store's live posts, one post, and its RSS feed (§19 "Blog") | ✅ LIVE (2026-11-22 — this row said PLANNED until 2026-11-25) |
-| `/account` | shopper account — sign in/up, memberships, cancel a renewal (§18.3, §18.9) | ✅ LIVE (row corrected 2026-09-14) |
+| `/account` · `/account/orders/{id}` · `/account/reset` | shopper account — sign in/up, orders with tracking and downloads, memberships, cancel a renewal, change or reset a password (§18.3, §18.9) | ✅ LIVE (orders and passwords 2026-12-25, D72) |
 
 In local dev, storefronts are reachable at `http://localhost:3000/_sites/{siteSlug}/…`.
 

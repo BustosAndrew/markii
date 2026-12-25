@@ -906,6 +906,12 @@ outside resource (a domain, a file outside `{orgId}/`, a subscription) needs a s
 kind of stored file is added to `kindOf`**, or it is kept for good, and anything stored outside the database's view (a photo
 only a third party links to) is not "in use". A photo's name must be a UUID or SHA-256, which is what the search looks for.
 
+**Shoppers can reset a password and see their orders** (D72, 2026-12-25, `lib/auth/shopper-password.ts`,
+`lib/storefront/shopper-orders.ts`). The mailed link goes to the store's own `/account/reset`, **and showing that page must
+never spend it** (mail scanners open links). **An order is a shopper's by `customerId`, or by the address they confirmed with
+Supabase, never by `customers.email`**, which a merchant can edit. Downloads and licence keys need a password typed in the
+last 15 minutes; anything new on the account page that could be carried off does too.
+
 **Team invitations work as of 2026-12-25** (D64, `lib/auth/invitations.ts`, no migration). They had never
 been acceptable: nothing set `userId` on an invited row. **The confirmed email address admits someone,
 never the link.** An invited person who signs up gets no org of their own, so **a session with no

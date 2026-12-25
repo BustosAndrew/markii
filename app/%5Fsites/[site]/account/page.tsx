@@ -7,11 +7,14 @@ import { currentCustomer } from "@/lib/auth/shopper";
 import { membershipStatus } from "@/lib/commerce/memberships";
 import { customerMemberships, db, membershipTiers } from "@/lib/db";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
+import { orderStatus } from "@/lib/storefront/order-status";
+import { shopperOrders } from "@/lib/storefront/shopper-orders";
+import { formatPrice } from "@markii/renderer/format";
 import { fill } from "@markii/renderer/i18n";
 
 type Props = {
   params: Promise<{ site: string }>;
-  searchParams: Promise<{ error?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; page?: string; order?: string }>;
 };
 
 export async function generateMetadata({
@@ -29,8 +32,8 @@ export async function generateMetadata({
 }
 
 /**
- * `/account` on a storefront host (§18.3, §18.9) — sign in, see memberships,
- * cancel renewal.
+ * `/account` on a storefront host (§18.3, §18.9) — sign in, see orders and
+ * memberships, cancel renewal, change password.
  *
  * **No JavaScript — plain `<form method="post">`.** Cart / variant / checkout
  * are the only sanctioned storefront islands.
@@ -40,7 +43,7 @@ export async function generateMetadata({
  */
 export default async function AccountPage({ params, searchParams }: Props) {
   const { site: siteSlug } = await params;
-  const { error, notice } = await searchParams;
+  const { error, notice, page: rawPage, order: returnOrder } = await searchParams;
   const data = await loadSite(siteSlug);
   if (!data) notFound();
   const { site, baseUrl } = data;
@@ -71,6 +74,9 @@ export default async function AccountPage({ params, searchParams }: Props) {
         .orderBy(desc(customerMemberships.startsAt))
     : [];
 
+  const page = /^[1-9]\d{0,3}$/.test(rawPage ?? "") ? Number(rawPage) : 1;
+  const bought = customer ? await shopperOrders(site.id, customer.id, page) : { orders: [], more: false };
+
   const now = new Date();
   const a = data.labels.account;
   const statusLabel = { active: a.statusActive, expired: a.statusExpired, revoked: a.statusRevoked, scheduled: a.statusScheduled };
@@ -91,6 +97,35 @@ export default async function AccountPage({ params, searchParams }: Props) {
         {customer ? (
           <>
             <p className="sf-muted">{fill(data.labels.account.signedInAs, { email: customer.email })}</p>
+
+            <h2>{a.orders}</h2>
+            {bought.orders.length === 0 ? (
+              <p>{a.noOrders}</p>
+            ) : (
+              <ul className="sf-list">
+                {bought.orders.map((o) => (
+                  <li key={o.id}>
+                    <div>
+                      <a href={`${baseUrl}/account/orders/${o.id}`}>{fill(a.order, { id: o.id })}</a>
+                      <p className="sf-muted">
+                        {[
+                          new Intl.DateTimeFormat(data.locale, { dateStyle: "long", timeZone: "UTC" }).format(o.createdAt),
+                          ...orderStatus(o, a),
+                        ].join(" · ")}
+                      </p>
+                    </div>
+                    <span>{formatPrice(o.amountCents, o.currency, data.locale)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {page > 1 || bought.more ? (
+              <p>
+                {page > 1 ? <a href={`${baseUrl}/account?page=${page - 1}`}>{a.newerOrders}</a> : null}
+                {page > 1 && bought.more ? " · " : null}
+                {bought.more ? <a href={`${baseUrl}/account?page=${page + 1}`}>{a.olderOrders}</a> : null}
+              </p>
+            ) : null}
 
             <h2>{data.labels.account.memberships}</h2>
             {rows.length === 0 ? (
@@ -138,6 +173,15 @@ export default async function AccountPage({ params, searchParams }: Props) {
               </ul>
             )}
 
+            <h2>{a.changePassword}</h2>
+            <form className="sf-form" method="post" action={`${baseUrl}/api/auth/update-password`}>
+              <label htmlFor="current-password">{a.currentPassword}</label>
+              <input id="current-password" name="currentPassword" type="password" autoComplete="current-password" required />
+              <label htmlFor="new-password">{a.newPassword}</label>
+              <input id="new-password" name="password" type="password" autoComplete="new-password" minLength={8} required />
+              <button type="submit">{a.savePassword}</button>
+            </form>
+
             <form className="sf-form" method="post" action={`${baseUrl}/api/auth/sign-out`}>
               <button type="submit">{data.labels.account.signOut}</button>
             </form>
@@ -148,6 +192,8 @@ export default async function AccountPage({ params, searchParams }: Props) {
 
             <h2>{data.labels.account.signIn}</h2>
             <form className="sf-form" method="post" action={`${baseUrl}/api/auth/sign-in`}>
+              {/* They were opening one of their orders: the route takes them back to it. */}
+              {returnOrder ? <input type="hidden" name="order" value={returnOrder} /> : null}
               <label htmlFor="signin-email">{data.labels.account.email}</label>
               <input id="signin-email" name="email" type="email" autoComplete="email" required />
               <label htmlFor="signin-password">{data.labels.account.password}</label>
@@ -160,6 +206,9 @@ export default async function AccountPage({ params, searchParams }: Props) {
               />
               <button type="submit">{data.labels.account.signIn}</button>
             </form>
+            <p>
+              <a href={`${baseUrl}/account/reset`}>{a.forgotPassword}</a>
+            </p>
 
             <h2>{data.labels.account.createAnAccount}</h2>
             <form className="sf-form" method="post" action={`${baseUrl}/api/auth/sign-up`}>

@@ -1,8 +1,9 @@
 import "server-only";
 
 import { eq } from "drizzle-orm";
-import { db, orderLines, sites, type DbHandle, type Order, type OrderLine } from "../db";
+import { db, orderLines, sites, type DbHandle, type Order, type OrderLine, type Site } from "../db";
 import { translateOrderLines } from "../i18n/cart";
+import { storefrontUrl } from "../queries";
 import type { OrderMailContext } from "./templates";
 
 /**
@@ -80,6 +81,20 @@ export function orderMailContext(input: {
  */
 export function localizedOrderLines<L extends OrderLine>(order: Pick<Order, "siteId" | "language">, lines: L[]): Promise<L[]> {
   return translateOrderLines(order.siteId, order.language ?? null, lines);
+}
+
+/**
+ * The order's page in the buyer's account (D72), in the language they bought in.
+ * Null for a guest: the page needs an account, and a button to a sign-in they
+ * never made is worse than none.
+ */
+export function accountOrderUrl(
+  order: Pick<Order, "id" | "customerId" | "language">,
+  site: Pick<Site, "slug" | "customDomain" | "domainStatus" | "languages">,
+): string | null {
+  if (order.customerId === null) return null;
+  const prefix = order.language && (site.languages ?? []).includes(order.language) ? `/${order.language}` : "";
+  return `${storefrontUrl(site)}${prefix}/account/orders/${order.id}`;
 }
 
 /** Lines for an order, ordered stably so a receipt reads the same way twice. */

@@ -30,7 +30,7 @@ import { reversalParts } from "../../commerce/tax-lines";
 import { recordUsage } from "../../commerce/orders";
 import { netSalesByClass, type ProductClass } from "../../commerce/product-class";
 import { sendMerchantMail } from "../../email";
-import { localizedOrderLines, orderMailContext, storeIdentity } from "../../email/context";
+import { accountOrderUrl, localizedOrderLines, orderMailContext, storeIdentity } from "../../email/context";
 import {
   cancellationNotice,
   orderConfirmation,
@@ -1152,6 +1152,7 @@ export const resendOrderConfirmation = defineAction({
 
     const lines = await linesOf(ctx, order.id);
     const { storeName, supportEmail, storeLanguage } = await storeIdentity(order.siteId, ctx.db);
+    const [site] = order.siteId ? await ctx.db.select().from(sites).where(eq(sites.id, order.siteId)).limit(1) : [];
 
     queueOrderMail(ctx, {
       orgId: order.orgId,
@@ -1159,7 +1160,14 @@ export const resendOrderConfirmation = defineAction({
       to,
       template: "order_confirmation",
       email: orderConfirmation(
-        orderMailContext({ order, lines: await localizedOrderLines(order, lines), storeName, supportEmail, storeLanguage }),
+        orderMailContext({
+          order,
+          lines: await localizedOrderLines(order, lines),
+          storeName,
+          supportEmail,
+          storeLanguage,
+          orderUrl: site ? accountOrderUrl(order, site) : null,
+        }),
       ),
     });
 
