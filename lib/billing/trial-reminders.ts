@@ -68,6 +68,8 @@ export async function sweepTrialReminders(now: Date = new Date()): Promise<Trial
     .where(
       and(
         isNull(organizations.trialReminderSentAt),
+        /** Its owner has closed it; a plan is not what they are after (D70). */
+        isNull(organizations.closedAt),
         /**
          * Still running. An org whose trial already lapsed is **not** mailed by
          * this job — the moment for a heads-up has passed, and "your trial ends
@@ -174,6 +176,6 @@ export async function orgsOutOfStanding(now: Date = new Date()): Promise<number>
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(organizations)
-    .where(and(notGranting(), lt(organizations.freeTrialEndsAt, now)));
+    .where(and(notGranting(), isNull(organizations.closedAt), lt(organizations.freeTrialEndsAt, now)));
   return row?.n ?? 0;
 }

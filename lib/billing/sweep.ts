@@ -1,7 +1,7 @@
 import "server-only";
 
-import { and, eq, gte, lt } from "drizzle-orm";
-import { db, feeAssessments, usageRecords } from "../db";
+import { and, eq, gte, isNull, lt } from "drizzle-orm";
+import { db, feeAssessments, organizations, usageRecords } from "../db";
 import { invokeAction } from "../actions/invoke";
 import { driftFor, type Drift } from "./rollup";
 import type { Actor } from "../actions/types";
@@ -137,10 +137,14 @@ async function orgsWithUnbilledAssessments(onlyOrgId?: string): Promise<string[]
   const rows = await db
     .selectDistinct({ orgId: feeAssessments.orgId })
     .from(feeAssessments)
+    .innerJoin(organizations, eq(organizations.id, feeAssessments.orgId))
     .where(
-      onlyOrgId
-        ? and(eq(feeAssessments.invoiced, false), eq(feeAssessments.orgId, onlyOrgId))
-        : eq(feeAssessments.invoiced, false),
+      and(
+        eq(feeAssessments.invoiced, false),
+        // An erased account's assessments are kept as records; there is nobody left to bill (D70).
+        isNull(organizations.erasedAt),
+        onlyOrgId ? eq(feeAssessments.orgId, onlyOrgId) : undefined,
+      ),
     );
   return rows.map((r) => r.orgId);
 }

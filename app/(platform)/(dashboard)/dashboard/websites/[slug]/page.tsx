@@ -149,7 +149,7 @@ export default async function WebsiteDetailPage({
         loadError={keysResult.error}
       />
 
-      {showExport ? <StoreExportPanel siteId={site.id} onHold={onHold} /> : null}
+      {showExport ? <StoreExportPanel siteId={site.id} onHold={me.data?.standing.state === "suspended"} /> : null}
 
       <SiteControls
         site={site}

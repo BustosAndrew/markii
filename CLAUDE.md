@@ -894,6 +894,14 @@ anything retried later looks for what it made first (`raisedItem` in `lib/billin
 `integrations.syncProducts` call. **Never hand a pasted Google credential to `GoogleAuth`**: some types make it read a server
 file and post it to an address in the JSON. `parseServiceAccount` keeps the two fields signing needs.
 
+**It also runs by itself once a day** (D69, `lib/google-merchant/run.ts`), after a first sync by a person. State on the
+connection is merged in the database, never written back whole, or a slow run would restore a disconnected key.
+
+**An owner can close their account** (D70, 2026-12-25, `org.close` / `org.reopen`; migration 0067, applied):
+standing `closed`, `403 ACCOUNT_CLOSED`, offline at once, erased after 30 days by a nightly job (`lib/account/erase.ts`).
+**A new table must be deleted there or listed in `lib/account/erasure.ts` with a reason to keep it**; a unit test holds it. A new
+outside resource (a domain, a file outside `{orgId}/`, a subscription) needs a step in `releaseOutside`.
+
 **Team invitations work as of 2026-12-25** (D64, `lib/auth/invitations.ts`, no migration). They had never
 been acceptable: nothing set `userId` on an invited row. **The confirmed email address admits someone,
 never the link.** An invited person who signs up gets no org of their own, so **a session with no

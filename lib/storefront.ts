@@ -137,6 +137,7 @@ export async function loadSite(siteSlug: string): Promise<SiteData | null> {
       pastDueSince: organizations.pastDueSince,
       suspendedAt: organizations.suspendedAt,
       suspendedReason: organizations.suspendedReason,
+      closedAt: organizations.closedAt,
     })
     .from(organizations)
     .where(eq(organizations.id, site.orgId))

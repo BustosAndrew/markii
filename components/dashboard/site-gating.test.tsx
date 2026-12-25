@@ -195,8 +195,9 @@ describe("store export and storefront keys, where the role and the hold are sepa
   it.each([
     ["owner", { state: "active" }, { keys: true, create: true, revoke: true, exports: true }],
     ["owner", dunning(false), { keys: true, create: true, revoke: true, exports: true }],
-    ["owner", dunning(true), { keys: true, create: false, revoke: true, exports: false }],
-    ["owner", { state: "expired" }, { keys: true, create: false, revoke: true, exports: false }],
+    ["owner", dunning(true), { keys: true, create: false, revoke: true, exports: true }],
+    ["owner", { state: "expired" }, { keys: true, create: false, revoke: true, exports: true }],
+    ["owner", { state: "closed" }, { keys: true, create: false, revoke: true, exports: true }],
     ["owner", { state: "suspended" }, { keys: true, create: false, revoke: true, exports: false }],
     ["developer", { state: "active" }, { keys: true, create: true, revoke: true, exports: false }],
     ["developer", { state: "expired" }, { keys: true, create: false, revoke: true, exports: false }],

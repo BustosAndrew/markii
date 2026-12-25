@@ -1,10 +1,10 @@
-import { and, asc, count, eq, gt } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, badRequest, notFound } from "../../api";
-import { withLiveStock } from "../../commerce/live-stock";
-import { organizations, products, sites } from "../../db";
+import { organizations } from "../../db";
 import { GoogleRefusal, KEY_REFUSED, merchantClient, parseServiceAccount } from "../../google-merchant/client";
-import { sendPage, SYNC_PAGE } from "../../google-merchant/sync";
+import { FeedNotConnected, sendFeedPage, type SentPage } from "../../google-merchant/run";
+import { SYNC_PAGE } from "../../google-merchant/sync";
 import {
   getIntegration,
   integrationStatus,
@@ -12,8 +12,6 @@ import {
   CATALOG_FEEDS,
   type CatalogFeed,
 } from "../../integrations";
-import { storefrontUrl } from "../../queries";
-import { ownSites } from "../../tenancy";
 import { defineAction } from "../registry";
 
 /**
@@ -205,73 +203,24 @@ export const syncProducts = defineAction({
   async run(input, ctx) {
     if (!ctx.actor.orgId) throw notFound("Organization");
     const orgId = ctx.actor.orgId;
-    const integration = await getIntegration(orgId, input.provider, ctx.db);
-    const { merchantId, serviceAccountJson, country = "US" } = integration?.config ?? {};
-    const account = serviceAccountJson ? parseServiceAccount(serviceAccountJson) : null;
-    if (integration?.status !== "connected" || !merchantId || !account) {
-      throw badRequest("Google Merchant Center is not connected");
-    }
-
-    const onSale = and(eq(sites.status, "live"), ownSites(orgId), eq(products.enabled, true));
-    const [{ total }] = await ctx.db.select({ total: count() }).from(products).innerJoin(sites, eq(sites.id, products.siteId)).where(onSale);
-    const empty = { synced: 0, failed: 0, skipped: [], problems: [], stopped: null };
-    if (ctx.dryRun) return { ...empty, total, nextCursor: null };
-
-    const rows = await ctx.db
-      .select({ product: products, site: sites })
-      .from(products)
-      .innerJoin(sites, eq(sites.id, products.siteId))
-      .where(and(onSale, gt(products.id, input.cursor ?? 0)))
-      .orderBy(asc(products.id))
-      .limit(SYNC_PAGE);
-    const siteOf = new Map(rows.map((r) => [r.product.id, r.site]));
-    const live = await withLiveStock(rows.map((r) => r.product));
-
-    const google = await merchantClient(account, merchantId);
-    /** Kept, and looked up again only when the country changes or the list is gone: Google limits these calls. */
-    let dataSource = integration.config.dataSourceCountry === country ? integration.config.dataSource : undefined;
+    let page: SentPage;
     try {
-      dataSource ??= await google.dataSource(country);
+      page = await sendFeedPage(orgId, input.cursor ?? 0, { handle: ctx.db, dryRun: ctx.dryRun });
     } catch (e) {
+      if (e instanceof FeedNotConnected) throw badRequest(e.message);
       throw googleProblem(e);
     }
-
-    const page = await sendPage(
-      google,
-      dataSource,
-      live.map((p) => {
-        const site = siteOf.get(p.id)!;
-        return { ...p, store: { url: storefrontUrl(site), language: site.defaultLanguage } };
-      }),
-    );
-    const last = rows.at(-1)?.product.id ?? null;
-    const finished = !page.stopped && page.through === last && rows.length < SYNC_PAGE;
-
-    const config: Record<string, string> = { ...integration.config, dataSource, dataSourceCountry: country };
-    if (page.listGone) {
-      delete config.dataSource;
-      delete config.dataSourceCountry;
-    }
-    if (finished) config.lastSyncAt = new Date().toISOString();
-    await upsertIntegration(orgId, input.provider, "connected", config, finished ? null : integration.message, ctx.db);
+    const { synced, failed, skipped, problems, stopped, total, nextCursor } = page;
+    const answer = { synced, failed, skipped, problems, stopped, total, nextCursor };
+    if (ctx.dryRun) return answer;
 
     ctx.recordDiff({
       entity: "catalogFeed",
       entityId: `${orgId}:${input.provider}`,
       path: "products",
       before: null,
-      after: { synced: page.synced, failed: page.failed },
+      after: { synced, failed },
     });
-    return {
-      synced: page.synced,
-      failed: page.failed,
-      skipped: page.skipped,
-      problems: page.problems,
-      stopped: page.stopped,
-      /** Every enabled product in a live store, skipped ones included. */
-      total,
-      /** Where to go on from, after a stop as well. Null when all have been dealt with. */
-      nextCursor: finished ? null : (page.through ?? input.cursor ?? 0),
-    };
+    return answer;
   },
 });

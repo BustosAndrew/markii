@@ -52,7 +52,7 @@ describe("a pasted Google key", () => {
 
 describe("a product as Google gets it", () => {
   it("is in the store's own language and currency, with a label that does not name a country", () => {
-    expect(productOffer(product(7), { url: "https://tea.example", language: "fr" })).toEqual({
+    expect(productOffer(product(7), { url: "https://tea.example", language: "fr" }, new Date("2026-12-01T00:00:00Z"))).toEqual({
       offerId: "markii-7",
       contentLanguage: "fr",
       feedLabel: "MARKII",
@@ -63,6 +63,8 @@ describe("a product as Google gets it", () => {
         imageLink: "https://files.example/tea.jpg",
         availability: "IN_STOCK",
         condition: "NEW",
+        // Two weeks on: what stops being sent leaves Google by itself.
+        expirationDate: "2026-12-15T00:00:00.000Z",
         price: { amountMicros: "19990000", currencyCode: "USD" },
       },
     });

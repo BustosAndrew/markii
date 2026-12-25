@@ -29,6 +29,8 @@ export type AccountStanding =
    * read from the org's audit log, where it belongs.
    */
   | { state: "suspended"; reason: string; since: Date }
+  /** Closed by its owner (D70). Everything is held until they reopen it, and deleted at `eraseAt`. */
+  | { state: "closed"; reason: string; since: Date; eraseAt: Date }
   /** A paid (or Stripe-trialing) subscription. Nothing is gated. */
   | { state: "subscribed"; reason: string }
   /** Inside the free month. Full access, no card taken. */
@@ -64,9 +66,18 @@ export type StandingOrg = Pick<
   | "pastDueSince"
   | "suspendedAt"
   | "suspendedReason"
+  | "closedAt"
 >;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How long a closed account can still be reopened, with nothing in it touched. */
+export const CLOSED_FOR_DAYS = 30;
+
+/** When a closed account's data is deleted, and the end of the time to reopen it. */
+export function eraseDate(closedAt: Date): Date {
+  return new Date(closedAt.getTime() + CLOSED_FOR_DAYS * DAY_MS);
+}
 
 export function accountStanding(org: StandingOrg, now: Date = new Date()): AccountStanding {
   /**
@@ -80,6 +91,11 @@ export function accountStanding(org: StandingOrg, now: Date = new Date()): Accou
       reason: org.suspendedReason ?? "Suspended by Markii.",
       since: org.suspendedAt,
     };
+  }
+
+  /** Before billing: a plan still running to the end of its period must not keep a closed store open. */
+  if (org.closedAt) {
+    return { state: "closed", reason: "Closed by its owner.", since: org.closedAt, eraseAt: eraseDate(org.closedAt) };
   }
 
   /**
@@ -151,18 +167,22 @@ export function inGoodStanding(org: StandingOrg, now?: Date): boolean {
   return !writesHeld(accountStanding(org, now));
 }
 
+function heldOutright(standing: AccountStanding): boolean {
+  return standing.state === "expired" || standing.state === "suspended" || standing.state === "closed";
+}
+
 /**
  * The two questions every gate actually asks, answered from a standing rather
  * than from `state === "expired"` at each call site — which is how the dunning
  * ladder reaches every gate at once rather than the ones someone remembered.
  */
 export function storefrontHeld(standing: AccountStanding): boolean {
-  if (standing.state === "expired" || standing.state === "suspended") return true;
+  if (heldOutright(standing)) return true;
   return standing.state === "past_due" && standing.dunning.holds.storefront;
 }
 
 export function writesHeld(standing: AccountStanding): boolean {
-  if (standing.state === "expired" || standing.state === "suspended") return true;
+  if (heldOutright(standing)) return true;
   return standing.state === "past_due" && standing.dunning.holds.writes;
 }
 
@@ -200,6 +220,15 @@ export function serializeStanding(standing: AccountStanding) {
           "This account has been suspended by Markii. Your data is intact and readable; " +
           "contact support to resolve it.",
         since: standing.since.toISOString(),
+      };
+    case "closed":
+      return {
+        state: standing.state,
+        message:
+          `This account is closed. Everything in it will be deleted on ${standing.eraseAt.toISOString().slice(0, 10)}. ` +
+          "Until then its owner can reopen it.",
+        since: standing.since.toISOString(),
+        eraseAt: standing.eraseAt.toISOString(),
       };
     case "past_due": {
       const d = standing.dunning;

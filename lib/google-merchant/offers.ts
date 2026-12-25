@@ -52,7 +52,14 @@ export function amountMicros(amountMinor: number, currency: string): string {
   return (BigInt(amountMinor) * BigInt(10) ** BigInt(6 - currencyExponent(currency))).toString();
 }
 
-export function productOffer(p: OfferProduct, store: { url: string; language: string }) {
+/**
+ * How long a listing outlives the last time it was sent. The daily sync renews
+ * it, so a product that was deleted or switched off leaves Google by itself,
+ * and two weeks of failed syncs do not empty a merchant's listings.
+ */
+export const LISTED_FOR_DAYS = 14;
+
+export function productOffer(p: OfferProduct, store: { url: string; language: string }, now: Date = new Date()) {
   const title = p.name.slice(0, TITLE_MAX);
   return {
     offerId: `markii-${p.id}`,
@@ -69,6 +76,7 @@ export function productOffer(p: OfferProduct, store: { url: string; language: st
        */
       availability: !p.trackStock || p.stock > 0 ? "IN_STOCK" : "OUT_OF_STOCK",
       condition: "NEW",
+      expirationDate: new Date(now.getTime() + LISTED_FOR_DAYS * 24 * 60 * 60 * 1000).toISOString(),
       price: { amountMicros: amountMicros(p.priceCents, p.currency), currencyCode: p.currency.toUpperCase() },
     },
   };

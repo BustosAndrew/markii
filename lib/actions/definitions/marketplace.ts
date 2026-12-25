@@ -19,12 +19,11 @@ import {
   listingSlugSchema,
   previewImagesSchema,
   slugFromName,
-  visibleToBuyers,
   type ListingStatus,
 } from "../../marketplace/rules";
 import { createThemeCheckout, freezeDesign, retrieveThemeCheckout, sellerAccount } from "../../marketplace/store";
 import { markPurchasePaid } from "../../marketplace/purchases";
-import { installableVersion } from "../../marketplace/queries";
+import { installableVersion, onSale } from "../../marketplace/queries";
 import { THEME_TERMS_VERSION } from "../../marketplace/terms";
 import { unbundleImages } from "../../builder/theme-assets";
 import { readThemeFile } from "../../builder/theme-import";
@@ -301,7 +300,7 @@ export const buyTheme = defineAction({
   async run(input, ctx) {
     const orgId = ctx.actor.orgId!;
     const [row] = await ctx.db.select().from(themeListings).where(eq(themeListings.id, input.listingId)).limit(1);
-    if (!row || !visibleToBuyers({ status: row.status as ListingStatus, listedVersion: row.listedVersion })) throw notFound("Theme");
+    if (!row || !(await onSale(row, ctx.db))) throw notFound("Theme");
     if (row.orgId === orgId) throw new ApiError("CONFLICT", 409, "This is your own theme — install it without buying it.", { reason: "own_theme" });
     if (isFree(row.licenceOptions)) throw new ApiError("CONFLICT", 409, "This theme is free. Install it directly.", { reason: "free_theme" });
     const tier = row.licenceOptions.find((o) => o.stores === input.stores);

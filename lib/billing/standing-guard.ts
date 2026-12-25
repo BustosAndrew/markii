@@ -15,7 +15,7 @@ import {
  * the two causes are undone by different actions — the merchant un-pauses their
  * own store; only a subscription clears a billing hold.
  */
-export type HaltCause = "paused" | "billing" | "suspended" | null;
+export type HaltCause = "paused" | "billing" | "suspended" | "closed" | null;
 
 /**
  * Whether a storefront must not transact, resolved from a site id.
@@ -35,6 +35,7 @@ export async function siteHalted(siteId: number): Promise<{ halted: boolean; cau
       pastDueSince: organizations.pastDueSince,
       suspendedAt: organizations.suspendedAt,
       suspendedReason: organizations.suspendedReason,
+      closedAt: organizations.closedAt,
     })
     .from(sites)
     .innerJoin(organizations, eq(organizations.id, sites.orgId))
@@ -45,7 +46,7 @@ export async function siteHalted(siteId: number): Promise<{ halted: boolean; cau
   if (!row) return { halted: false, cause: null };
   if (row.status === "paused") return { halted: true, cause: "paused" };
   const standing = accountStanding(row);
-  if (standing.state === "suspended") return { halted: true, cause: "suspended" };
+  if (standing.state === "suspended" || standing.state === "closed") return { halted: true, cause: standing.state };
   if (storefrontHeld(standing)) return { halted: true, cause: "billing" };
   return { halted: false, cause: null };
 }
@@ -112,6 +113,7 @@ export async function standingFor(orgId: string): Promise<AccountStanding | null
       pastDueSince: organizations.pastDueSince,
       suspendedAt: organizations.suspendedAt,
       suspendedReason: organizations.suspendedReason,
+      closedAt: organizations.closedAt,
     })
     .from(organizations)
     .where(eq(organizations.id, orgId))
@@ -187,6 +189,26 @@ export async function assertAccountStanding(
     );
   }
   if (options.openOnBillingHold) return;
+  /**
+   * Its own code (D70): the fix is the owner reopening the account, not a
+   * payment and not support. What a billing hold leaves open stays open here
+   * too — payouts, taking access away, and an export on the way out.
+   */
+  if (standing.state === "closed") {
+    throw new ApiError(
+      "ACCOUNT_CLOSED",
+      403,
+      `This account was closed on ${standing.since.toISOString().slice(0, 10)}, so "${actionId}" is on hold.`,
+      {
+        resolution:
+          `Its owner can reopen it in Settings → Account until ${standing.eraseAt.toISOString().slice(0, 10)}, ` +
+          "when everything in it is deleted. Until then it can all still be read.",
+        standing: standing.state,
+        since: standing.since.toISOString(),
+        eraseAt: standing.eraseAt.toISOString(),
+      },
+    );
+  }
   if (standing.state === "past_due") {
     if (writesHeld(standing)) throw pastDueRefusal(standing, actionId);
     return;

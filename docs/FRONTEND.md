@@ -547,6 +547,17 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — closing an account, and a daily Google sync (D69, D70, §16, §8) — screens built
+
+- **`AccountStanding` has a `closed` state** with `since` and `eraseAt`. Treat it like `suspended` for holds
+  (`accountTakesWrites` and `storefrontsOffline` already do), but the way out is the owner reopening it, not support.
+  Writes answer `403 ACCOUNT_CLOSED`.
+- `accountClosureImpact()`, `closeAccount()` and `reopenAccount()` are in `lib/api/org.ts`. Show them only when
+  `me.org.ownerId === me.user.id`; the screen is `close-account.tsx` on Settings → Account.
+- **Exporting a store works on an unpaid or closed account**, and not on a suspended one.
+- Google products are sent again every day once someone has synced once. Do not tell a merchant to sync regularly.
+  `GoogleIntegration.message` says so if the daily sync stops.
+
 ### 🟢 New 2026-12-25 — exports are whole or refused, and a refund can be unconfirmed (D68) — screens built
 
 - `GET /api/finances/sites/:idOrSlug/export` used to stop at 1,000 rows silently. It now refuses over 10,000 with

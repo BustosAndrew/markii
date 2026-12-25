@@ -17,7 +17,7 @@ export function StoreExportPanel({
   onHold,
 }: {
   siteId: number;
-  /** The account takes no writes right now. The role is checked separately. */
+  /** Suspended by Markii. An unpaid or closed account may still take its data (D70). The role is checked separately. */
   onHold: boolean;
 }) {
   const [preview, setPreview] = useState<StoreExport | null>(null);

@@ -154,6 +154,13 @@ function planStep(facts: SetupFacts): SetupStep {
         status: "todo",
         detail: "A renewal payment is failing. Update the card and Stripe will retry the invoice.",
       });
+    case "closed":
+      return step(facts, {
+        ...base,
+        title: "Reopen your account",
+        status: "todo",
+        detail: "This account is closed and will be deleted. The owner can reopen it in Settings → Account until then.",
+      });
     case "suspended":
       return step(facts, {
         ...base,
@@ -398,6 +405,7 @@ export function setupChecklist(facts: SetupFacts): SetupChecklist {
   const held =
     facts.standing?.state === "expired" ||
     facts.standing?.state === "suspended" ||
+    facts.standing?.state === "closed" ||
     facts.standing?.state === "past_due";
 
   const account: SetupStep[] = [

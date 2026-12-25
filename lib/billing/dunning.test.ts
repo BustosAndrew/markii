@@ -28,6 +28,7 @@ function org(over: Partial<StandingOrg> = {}): StandingOrg {
     pastDueSince: since,
     suspendedAt: null,
     suspendedReason: null,
+    closedAt: null,
     ...over,
   };
 }

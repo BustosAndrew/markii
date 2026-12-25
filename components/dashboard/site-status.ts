@@ -10,6 +10,7 @@ export function storefrontsOffline(standing: AccountStanding | null | undefined)
   if (!standing) return false;
   return (
     standing.state === "suspended" ||
+    standing.state === "closed" ||
     standing.state === "expired" ||
     (standing.state === "past_due" && standing.dunning.holds.storefront)
   );

@@ -102,6 +102,22 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
     );
   }
 
+  if (standing.state === "closed") {
+    return (
+      <BannerShell
+        className="border-error-border bg-error-bg text-error-text"
+        onDismiss={dismiss}
+      >
+        <strong className="font-semibold">This account is closed.</strong> Your stores are offline, and
+        everything in the account will be deleted on <BannerDate value={standing.eraseAt} />.{" "}
+        <Link href="/dashboard/settings/account" className="underline underline-offset-2">
+          Reopen it
+        </Link>{" "}
+        before then to keep it. Only the owner can.
+      </BannerShell>
+    );
+  }
+
   if (standing.state === "expired") {
     return (
       <BannerShell

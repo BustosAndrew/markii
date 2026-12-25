@@ -150,6 +150,9 @@ export const changePlan = defineAction({
      * Enterprise has a price only once an operator has recorded the terms agreed
      * with this merchant (D59), and that price is monthly.
      */
+    if (org.closedAt) {
+      throw conflict("This account is closed. Its owner can reopen it in Settings → Account, and then choose a plan.");
+    }
     if (input.planId === "enterprise" && !org.enterpriseTerms) {
       throw conflict("Enterprise terms are agreed with Markii first. Contact us to set them up.");
     }
@@ -726,6 +729,9 @@ export const setCancellation = defineAction({
 
     if (!org.stripeSubscriptionId) {
       throw badRequest("There is no active subscription to cancel.");
+    }
+    if (org.closedAt && !input.cancelAtPeriodEnd) {
+      throw conflict("This account is closed. Its owner can reopen it in Settings → Account, and then keep the plan.");
     }
     if (ctx.dryRun) {
       return {

@@ -27,6 +27,7 @@ function org(over: Partial<StandingOrg> = {}): StandingOrg {
     pastDueSince: null,
     suspendedAt: null,
     suspendedReason: null,
+    closedAt: null,
     ...over,
   };
 }
@@ -189,5 +190,23 @@ describe("suspended (G12)", () => {
     expect(wire.since).toBe(since.toISOString());
     expect(JSON.stringify(wire)).not.toContain("throwaway");
     expect(wire.message).toMatch(/support/i);
+  });
+});
+
+describe("a closed account (D70)", () => {
+  const closedAt = new Date("2026-08-20T12:00:00.000Z");
+
+  it("is held whatever its plan says, and names the day it is deleted", () => {
+    const standing = accountStanding(
+      org({ closedAt, stripeSubscriptionId: "sub_1", subscriptionStatus: "active", freeTrialEndsAt: new Date("2027-01-01T00:00:00Z") }),
+      NOW,
+    );
+    expect(standing.state).toBe("closed");
+    expect([storefrontHeld(standing), writesHeld(standing), growthHeld(standing)]).toEqual([true, true, true]);
+    expect(serializeStanding(standing)).toMatchObject({ state: "closed", eraseAt: "2026-09-19T12:00:00.000Z" });
+  });
+
+  it("gives way to a suspension, which its owner cannot lift", () => {
+    expect(accountStanding(org({ closedAt, suspendedAt: closedAt }), NOW).state).toBe("suspended");
   });
 });

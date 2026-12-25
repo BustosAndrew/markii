@@ -32,6 +32,7 @@ describe("a leaked storefront key while the account is on hold", () => {
       pastDueSince: null,
       suspendedAt: null,
       suspendedReason: null,
+      closedAt: null,
     };
   });
 
@@ -39,7 +40,9 @@ describe("a leaked storefront key while the account is on hold", () => {
     org.row.freeTrialEndsAt = ago(1);
     expect(await outcome("storefront.revokeKey")).toBe("allowed");
     expect(await outcome("storefront.createKey")).toBe("TRIAL_ENDED");
-    expect(await outcome("store.export")).toBe("TRIAL_ENDED");
+    expect(await outcome("sites.update")).toBe("TRIAL_ENDED");
+    // A copy of their own data is not something an unpaid bill withholds (D70).
+    expect(await outcome("store.export")).toBe("allowed");
   });
 
   it("can be revoked while a failing renewal holds writes, and no new one made", async () => {
@@ -54,5 +57,17 @@ describe("a leaked storefront key while the account is on hold", () => {
     expect(await outcome("storefront.createKey")).toBe("ACCOUNT_SUSPENDED");
     expect(await outcome("store.export")).toBe("ACCOUNT_SUSPENDED");
     expect(await outcome("payments.openManagedSession")).toBe("ACCOUNT_SUSPENDED");
+  });
+
+  it("can be revoked on a closed account, which can also be reopened and exported, and not changed", async () => {
+    org.row.closedAt = ago(1);
+    for (const id of ["storefront.revokeKey", "org.reopen", "store.export", "payments.openManagedSession"]) {
+      expect(await outcome(id), id).toBe("allowed");
+    }
+    expect(await outcome("storefront.createKey")).toBe("ACCOUNT_CLOSED");
+    expect(await outcome("sites.update")).toBe("ACCOUNT_CLOSED");
+    // Markii's own hold comes first: closing is no way out from under it, and nor is reopening.
+    org.row.suspendedAt = ago(1);
+    expect(await outcome("org.reopen")).toBe("ACCOUNT_SUSPENDED");
   });
 });

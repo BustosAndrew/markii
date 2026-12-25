@@ -81,6 +81,11 @@ export class ApiError extends Error {
        */
       | "ACCOUNT_SUSPENDED"
       /**
+       * The owner closed the account (D70). 403, and its own code: the owner
+       * can reopen it until `details.eraseAt`, and nobody else can help.
+       */
+      | "ACCOUNT_CLOSED"
+      /**
        * Too many attempts in the window (G12). Paired with 429 and a
        * `Retry-After`. Not `FORBIDDEN`: the caller may be perfectly entitled
        * and simply needs to wait, and a form that reads this as "wrong

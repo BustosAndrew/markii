@@ -305,6 +305,8 @@ describe("billing action registration", () => {
       "builder.setHeadCode",
       "email.addSendingDomain",
       "orders.refund",
+      // Every store offline, and a month later deleted (D70).
+      "org.close",
       "payments.connectRail",
       "payments.disconnectRail",
       // The account Markii opens (D56): its screens can change the bank account payouts go to.
@@ -333,11 +335,16 @@ describe("billing action registration", () => {
   });
 
   /** Every other change waits for the bill. Adding one here lets an unpaid account keep changing things. */
-  it("keeps only the managed Stripe account's own screens, and the team, open on a billing hold", () => {
+  it("keeps only the managed Stripe account's own screens, an export, reopening and the team open on a billing hold", () => {
     expect(allActions().filter((a) => a.openOnBillingHold).map((a) => a.id)).toEqual([
+      // A closed account can be opened again, and one with a lapsed trial closed (D70).
+      "org.close",
+      "org.reopen",
       // Where Markii's invoices are sent is fixed here (D65).
       "org.updateProfile",
       "payments.openManagedSession",
+      // Holding a store is never holding its owner's data (D70).
+      "store.export",
       // An unpaid bill never stops a merchant securing their account, or bringing in whoever will pay it.
       "team.invite",
       "team.resendInvitation",

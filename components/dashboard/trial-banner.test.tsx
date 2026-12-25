@@ -16,6 +16,12 @@ const expiredStanding: AccountStanding = {
   endedAt: "2026-10-03T00:00:00.000Z",
 };
 
+it("tells everyone in a closed account when it is deleted, and where to reopen it", () => {
+  render(<TrialBanner standing={{ state: "closed", message: "", since: "2026-12-25T12:00:00.000Z", eraseAt: "2027-01-24T12:00:00.000Z" }} />);
+  expect(screen.getByRole("status").textContent).toContain("2027");
+  expect(screen.getByRole("link", { name: "Reopen it" }).getAttribute("href")).toBe("/dashboard/settings/account");
+});
+
 const trialing = (daysLeft: number): AccountStanding => ({
   state: "trialing",
   message: "",

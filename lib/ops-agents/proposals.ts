@@ -132,7 +132,7 @@ async function ownedProposal(id: string, owner: { orgId: string; userId: string 
  * them and approve again: a second factor, a plan, a card. Anything else is a
  * real failure of this change and is recorded as one.
  */
-const RETRYABLE = new Set(["MFA_REQUIRED", "TRIAL_ENDED", "PAYMENT_PAST_DUE", "RATE_LIMITED"]);
+const RETRYABLE = new Set(["MFA_REQUIRED", "TRIAL_ENDED", "PAYMENT_PAST_DUE", "ACCOUNT_CLOSED", "RATE_LIMITED"]);
 
 function ownerOf(auth: AuthContext) {
   if (!auth.user) {

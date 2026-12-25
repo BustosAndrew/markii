@@ -114,9 +114,8 @@ export function IntegrationsPanel({
                 Google Merchant Center
               </h2>
               <p className="mt-1 text-sm text-muted">
-                Lists products from all your live stores on Google. Google removes a listing 30 days
-                after it was last sent, so sync at least once a month, and after changing prices or
-                stock.
+                Lists products from all your live stores on Google. Press Sync products once, and
+                Markii sends them again every day so prices and stock stay right.
               </p>
               {google.message ? (
                 <p className={`mt-2 text-sm ${google.status === "error" ? "text-error-text" : "text-foreground"}`}>
@@ -212,7 +211,7 @@ export function IntegrationsPanel({
       <ConfirmDialog
         open={disconnectOpen}
         title="Disconnect Google Merchant Center?"
-        description="You can’t sync until you reconnect. Products already on Google stay there for up to 30 days. Nothing in Markii changes."
+        description="You can’t sync until you reconnect. The daily sync stops, and products already on Google leave within 14 days. Nothing in Markii changes."
         confirmLabel="Disconnect"
         danger
         busy={busy}

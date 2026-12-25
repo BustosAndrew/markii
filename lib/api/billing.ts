@@ -288,6 +288,12 @@ export type AccountStanding =
    * reason is not on the wire; `message` is the whole merchant-facing copy.
    */
   | { state: "suspended"; message: string; since: string }
+  /**
+   * Closed by its owner (D70). Stores are offline and writes answer
+   * `403 ACCOUNT_CLOSED`. **Show it on every page with `eraseAt`**, when
+   * everything is deleted; the owner reopens it with `reopenAccount()`.
+   */
+  | { state: "closed"; message: string; since: string; eraseAt: string }
   | { state: "subscribed"; message: string }
   /**
    * A renewal payment is failing. **Render this above everything, on every

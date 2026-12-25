@@ -14,6 +14,8 @@ function StandingBadge({ standing }: { standing: AccountStanding }) {
   switch (standing.state) {
     case "suspended":
       return <Badge variant="error">Suspended</Badge>;
+    case "closed":
+      return <Badge variant="error">Closed</Badge>;
     case "expired":
       return <Badge variant="warning">Trial ended</Badge>;
     case "past_due":

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { and, asc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { siteHalted } from "../billing/standing-guard";
 import { carts, cartLines, db, products, sites, variants } from "../db";
 import { translateCartLines } from "../i18n/cart";
 import { storefrontUrl } from "../queries";
@@ -104,6 +105,11 @@ export async function sweepAbandonedCarts(now: Date = new Date()): Promise<Sweep
 
   for (const c of found) {
     try {
+      /** The link in the mail opens a store that is not serving. Not claimed, so it still goes if the store comes back in time. */
+      if ((await siteHalted(c.siteId)).halted) {
+        result.skipped++;
+        continue;
+      }
       const lines = await db
         .select({
           productId: cartLines.productId,

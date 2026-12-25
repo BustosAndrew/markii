@@ -20,13 +20,20 @@ export type FeedPage = {
   problems: { productId: number; name: string; message: string }[];
   /** Why the run stopped early, when Google refused the run rather than a product. */
   stopped: string | null;
+  /** The stop clears up by itself, so trying again later is enough. */
+  retrySoon: boolean;
   /** The last product dealt with. Null when nothing was. */
   through: number | null;
   /** Google no longer has the list Markii was adding to. */
   listGone: boolean;
 };
 
-function stopReason(e: GoogleRefusal): string {
+/** Whether the same request may simply work later, with nobody doing anything. */
+export function retriesSoon(e: GoogleRefusal): boolean {
+  return !e.badKey && (e.status === null || e.status >= 500 || e.status === 429 || e.status === 404);
+}
+
+export function stopReason(e: GoogleRefusal): string {
   if (e.badKey) return KEY_REFUSED;
   if (e.status === 429) return "Google is limiting how fast products can be added. Wait a minute, then continue.";
   if (e.status === 404) return "Google no longer has the product list Markii was adding to. Continue to make a new one.";
@@ -41,7 +48,7 @@ export async function sendPage(
   rows: FeedProduct[],
   now: () => number = Date.now,
 ): Promise<FeedPage> {
-  const out: FeedPage = { synced: 0, failed: 0, skipped: [], problems: [], stopped: null, through: null, listGone: false };
+  const out: FeedPage = { synced: 0, failed: 0, skipped: [], problems: [], stopped: null, retrySoon: false, through: null, listGone: false };
   const skipped = new Map<string, number>();
   const start = now();
 
@@ -65,6 +72,7 @@ export async function sendPage(
     const fatal = results.find((r) => r.error && !r.error.aboutOneProduct)?.error;
     if (fatal) {
       out.stopped = stopReason(fatal);
+      out.retrySoon = retriesSoon(fatal);
       out.listGone = fatal.status === 404;
       break;
     }

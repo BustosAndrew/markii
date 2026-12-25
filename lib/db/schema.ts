@@ -781,6 +781,19 @@ export const organizations = pgTable(
     suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     suspendedReason: text("suspended_reason"),
     suspendedBy: text("suspended_by"),
+    /**
+     * Closed by its owner (D70, `org.close`). Everything goes offline at once and
+     * nothing is deleted until `eraseDate(closedAt)`; until then `org.reopen`
+     * clears it. A timestamp, read on every request like `suspendedAt`.
+     */
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: text("closed_by"),
+    /**
+     * When the account's data was deleted (`lib/account/erase.ts`). The row
+     * itself stays, emptied of anything personal, because Markii's fee records
+     * and the theme licences other merchants bought hang off it.
+     */
+    erasedAt: timestamp("erased_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

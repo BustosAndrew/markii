@@ -1,4 +1,4 @@
-import { BlobNotFoundError, del, head, issueSignedToken, presignUrl, put } from "@vercel/blob";
+import { BlobNotFoundError, del, head, issueSignedToken, list, presignUrl, put } from "@vercel/blob";
 import { ENV_PREFIX, PRIVATE_BUCKET, PUBLIC_BUCKET, type Bucket } from "./buckets";
 
 export { PRIVATE_BUCKET, PUBLIC_BUCKET, type Bucket } from "./buckets";
@@ -330,4 +330,31 @@ export async function deleteFile(bucket: Bucket, path: string): Promise<void> {
   const auth = credentials(bucket);
   if (!auth) return;
   await del(path, { ...auth, ...control() });
+}
+
+/**
+ * Removes every file under a folder, except those under `keep`. Safe to repeat,
+ * and what a second run finds left is what the first could not finish.
+ *
+ * `folder` must end in a slash: `org_1` alone would also match `org_10/…`.
+ */
+export async function deleteFolder(bucket: Bucket, folder: string, keep?: string): Promise<{ ok: true; deleted: number } | { ok: false; message: string }> {
+  if (!/[^/]\/$/.test(folder)) throw new Error(`"${folder}" is not a folder`);
+  const auth = credentials(bucket);
+  // No store connected, so nothing was ever put in one.
+  if (!auth) return { ok: true, deleted: 0 };
+  let deleted = 0;
+  try {
+    let cursor: string | undefined;
+    do {
+      const page = await list({ ...auth, ...control(), prefix: folder, limit: 1000, cursor });
+      const paths = page.blobs.map((b) => b.pathname).filter((path) => path.startsWith(folder) && !(keep && path.startsWith(keep)));
+      if (paths.length > 0) await del(paths, { ...auth, abortSignal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS) });
+      deleted += paths.length;
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+    return { ok: true, deleted };
+  } catch (err) {
+    return { ok: false, message: messageOf(err) };
+  }
 }

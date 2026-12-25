@@ -97,10 +97,23 @@ The fee is the same whether you use your own Stripe account, Markii Payments or 
 
 If a renewal payment fails, nothing stops at once. Creating storefronts and API tokens is held from day 7, changes from day 14, and the storefront from day 30. Updating your card lets Stripe retry, and everything is reinstated as soon as it is paid.
 
-With Markii Payments, the account screens for payouts, disputes and bank details stay open during either hold.
+With Markii Payments, the account screens for payouts, disputes and bank details stay open during either hold. You can also still export a store.
 
 A store that is halted also stops membership renewals (paused, never cancelled) and digital downloads.`,
       links: [{ label: "Billing", href: "/dashboard/billing" }],
+    },
+    {
+      id: "closing_account",
+      title: "Closing your account",
+      summary: "What closing does, how long it can be undone, and what is deleted.",
+      body: `The account's owner can close it at the bottom of Settings → Account, with a fresh two-factor code. Nobody else can, and support does not need to be asked.
+
+Closing takes every store offline at once and pauses the memberships customers pay for. The Markii plan stops renewing and ends with the period already paid for, which is not refunded. For 30 days nothing is deleted: everything can still be read and exported, and the owner can reopen the account from the same place. The stores then come back as they were, but the plan still ends unless it is kept on the Billing page.
+
+After 30 days everything is deleted for good: stores, products, orders, customers, files and sign-ins. Customers' memberships are cancelled. Markii keeps only its own records of sales amounts and fees, and themes other merchants bought from you. Your own Stripe account is not affected. With Markii Payments, make sure your balance is paid out before the 30 days end.
+
+To take one store offline and keep everything, pause it on the Websites page instead.`,
+      links: [{ label: "Account settings", href: "/dashboard/settings/account" }],
     },
     {
       id: "shipping",
@@ -149,10 +162,10 @@ Verification is what makes Markii serve the domain; pointing is reported separat
     {
       id: "google_shopping",
       title: "Listing products on Google",
-      summary: "Connecting Google Merchant Center, what is sent, and how often to sync.",
+      summary: "Connecting Google Merchant Center, what is sent, and the daily sync.",
       body: `On the Integrations page you can connect your own Google Merchant Center account and send it the products from all your live stores. It needs your Merchant ID, a service account key from Google Cloud, the country you sell in, and the email of a Google account for Google's one-time registration.
 
-Press Sync products to send them. It is not automatic: sync again after changing prices or stock, and at least once a month, because Google removes a listing 30 days after it was last sent. Google reviews products before showing them, and their status is in Merchant Center.
+Press Sync products once to send them. After that Markii sends them again every day, so a price or stock change reaches Google within about a day; press it again to send a change sooner. If the daily sync stops, the Integrations page says why. A product you delete or switch off leaves Google within 14 days. Google reviews products before showing them, and their status is in Merchant Center.
 
 Each store's products go in that store's own language and currency, one listing per product. Products with no photo or no price, members-only products and renewing memberships are left out, and the page says how many.`,
       links: [{ label: "Integrations", href: "/dashboard/integrations" }],

@@ -1,11 +1,20 @@
-import { eq } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { ApiError, notFound } from "../../api";
+import { SUPPORT_ADDRESS } from "../../account/closure";
+import { ApiError, conflict, forbidden, notFound } from "../../api";
+import { isOrgOwner } from "../../auth/permissions";
 import { serializeOrg } from "../../auth/serialize";
+import { accountStanding, eraseDate, serializeStanding } from "../../billing/standing";
 import { billingConfigured, syncCustomerBillingDetails } from "../../billing/stripe-billing";
-import { organizations } from "../../db";
+import { syncMembershipCollection } from "../../commerce/membership-holds";
+import { customerMemberships, customers, orders, organizations, products, sites, staff } from "../../db";
+import { sendPlatformMail } from "../../email";
+import { accountClosed } from "../../email/templates/account-closure";
+import { getIntegration } from "../../integrations";
 import { beforeByPath } from "../inverse";
 import { defineAction } from "../registry";
+import type { ActionContext } from "../types";
+import { setCancellation } from "./billing";
 
 /** The organization's own details (§16). A plain route until D65, so none of it was audited. */
 
@@ -78,5 +87,154 @@ export const updateProfile = defineAction({
       }
     }
     return serializeOrg(row);
+  },
+});
+
+/** Closing and reopening belong to the owner alone, and no role or token stands in for them. */
+async function ownOrg(ctx: ActionContext) {
+  if (!ctx.actor.orgId) throw notFound("Organization");
+  const [org] = await ctx.db.select().from(organizations).where(eq(organizations.id, ctx.actor.orgId)).limit(1);
+  if (!org) throw notFound("Organization");
+  if (ctx.actor.type !== "user" || !isOrgOwner(org, ctx.actor.id)) throw forbidden("Only the account's owner can do this.");
+  return org;
+}
+
+/** What closing the account affects, shown before the owner confirms. */
+export type AccountClosureImpact = {
+  stores: number;
+  products: number;
+  customers: number;
+  orders: number;
+  /** Shoppers whose membership payments pause now, and are cancelled when the account is deleted. */
+  renewingMemberships: number;
+  /** ISO. When a paid plan runs out, or null when there is none. It is not refunded. */
+  planEndsAt: string | null;
+  /** Markii opened a Stripe account for them: its balance has to be paid out before the account is deleted. */
+  managedPayments: boolean;
+};
+
+export const closeAccount = defineAction({
+  id: "org.close",
+  description:
+    "Close the whole account. Every store goes offline at once, renewing memberships pause, and the Markii plan stops " +
+    "renewing. Nothing is deleted for 30 days, in which the owner can reopen it with org.reopen; then everything is " +
+    "deleted for good. Only the owner can do this. A dry run counts what is affected and changes nothing.",
+  input: z.object({}).strict(),
+  permission: "org.write",
+  riskTier: "high",
+  requiresStepUp: true,
+  orgWide: true,
+  /** Leaving must not need a plan first. */
+  openOnBillingHold: true,
+  undoable: false,
+  async run(_input, ctx) {
+    const org = await ownOrg(ctx);
+    if (org.closedAt) throw conflict("This account is already closed.");
+
+    const theirs = ctx.db.select({ id: sites.id }).from(sites).where(eq(sites.orgId, org.id));
+    const n = { n: count() };
+    const [[s], [p], [c], [o], [m]] = [
+      await ctx.db.select(n).from(sites).where(eq(sites.orgId, org.id)),
+      await ctx.db.select(n).from(products).where(inArray(products.siteId, theirs)),
+      await ctx.db.select(n).from(customers).where(inArray(customers.siteId, theirs)),
+      await ctx.db.select(n).from(orders).where(inArray(orders.siteId, theirs)),
+      await ctx.db
+        .select(n)
+        .from(customerMemberships)
+        .innerJoin(customers, eq(customers.id, customerMemberships.customerId))
+        .where(
+          and(
+            inArray(customers.siteId, theirs),
+            isNotNull(customerMemberships.stripeSubscriptionId),
+            isNull(customerMemberships.renewalCanceledAt),
+            isNull(customerMemberships.revokedAt),
+          ),
+        ),
+    ];
+
+    /**
+     * First, so that if Stripe does not answer nothing is closed: an account
+     * that looks closed must not go on being charged.
+     */
+    const plan = org.stripeSubscriptionId
+      ? org.cancelAtPeriodEnd
+        ? { endsAt: org.currentPeriodEnd?.toISOString() ?? null }
+        : await setCancellation.run({ cancelAtPeriodEnd: true }, ctx)
+      : null;
+
+    const [owner] = await ctx.db
+      .select({ email: staff.email })
+      .from(staff)
+      .where(and(eq(staff.orgId, org.id), eq(staff.userId, org.ownerId)))
+      .limit(1);
+    const now = new Date();
+    const eraseAt = eraseDate(now);
+    const impact: AccountClosureImpact = {
+      stores: s.n,
+      products: p.n,
+      customers: c.n,
+      orders: o.n,
+      renewingMemberships: m.n,
+      planEndsAt: plan?.endsAt ?? null,
+      managedPayments: Boolean((await getIntegration(org.id, "stripe", ctx.db))?.config.managedAccountId),
+    };
+    ctx.recordDiff({ entity: "organization", entityId: org.id, path: "closedAt", before: null, after: now.toISOString() });
+    if (ctx.dryRun) return { closed: false, eraseAt: eraseAt.toISOString(), impact };
+
+    await ctx.db.update(organizations).set({ closedAt: now, closedBy: ctx.actor.id, updatedAt: now }).where(eq(organizations.id, org.id));
+
+    ctx.effect("pause the memberships shoppers pay for", async () => {
+      const held = await syncMembershipCollection(org.id);
+      // Any missed here is paused when Stripe next tries to bill it (`invoice.created`).
+      if (held.failed) console.error(`[org.close] ${org.id}: ${held.failed} memberships not paused yet: ${held.problems[0]}`);
+    });
+    ctx.effect("email the owner how to reopen it", async () => {
+      const base = (process.env.NEXT_PUBLIC_APP_URL || "https://markii.shop").replace(/\/+$/, "");
+      const mail = accountClosed({
+        orgName: org.name,
+        eraseOn: eraseAt.toISOString().slice(0, 10),
+        planEndsOn: impact.planEndsAt?.slice(0, 10) ?? null,
+        accountUrl: `${base}/dashboard/settings/account`,
+        supportAddress: SUPPORT_ADDRESS,
+      });
+      for (const to of new Set([org.billingEmail, owner?.email].filter((e): e is string => !!e))) {
+        const sent = await sendPlatformMail({ to, ...mail });
+        if (!sent.sent) console.error(`[org.close] ${org.id}: notice not sent: ${sent.reason}`);
+      }
+    });
+    return { closed: true, eraseAt: eraseAt.toISOString(), impact };
+  },
+});
+
+export const reopenAccount = defineAction({
+  id: "org.reopen",
+  description:
+    "Reopen an account its owner closed, before it is deleted. Stores come back as they were and memberships resume. The " +
+    "Markii plan still ends when its period does, unless it is kept with billing.setCancellation. Only the owner can do this.",
+  input: z.object({}).strict(),
+  permission: "org.write",
+  riskTier: "medium",
+  orgWide: true,
+  openOnBillingHold: true,
+  undoable: false,
+  async run(_input, ctx) {
+    const org = await ownOrg(ctx);
+    if (!org.closedAt) throw conflict("This account is not closed.");
+    // Past the date the nightly job may already have ended memberships and deleted files.
+    if (org.erasedAt || eraseDate(org.closedAt) <= new Date()) {
+      throw conflict(`The time to reopen this account has passed. Write to ${SUPPORT_ADDRESS} if you need help.`);
+    }
+    ctx.recordDiff({ entity: "organization", entityId: org.id, path: "closedAt", before: org.closedAt.toISOString(), after: null });
+    await ctx.db.update(organizations).set({ closedAt: null, closedBy: null, updatedAt: new Date() }).where(eq(organizations.id, org.id));
+    ctx.effect("resume the memberships shoppers pay for", async () => {
+      const resumed = await syncMembershipCollection(org.id);
+      if (resumed.failed) console.error(`[org.reopen] ${org.id}: ${resumed.failed} memberships not resumed: ${resumed.problems[0]}`);
+    });
+    return {
+      reopened: true,
+      standing: serializeStanding(accountStanding({ ...org, closedAt: null })),
+      /** The plan was set to end when the account closed, and still does unless they keep it in Billing. */
+      planEndsAt: org.stripeSubscriptionId && org.cancelAtPeriodEnd ? (org.currentPeriodEnd?.toISOString() ?? null) : null,
+    };
   },
 });

@@ -1,3 +1,4 @@
+import { dryRunAction, invokeAction } from "./actions";
 import type { AccountStanding, BillingAddress } from "./billing";
 import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
 import { callWhenLive } from "./planned";
@@ -114,11 +115,43 @@ export function billingHoldsWrites(standing: AccountStanding): boolean {
     (standing.state === "past_due" && standing.dunning.holds.writes);
 }
 
+/** What closing the account affects (D70). Mirrors `lib/actions/definitions/org.ts`. */
+export type AccountClosureImpact = {
+  stores: number;
+  products: number;
+  customers: number;
+  orders: number;
+  renewingMemberships: number;
+  /** ISO. When the paid plan runs out, or null without one. */
+  planEndsAt: string | null;
+  /** Markii opened their Stripe account, so its balance has to be paid out first. */
+  managedPayments: boolean;
+};
+
+/** Counts what closing the account affects, changing nothing (a dry run of `org.close`). */
+export async function accountClosureImpact(init?: RequestInit): Promise<AccountClosureImpact> {
+  const outcome = await dryRunAction<{ impact: AccountClosureImpact }>("org.close", {}, init);
+  return outcome.result!.impact;
+}
+
+/**
+ * Closes the whole account (D70): stores offline now, everything deleted at
+ * `eraseAt`. Owner only, and it asks for a fresh second factor.
+ */
+export async function closeAccount(init?: RequestInit): Promise<{ eraseAt: string }> {
+  return (await invokeAction<{ eraseAt: string }>("org.close", {}, init)).result!;
+}
+
+/** Undoes `closeAccount` until its `eraseAt`. A paid plan still ends at `planEndsAt` unless kept in Billing. */
+export async function reopenAccount(init?: RequestInit): Promise<{ standing: AccountStanding; planEndsAt: string | null }> {
+  return (await invokeAction<{ standing: AccountStanding; planEndsAt: string | null }>("org.reopen", {}, init)).result!;
+}
+
 type Caller = Pick<MeResponse, "role" | "standing">;
 
-/** False while Markii has suspended the account or a billing hold covers writes, whatever the role. */
+/** False while the account is suspended, closed or on a billing hold that covers writes, whatever the role. */
 export function accountTakesWrites(me: Pick<Caller, "standing">): boolean {
-  return me.standing.state !== "suspended" && !billingHoldsWrites(me.standing);
+  return me.standing.state !== "suspended" && me.standing.state !== "closed" && !billingHoldsWrites(me.standing);
 }
 
 export function canEditCommerce(me: Caller | null): boolean {

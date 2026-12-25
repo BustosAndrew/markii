@@ -1032,7 +1032,11 @@ Delegates to `integrations.syncProducts`. `{ "cursor"?: 1234 }` →
 **Call again with `nextCursor` until it is null.** Up to 200 products of every live store per page. `stopped` is why Google
 refused the run (its rate limit, a revoked key); `nextCursor` is then where to go on from, once that is fixed. `skipped`
 counts products left out on purpose: no photo, no price, members-only, renewing memberships. `lastSyncAt` moves only when
-a run reaches the end. Google drops a listing 30 days after it was last sent, and nothing here runs on a schedule.
+a run reaches the end. Each product is sent with an expiry 14 days on.
+
+**After a first sync by a person, the daily job sends everything again** (D69, §25), so a price or stock change reaches
+Google within about a day and a deleted product leaves within two weeks. If it stops for a reason that will not clear up by
+itself, `message` says so. Connecting alone sends nothing.
 
 Uses Google's **Merchant API v1** (`lib/google-merchant/`); the Content API it replaced was retired on 2026-08-18. Each
 product goes in its store's own language and currency.
@@ -2070,6 +2074,28 @@ substitutes for it. Audit every mutation with actor identity, including agent an
 Never return an invitation as "delivered" unless a mail provider actually accepted it.
 
 ---
+
+### Closing an account — `org.close`, `org.reopen` ✅ LIVE (D70, migration 0067 must be applied first)
+
+Both are registry actions (`POST /api/actions/…`, no input) and belong to **the owner alone**: any other person, role or
+token gets `403`, a dry run included.
+
+- **`org.close`** (`high`, step-up; open on a billing hold) → `{ closed, eraseAt, impact }`. `impact` is `{ stores, products,
+  customers, orders, renewingMemberships, planEndsAt, managedPayments }`, and `?dryRun=1` returns it without closing
+  anything. Every store goes offline, renewing memberships pause at Stripe, and the Markii plan is set to end with its
+  period, unrefunded. If Stripe does not answer about the plan, nothing is closed. The billing address and the owner are
+  emailed the date.
+- **`org.reopen`** → `{ reopened, standing, planEndsAt }`, until `eraseAt`; `409` after it. Stores and memberships come back
+  as they were. A plan still ends at `planEndsAt` unless kept with `billing.setCancellation`.
+
+While closed, `standing.state` is `closed` with `since` and `eraseAt`, and writes answer **`403 ACCOUNT_CLOSED`**. Reads work,
+and so does what a billing hold leaves open: payouts, team changes, revoking keys, and `store.export` (newly open on a
+billing hold too). `billing.changePlan` is refused.
+
+After 30 days a nightly job (§25) deletes everything, including the sign-ins of people and shoppers who belong to nothing
+else on Markii. **Kept**: an emptied organization row, Markii's own records of sales amounts and fees, Stripe event ids with
+their contents removed, and themes other merchants bought a licence for. `lib/account/erasure.ts` lists every kept table with
+its reason, and a unit test fails for a new table nobody has decided about.
 
 ## 17. Billing, plans, metering, threshold fees — ✅ LIVE · Phase B
 
@@ -4136,6 +4162,25 @@ is stateless, holds no connection to push down, and would never send the notific
 promises.
 
 ---
+
+### `GET /api/cron/google-sync` — ✅ LIVE (D69, §8)
+
+Hourly at `20 * * * *`; each organization is due once a day. Sends its products to Google again through the same page
+function as the Sync button (`lib/google-merchant/run.ts`), once a person has synced it once. A run stops starting new
+pages after 200 seconds and an organization after 10 pages; the next hour carries on from the saved product. A failure that
+clears up by itself is retried within the hour and not shown; any other is written to the connection's `message` and
+retried a day later. Skips accounts whose stores are offline. Mints no actor and writes no audit rows. `?orgId=` runs one.
+
+Answers `{ due, finished, unfinished, stopped, problems[] }`.
+
+### `GET /api/cron/account-erasure` — ✅ LIVE (D70, §16)
+
+Daily at `0 4 * * *`. Deletes the data of accounts closed 30 days ago (`lib/account/erase.ts`): memberships at Stripe, the
+Markii plan, domains, sending domains and files first, then every row in one transaction. A step that fails leaves
+everything in place for the next night, until 60 days after closing, when the data goes anyway. Problems are emailed to
+the sign-up review address. A suspended account waits. `?orgId=` runs one.
+
+Answers `{ due, erased, waiting, problems[] }`.
 
 ### `GET /api/cron/t12-rollup` — ✅ LIVE (§4.5)
 

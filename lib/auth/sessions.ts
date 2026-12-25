@@ -1,7 +1,9 @@
 import "server-only";
 
-import { sql } from "../db";
+import { sql as dsql } from "drizzle-orm";
+import { sql, type DbHandle } from "../db";
 import { getSupabaseServerClient } from "../supabase/server";
+import { isOperatorEmail, parseOperatorAllowlist } from "./operator";
 
 /**
  * Active browser sessions for one user (§16, `/api/org/sessions`).
@@ -182,4 +184,25 @@ export async function revokeAllUserSessions(userId: string): Promise<number> {
     delete from auth.sessions where user_id = ${userId}::uuid returning id
   `;
   return deleted.length;
+}
+
+/**
+ * Deletes sign-ins for good, with their sessions and authenticators (which
+ * cascade), for an erased account (D70). Here because `auth.users` is another
+ * of Supabase's tables, and through the caller's transaction so a sign-in and
+ * the records it belongs to go together or not at all.
+ *
+ * The caller decides who: it must never pass somebody another organization or
+ * store still knows. An operator is skipped here, whoever asks.
+ */
+export async function deleteSignIns(handle: DbHandle, userIds: string[]): Promise<number> {
+  const ids = userIds.filter(isUuid);
+  if (ids.length === 0) return 0;
+  const list = parseOperatorAllowlist(process.env.PLATFORM_OPERATOR_EMAILS);
+  const among = dsql.join(ids.map((id) => dsql`${id}::uuid`), dsql`, `);
+  const found = (await handle.execute(dsql`select id::text as id, email from auth.users where id in (${among})`)) as unknown as { id: string; email: string | null }[];
+  const gone = found.filter((u) => !isOperatorEmail(u.email, list)).map((u) => u.id);
+  if (gone.length === 0) return 0;
+  await handle.execute(dsql`delete from auth.users where id in (${dsql.join(gone.map((id) => dsql`${id}::uuid`), dsql`, `)})`);
+  return gone.length;
 }

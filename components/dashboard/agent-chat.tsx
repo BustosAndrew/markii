@@ -184,6 +184,9 @@ function chatErrorCopy(agent: AgentKind, error: unknown): string {
   if (error instanceof ApiClientError && error.code === "ACCOUNT_SUSPENDED") {
     return `This account is on hold, so ${who} can’t run. Contact support. Your products, orders, and customers are still here.`;
   }
+  if (error instanceof ApiClientError && error.code === "ACCOUNT_CLOSED") {
+    return `This account is closed, so ${who} can’t run. The owner can reopen it in Settings → Account.`;
+  }
   const fallback = publicErrorMessage(error, "The agent could not reply.");
   if (!(error instanceof ApiClientError)) return fallback;
   if (error.code === "CONFIGURATION_REQUIRED") {

@@ -135,6 +135,22 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   }
 
   if (grant) throw new Refusal(403, "forbidden", "Access denied");
+  if (route === "" && req.method === "GET" && !query.has("url")) {
+    // A list: every file under a prefix, a page at a time. The cursor is the last path given.
+    const limit = Number(query.get("limit") ?? 1000);
+    const after = query.get("cursor") ?? "";
+    const paths = [...files.keys()]
+      .filter((k) => k.startsWith(`${access}/${query.get("prefix") ?? ""}`))
+      .map((k) => k.slice(access.length + 1))
+      .filter((path) => path > after)
+      .sort();
+    const page = paths.slice(0, limit);
+    return {
+      blobs: page.map((path) => describe(access, path, files.get(`${access}/${path}`)!)),
+      hasMore: paths.length > limit,
+      ...(paths.length > limit ? { cursor: page.at(-1) } : {}),
+    };
+  }
   if (route === "" && req.method === "GET") {
     const wantedPath = query.get("url") ?? "";
     const file = files.get(`${access}/${wantedPath}`);

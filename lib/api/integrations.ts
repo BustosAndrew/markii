@@ -14,7 +14,7 @@ export type GoogleIntegration = {
   merchantId: string | null;
   /** Two letters: where the products are sold. */
   country: string | null;
-  /** When a sync last reached the end. Google drops a listing 30 days after it was last sent. */
+  /** When a sync last reached the end, whether a person or the daily job ran it. A listing lasts 14 days after it was last sent. */
   lastSyncAt: string | null;
   message?: string;
 };

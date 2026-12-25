@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, inArray, isNotNull } from "drizzle-orm";
+import { and, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db, dunningNotices, organizations } from "../db";
 import { sendPlatformMail } from "../email";
 import { dunningNotice } from "../email/templates/dunning";
@@ -47,6 +47,7 @@ export async function sweepDunningNotices(now: Date = new Date()): Promise<Dunni
       and(
         inArray(organizations.subscriptionStatus, [...DUNNING_STATUSES]),
         isNotNull(organizations.pastDueSince),
+        isNull(organizations.closedAt),
       ),
     )
     .limit(BATCH);

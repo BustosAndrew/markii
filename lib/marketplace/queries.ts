@@ -1,8 +1,8 @@
 import "server-only";
 
-import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
 import { ApiError, notFound } from "@/lib/api";
-import { db, organizations, sites, themeLicenceSites, themeListings, themeListingVersions, themePurchases, type ThemeListing } from "@/lib/db";
+import { db, organizations, sites, themeLicenceSites, themeListings, themeListingVersions, themePurchases, type DbHandle, type ThemeListing } from "@/lib/db";
 import { storefrontUrl } from "@/lib/queries";
 import { isFree, placesLeft, visibleToBuyers, type LicenceOption, type ListingStatus } from "./rules";
 
@@ -126,12 +126,31 @@ async function themesView(listings: ThemeListing[], buyerOrgId: string): Promise
   });
 }
 
+/**
+ * The designer's account is not closed (D70). Read rather than written to the
+ * listing, so reopening the account puts its themes back on sale as they were.
+ * Closing stops new sales only: a licence already bought still installs.
+ */
+const sellerOpen = notExists(
+  db
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(and(eq(organizations.id, themeListings.orgId), isNotNull(organizations.closedAt))),
+);
+
+/** Whether buyers may see or buy this listing: approved, not withdrawn, and its designer still here. */
+export async function onSale(row: Pick<typeof themeListings.$inferSelect, "orgId" | "status" | "listedVersion">, handle: DbHandle = db): Promise<boolean> {
+  if (!visibleToBuyers({ status: row.status as ListingStatus, listedVersion: row.listedVersion })) return false;
+  const [seller] = await handle.select({ closedAt: organizations.closedAt }).from(organizations).where(eq(organizations.id, row.orgId)).limit(1);
+  return !seller?.closedAt;
+}
+
 /** Every approved theme, newest approval first. */
 export async function marketplaceThemes(buyerOrgId: string): Promise<MarketplaceTheme[]> {
   const rows = await db
     .select()
     .from(themeListings)
-    .where(and(isNotNull(themeListings.listedVersion), or(eq(themeListings.status, "listed"), eq(themeListings.status, "pending"))))
+    .where(and(sellerOpen, isNotNull(themeListings.listedVersion), or(eq(themeListings.status, "listed"), eq(themeListings.status, "pending"))))
     .orderBy(desc(themeListings.reviewedAt))
     .limit(500);
   return themesView(rows, buyerOrgId);
@@ -139,7 +158,7 @@ export async function marketplaceThemes(buyerOrgId: string): Promise<Marketplace
 
 export async function marketplaceTheme(slug: string, buyerOrgId: string): Promise<MarketplaceTheme> {
   const [row] = await db.select().from(themeListings).where(eq(themeListings.slug, slug)).limit(1);
-  if (!row || !visibleToBuyers({ status: row.status as ListingStatus, listedVersion: row.listedVersion })) {
+  if (!row || !(await onSale(row))) {
     // An org may still see a theme it bought after the designer withdrew it.
     const owned = row && row.status !== "delisted" ? await paidPurchase(row.id, buyerOrgId) : null;
     if (!row || !owned) throw notFound("Theme");
@@ -181,7 +200,7 @@ export async function installableVersion(slug: string, orgId: string, siteId: nu
   if (row.status === "delisted") {
     throw new ApiError("CONFLICT", 409, "This theme was taken down and can no longer be installed.", { reason: "delisted" });
   }
-  const listed = visibleToBuyers({ status: row.status as ListingStatus, listedVersion: row.listedVersion });
+  const listed = await onSale(row);
   let version: number | null = null;
   let purchase: typeof themePurchases.$inferSelect | null = null;
   let bind = false;

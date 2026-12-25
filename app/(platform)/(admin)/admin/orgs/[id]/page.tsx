@@ -48,7 +48,7 @@ export default async function AdminOrgPage({ params }: { params: Promise<{ id: s
               <dd>
                 <Badge
                   variant={
-                    o.standing.state === "suspended"
+                    o.standing.state === "suspended" || o.standing.state === "closed"
                       ? "error"
                       : o.standing.state === "expired" || o.standing.state === "past_due"
                         ? "warning"

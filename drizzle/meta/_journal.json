@@ -470,6 +470,13 @@
       "when": 1798191283008,
       "tag": "0066_new_order_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798195846610,
+      "tag": "0067_account_closure",
+      "breakpoints": true
     }
   ]
 }

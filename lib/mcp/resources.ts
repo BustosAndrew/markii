@@ -93,6 +93,8 @@ same reason.
   help; the merchant has to widen the token or act themselves.
 - TRIAL_ENDED — the account is not in good standing. Reads still work; writes do
   not until the merchant subscribes.
+- ACCOUNT_CLOSED — the owner closed the account. Reads still work; only the owner
+  can reopen it, in the dashboard.
 - MFA_REQUIRED / step-up — unreachable with a token, and no token can clear it.
   It belongs to the browser session path.
 

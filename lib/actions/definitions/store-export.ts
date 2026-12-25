@@ -46,6 +46,8 @@ export const exportStore = defineAction({
   input: z.object({ siteId: z.number().int().positive() }).strict(),
   permission: "store.export",
   riskTier: "high",
+  /** An unpaid or closed account must still be able to take its data with it (D70). */
+  openOnBillingHold: true,
   requiresStepUp: true,
   undoable: false,
   redactResult: (result) => ({ ...(result as Record<string, unknown>), url: "[five-minute link — not stored]" }),

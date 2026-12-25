@@ -2,6 +2,7 @@ import { getMe, listSessions } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
 import { canWriteOrg, reachesAllStores } from "@/lib/api/org";
 import { SettingsShell } from "@/components/dashboard/settings-shell";
+import { CloseAccount } from "@/components/dashboard/close-account";
 import { EmailChangeForm } from "@/components/dashboard/email-change-form";
 import { OrgNameForm } from "@/components/dashboard/org-name-form";
 import { SessionsPanel } from "@/components/dashboard/sessions-panel";
@@ -16,6 +17,7 @@ import { FetchError } from "@/components/dashboard/fetch-error";
  * Organization name is here too when the role can write it — it is the company
  * name, not a second username. Staff and tokens stay on Team. The color theme
  * is this browser's, not the account's, so nothing about it is saved here.
+ * Closing the whole account is last, and only its owner sees it (D70).
  */
 export default async function SettingsAccountPage() {
   const [me, sessions] = await Promise.all([
@@ -54,6 +56,10 @@ export default async function SettingsAccountPage() {
         ) : (
           <SessionsPanel sessions={sessions.data.items} />
         )}
+
+        {me.data && me.data.org.ownerId === me.data.user.id ? (
+          <CloseAccount orgName={me.data.org.name} standing={me.data.standing} />
+        ) : null}
       </div>
     </SettingsShell>
   );
