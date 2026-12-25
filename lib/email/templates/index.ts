@@ -62,3 +62,5 @@ export const TEMPLATE_IDS = [
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 export { signupReview } from "./signup-review";
 export type { SignupReviewContext } from "./signup-review";
+export { jobReport } from "./job-report";
+export { unmatchedPaymentNotice } from "./lost-payment";

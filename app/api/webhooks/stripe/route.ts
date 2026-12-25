@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, lt, or, sql } from "drizzle-orm";
 import { after, NextResponse } from "next/server";
 import {
   checkoutSessions,
@@ -14,6 +14,8 @@ import {
   themePurchases,
 } from "@/lib/db";
 import { completeCheckout, failCheckout, recordUsage } from "@/lib/commerce/orders";
+import { flagUnmatchedPayment, PAID_WITHOUT_CHECKOUT } from "@/lib/commerce/lost-payments";
+import { UNFINISHED_AFTER_MS } from "@/lib/cron/findings";
 import {
   extendRenewedMembership,
   grantSubscriptionMembership,
@@ -219,7 +221,7 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
    * existing order rather than creating a second one.
    */
   "payment_intent.succeeded": async (event) => {
-    const intent = event.data.object as { id?: string; amount?: number };
+    const intent = event.data.object as { id?: string; amount?: number; metadata?: Record<string, string> | null };
     if (!intent.id) return { changed: false, detail: "Event carried no PaymentIntent id." };
 
     const [session] = await db
@@ -228,7 +230,12 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
       .where(eq(checkoutSessions.paymentReference, intent.id))
       .limit(1);
     if (!session) {
-      return { changed: false, detail: `No checkout session for ${intent.id}.` };
+      /** A merchant's own payments come here too, and are none of ours. One carrying our id was, so it is reported. */
+      const ours = intent.metadata?.markii_session_id;
+      return {
+        changed: false,
+        detail: ours ? `${PAID_WITHOUT_CHECKOUT} ${intent.id}, checkout ${ours}.` : `No checkout session for ${intent.id}.`,
+      };
     }
     if (session.status === "completed" && session.orderId != null) {
       return { changed: false, detail: `Session ${session.id} was already completed.` };
@@ -237,13 +244,16 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
     /**
      * The amount is re-checked against the frozen quote. A PaymentIntent can be
      * updated after it is created, and paying less than the basket costs must
-     * not release the goods.
+     * not release the goods. The money has moved all the same, so the merchant
+     * and Markii are told (D75).
      */
     if (typeof intent.amount === "number" && intent.amount !== session.totalMinor) {
-      return {
+      const notify = await flagUnmatchedPayment(session, intent.amount);
+      return tellAfter({
         changed: false,
         detail: `Amount ${intent.amount} does not match session total ${session.totalMinor}; not completed.`,
-      };
+        ...(notify ? { notify } : {}),
+      });
     }
 
     const done = await completeCheckout({
@@ -973,7 +983,7 @@ async function invoiceSettled(event: StripeEventEnvelope): Promise<HandlerResult
 function tellAfter(outcome: HandlerResult & { notify?: () => Promise<void> }): HandlerResult {
   const { notify, ...result } = outcome;
   if (notify) {
-    after(() => notify().catch((e) => console.error("[webhook] membership notice failed", e)));
+    after(() => notify().catch((e) => console.error("[webhook] notice failed", e)));
   }
   return result;
 }
@@ -1387,18 +1397,46 @@ export const POST = async (req: Request) => {
      * existed to deliver — the 500 would look like it asked for another attempt
      * and then refuse it.
      *
-     * So a `failed` row is reprocessed and anything else is a genuine
-     * redelivery. Handlers are idempotent (`completeCheckout` returns the
+     * So a `failed` row is reprocessed, and so is one left at `received` for
+     * longer than this function may run: the process was cut off, or the database
+     * went away and took the note of the failure with it. Treating that as done
+     * lost the event for good, and with it a paid order (D75). Handlers are idempotent (`completeCheckout` returns the
      * existing order, the integration writes are upserts, and the refund
      * handlers do their reads and writes in one transaction), so a second run
      * of one that failed part-way is safe.
      */
-    const [seen] = await db
-      .select({ status: stripeWebhookEvents.status })
-      .from(stripeWebhookEvents)
-      .where(eq(stripeWebhookEvents.id, event.id))
-      .limit(1);
-    if (seen?.status !== "failed") {
+    const [retaken] = await db
+      .update(stripeWebhookEvents)
+      .set({ status: "received", receivedAt: new Date(), processedAt: null, detail: null })
+      .where(
+        and(
+          eq(stripeWebhookEvents.id, event.id),
+          or(
+            eq(stripeWebhookEvents.status, "failed"),
+            and(
+              eq(stripeWebhookEvents.status, "received"),
+              lt(stripeWebhookEvents.receivedAt, new Date(Date.now() - UNFINISHED_AFTER_MS)),
+            ),
+          ),
+        ),
+      )
+      .returning({ id: stripeWebhookEvents.id });
+    if (!retaken) {
+      const [seen] = await db
+        .select({ status: stripeWebhookEvents.status })
+        .from(stripeWebhookEvents)
+        .where(eq(stripeWebhookEvents.id, event.id))
+        .limit(1);
+      /**
+       * Another delivery is on it and may yet fail, so Stripe is not told it is
+       * done: a 200 here would end the retries that are the way back.
+       */
+      if (seen?.status === "received") {
+        return NextResponse.json(
+          { error: "This event is still being processed.", eventId: event.id },
+          { status: 503, headers: { "Retry-After": "600" } },
+        );
+      }
       return NextResponse.json({ ok: true, duplicate: true });
     }
   }
@@ -1471,11 +1509,16 @@ export const POST = async (req: Request) => {
       ...(changed ? {} : { reason: result.detail ?? "Handler made no change." }),
     });
   } catch (e) {
-    const detail = e instanceof Error ? e.message : "handler threw";
-    await db
-      .update(stripeWebhookEvents)
-      .set({ status: "failed", detail, processedAt: new Date() })
-      .where(eq(stripeWebhookEvents.id, event.id));
+    const detail = (e instanceof Error && e.message) || "handler threw";
+    try {
+      await db
+        .update(stripeWebhookEvents)
+        .set({ status: "failed", detail, processedAt: new Date() })
+        .where(eq(stripeWebhookEvents.id, event.id));
+    } catch (lost) {
+      // Often the same outage. The row stays `received`, which a later retry takes over.
+      console.error("[stripe-webhook] could not record a failure", event.id, lost);
+    }
 
     /**
      * **500, so Stripe retries.** This is the opposite of the SES webhook, and

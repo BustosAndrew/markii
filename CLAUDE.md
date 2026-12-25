@@ -310,6 +310,12 @@ the tier's `graceDays` while a payment is owed: any new membership gate or date 
 subscription ending does. Needs `invoice.payment_failed`, `invoice.payment_action_required` and
 `customer.subscription.deleted` on the Connect endpoint.
 
+**A paid checkout with no order is found and finished** (D75, 2026-12-25, `lib/commerce/lost-payments.ts`; **migration 0070 must be
+applied first**). A Stripe event left `received` for 10 minutes is taken over by the next delivery, and an hourly job asks Stripe
+about card checkouts that never completed. A payment for another amount makes no order and emails the merchant once.
+**Every scheduled job runs inside `recordRun` and is listed in `JOBS`** (`lib/cron/`), or the daily failure email (`/api/cron/job-report`,
+sent only when something went wrong) cannot tell that it stopped; a unit test holds `JOBS` against `vercel.json`.
+
 **An add-on is a product that was sold, not only a price** (2026-12-22, `lib/commerce/add-ons.ts`). It has
 no order line of its own (`order_lines.addOns` on its parent's), so **anything that acts on a line's product
 must act on its add-ons too**: delivery, licence keys, memberships, stock and fee class all missed them.

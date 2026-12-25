@@ -28,6 +28,14 @@
     {
       "path": "/api/cron/t12-rollup",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/payments",
+      "schedule": "40 * * * *"
+    },
+    {
+      "path": "/api/cron/job-report",
+      "schedule": "0 11 * * *"
     }
   ]
 }

@@ -124,6 +124,7 @@ export async function sendFeedPage(
 
 /** Time for new pages in one run. A page can take a minute after this, and the function has five. */
 const RUN_BUDGET_MS = 200_000;
+export const MARKII_FAULT = "Something went wrong at Markii.";
 /** So one very large catalogue cannot hold up every other store; it goes on an hour later. */
 const PAGES_PER_ORG = 10;
 const BATCH = 200;
@@ -197,7 +198,7 @@ export async function sweepGoogleSync(
       else if (e instanceof FeedNotConnected) stop = { reason: KEY_REFUSED, soon: false };
       else {
         console.error(`[google-sync] ${orgId}`, e);
-        stop = { reason: "Something went wrong at Markii.", soon: true };
+        stop = { reason: MARKII_FAULT, soon: true };
       }
     }
     if (done) {

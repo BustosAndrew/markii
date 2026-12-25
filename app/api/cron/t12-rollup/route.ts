@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { runRollup } from "@/lib/billing/rollup";
 import { sweepUploads } from "@/lib/commerce/file-uploads";
 import { authenticateCron } from "@/lib/cron/auth";
+import { recordRun } from "@/lib/cron/runs";
 import { sweepExpiredCounters } from "@/lib/rate-limit-store";
 
 /**
@@ -55,8 +56,15 @@ export async function GET(request: Request) {
       { status: auth.status },
     );
   }
+  const result = await recordRun("t12-rollup", request, () => nightly(new Date()), (r) => [
+    ...r.failures.map((f) => `${f.orgId}: ${f.error}`),
+    ...(r.countersSwept === null ? ["Old rate limit counters could not be deleted."] : []),
+    ...(r.uploadsSwept === null ? ["Uploads nobody claimed could not be deleted."] : []),
+  ]);
+  return NextResponse.json(result);
+}
 
-  const now = new Date();
+async function nightly(now: Date) {
   const result = await runRollup(now);
 
   let countersSwept: number | null = null;
@@ -79,5 +87,5 @@ export async function GET(request: Request) {
    * simply goes back to summing live — correct, slower, and invisible from the
    * outside. This count is the only place that degradation is legible.
    */
-  return NextResponse.json({ ...result, countersSwept, uploadsSwept });
+  return { ...result, countersSwept, uploadsSwept };
 }

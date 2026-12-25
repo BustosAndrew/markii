@@ -1760,6 +1760,10 @@ export const checkoutSessions = pgTable(
     /** Set on completion. The session is the only thing that may create it. */
     orderId: integer("order_id").references(() => orders.id, { onDelete: "set null" }),
     failureReason: text("failure_reason"),
+    /** When Stripe was last asked whether an unfinished checkout was paid after all (D75). */
+    paymentCheckedAt: timestamp("payment_checked_at", { withTimezone: true }),
+    /** When a payment was found that is not `totalMinor`, so no order was made. Set once; the merchant is told then. */
+    paymentProblemAt: timestamp("payment_problem_at", { withTimezone: true }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2942,7 +2946,8 @@ export const emailDeliveries = pgTable(
  * `processedAt` is separate from insertion on purpose: a row exists from the
  * moment the event is claimed, so a crash mid-handler leaves visible evidence of
  * an event that arrived and never finished, rather than either a silent gap or a
- * loop that retries forever.
+ * loop that retries forever. A retry that finds such a row takes it over once it is
+ * ten minutes old (D75), and `receivedAt` moves to that attempt.
  *
  * **No `orgId`.** The event arrives before anything is resolved, and a webhook
  * that could not be attributed still has to be recorded — attribution failure is
@@ -2977,6 +2982,25 @@ export const stripeWebhookEvents = pgTable(
     index("stripe_webhook_events_type_idx").on(t.type, t.receivedAt),
     index("stripe_webhook_events_account_idx").on(t.stripeAccount),
   ],
+);
+
+/**
+ * Every run of a scheduled job (D75), written when it starts and again when it
+ * ends, so one that was cut off is visible. Read by the daily report and deleted
+ * after 90 days. No `orgId`: a run is Markii's, not a merchant's.
+ */
+export const jobRuns = pgTable(
+  "job_runs",
+  {
+    id: serial("id").primaryKey(),
+    /** A key of `JOBS` in `lib/cron/jobs.ts`. */
+    job: text("job").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** In words, for a person. Empty is a good run. */
+    problems: jsonb("problems").$type<string[]>().notNull().default([]),
+  },
+  (t) => [index("job_runs_job_started_idx").on(t.job, t.startedAt)],
 );
 
 // ---------------------------------------------------------------------------

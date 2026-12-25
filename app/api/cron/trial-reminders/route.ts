@@ -3,6 +3,7 @@ import { sweepDunningNotices } from "@/lib/billing/dunning-notices";
 import { orgsOutOfStanding, sweepTrialReminders } from "@/lib/billing/trial-reminders";
 import { sweepSignupReview } from "@/lib/auth/signup-review-sweep";
 import { authenticateCron } from "@/lib/cron/auth";
+import { recordRun } from "@/lib/cron/runs";
 
 /**
  * `GET /api/cron/trial-reminders` (§25) — the daily "your free month is ending"
@@ -55,6 +56,15 @@ export async function GET(request: Request) {
     );
   }
 
+  const result = await recordRun("trial-reminders", request, daily, (r) => [
+    ...r.problems,
+    ...("error" in r.dunning ? [`Overdue bill emails: ${r.dunning.error}`] : r.dunning.problems),
+    ...("error" in r.signupReview ? [`Sign-up review: ${r.signupReview.error}`] : []),
+  ]);
+  return NextResponse.json({ ok: true, ...result });
+}
+
+async function daily() {
   const result = await sweepTrialReminders();
 
   let dunning: Awaited<ReturnType<typeof sweepDunningNotices>> | { error: string };
@@ -85,5 +95,5 @@ export async function GET(request: Request) {
     signupReview = { error: e instanceof Error ? e.message : String(e) };
   }
 
-  return NextResponse.json({ ok: true, ...result, outOfStanding, dunning, signupReview });
+  return { ...result, outOfStanding, dunning, signupReview };
 }

@@ -331,6 +331,7 @@ export const LEFT_OUT: Record<string, string> = {
   emailDeliveries: "This deployment's send log.",
   stripeWebhookEvents: "This deployment's webhook receipts.",
   sitePreviewSessions: "Editor preview links on this deployment.",
+  jobRuns: "This deployment's scheduled jobs.",
   rateLimitCounters: "This deployment's request counters.",
   themeListings: "Marketplace listings are the org's, on this deployment's marketplace, not one store's.",
   themeListingVersions: "Frozen submissions to this deployment's marketplace.",

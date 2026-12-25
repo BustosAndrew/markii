@@ -2386,10 +2386,15 @@ from Stripe's dashboard.
 - **Idempotent on Stripe's event id**, which is the primary key of `stripe_webhook_events`. A
   redelivery collides instead of running a handler twice — `invoice.paid` processed twice is a
   merchant charged twice.
-- **A `failed` event is reprocessed on redelivery; anything else is a duplicate.** The row is
-  claimed *before* the handler runs, so treating every collision as a duplicate would make the
-  `500`-so-Stripe-retries path a no-op and discard the event the retry existed to deliver. Handlers
-  are idempotent, so a second run of one that failed part-way is safe.
+- **A redelivery finishes an event that was not finished** (D75, 2026-12-25). The row is claimed *before* the
+  handler runs, so what a redelivery finds decides what happens: `processed` or `ignored` is a duplicate (`200`);
+  `failed`, or `received` more than 10 minutes ago, is taken over and run again; `received` more recently is another
+  delivery still at work, answered **`503` with `Retry-After`** so Stripe comes back. Until D75 every `received` row
+  counted as a duplicate, so an event cut off part-way was lost, with whatever order it was for. Handlers are
+  idempotent, so a second run is safe.
+- **A payment for a different amount than its checkout makes no order**, and the merchant is emailed once
+  (`checkout_sessions.payment_problem_at`). The same check runs hourly for payments whose event never came
+  (`/api/cron/payments`, §25).
 - **Status codes are chosen for Stripe's retry behaviour**, which is the opposite of the SES
   webhook's: missing secret → `503`, bad signature → `400`, duplicate → `200`, recognised but
   unhandled → `200` with the reason recorded, handler threw → **`500` so Stripe retries** over its
@@ -4259,6 +4264,29 @@ database cannot be read, nothing is deleted. Runs stop after 200 seconds and sta
 `?dryRun=1` counts and deletes nothing; `?orgId=` looks at one organization.
 
 Answers `{ ok, stores: [{ bucket, checked, deleted, bytes, unrecognized, finished, problem? }] }`.
+
+### `GET /api/cron/payments` — ✅ LIVE (D75, migration 0070)
+
+Hourly at `40 * * * *`. Finds card payments that went through and left no order (`lib/commerce/lost-payments.ts`): it asks
+Stripe about each checkout that never completed, at about 1, 4, 16 and 64 hours after it was opened, for 7 days. Paid in full, it
+makes the order through the same `completeCheckout` the webhook uses, receipt included, and never twice. Paid a different
+amount, it makes none and emails the merchant once. It covers card orders, not membership renewals, which rely on Stripe's own
+retries. Mints no actor. `?orgId=` checks one organization.
+
+Answers `{ ok, checked, recovered: [orderId], unmatched, problems[] }`.
+
+### `GET /api/cron/job-report` — ✅ LIVE (D75, migration 0070)
+
+Daily at `0 11 * * *`, after the nightly jobs. Emails Markii (`JOB_REPORT_TO`, else `CONTACT_TO`) what went wrong since the last
+report that was sent: jobs that failed, were cut off or did not run when they should have; Stripe events that failed or never
+finished; and payments with no order. **On a good day it sends nothing**, so it cannot say that it did not run itself.
+`?dryRun=1` answers what it would say and sends nothing.
+
+Answers `{ ok, findings: [{ title, lines[] }], sent, problems? }`.
+
+**Every scheduled job runs inside `recordRun`** (`lib/cron/runs.ts`), which writes a `job_runs` row before the work and how it
+went after it; rows are kept 90 days. A request with a query string is a person retrying something and is not recorded. A new job
+is added to `JOBS` (`lib/cron/jobs.ts`) as well as `vercel.json`; a unit test holds the two together.
 
 ### `GET /api/cron/t12-rollup` — ✅ LIVE (§4.5)
 

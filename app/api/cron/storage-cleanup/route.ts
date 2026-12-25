@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateCron } from "@/lib/cron/auth";
+import { recordRun } from "@/lib/cron/runs";
 import { cleanStorage } from "@/lib/storage/cleanup";
 
 /**
@@ -23,10 +24,16 @@ export async function GET(request: Request) {
     );
   }
   const query = new URL(request.url).searchParams;
-  const stores = await cleanStorage(new Date(), {
-    orgId: query.get("orgId") || undefined,
-    /** Counts what would go and deletes nothing. */
-    dryRun: query.get("dryRun") === "1",
-  });
+  const stores = await recordRun(
+    "storage-cleanup",
+    request,
+    () =>
+      cleanStorage(new Date(), {
+        orgId: query.get("orgId") || undefined,
+        /** Counts what would go and deletes nothing. */
+        dryRun: query.get("dryRun") === "1",
+      }),
+    (all) => all.flatMap((s) => (s.problem ? [s.problem] : [])),
+  );
   return NextResponse.json({ ok: stores.every((s) => !s.problem), stores });
 }

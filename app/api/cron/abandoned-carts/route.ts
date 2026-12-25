@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateCron } from "@/lib/cron/auth";
+import { recordRun } from "@/lib/cron/runs";
 import { sweepAbandonedCarts } from "@/lib/email/abandoned-carts";
 
 /**
@@ -36,7 +37,10 @@ export async function GET(request: Request) {
     );
   }
 
-  const result = await sweepAbandonedCarts();
+  /** One address that refuses mail is ordinary. Nothing getting through at all is not. */
+  const result = await recordRun("abandoned-carts", request, () => sweepAbandonedCarts(), (r) =>
+    r.failed >= 3 && r.sent === 0 ? r.problems : [],
+  );
 
   return NextResponse.json({
     ok: true,

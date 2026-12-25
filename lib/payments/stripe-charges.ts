@@ -198,7 +198,12 @@ export type IntentStatus = {
   currency: string;
   /** True only for `succeeded` — the one status that means money moved. */
   paid: boolean;
-} | { ok: false; reason: string };
+} | {
+  ok: false;
+  reason: string;
+  /** Stripe has no such payment for us, or no longer lets us see it. Asking again will not help. */
+  gone?: boolean;
+};
 
 /**
  * Reads a PaymentIntent back from Stripe.
@@ -226,10 +231,14 @@ export async function retrievePaymentIntent(
       status?: string;
       amount?: number;
       currency?: string;
-      error?: { message?: string };
+      error?: { message?: string; code?: string };
     };
     if (!res.ok || !json.status) {
-      return { ok: false, reason: json.error?.message ?? `Stripe returned ${res.status}.` };
+      return {
+        ok: false,
+        reason: json.error?.message ?? `Stripe returned ${res.status}.`,
+        gone: json.error?.code === "resource_missing" || json.error?.code === "account_invalid",
+      };
     }
     return {
       ok: true,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authenticateCron } from "@/lib/cron/auth";
-import { sweepGoogleSync } from "@/lib/google-merchant/run";
+import { recordRun } from "@/lib/cron/runs";
+import { MARKII_FAULT, sweepGoogleSync, type GoogleSweepResult } from "@/lib/google-merchant/run";
 
 /**
  * `GET /api/cron/google-sync` (§25) — sends each connected merchant's products to
@@ -25,5 +26,11 @@ export async function GET(request: Request) {
   }
   /** One organization, for retrying it, and what lets the tests run this against a shared database. */
   const onlyOrgId = new URL(request.url).searchParams.get("orgId") || undefined;
-  return NextResponse.json({ ok: true, ...(await sweepGoogleSync(new Date(), { onlyOrgId })) });
+  const result = await recordRun("google-sync", request, () => sweepGoogleSync(new Date(), { onlyOrgId }), oursToFix);
+  return NextResponse.json({ ok: true, ...result });
+}
+
+/** A merchant's own key or account being refused is on their screen. Ours is a fault here, or every store stopping. */
+function oursToFix(r: GoogleSweepResult): string[] {
+  return r.stopped >= 3 && r.finished === 0 ? r.problems : r.problems.filter((p) => p.endsWith(MARKII_FAULT));
 }
