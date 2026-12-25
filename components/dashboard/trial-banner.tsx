@@ -1,5 +1,38 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { X } from "lucide-react";
 import type { AccountStanding } from "@/lib/api/billing";
+
+export const TRIAL_BANNER_AUTO_DISMISS_MS = 3 * 60 * 1000;
+
+function BannerShell({
+  className,
+  onDismiss,
+  children,
+}: {
+  className: string;
+  onDismiss: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="status"
+      className={`mb-4 flex items-start justify-between gap-3 rounded-[var(--radius-card)] border px-4 py-3 text-sm leading-6 ${className}`}
+    >
+      <div className="min-w-0 flex-1">{children}</div>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss notification"
+        className="mt-0.5 shrink-0 rounded-md p-1 opacity-75 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-current/30"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 /**
  * The free month, made visible before it bites.
@@ -15,7 +48,22 @@ import type { AccountStanding } from "@/lib/api/billing";
  * people stop reading the banner that matters.
  */
 export function TrialBanner({ standing }: { standing: AccountStanding }) {
-  if (standing.state === "subscribed" || standing.state === "ungated") return null;
+  const [dismissedState, setDismissedState] = useState<AccountStanding["state"] | null>(null);
+  const dismissed = dismissedState === standing.state;
+  const visible =
+    standing.state !== "subscribed" && standing.state !== "ungated" && !dismissed;
+
+  useEffect(() => {
+    if (!visible) return;
+    const timer = window.setTimeout(() => {
+      setDismissedState(standing.state);
+    }, TRIAL_BANNER_AUTO_DISMISS_MS);
+    return () => window.clearTimeout(timer);
+  }, [visible, standing.state]);
+
+  if (!visible) return null;
+
+  const dismiss = () => setDismissedState(standing.state);
 
   /**
    * Held by Markii (G12). No plan link and no card link — neither lifts it —
@@ -24,24 +72,24 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
    */
   if (standing.state === "suspended") {
     return (
-      <div
-        role="status"
-        className="mb-4 rounded-[var(--radius-card)] border border-error-border bg-error-bg px-4 py-3 text-sm leading-6 text-error-text"
+      <BannerShell
+        className="border-error-border bg-error-bg text-error-text"
+        onDismiss={dismiss}
       >
         <strong className="font-semibold">This account is suspended.</strong> {standing.message}{" "}
         <a href="mailto:support@markii.shop" className="underline underline-offset-2">
           Contact support
         </a>
         .
-      </div>
+      </BannerShell>
     );
   }
 
   if (standing.state === "expired") {
     return (
-      <div
-        role="status"
-        className="mb-4 rounded-[var(--radius-card)] border border-error-border bg-error-bg px-4 py-3 text-sm leading-6 text-error-text"
+      <BannerShell
+        className="border-error-border bg-error-bg text-error-text"
+        onDismiss={dismiss}
       >
         <strong className="font-semibold">Your storefronts are offline.</strong> The free
         month ended on {new Date(standing.endedAt).toLocaleDateString()}, so your stores
@@ -51,7 +99,7 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
           Choose a plan
         </Link>{" "}
         to bring everything back online.
-      </div>
+      </BannerShell>
     );
   }
 
@@ -75,13 +123,13 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
             ? `From ${next}, your storefronts stop serving.`
             : "";
     return (
-      <div
-        role="status"
-        className={`mb-4 rounded-[var(--radius-card)] border px-4 py-3 text-sm leading-6 ${
+      <BannerShell
+        className={
           holding
             ? "border-error-border bg-error-bg text-error-text"
             : "border-warning-border bg-warning-bg text-warning-text"
-        }`}
+        }
+        onDismiss={dismiss}
       >
         <strong className="font-semibold">A renewal payment is failing.</strong> {standing.message}{" "}
         {nextCopy}{" "}
@@ -89,7 +137,7 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
           Update your card
         </Link>{" "}
         and Stripe will retry the invoice; everything is reinstated as soon as it is paid.
-      </div>
+      </BannerShell>
     );
   }
 
@@ -101,13 +149,13 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
   const urgent = standing.daysLeft <= 3;
 
   return (
-    <div
-      role="status"
-      className={`mb-4 rounded-[var(--radius-card)] border px-4 py-3 text-sm leading-6 ${
+    <BannerShell
+      className={
         urgent
           ? "border-warning-border bg-warning-bg text-warning-text"
           : "border-border bg-surface-elevated text-muted"
-      }`}
+      }
+      onDismiss={dismiss}
     >
       <strong className="font-semibold">
         {standing.daysLeft === 0
@@ -123,6 +171,6 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
         Choose a plan
       </Link>
       .
-    </div>
+    </BannerShell>
   );
 }
