@@ -22,6 +22,7 @@ import { siteStatus, storefrontsOffline } from "@/components/dashboard/site-stat
 import { StoreExportPanel } from "@/components/dashboard/store-export-panel";
 import { StorefrontKeysPanel } from "@/components/dashboard/storefront-keys-panel";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
+import { PAGE_VIEW_MONTHS } from "@/lib/retention";
 
 export default async function WebsiteDetailPage({
   params,
@@ -89,7 +90,7 @@ export default async function WebsiteDetailPage({
 
       <div className="grid gap-4 sm:grid-cols-3">
         <SummaryCard
-          label="Agent traffic"
+          label={`Agent traffic, last ${PAGE_VIEW_MONTHS} months`}
           value={summary ? summary.traffic.total.toLocaleString() : "—"}
           detail={
             summary ? `${summary.traffic.last7d} in the last 7 days` : "Unavailable"

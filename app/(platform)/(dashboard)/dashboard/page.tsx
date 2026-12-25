@@ -17,6 +17,7 @@ import { BarChart, DaySparkBars, Sparkline } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MoneyText } from "@/components/ui/money-text";
 import { PageHeader } from "@/components/ui/page-header";
+import { PAGE_VIEW_MONTHS } from "@/lib/retention";
 import { OverviewError } from "./overview-error";
 
 export default async function DashboardOverviewPage() {
@@ -118,7 +119,7 @@ export default async function DashboardOverviewPage() {
               href="/dashboard/websites"
             />
             <StatTile
-              label="Agent traffic"
+              label={`Agent traffic, last ${PAGE_VIEW_MONTHS} months`}
               value={data.traffic.total.toLocaleString()}
               detail={`${data.traffic.last7d.toLocaleString()} in the last 7 days`}
               href="/dashboard/analytics"

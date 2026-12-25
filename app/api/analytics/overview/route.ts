@@ -5,11 +5,12 @@ import { orgHandler } from "@/lib/auth/handler";
 import { ownSites, siteScope } from "@/lib/tenancy";
 import { agentTraffic, db, sites } from "@/lib/db";
 import { trafficStats } from "@/lib/queries";
+import { pageViewsCountedFrom } from "@/lib/retention";
 
 export const GET = orgHandler(async (req, { orgId }) => {
   const sp = new URL(req.url).searchParams;
   const range = dateRange(sp);
-  const from = range.from ?? daysAgo(28);
+  const from = pageViewsCountedFrom(range.from ?? daysAgo(28));
   const to = range.to;
   const q = sp.get("q");
 

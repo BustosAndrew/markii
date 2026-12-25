@@ -320,6 +320,9 @@ sent only when something went wrong) cannot tell that it stopped; a unit test ho
 be applied first**). Stripe takes the reply; Markii only copies the status and deadline. What a status or reason means is said once, in
 `dispute-state.ts`. Needs `charge.dispute.created` and `charge.dispute.updated` on the Connect endpoint. The rest of §20 stays planned.
 
+**Page views are kept 13 months and Stripe event contents 90 days** (D77, 2026-12-25, `lib/retention.ts`), cleared by the nightly
+`t12-rollup` job. Any count of `agent_traffic` starts at `pageViewsCountedFrom()`; never delete a `stripe_webhook_events` row, whose id stops a replay.
+
 **An add-on is a product that was sold, not only a price** (2026-12-22, `lib/commerce/add-ons.ts`). It has
 no order line of its own (`order_lines.addOns` on its parent's), so **anything that acts on a line's product
 must act on its add-ons too**: delivery, licence keys, memberships, stock and fee class all missed them.

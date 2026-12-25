@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { runRollup } from "@/lib/billing/rollup";
 import { sweepUploads } from "@/lib/commerce/file-uploads";
 import { authenticateCron } from "@/lib/cron/auth";
+import { deleteOldRecords, type OldRecords } from "@/lib/cron/old-records";
 import { recordRun } from "@/lib/cron/runs";
 import { sweepExpiredCounters } from "@/lib/rate-limit-store";
 
@@ -40,7 +41,8 @@ import { sweepExpiredCounters } from "@/lib/rate-limit-store";
  * be swept must not turn a successful rollup into a failed one, and a rollup
  * failure must not leave the counters unswept. Reported as `countersSwept`, or
  * `null` when the sweep itself failed. **Uploads that arrived and were never
- * claimed are deleted here too** (D62), on the same terms, as `uploadsSwept`.
+ * claimed are deleted here too** (D62), on the same terms, as `uploadsSwept`, and
+ * so are **page views and Stripe contents past their time** (D77), as `oldRecords`.
  */
 export const runtime = "nodejs";
 /** A sweep must never be cached — it is a mutation behind a GET. */
@@ -60,6 +62,7 @@ export async function GET(request: Request) {
     ...r.failures.map((f) => `${f.orgId}: ${f.error}`),
     ...(r.countersSwept === null ? ["Old rate limit counters could not be deleted."] : []),
     ...(r.uploadsSwept === null ? ["Uploads nobody claimed could not be deleted."] : []),
+    ...(r.oldRecords === null ? ["Old page views and Stripe contents could not be deleted."] : []),
   ]);
   return NextResponse.json(result);
 }
@@ -81,11 +84,18 @@ async function nightly(now: Date) {
     console.error("[cron] unclaimed upload sweep failed", e);
   }
 
+  let oldRecords: OldRecords | null = null;
+  try {
+    oldRecords = await deleteOldRecords(now);
+  } catch (e) {
+    console.error("[cron] old record sweep failed", e);
+  }
+
   /**
    * `orgsFailed` is the number worth watching. An org that keeps failing keeps
    * its old row until it ages past `MAX_ROLLUP_AGE_MS`, after which the meter
    * simply goes back to summing live — correct, slower, and invisible from the
    * outside. This count is the only place that degradation is legible.
    */
-  return { ...result, countersSwept, uploadsSwept };
+  return { ...result, countersSwept, uploadsSwept, oldRecords };
 }

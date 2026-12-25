@@ -252,7 +252,8 @@ Launch themes (`studio` · `atlas` · `noir` · `bloom`) are applied by the fixe
 
 ### `GET /api/overview`
 
-One call powers the whole main dashboard grid.
+One call powers the whole main dashboard grid. **`traffic.total` and `topAgents` cover the last 13 months**, not all
+time: older page views are deleted (D77, §25).
 
 ```json
 {
@@ -488,7 +489,7 @@ the deletion really did happen, and reporting it as failed would be worse than a
 is ever added.
 
 ### `GET /api/sites/:idOrSlug/summary`
-Cards for the website slug page:
+Cards for the website slug page. `traffic.total` and `byDay` cover the last 13 months (D77):
 
 ```json
 {
@@ -890,6 +891,9 @@ the product or answering `500`.
 ---
 
 ## 6. Analytics
+
+**Page views are kept for 13 months** (D77, 2026-12-25, `lib/retention.ts`), so a month can be compared with the same one
+last year. An earlier `from` is accepted and answers with what is kept.
 
 ### `GET /api/analytics/overview`
 Query: `q` (site name filter), `from`, `to` (default: last 28 days).
@@ -2386,7 +2390,8 @@ from Stripe's dashboard.
   and SNS precedents. Multiple `v1` signatures are accepted, so a secret roll does not drop events.
 - **Idempotent on Stripe's event id**, which is the primary key of `stripe_webhook_events`. A
   redelivery collides instead of running a handler twice — `invoice.paid` processed twice is a
-  merchant charged twice.
+  merchant charged twice. **The row is kept for good; what Stripe sent (`payload`) is emptied after
+  90 days** (D77, §25). Nothing reads it after the event is handled except account erasure.
 - **A redelivery finishes an event that was not finished** (D75, 2026-12-25). The row is claimed *before* the
   handler runs, so what a redelivery finds decides what happens: `processed` or `ignored` is a duplicate (`200`);
   `failed`, or `received` more than 10 minutes ago, is taken over and run again; `received` more recently is another
@@ -4346,7 +4351,12 @@ itself failed.
 `finish` ever turned into something to sell, once nobody can still be sending them. Reported as
 `uploadsSwept`, `null` if the sweep itself failed.
 
-Answers `200` with `{ orgsConsidered, orgsRolledUp, orgsFailed, failures[], orgsPruned, countersSwept, uploadsSwept }` even when
+**Since 2026-12-25 it also clears out old records** (D77, `lib/cron/old-records.ts`): page views past 13 months are
+deleted, and the contents of Stripe events past 90 days are emptied, keeping the event's id, type, status and detail. In
+batches of 5,000 for at most a minute; the rest goes the next night. Reported as `oldRecords`
+(`{ pageViews, stripeContents, finished }`), `null` if it failed, which the daily failure email then names.
+
+Answers `200` with `{ orgsConsidered, orgsRolledUp, orgsFailed, failures[], orgsPruned, countersSwept, uploadsSwept, oldRecords }` even when
 individual orgs fail — a non-2xx would make Vercel retry the whole sweep to reach the one that
 failed. **`orgsFailed` is the number to watch**: an org that keeps failing keeps its old row until it
 ages out, after which the meter goes back to summing live, correctly and invisibly.

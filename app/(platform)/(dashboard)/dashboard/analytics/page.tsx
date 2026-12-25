@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { DateRangeFilters } from "@/components/ui/date-range-filters";
 import { BarChart, DaySparkBars } from "@/components/ui/charts";
 import { FetchError } from "@/components/dashboard/fetch-error";
+import { PAGE_VIEW_MONTHS } from "@/lib/retention";
 
 export default async function AnalyticsPage({
   searchParams,
@@ -40,8 +41,8 @@ export default async function AnalyticsPage({
         title="Analytics"
         description={
           reachesAllStores(me.data?.storeIds)
-            ? "Agent traffic across all websites."
-            : "Agent traffic for the stores you can access."
+            ? `Agent traffic across all websites. Views are kept for ${PAGE_VIEW_MONTHS} months.`
+            : `Agent traffic for the stores you can access. Views are kept for ${PAGE_VIEW_MONTHS} months.`
         }
       />
 

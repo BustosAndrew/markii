@@ -547,6 +547,11 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — page views are kept for 13 months (D77, §6) — screens updated
+
+No shape changed. `traffic.total` on the overview and on a store's summary covers the last 13 months, not all time, so never
+label it as a lifetime total. Take the number from `PAGE_VIEW_MONTHS` (`lib/retention.ts`, safe in client code).
+
 ### 🟢 New 2026-12-25 — disputes on the order (D76, §20) — screens built
 
 `OrderDetail.disputes` (`OrderDispute[]`, newest first) and `OrderListItem.dispute` (its state, or null). The order page

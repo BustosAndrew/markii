@@ -19,6 +19,7 @@ import {
 } from "@/lib/db";
 import { ownSites, siteScope, siteScopeForStaff, type OrgId } from "@/lib/tenancy";
 import { liveStockFor } from "@/lib/commerce/live-stock";
+import { pageViewsCountedFrom } from "@/lib/retention";
 
 // ---------- URLs ----------
 
@@ -353,7 +354,7 @@ function trafficWhere({ orgId, siteId, from, to }: RangeOpts): SQL | undefined {
   // Org scope is unconditional and first — `siteId` narrows it, never replaces it.
   const conds: SQL[] = [siteScope(orgId, agentTraffic.siteId)];
   if (siteId != null) conds.push(eq(agentTraffic.siteId, siteId));
-  if (from) conds.push(sql`${agentTraffic.createdAt} >= ${from.toISOString()}`);
+  conds.push(sql`${agentTraffic.createdAt} >= ${pageViewsCountedFrom(from).toISOString()}`);
   if (to) conds.push(sql`${agentTraffic.createdAt} <= ${to.toISOString()}`);
   return conds.length ? and(...conds) : undefined;
 }

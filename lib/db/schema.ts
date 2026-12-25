@@ -534,6 +534,7 @@ export const orders = pgTable(
   ],
 );
 
+/** Storefront page views. **Deleted after 13 months** (D77, `lib/retention.ts`). */
 export const agentTraffic = pgTable(
   "agent_traffic",
   {
@@ -3014,7 +3015,11 @@ export const stripeWebhookEvents = pgTable(
       .default("received"),
     /** Why it was ignored, or how it failed. Present whenever status is not `processed`. */
     detail: text("detail"),
-    /** The verified payload, for replay and for answering "what did Stripe actually send?". */
+    /**
+     * The verified payload, for answering "what did Stripe actually send?".
+     * **Emptied after 90 days** (D77); the row itself is kept, because its id is
+     * what stops a replay.
+     */
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
     processedAt: timestamp("processed_at", { withTimezone: true }),

@@ -8,6 +8,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { DateRangeFilters } from "@/components/ui/date-range-filters";
 import { BarChart, DaySparkBars } from "@/components/ui/charts";
 import { FetchError } from "@/components/dashboard/fetch-error";
+import { PAGE_VIEW_MONTHS } from "@/lib/retention";
 
 export default async function AnalyticsDetailPage({
   params,
@@ -46,7 +47,7 @@ export default async function AnalyticsDetailPage({
     <div>
       <PageHeader
         title={data.site.name}
-        description="Which products agents viewed, and who crawled them."
+        description={`Which products agents viewed, and who crawled them. Views are kept for ${PAGE_VIEW_MONTHS} months.`}
       />
 
       <Suspense fallback={null}>

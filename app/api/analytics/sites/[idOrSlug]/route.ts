@@ -4,13 +4,14 @@ import { dateRange, daysAgo, pagination } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { agentTraffic, db, products } from "@/lib/db";
 import { resolveSite, siteRef, trafficStats } from "@/lib/queries";
+import { pageViewsCountedFrom } from "@/lib/retention";
 
 export const GET = orgHandler(async (req, { params, orgId }) => {
   const { idOrSlug } = await params;
   const site = await resolveSite(idOrSlug, orgId);
   const sp = new URL(req.url).searchParams;
   const range = dateRange(sp);
-  const from = range.from ?? daysAgo(28);
+  const from = pageViewsCountedFrom(range.from ?? daysAgo(28));
   const to = range.to;
   const q = sp.get("q")?.toLowerCase();
   const { page, limit } = pagination(sp);
