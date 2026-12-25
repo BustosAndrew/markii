@@ -1,9 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  TRIAL_BANNER_AUTO_DISMISS_MS,
-  TrialBanner,
-} from "./trial-banner";
+import { TrialBanner } from "./trial-banner";
 import type { AccountStanding } from "@/lib/api/billing";
 
 afterEach(() => {
@@ -13,10 +12,80 @@ afterEach(() => {
 
 const expiredStanding: AccountStanding = {
   state: "expired",
+  message: "Your free month has ended.",
   endedAt: "2026-10-03T00:00:00.000Z",
 };
 
+const trialing = (daysLeft: number): AccountStanding => ({
+  state: "trialing",
+  message: "",
+  endsAt: "2026-10-03T00:00:00.000Z",
+  daysLeft,
+});
+
+const pastDue = (step: "grace" | "restricted_growth"): AccountStanding => ({
+  state: "past_due",
+  message: "",
+  dunning: {
+    step,
+    since: "2026-10-03T00:00:00.000Z",
+    day: step === "grace" ? 1 : 7,
+    nextStep: step === "grace" ? "restricted_growth" : "restricted_writes",
+    nextStepAt: "2026-10-10T00:00:00.000Z",
+    holds: { growth: step !== "grace", writes: false, storefront: false },
+  },
+});
+
+const dismiss = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+
 describe("TrialBanner", () => {
+  it("stays dismissed while the notice is no worse", () => {
+    const { rerender } = render(<TrialBanner standing={trialing(20)} />);
+    dismiss();
+    rerender(<TrialBanner standing={trialing(19)} />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it.each([
+    ["a trial reaching its last days", trialing(4), trialing(3)],
+    ["a failing payment reaching its next step", pastDue("grace"), pastDue("restricted_growth")],
+  ])("shows again after a dismissal: %s", (_name, before, after) => {
+    const { rerender } = render(<TrialBanner standing={before} />);
+    dismiss();
+    rerender(<TrialBanner standing={after} />);
+    expect(screen.getByRole("status")).toBeTruthy();
+  });
+
+  it.each([
+    ["trial end", expiredStanding, "2026-10-03T00:00:00.000Z"],
+    ["next payment step", pastDue("grace"), "2026-10-10T00:00:00.000Z"],
+  ])("moves from the server's date to the reader's without an error: %s", async (_name, standing, iso) => {
+    const zone = process.env.TZ;
+    const box = document.createElement("div");
+    const errors: unknown[] = [];
+    try {
+      process.env.TZ = "UTC";
+      box.innerHTML = renderToString(<TrialBanner standing={standing} />);
+      expect(box.textContent).toContain("UTC");
+
+      process.env.TZ = "America/Los_Angeles";
+      const local = new Date(iso).toLocaleDateString();
+      const root = await act(async () =>
+        hydrateRoot(box, <TrialBanner standing={standing} />, {
+          onRecoverableError: (error) => errors.push(error),
+        }),
+      );
+      expect(errors).toEqual([]);
+      expect(box.textContent).toContain(local);
+      expect(box.textContent).not.toContain("UTC");
+      act(() => root.unmount());
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
   it("can be dismissed manually via the dismiss button", () => {
     render(<TrialBanner standing={expiredStanding} />);
 
@@ -25,20 +94,13 @@ describe("TrialBanner", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("auto-dismisses after 3 minutes if not dismissed manually", () => {
+  it("never hides by itself", () => {
     vi.useFakeTimers();
     render(<TrialBanner standing={expiredStanding} />);
 
-    expect(screen.getByRole("status")).toBeTruthy();
-
     act(() => {
-      vi.advanceTimersByTime(TRIAL_BANNER_AUTO_DISMISS_MS - 1);
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000);
     });
     expect(screen.getByRole("status")).toBeTruthy();
-
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(screen.queryByRole("status")).toBeNull();
   });
 });

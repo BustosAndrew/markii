@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import type { AccountStanding } from "@/lib/api/billing";
-
-export const TRIAL_BANNER_AUTO_DISMISS_MS = 3 * 60 * 1000;
 
 function BannerShell({
   className,
@@ -34,6 +32,32 @@ function BannerShell({
   );
 }
 
+const neverChanges = () => () => {};
+
+/**
+ * A date in the reader's own time zone. The server cannot know that zone, so it
+ * writes the UTC date and says so, and the browser swaps in the local one.
+ */
+function BannerDate({ value }: { value: string }) {
+  return useSyncExternalStore(
+    neverChanges,
+    () => new Date(value).toLocaleDateString(),
+    () => new Date(value).toLocaleDateString("en-US", { timeZone: "UTC", timeZoneName: "short" }),
+  );
+}
+
+/** The free month stays quiet until its last few days, which is also when the reminder email goes out. */
+function trialIsUrgent(daysLeft: number) {
+  return daysLeft <= 3;
+}
+
+/** What a dismissal covers: this notice at this severity, so a worse one still appears. */
+function noticeKey(standing: AccountStanding): string {
+  if (standing.state === "past_due") return `past_due:${standing.dunning.step}`;
+  if (standing.state === "trialing" && trialIsUrgent(standing.daysLeft)) return "trialing:urgent";
+  return standing.state;
+}
+
 /**
  * The free month, made visible before it bites.
  *
@@ -48,22 +72,15 @@ function BannerShell({
  * people stop reading the banner that matters.
  */
 export function TrialBanner({ standing }: { standing: AccountStanding }) {
-  const [dismissedState, setDismissedState] = useState<AccountStanding["state"] | null>(null);
-  const dismissed = dismissedState === standing.state;
+  const notice = noticeKey(standing);
+  const [dismissedNotice, setDismissedNotice] = useState<string | null>(null);
+  const dismissed = dismissedNotice === notice;
   const visible =
     standing.state !== "subscribed" && standing.state !== "ungated" && !dismissed;
 
-  useEffect(() => {
-    if (!visible) return;
-    const timer = window.setTimeout(() => {
-      setDismissedState(standing.state);
-    }, TRIAL_BANNER_AUTO_DISMISS_MS);
-    return () => window.clearTimeout(timer);
-  }, [visible, standing.state]);
-
   if (!visible) return null;
 
-  const dismiss = () => setDismissedState(standing.state);
+  const dismiss = () => setDismissedNotice(notice);
 
   /**
    * Held by Markii (G12). No plan link and no card link — neither lifts it —
@@ -92,7 +109,7 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
         onDismiss={dismiss}
       >
         <strong className="font-semibold">Your storefronts are offline.</strong> The free
-        month ended on {new Date(standing.endedAt).toLocaleDateString()}, so your stores
+        month ended on <BannerDate value={standing.endedAt} />, so your stores
         have stopped serving and cannot take orders. Your products, orders and customers
         are untouched.{" "}
         <Link href="/dashboard/billing" className="underline underline-offset-2">
@@ -113,15 +130,14 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
   if (standing.state === "past_due") {
     const d = standing.dunning;
     const holding = d.holds.growth || d.holds.writes || d.holds.storefront;
-    const next = d.nextStepAt ? new Date(d.nextStepAt).toLocaleDateString() : null;
     const nextCopy =
       d.nextStep === "restricted_growth"
-        ? `From ${next}, new storefronts cannot go live.`
+        ? "new storefronts cannot go live."
         : d.nextStep === "restricted_writes"
-          ? `From ${next}, changes to your stores go on hold.`
+          ? "changes to your stores go on hold."
           : d.nextStep === "suspended"
-            ? `From ${next}, your storefronts stop serving.`
-            : "";
+            ? "your storefronts stop serving."
+            : null;
     return (
       <BannerShell
         className={
@@ -132,7 +148,11 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
         onDismiss={dismiss}
       >
         <strong className="font-semibold">A renewal payment is failing.</strong> {standing.message}{" "}
-        {nextCopy}{" "}
+        {nextCopy && d.nextStepAt ? (
+          <>
+            From <BannerDate value={d.nextStepAt} />, {nextCopy}{" "}
+          </>
+        ) : null}
         <Link href="/dashboard/billing" className="underline underline-offset-2">
           Update your card
         </Link>{" "}
@@ -146,7 +166,7 @@ export function TrialBanner({ standing }: { standing: AccountStanding }) {
    * ignored by week two; this stays quiet until it is actually close, which is
    * also when the reminder email goes out.
    */
-  const urgent = standing.daysLeft <= 3;
+  const urgent = trialIsUrgent(standing.daysLeft);
 
   return (
     <BannerShell

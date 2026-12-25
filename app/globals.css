@@ -35,8 +35,10 @@
   --success-text: #0a9396;
   --warning-bg: #fff7e5;
   --warning-text: #ee9b00;
+  --warning-border: #f6dda6;
   --error-bg: #fff0f1;
   --error-text: #c9184a;
+  --error-border: #f6c6d1;
   --info-bg: #eef6ff;
   --info-text: #3a86ff;
   /* Marketing illustrations */
@@ -80,8 +82,10 @@
   --success-text: #4fd1c5;
   --warning-bg: #34270e;
   --warning-text: #f5b544;
+  --warning-border: #5f4819;
   --error-bg: #38161f;
   --error-text: #ff8da3;
+  --error-border: #6b2a3c;
   --info-bg: #14253f;
   --info-text: #7db2ff;
   --tint-blue: #1a1f31;
@@ -129,8 +133,10 @@
   --color-success-text: var(--success-text);
   --color-warning-bg: var(--warning-bg);
   --color-warning-text: var(--warning-text);
+  --color-warning-border: var(--warning-border);
   --color-error-bg: var(--error-bg);
   --color-error-text: var(--error-text);
+  --color-error-border: var(--error-border);
   --color-info-bg: var(--info-bg);
   --color-info-text: var(--info-text);
   --color-tint-blue: var(--tint-blue);

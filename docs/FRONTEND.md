@@ -237,6 +237,8 @@ What moved:
   - `TrialBanner` renders from `me.standing` in the dashboard layout, so it is on every page.
     **`ungated` and `subscribed` render nothing** — a permanent band telling a paying merchant
     they are paying is the noise that makes people stop reading the banner that matters.
+    It never hides by itself; dismissing it lasts until the next full page load. **A dismissal covers
+    one severity**: the last three days of a trial and each payment step show again.
   - **Every mutating call can now answer `402` with code `TRIAL_ENDED`.** Handle it like a
     payment wall, not an auth error: it is **not** `403`, so it must not reach the MFA step-up
     modal — the permissions are fine and a second factor changes nothing. `apiFetch`
