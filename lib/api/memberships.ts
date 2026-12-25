@@ -24,6 +24,8 @@ export type MembershipTier = {
   /** Stable and not editable — it may already appear in storefront links. */
   handle: string;
   description: string | null;
+  /** Days of access after a paid period ends while the renewal is still owed, 0 to 30 (D74). */
+  graceDays: number;
   activeMemberCount: number;
   /** Everyone who ever held it, including lapsed and revoked. */
   totalMemberCount: number;
@@ -53,7 +55,10 @@ export type CustomerMembership = {
   renewalCanceledAt: string | null;
   /** The renewal payment failed and is still owed (D73). Null once paid, or once nothing renews. */
   renewalFailedAt: string | null;
-  /** When access stops if nothing renews it. Same as `endsAt`; named for clarity. */
+  /**
+   * When access stops if nothing renews it. **Later than `endsAt` for a membership still renewing**: that
+   * is the end of what was paid for, and this adds the tier's grace (D74).
+   */
   accessEndsAt: string | null;
   /** Shopper cancel-renewal would apply; merchants revoke via `memberships.revoke`. */
   cancellable: boolean;
@@ -76,14 +81,14 @@ export function listCustomerMemberships(customerId: number, init?: RequestInit) 
 }
 
 export function createMembershipTier(
-  body: { siteId: number; name: string; handle?: string; description?: string | null },
+  body: { siteId: number; name: string; handle?: string; description?: string | null; graceDays?: number },
   init?: RequestInit,
 ) {
   return invokeAction<MembershipTier>("memberships.createTier", body, init);
 }
 
 export function updateMembershipTier(
-  body: { tierId: number; name?: string; description?: string | null },
+  body: { tierId: number; name?: string; description?: string | null; graceDays?: number },
   init?: RequestInit,
 ) {
   return invokeAction<MembershipTier>("memberships.updateTier", body, init);

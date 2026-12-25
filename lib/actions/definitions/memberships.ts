@@ -8,7 +8,7 @@ import {
   products,
   sites,
 } from "../../db";
-import { contentGatedByTier, extendedEndsAt, membershipStatus } from "../../commerce/memberships";
+import { accessEndsAt, contentGatedByTier, extendedEndsAt, membershipStatus } from "../../commerce/memberships";
 import { endRenewals } from "../../commerce/membership-renewals";
 import { ownSites, siteScope } from "../../tenancy";
 import { patchInverse } from "../inverse";
@@ -46,6 +46,9 @@ async function ownedCustomer(ctx: ActionContext, id: number) {
   return row;
 }
 
+/** Days a member whose renewal is unpaid keeps access (D74). */
+const graceDays = z.number().int().min(0).max(30);
+
 export const createTier = defineAction({
   id: "memberships.createTier",
   description:
@@ -57,6 +60,7 @@ export const createTier = defineAction({
       name: z.string().min(1).max(120),
       handle: z.string().min(1).max(120).optional(),
       description: z.string().max(2000).nullish(),
+      graceDays: graceDays.optional(),
     })
     .strict(),
   permission: "commerce.write",
@@ -87,6 +91,7 @@ export const createTier = defineAction({
         name: input.name,
         handle,
         description: input.description ?? null,
+        ...(input.graceDays !== undefined ? { graceDays: input.graceDays } : {}),
       })
       .returning();
 
@@ -104,12 +109,16 @@ export const createTier = defineAction({
 
 export const updateTier = defineAction({
   id: "memberships.updateTier",
-  description: "Rename a membership tier or change its description.",
+  description:
+    "Rename a membership tier, or change its description or its grace days: how many days (0 to 30) a member " +
+    "whose renewal payment is still owed keeps access after the period they paid for. Applies to every member " +
+    "of the tier at once.",
   input: z
     .object({
       tierId: z.number().int().positive(),
       name: z.string().min(1).max(120).optional(),
       description: z.string().max(2000).nullish(),
+      graceDays: graceDays.optional(),
     })
     .strict(),
   permission: "commerce.write",
@@ -129,13 +138,14 @@ export const updateTier = defineAction({
       .set({
         ...(patch.name !== undefined ? { name: patch.name } : {}),
         ...(patch.description !== undefined ? { description: patch.description ?? null } : {}),
+        ...(patch.graceDays !== undefined ? { graceDays: patch.graceDays } : {}),
         updatedAt: new Date(),
       })
       .where(eq(membershipTiers.id, tier.id))
       .returning();
 
     /**
-     * Both editable fields are recorded. Only `name` was, until undo was built
+     * Every editable field is recorded. Only `name` was, until undo was built
      * — so a description edit produced an invocation with an empty diff, which
      * is indistinguishable from one that changed nothing and left the action's
      * `undoable: true` with nothing to act on.
@@ -156,6 +166,15 @@ export const updateTier = defineAction({
         path: "description",
         before: tier.description,
         after: patch.description ?? null,
+      });
+    }
+    if (patch.graceDays !== undefined && patch.graceDays !== tier.graceDays) {
+      ctx.recordDiff({
+        entity: "membership_tier",
+        entityId: String(tier.id),
+        path: "graceDays",
+        before: tier.graceDays,
+        after: patch.graceDays,
       });
     }
 
@@ -346,7 +365,7 @@ export const grantMembership = defineAction({
     return {
       id: row.id,
       tier: { id: tier.id, name: tier.name, handle: tier.handle },
-      status: membershipStatus(row, now),
+      status: membershipStatus({ ...row, graceDays: tier.graceDays }, now),
       startsAt: row.startsAt.toISOString(),
       endsAt: row.endsAt?.toISOString() ?? null,
       revokedAt: row.revokedAt?.toISOString() ?? null,
@@ -356,7 +375,7 @@ export const grantMembership = defineAction({
       renews,
       renewalCanceledAt: row.renewalCanceledAt?.toISOString() ?? null,
       renewalFailedAt: renews ? (row.renewalFailedAt?.toISOString() ?? null) : null,
-      accessEndsAt: row.endsAt?.toISOString() ?? null,
+      accessEndsAt: accessEndsAt({ ...row, graceDays: tier.graceDays })?.toISOString() ?? null,
       cancellable: renews,
     };
   },
@@ -433,7 +452,7 @@ export const revokeMembership = defineAction({
       return {
         id: row.id,
         tier: { id: tier.id, name: tier.name, handle: tier.handle },
-        status: membershipStatus(row, now),
+        status: membershipStatus({ ...row, graceDays: tier.graceDays }, now),
         startsAt: row.startsAt.toISOString(),
         endsAt: row.endsAt?.toISOString() ?? null,
         revokedAt: row.revokedAt?.toISOString() ?? null,
@@ -443,13 +462,13 @@ export const revokeMembership = defineAction({
         renews,
         renewalCanceledAt: row.renewalCanceledAt?.toISOString() ?? null,
         renewalFailedAt: renews ? (row.renewalFailedAt?.toISOString() ?? null) : null,
-        accessEndsAt: row.endsAt?.toISOString() ?? null,
+        accessEndsAt: accessEndsAt({ ...row, graceDays: tier.graceDays })?.toISOString() ?? null,
         cancellable: renews,
         alreadyRevoked,
       };
     };
 
-    if (membershipStatus(current, now) === "revoked") {
+    if (membershipStatus({ ...current, graceDays: tier.graceDays }, now) === "revoked") {
       // Already revoked: re-stamping would move the date and misreport when
       // access actually ended.
       return serialize(current, true);

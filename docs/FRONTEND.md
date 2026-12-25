@@ -547,6 +547,13 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — merchants set a membership grace period (D74, §18.9) — screen built
+
+`MembershipTier.graceDays` (0 to 30) is new, and `createMembershipTier` / `updateMembershipTier` take it. The
+field is in the tier's Edit form on `/dashboard/memberships`. **`CustomerMembership.accessEndsAt` can now be
+later than `endsAt`**: `endsAt` is what was paid for. Show `accessEndsAt` once `renewalFailedAt` is set or the
+membership has expired, and `endsAt` before that, or a member who owes nothing is shown a date that is days late.
+
 ### 🟢 New 2026-12-25 — failed membership renewals are reported (D73, §18.9) — screens built
 
 `CustomerMembership` has **`renewalFailedAt`** (`string | null`): the renewal payment failed and is still

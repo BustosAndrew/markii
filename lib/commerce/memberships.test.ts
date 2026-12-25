@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { extendedEndsAt, isMembershipActive, membershipStatus } from "./memberships";
+import {
+  accessEndsAt,
+  extendedEndsAt,
+  isMembershipActive,
+  membershipStatus as statusOf,
+  type MembershipRow,
+} from "./memberships";
 
 const NOW = new Date("2026-08-03T12:00:00Z");
 const day = (n: number) => new Date(NOW.getTime() + n * 24 * 60 * 60 * 1000);
+
+/** One that does not renew, unless the test says otherwise. */
+const plain = { stripeSubscriptionId: null, renewalCanceledAt: null, renewalFailedAt: null, graceDays: 3 };
+type Dates = Pick<MembershipRow, "startsAt" | "endsAt" | "revokedAt">;
+const membershipStatus = (row: Dates, now: Date) => statusOf({ ...plain, ...row }, now);
 
 describe("membershipStatus", () => {
   it("is active inside an open period", () => {
@@ -50,9 +61,47 @@ describe("membershipStatus", () => {
   });
 
   it("agrees with isMembershipActive", () => {
-    const row = { startsAt: day(-1), endsAt: day(1), revokedAt: null };
+    const row = { ...plain, startsAt: day(-1), endsAt: day(1), revokedAt: null };
     expect(isMembershipActive(row, NOW)).toBe(true);
     expect(isMembershipActive({ ...row, revokedAt: day(-1) }, NOW)).toBe(false);
+  });
+});
+
+describe("accessEndsAt", () => {
+  const renewing: MembershipRow = {
+    ...plain,
+    startsAt: day(-30),
+    endsAt: day(0),
+    revokedAt: null,
+    stripeSubscriptionId: "sub_1",
+  };
+
+  it("adds the merchant's days while a payment is owed", () => {
+    const owed = { ...renewing, renewalFailedAt: day(0) };
+    expect(accessEndsAt({ ...owed, graceDays: 7 })).toEqual(day(7));
+    expect(isMembershipActive({ ...owed, graceDays: 7 }, day(6))).toBe(true);
+    expect(isMembershipActive({ ...owed, graceDays: 7 }, day(7))).toBe(false);
+  });
+
+  it("gives none when the merchant chose 0", () => {
+    expect(accessEndsAt({ ...renewing, renewalFailedAt: day(0), graceDays: 0 })).toEqual(day(0));
+  });
+
+  it("covers the hours before Stripe charges, even at 0", () => {
+    // A paying member must not be locked out while the charge is on its way.
+    expect(accessEndsAt({ ...renewing, graceDays: 0 })).toEqual(day(1));
+    expect(accessEndsAt({ ...renewing, graceDays: 5 })).toEqual(day(5));
+  });
+
+  it("gives nothing extra to one that is not renewing", () => {
+    expect(accessEndsAt({ ...renewing, stripeSubscriptionId: null })).toEqual(day(0));
+    expect(accessEndsAt({ ...renewing, renewalCanceledAt: day(-3) })).toEqual(day(0));
+    expect(accessEndsAt({ ...renewing, renewalFailedAt: day(0), renewalCanceledAt: day(1) })).toEqual(day(0));
+  });
+
+  it("leaves a lifetime membership without an end, and a revoked one revoked", () => {
+    expect(accessEndsAt({ ...renewing, endsAt: null })).toBeNull();
+    expect(isMembershipActive({ ...renewing, renewalFailedAt: day(0), revokedAt: day(0) }, day(1))).toBe(false);
   });
 });
 

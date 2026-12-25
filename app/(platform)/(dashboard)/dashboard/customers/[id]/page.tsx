@@ -99,7 +99,9 @@ export default async function CustomerDetailPage({
           ) : (
             <ul className="mt-3 divide-y divide-border">
               {memberships.data.items.map((m) => {
-                const accessEnds = m.accessEndsAt ?? m.endsAt;
+                // The tier's grace counts only once a payment is owed; until then, the date they paid to.
+                const accessEnds =
+                  (m.renewalFailedAt || m.status === "expired" ? m.accessEndsAt : m.endsAt) ?? m.accessEndsAt;
                 // This read has the local subscription link, not Stripe's current status.
                 const billingLabel = m.renewalCanceledAt
                   ? `Renewal stopped on ${new Date(m.renewalCanceledAt).toLocaleDateString()}`

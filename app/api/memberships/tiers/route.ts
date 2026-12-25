@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { intParam } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { customerMemberships, db, membershipTiers, products } from "@/lib/db";
-import { isMembershipActive } from "@/lib/commerce/memberships";
+import { isMembershipActive, membershipColumns } from "@/lib/commerce/memberships";
 import { siteScope } from "@/lib/tenancy";
 
 /**
@@ -35,13 +35,9 @@ export const GET = orgHandler(
     const ids = tiers.map((t) => t.id);
 
     const memberships = await db
-      .select({
-        tierId: customerMemberships.tierId,
-        startsAt: customerMemberships.startsAt,
-        endsAt: customerMemberships.endsAt,
-        revokedAt: customerMemberships.revokedAt,
-      })
+      .select({ tierId: customerMemberships.tierId, ...membershipColumns })
       .from(customerMemberships)
+      .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
       .where(inArray(customerMemberships.tierId, ids));
 
     const gating = await db
@@ -73,6 +69,8 @@ export const GET = orgHandler(
         name: t.name,
         handle: t.handle,
         description: t.description,
+        /** Days of access after a paid period ends while the renewal is still owed (D74). */
+        graceDays: t.graceDays,
         activeMemberCount: activeByTier.get(t.id) ?? 0,
         /** Everyone who has ever held it, including lapsed and revoked. */
         totalMemberCount: totalByTier.get(t.id) ?? 0,

@@ -39,9 +39,49 @@ export type MembershipStatus = "active" | "scheduled" | "expired" | "revoked";
 
 export type MembershipRow = {
   startsAt: Date;
+  /** The end of what has been paid for. When access stops is `accessEndsAt`. */
   endsAt: Date | null;
   revokedAt: Date | null;
+  stripeSubscriptionId: string | null;
+  renewalCanceledAt: Date | null;
+  renewalFailedAt: Date | null;
+  /** The tier's. */
+  graceDays: number;
 };
+
+/** Everything a membership's status is worked out from. The query must join `membershipTiers`. */
+export const membershipColumns = {
+  startsAt: customerMemberships.startsAt,
+  endsAt: customerMemberships.endsAt,
+  revokedAt: customerMemberships.revokedAt,
+  stripeSubscriptionId: customerMemberships.stripeSubscriptionId,
+  renewalCanceledAt: customerMemberships.renewalCanceledAt,
+  renewalFailedAt: customerMemberships.renewalFailedAt,
+  graceDays: membershipTiers.graceDays,
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When access really stops (D74). Null never stops.
+ *
+ * For a membership that is still renewing, that is after the paid period, not at
+ * its end:
+ *
+ * - **a day while the charge is on its way.** Stripe bills about an hour after a
+ *   period ends, so without it every paying member was locked out for that hour;
+ * - **the tier's grace days while a payment is owed**, which the merchant sets.
+ *
+ * A renewal that was stopped has nothing left to wait for, so it ends with the
+ * period. Bounded either way, so a subscription Stripe forgot never means access
+ * for good.
+ */
+export function accessEndsAt(row: MembershipRow): Date | null {
+  if (row.endsAt === null) return null;
+  if (row.stripeSubscriptionId === null || row.renewalCanceledAt !== null) return row.endsAt;
+  const days = row.renewalFailedAt !== null ? row.graceDays : Math.max(1, row.graceDays);
+  return new Date(row.endsAt.getTime() + days * DAY_MS);
+}
 
 /**
  * The effective status of one membership, at a moment.
@@ -54,7 +94,8 @@ export type MembershipRow = {
 export function membershipStatus(row: MembershipRow, now: Date = new Date()): MembershipStatus {
   if (row.revokedAt !== null && row.revokedAt <= now) return "revoked";
   if (row.startsAt > now) return "scheduled";
-  if (row.endsAt !== null && row.endsAt <= now) return "expired";
+  const ends = accessEndsAt(row);
+  if (ends !== null && ends <= now) return "expired";
   return "active";
 }
 
@@ -95,13 +136,9 @@ export async function activeTierIds(
   now: Date = new Date(),
 ): Promise<Set<number>> {
   const rows = await handle
-    .select({
-      tierId: customerMemberships.tierId,
-      startsAt: customerMemberships.startsAt,
-      endsAt: customerMemberships.endsAt,
-      revokedAt: customerMemberships.revokedAt,
-    })
+    .select({ tierId: customerMemberships.tierId, ...membershipColumns })
     .from(customerMemberships)
+    .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
     .where(eq(customerMemberships.customerId, customerId));
 
   return new Set(rows.filter((r) => isMembershipActive(r, now)).map((r) => r.tierId));
@@ -320,14 +357,14 @@ export async function extendRenewedMembership(
    */
   const [membership] = await handle
     .select({
+      ...membershipColumns,
       id: customerMemberships.id,
-      endsAt: customerMemberships.endsAt,
-      revokedAt: customerMemberships.revokedAt,
       lastRenewalInvoiceId: customerMemberships.lastRenewalInvoiceId,
       siteId: customers.siteId,
       orgId: sites.orgId,
     })
     .from(customerMemberships)
+    .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
     .innerJoin(customers, eq(customers.id, customerMemberships.customerId))
     .innerJoin(sites, eq(sites.id, customers.siteId))
     .where(eq(customerMemberships.stripeSubscriptionId, input.subscriptionId))
@@ -353,10 +390,17 @@ export async function extendRenewedMembership(
     };
   }
 
+  /**
+   * A renewal paid while they still had access continues from where the last
+   * period ended: the days of grace were part of the one now paid for. Counting
+   * from today would give those days away, and again every time a payment is late.
+   */
+  const unbroken =
+    membership.endsAt !== null && membership.endsAt < now && membershipStatus(membership, now) === "active";
   const endsAt = extendedEndsAt(
     { endsAt: membership.endsAt, revokedAt: membership.revokedAt },
     input.days,
-    now,
+    unbroken ? (membership.endsAt as Date) : now,
   );
 
   await handle

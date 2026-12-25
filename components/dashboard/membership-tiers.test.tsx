@@ -15,6 +15,7 @@ const tier = {
   name: "Gold",
   handle: "gold",
   description: null,
+  graceDays: 3,
   activeMemberCount: 1,
   totalMemberCount: 3,
   gatedProductCount: 0,
@@ -119,4 +120,26 @@ it("keeps membership counts visible to read-only staff without write controls", 
   show(false);
   expect(screen.getByText("Gold")).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("saves the grace period the merchant chose, and refuses one it cannot", async () => {
+  actions.invokeAction.mockResolvedValue({});
+  show();
+  expect(screen.getByText(/3 days’ grace/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Edit Gold" }));
+  const field = screen.getByLabelText("Grace period (days)") as HTMLInputElement;
+  const save = screen.getByRole("button", { name: "Save tier" }) as HTMLButtonElement;
+  expect(field.value).toBe("3");
+  for (const bad of ["31", "", "1.5"]) {
+    fireEvent.change(field, { target: { value: bad } });
+    expect(save.disabled).toBe(true);
+  }
+  fireEvent.change(field, { target: { value: "0" } });
+  fireEvent.click(save);
+  await vi.waitFor(() =>
+    expect(actions.invokeAction.mock.calls[0].slice(0, 2)).toEqual([
+      "memberships.updateTier",
+      { tierId: 7, name: "Gold", description: null, graceDays: 0 },
+    ]),
+  );
 });

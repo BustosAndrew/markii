@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { currentCustomer } from "@/lib/auth/shopper";
-import { membershipStatus } from "@/lib/commerce/memberships";
+import { accessEndsAt, membershipColumns, membershipStatus } from "@/lib/commerce/memberships";
 import { customerMemberships, db, membershipTiers } from "@/lib/db";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { orderStatus } from "@/lib/storefront/order-status";
@@ -57,12 +57,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
           id: customerMemberships.id,
           tierId: customerMemberships.tierId,
           name: membershipTiers.name,
-          startsAt: customerMemberships.startsAt,
-          endsAt: customerMemberships.endsAt,
-          revokedAt: customerMemberships.revokedAt,
-          stripeSubscriptionId: customerMemberships.stripeSubscriptionId,
-          renewalCanceledAt: customerMemberships.renewalCanceledAt,
-          renewalFailedAt: customerMemberships.renewalFailedAt,
+          ...membershipColumns,
         })
         .from(customerMemberships)
         .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
@@ -137,9 +132,11 @@ export default async function AccountPage({ params, searchParams }: Props) {
                   const status = membershipStatus(m, now);
                   const renews =
                     Boolean(m.stripeSubscriptionId) && m.renewalCanceledAt === null;
-                  const accessEnds = m.endsAt
-                    ? m.endsAt.toISOString().slice(0, 10)
-                    : null;
+                  /** Cancelling ends any grace, so it promises only what is paid for. */
+                  const paidUntil = m.endsAt && m.endsAt > now ? m.endsAt.toISOString().slice(0, 10) : null;
+                  /** Days of grace are named only once a payment is owed: until then the paid date is the one that matters. */
+                  const accessEnds =
+                    (m.renewalFailedAt ? null : paidUntil) ?? accessEndsAt(m)?.toISOString().slice(0, 10) ?? null;
                   return (
                     <li key={m.id}>
                       <div>
@@ -169,7 +166,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
                             action={`${baseUrl}/api/account/memberships/${m.id}/renewal`}
                           >
                             <button type="submit">
-                              {accessEnds ? fill(a.cancelRenewalKeep, { date: accessEnds }) : a.cancelRenewal}
+                              {paidUntil ? fill(a.cancelRenewalKeep, { date: paidUntil }) : a.cancelRenewal}
                             </button>
                           </form>
                         ) : null}

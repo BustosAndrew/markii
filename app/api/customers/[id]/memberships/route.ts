@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { notFound } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
-import { membershipStatus } from "@/lib/commerce/memberships";
+import { accessEndsAt, membershipColumns, membershipStatus } from "@/lib/commerce/memberships";
 import { customerMemberships, customers, db, membershipTiers } from "@/lib/db";
 import { siteScope } from "@/lib/tenancy";
 
@@ -35,15 +35,10 @@ export const GET = orgHandler(
         tierId: customerMemberships.tierId,
         tierName: membershipTiers.name,
         tierHandle: membershipTiers.handle,
-        startsAt: customerMemberships.startsAt,
-        endsAt: customerMemberships.endsAt,
-        revokedAt: customerMemberships.revokedAt,
+        ...membershipColumns,
         source: customerMemberships.source,
         orderId: customerMemberships.orderId,
         createdAt: customerMemberships.createdAt,
-        stripeSubscriptionId: customerMemberships.stripeSubscriptionId,
-        renewalCanceledAt: customerMemberships.renewalCanceledAt,
-        renewalFailedAt: customerMemberships.renewalFailedAt,
       })
       .from(customerMemberships)
       .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
@@ -73,7 +68,7 @@ export const GET = orgHandler(
           renewalCanceledAt: r.renewalCanceledAt?.toISOString() ?? null,
           /** The renewal payment failed and is still owed (D73). Null once paid, or once nothing renews. */
           renewalFailedAt: renews ? (r.renewalFailedAt?.toISOString() ?? null) : null,
-          accessEndsAt: r.endsAt?.toISOString() ?? null,
+          accessEndsAt: accessEndsAt(r)?.toISOString() ?? null,
           cancellable: renews,
         };
       }),

@@ -3282,7 +3282,7 @@ member nor the merchant knew. Now (`lib/commerce/membership-failures.ts`):
 
 - The membership carries **`renewalFailedAt`**, on `GET /api/customers/:id/memberships`,
   `memberships.grant` / `revoke` and the shopper's `GET /api/account/memberships`. The next payment that
-  works clears it. **It moves no access**: that still runs to `endsAt`.
+  works clears it. **It is not a status**: access is worked out from the row (the grace period, below).
 - **The member gets one email per invoice**, however often Stripe retries, from the store and in their
   language, linking to Stripe's own page for that invoice, where any card works.
 - **`GET /_sites/{slug}/api/account/memberships/{id}/pay`** sends a signed-in member to that page. The
@@ -3299,12 +3299,28 @@ member nor the merchant knew. Now (`lib/commerce/membership-failures.ts`):
 **The three events must be on the Connect endpoint in the Stripe dashboard**; `pnpm stripe:webhooks`
 reports them until they are.
 
+### The grace period — ✅ LIVE (2026-12-25, D74, migration 0069)
+
+How long a member keeps access after the period they paid for while the renewal is still owed. **The
+merchant sets it on each tier**: `graceDays`, 0 to 30, default 3, on `GET /api/memberships/tiers`,
+`memberships.createTier` and `memberships.updateTier` (undoable). A change applies to every member at once.
+
+- `endsAt` is what was **paid for**. `accessEndsAt` is when access **stops**, and is what every gate uses
+  (`accessEndsAt()` in `lib/commerce/memberships.ts`). They differ only while a membership is renewing.
+- **A renewing membership with nothing owed gets at least a day**, even at 0. Stripe charges about an hour
+  after a period ends, and paying members were locked out until it did.
+- No grace once the renewal is stopped: by the member, the merchant, or Stripe giving up.
+- **Paying during the grace continues from `endsAt`**, so the days are part of the period paid for. Paying
+  after access stopped starts from that day, as before.
+- **A member who cancels while a payment is owed has the subscription ended at once**, not at the end of
+  Stripe's period: that period is the unpaid one, and Stripe would go on trying the card for it.
+
 ### Status is derived, never stored
 
 There is no `status` column on `customer_memberships`. Nothing in this deployment schedules jobs, so
 a stored `"active"` would keep granting access the moment `endsAt` passed, with no sweeper to correct
 it — the same constraint that keeps readiness issues unstored and the §4.5 rollup unbuilt. Status is
-computed from `startsAt` / `endsAt` / `revokedAt` per request: `active` · `scheduled` · `expired` ·
+computed from `startsAt` / `accessEndsAt` / `revokedAt` per request: `active` · `scheduled` · `expired` ·
 `revoked`. **`revoked` and `expired` stay distinct** — "the merchant took it away" and "it ran out"
 are different answers to a customer complaint.
 

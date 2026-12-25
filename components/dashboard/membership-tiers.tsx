@@ -23,6 +23,8 @@ import { FieldError, Input, Label, Select } from "@/components/ui/field";
 
 type SiteOption = { id: number; name: string };
 
+const validGrace = (days: string) => /^\d{1,2}$/.test(days) && Number(days) <= 30;
+
 function storeName(sites: SiteOption[], siteId: number) {
   return sites.find((site) => site.id === siteId)?.name ?? `Store ${siteId}`;
 }
@@ -57,7 +59,7 @@ export function MembershipTiers({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<(TierDeletion & { name: string; siteId: number }) | null>(null);
-  const [editing, setEditing] = useState<{ id: number; name: string; description: string } | null>(
+  const [editing, setEditing] = useState<{ id: number; name: string; description: string; graceDays: string } | null>(
     null,
   );
 
@@ -143,7 +145,10 @@ export function MembershipTiers({
                     <td className="py-3 pr-4">
                       <div className="font-medium text-foreground">{t.name}</div>
                       <div className="text-xs text-muted">
-                        {storeName(sites, t.siteId)} · {t.handle}
+                        {storeName(sites, t.siteId)} · {t.handle} ·{" "}
+                        {t.graceDays === 0
+                          ? "no grace period"
+                          : `${t.graceDays} day${t.graceDays === 1 ? "" : "s"}’ grace`}
                       </div>
                     </td>
                     <td className="py-3 pr-4 tabular-nums text-foreground">
@@ -175,7 +180,12 @@ export function MembershipTiers({
                           disabled={busy !== null}
                           aria-label={`Edit ${t.name}`}
                           onClick={() =>
-                            setEditing({ id: t.id, name: t.name, description: t.description ?? "" })
+                            setEditing({
+                              id: t.id,
+                              name: t.name,
+                              description: t.description ?? "",
+                              graceDays: String(t.graceDays),
+                            })
                           }
                         >
                           Edit
@@ -202,12 +212,13 @@ export function MembershipTiers({
             onSubmit={(e) => {
               e.preventDefault();
               const value = editing.name.trim();
-              if (!value) return;
+              if (!value || !validGrace(editing.graceDays)) return;
               void run("edit", async () => {
                 await updateMembershipTier({
                   tierId: editing.id,
                   name: value,
                   description: editing.description.trim() || null,
+                  graceDays: Number(editing.graceDays),
                 });
                 setEditing(null);
               });
@@ -235,12 +246,37 @@ export function MembershipTiers({
                 className="mt-1.5 w-80 max-w-full"
               />
             </div>
-            <Button type="submit" disabled={busy !== null || !editing.name.trim()}>
+            <div>
+              <Label htmlFor="tier-edit-grace">Grace period (days)</Label>
+              <Input
+                id="tier-edit-grace"
+                type="number"
+                min={0}
+                max={30}
+                step={1}
+                required
+                aria-describedby="tier-edit-grace-hint"
+                value={editing.graceDays}
+                disabled={busy !== null}
+                onChange={(e) => setEditing({ ...editing, graceDays: e.target.value })}
+                className="mt-1.5 w-28"
+              />
+            </div>
+            <Button
+              type="submit"
+              disabled={busy !== null || !editing.name.trim() || !validGrace(editing.graceDays)}
+            >
               {busy === "edit" ? "Saving…" : "Save tier"}
             </Button>
             <Button variant="ghost" disabled={busy !== null} onClick={() => setEditing(null)}>
               Cancel
             </Button>
+            <p id="tier-edit-grace-hint" className="w-full max-w-prose text-xs leading-5 text-muted">
+              How long a member keeps access when a renewal payment fails, from 0 to 30 days after the period
+              they paid for. It ends sooner if the member cancels, or if Stripe gives up on the payment and ends the
+              subscription. With 0, access stops as soon as the payment fails. A change applies to everyone in the
+              tier straight away.
+            </p>
           </form>
         ) : null}
 

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { badRequest, handler, shopperBadRequest, shopperNotFound, shopperUnauthorized } from "@/lib/api";
 import { currentCustomerId } from "@/lib/auth/shopper";
 import { loadStore } from "@/lib/commerce/cart";
-import { cancelMembershipRenewal } from "@/lib/commerce/membership-billing";
+import { cancelMembershipRenewal, endMembershipSubscription } from "@/lib/commerce/membership-billing";
 import { customerMemberships, customers, db, membershipTiers } from "@/lib/db";
 import { shopperLanguage } from "@/lib/i18n/cart";
 import { shopperDate, shopperWords } from "@/lib/i18n/error-language";
@@ -37,6 +37,7 @@ async function cancelRenewal(slug: string, id: string) {
       subscriptionId: customerMemberships.stripeSubscriptionId,
       stripeAccountId: customerMemberships.stripeAccountId,
       renewalCanceledAt: customerMemberships.renewalCanceledAt,
+      renewalFailedAt: customerMemberships.renewalFailedAt,
     })
     .from(customerMemberships)
     .innerJoin(customers, eq(customers.id, customerMemberships.customerId))
@@ -82,7 +83,16 @@ async function cancelRenewal(slug: string, id: string) {
     );
   }
 
-  const stopped = await cancelMembershipRenewal(accountId, membership.subscriptionId);
+  /**
+   * With a payment owed, stopping at the end of Stripe's period is not stopping:
+   * that period is the unpaid one, and Stripe would go on trying the card for it
+   * (D74). Ending it now costs them nothing, since what they paid for is on our
+   * own row.
+   */
+  const unpaid = membership.renewalFailedAt !== null;
+  const stopped = unpaid
+    ? await endMembershipSubscription(accountId, membership.subscriptionId)
+    : await cancelMembershipRenewal(accountId, membership.subscriptionId);
   if (!stopped.ok) {
     return NextResponse.json(
       {
@@ -102,7 +112,9 @@ async function cancelRenewal(slug: string, id: string) {
     .set({ renewalCanceledAt: now, updatedAt: now })
     .where(eq(customerMemberships.id, membership.id));
 
-  const accessEndsAt = stopped.currentPeriodEnd ?? membership.endsAt;
+  const periodEnd = "currentPeriodEnd" in stopped ? (stopped.currentPeriodEnd as Date | null) : null;
+  const paidUntil = periodEnd ?? membership.endsAt;
+  const accessEndsAt = paidUntil && paidUntil > now ? paidUntil : null;
 
   return {
     canceled: true as const,

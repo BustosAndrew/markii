@@ -2,7 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { handler, shopperUnauthorized } from "@/lib/api";
 import { currentCustomerId } from "@/lib/auth/shopper";
-import { membershipStatus } from "@/lib/commerce/memberships";
+import { accessEndsAt, membershipColumns, membershipStatus } from "@/lib/commerce/memberships";
 import { loadStore } from "@/lib/commerce/cart";
 import { customerMemberships, db, membershipTiers } from "@/lib/db";
 
@@ -29,13 +29,8 @@ export const GET = handler(async (_req, { params }) => {
       id: customerMemberships.id,
       tierId: customerMemberships.tierId,
       tierName: membershipTiers.name,
-      startsAt: customerMemberships.startsAt,
-      endsAt: customerMemberships.endsAt,
-      revokedAt: customerMemberships.revokedAt,
+      ...membershipColumns,
       source: customerMemberships.source,
-      stripeSubscriptionId: customerMemberships.stripeSubscriptionId,
-      renewalCanceledAt: customerMemberships.renewalCanceledAt,
-      renewalFailedAt: customerMemberships.renewalFailedAt,
     })
     .from(customerMemberships)
     .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
@@ -66,8 +61,8 @@ export const GET = handler(async (_req, { params }) => {
         renewalCanceledAt: m.renewalCanceledAt?.toISOString() ?? null,
         /** The renewal payment failed and is still owed (D73). Null once paid, or once nothing renews. */
         renewalFailedAt: renews ? (m.renewalFailedAt?.toISOString() ?? null) : null,
-        /** When access actually stops if nothing renews it. */
-        accessEndsAt: m.endsAt?.toISOString() ?? null,
+        /** When access actually stops if nothing renews it: `endsAt`, plus any grace (D74). */
+        accessEndsAt: accessEndsAt(m)?.toISOString() ?? null,
         /** Whether `DELETE …/{id}/renewal` would do anything. */
         cancellable: renews,
       };

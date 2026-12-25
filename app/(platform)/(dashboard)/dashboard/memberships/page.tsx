@@ -35,7 +35,7 @@ export default async function MembershipsPage({
     <div>
       <PageHeader
         title="Memberships"
-        description="When members stop renewing, they keep access through their paid term. Revoking a membership ends access and cancels its subscription immediately."
+        description="When members stop renewing, they keep access through their paid term. If a renewal payment fails, they also keep the grace period you set on the tier. Revoking a membership ends access and cancels its subscription immediately."
       />
 
       {tiers.data ? (

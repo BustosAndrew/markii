@@ -1,10 +1,11 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Cleanup, createTestStore, sql } from "./helpers";
+import { Cleanup, Client, createTestStore, sql } from "./helpers";
 import { BASE_URL } from "./setup";
 
 /**
- * A membership renewal that is not paid (§18.9, D73).
+ * A membership renewal that is not paid (§18.9, D73), and the days of grace a
+ * merchant gives it (D74).
  *
  * Synthetic signed events, for the reason `membership-renewal.test.ts` gives:
  * what matters is which event arrives when. Whether the member was mailed is
@@ -20,6 +21,9 @@ describe.skipIf(!SECRET)("a membership renewal that is not paid", () => {
   const eventIds: string[] = [];
   let siteId: number;
   let orgId: string;
+  let slug: string;
+  let gatedProductId: number;
+  const token = `mk_live_${randomBytes(16).toString("hex")}`;
   let n = 0;
 
   async function send(type: string, object: Record<string, unknown>, account = ACCOUNT) {
@@ -60,12 +64,32 @@ describe.skipIf(!SECRET)("a membership renewal that is not paid", () => {
       values (${customer.id}, ${tier.id}, now() - interval '30 days', now() + interval '1 day', 'purchase', ${subscription}, ${ACCOUNT})
       returning id`;
     return {
+      email,
+      tierId: tier.id as number,
       subscription,
+      /** Moves the end of the paid period, in days from now. */
+      paidTo: (days: number) =>
+        sql`update customer_memberships set ends_at = now() + make_interval(hours => ${Math.round(days * 24)}) where id = ${row.id}`,
       row: async () => (await sql`select * from customer_memberships where id = ${row.id}`)[0],
       mails: async (template: string) =>
         Number((await sql`select count(*) from email_deliveries where to_email = ${email} and template = ${template}`)[0].count),
     };
   }
+  /** As the merchant, through the same action the Memberships screen uses. */
+  async function merchant(path: string, body?: unknown) {
+    const res = await fetch(`${BASE_URL}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: res.status, json: await res.json() };
+  }
+  const setGrace = (tierId: number, graceDays: number) =>
+    merchant("/api/actions/memberships.updateTier", { tierId, graceDays });
+  const activeMembers = async (tierId: number) =>
+    (await merchant(`/api/memberships/tiers?siteId=${siteId}`)).json.items.find((t: { id: number }) => t.id === tierId)
+      .activeMemberCount;
+
   /** Mail goes after the answer to Stripe, so an absence is only worth asserting once it has had time. */
   const settle = () => new Promise((r) => setTimeout(r, 1500));
 
@@ -73,6 +97,11 @@ describe.skipIf(!SECRET)("a membership renewal that is not paid", () => {
     const store = await createTestStore(cleanup, "renewal-failure");
     siteId = store.site.id;
     orgId = store.orgId;
+    slug = store.slug;
+    gatedProductId = store.products[0].id;
+    await sql`insert into api_tokens (id, org_id, label, role, token_hash, prefix)
+      values (${`tok_${token.slice(8, 24)}`}, ${orgId}, 'grace test', 'commerce_manager',
+              ${createHash("sha256").update(token, "utf8").digest("hex")}, 'mk_live_grace')`;
   }, 60_000);
 
   afterAll(async () => {
@@ -148,5 +177,92 @@ describe.skipIf(!SECRET)("a membership renewal that is not paid", () => {
     } finally {
       await sql`update sites set status = 'live' where id = ${siteId}`;
     }
+  });
+
+  it("keeps access for the days the merchant chose, and changes at once when they do", async () => {
+    const m = await member();
+    await send("invoice.payment_failed", invoice("in_f1", m.subscription));
+    await m.paidTo(-2);
+    expect(await activeMembers(m.tierId)).toBe(1); // 3 days unless changed
+
+    const shorter = await setGrace(m.tierId, 1);
+    expect(shorter.status).toBe(200);
+    expect(await activeMembers(m.tierId)).toBe(0);
+
+    expect((await merchant(`/api/actions/memberships.updateTier/undo`, { invocationId: shorter.json.invocationId })).status).toBe(200);
+    expect(await activeMembers(m.tierId)).toBe(1);
+
+    expect((await setGrace(m.tierId, 31)).status).toBe(400);
+    expect((await setGrace(m.tierId, -1)).status).toBe(400);
+  });
+
+  it("does not lock a paying member out before Stripe has charged them", async () => {
+    const m = await member();
+    await setGrace(m.tierId, 0);
+    await m.paidTo(-1 / 24);
+    expect(await activeMembers(m.tierId)).toBe(1);
+    await send("invoice.payment_failed", invoice("in_g1", m.subscription));
+    expect(await activeMembers(m.tierId)).toBe(0);
+  });
+
+  it("ends the grace when Stripe gives up", async () => {
+    const m = await member();
+    await send("invoice.payment_failed", invoice("in_h1", m.subscription));
+    await m.paidTo(-1);
+    expect(await activeMembers(m.tierId)).toBe(1);
+    await send("customer.subscription.deleted", { id: m.subscription, cancellation_details: { reason: "payment_failed" } });
+    expect(await activeMembers(m.tierId)).toBe(0);
+  });
+
+  it("does not add the days of grace on top of the period once it is paid", async () => {
+    const days = async (m: Awaited<ReturnType<typeof member>>) =>
+      (new Date((await m.row()).ends_at).getTime() - Date.now()) / 86_400_000;
+
+    const late = await member();
+    await send("invoice.payment_failed", invoice("in_i1", late.subscription));
+    await late.paidTo(-2);
+    await send("invoice.paid", invoice("in_i1", late.subscription));
+    expect(await days(late)).toBeCloseTo(28, 1);
+
+    // Past the grace, access had stopped, so the period starts the day they pay.
+    const lapsed = await member();
+    await send("invoice.payment_failed", invoice("in_i2", lapsed.subscription));
+    await lapsed.paidTo(-5);
+    await send("invoice.paid", invoice("in_i2", lapsed.subscription));
+    expect(await days(lapsed)).toBeCloseTo(30, 1);
+  });
+
+  it("lets the shopper buy members' products during the grace, and not after", async () => {
+    const m = await member();
+    await sql`update products set requires_tier_id = ${m.tierId} where id = ${gatedProductId}`;
+    const password = `Sh!${Date.now()}bB9`;
+    const made = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/admin/users`, {
+      method: "POST",
+      headers: {
+        apikey: process.env.SUPABASE_SERVICE_ROLE_KEY!,
+        authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ email: m.email, password, email_confirm: true, app_metadata: { user_kind: "customer" } }),
+    });
+    expect(made.ok).toBe(true);
+    cleanup.shopperEmails.push(m.email);
+    const shopper = new Client();
+    expect((await shopper.post(`/_sites/${slug}/api/auth/sign-in`, { email: m.email, password })).status).toBeLessThan(400);
+    const add = () => shopper.post(`/_sites/${slug}/api/cart`, { productId: gatedProductId, quantity: 1 });
+    const mine = async () => (await shopper.get(`/_sites/${slug}/api/account/memberships`)).json.memberships[0];
+
+    await send("invoice.payment_failed", invoice("in_j1", m.subscription));
+    await m.paidTo(-1);
+    const during = await mine();
+    expect(during.status).toBe("active");
+    expect(Date.parse(during.accessEndsAt) - Date.parse(during.endsAt)).toBe(3 * 86_400_000);
+    expect((await add()).status).toBeLessThan(300);
+
+    await setGrace(m.tierId, 0);
+    expect((await mine()).status).toBe("expired");
+    const after = await add();
+    expect(after.status).toBe(409);
+    expect(JSON.stringify(after.json)).toMatch(/Gold/);
   });
 });

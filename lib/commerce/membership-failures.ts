@@ -11,13 +11,15 @@ import {
   renewalProblemNotice,
 } from "../email/templates/membership";
 import { storefrontUrl } from "../queries";
+import { accessEndsAt, membershipColumns } from "./memberships";
 import { consumeRateLimit } from "../rate-limit-store";
 
 /**
  * A membership renewal that could not be charged (§18.9, D73).
  *
- * **Nothing here takes access away or gives it back.** Access runs to `ends_at`,
- * as always. This records that the payment failed and tells the two people who
+ * **Nothing here takes access away or gives it back.** That is worked out from
+ * the row on each request, with the days of grace the merchant chose
+ * (`accessEndsAt`, D74). This records that the payment failed and tells the two people who
  * can do something about it: the member, who has the card, and the merchant.
  *
  * **One mail to each per invoice, not per attempt.** Stripe tries a card several
@@ -110,7 +112,7 @@ export async function recordSubscriptionEnded(
   const unpaid = !row.revokedAt && (reason === "payment_failed" || (row.failedAt !== null && reason !== "cancellation_requested"));
   return {
     changed: true,
-    detail: `Subscription ${subscriptionId} ended (${reason ?? "no reason given"}); membership ${row.id} will not renew. Access still runs to ends_at.`,
+    detail: `Subscription ${subscriptionId} ended (${reason ?? "no reason given"}); membership ${row.id} will not renew. What they paid for still runs.`,
     ...(unpaid ? { notify: () => tellAboutEnd(row.id) } : {}),
   };
 }
@@ -118,7 +120,7 @@ export async function recordSubscriptionEnded(
 async function loadMembership(membershipId: number) {
   const [row] = await db
     .select({
-      endsAt: customerMemberships.endsAt,
+      ...membershipColumns,
       tier: membershipTiers.name,
       customerId: customers.id,
       email: customers.email,
@@ -147,7 +149,8 @@ async function memberLanguage(row: Loaded): Promise<string> {
 }
 
 /** What the member can still open, as a date in the mail's language, or null when access has already run out. */
-function accessUntil(endsAt: Date | null, lang: string): string | null {
+function accessUntil(row: Loaded, lang: string): string | null {
+  const endsAt = accessEndsAt(row);
   if (!endsAt || endsAt <= new Date()) return null;
   return new Intl.DateTimeFormat(languageInfo(lang).locale, { dateStyle: "long", timeZone: "UTC" }).format(endsAt);
 }
@@ -168,7 +171,7 @@ async function tellAboutFailure(membershipId: number, invoice: FailedInvoice): P
     tier: row.tier,
     amountMinor: invoice.amountMinor,
     currency: invoice.currency,
-    accessUntil: accessUntil(row.endsAt, lang),
+    accessUntil: accessUntil(row, lang),
     payUrl: invoice.payUrl ?? `${storeAddress(row, lang)}/account`,
     lang,
   });
@@ -196,7 +199,7 @@ async function tellAboutEnd(membershipId: number): Promise<void> {
   const mail = membershipEndedMail({
     storeName: row.site.name,
     tier: row.tier,
-    accessUntil: accessUntil(row.endsAt, lang),
+    accessUntil: accessUntil(row, lang),
     storeUrl: storeAddress(row, lang),
     lang,
   });
@@ -228,7 +231,7 @@ async function tellMerchant(
       storeName: row.site.name,
       tier: row.tier,
       memberEmail: row.email,
-      accessUntil: accessUntil(row.endsAt, "en"),
+      accessUntil: accessUntil(row, "en"),
       url: `${base}/dashboard/customers/${row.customerId}`,
     }),
   });

@@ -251,6 +251,11 @@ export const membershipTiers = pgTable(
     name: text("name").notNull(),
     handle: text("handle").notNull(),
     description: text("description"),
+    /**
+     * Days a member keeps access after a paid period ends while the renewal is
+     * still owed (D74). The merchant's choice; 0 is none. Read by `accessEndsAt`.
+     */
+    graceDays: integer("grace_days").notNull().default(3),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1104,7 +1109,7 @@ export const customerMemberships = pgTable(
     lastRenewalInvoiceId: text("last_renewal_invoice_id"),
     /**
      * When the renewal payment last failed, cleared by the next one that works
-     * (D73). **Not a status**: access still runs to `ends_at`. It is what the
+     * (D73). **Not a status**: when access stops is `accessEndsAt()` (D74). It is what the
      * member and the merchant are shown.
      */
     renewalFailedAt: timestamp("renewal_failed_at", { withTimezone: true }),

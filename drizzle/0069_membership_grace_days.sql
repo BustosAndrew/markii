@@ -1,0 +1,1 @@
+ALTER TABLE "membership_tiers" ADD COLUMN "grace_days" integer DEFAULT 3 NOT NULL;

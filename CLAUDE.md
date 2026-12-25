@@ -305,7 +305,8 @@ timeline), and never revokes a membership Stripe is still renewing.
 
 **A renewal that is not paid is told to the member and the merchant** (D73, 2026-12-25,
 `lib/commerce/membership-failures.ts`; migration 0068 must be applied first), once per invoice. `renewalFailedAt` is
-**never a status**: access still runs to `endsAt`. **A missing `next_payment_attempt` does not mean Stripe gave up**; the
+**never a status**. **`endsAt` is what was paid for; when access stops is `accessEndsAt()`** (D74, migration 0069), which adds
+the tier's `graceDays` while a payment is owed: any new membership gate or date goes through it. **A missing `next_payment_attempt` does not mean Stripe gave up**; the
 subscription ending does. Needs `invoice.payment_failed`, `invoice.payment_action_required` and
 `customer.subscription.deleted` on the Connect endpoint.
 
