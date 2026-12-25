@@ -8,6 +8,7 @@ import {
   disconnectIntegration,
   putGoogle,
   syncGoogle,
+  type GoogleSyncPage,
   type IntegrationsResponse,
 } from "@/lib/api/integrations";
 import { publicErrorMessage } from "@/lib/api/public-copy";
@@ -16,11 +17,34 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
 
+/** What a sync has done so far, added up across its pages. */
+type SyncRun = Omit<GoogleSyncPage, "nextCursor"> & { nextCursor: number | null; done: boolean };
+
+const PROBLEMS_SHOWN = 10;
+
+function addPage(run: SyncRun | null, page: GoogleSyncPage): SyncRun {
+  const skipped = new Map((run?.skipped ?? []).map((s) => [s.reason, s.count]));
+  for (const s of page.skipped) skipped.set(s.reason, (skipped.get(s.reason) ?? 0) + s.count);
+  return {
+    synced: (run?.synced ?? 0) + page.synced,
+    failed: (run?.failed ?? 0) + page.failed,
+    skipped: [...skipped].map(([reason, count]) => ({ reason, count })),
+    problems: [...(run?.problems ?? []), ...page.problems].slice(0, PROBLEMS_SHOWN),
+    stopped: page.stopped,
+    total: page.total,
+    nextCursor: page.nextCursor,
+    done: page.nextCursor === null,
+  };
+}
+
 export function IntegrationsPanel({
   initial,
+  defaultCountry,
   blocked,
 }: {
   initial: IntegrationsResponse;
+  /** The organization's own country, offered until one is chosen here. */
+  defaultCountry: string;
   /** Why this person cannot change it, shown in place of the controls. Null when they can. */
   blocked: string | null;
 }) {
@@ -30,7 +54,8 @@ export function IntegrationsPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [run, setRun] = useState<SyncRun | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   const googleJsonRef = useRef<HTMLTextAreaElement>(null);
 
@@ -39,6 +64,29 @@ export function IntegrationsPanel({
   }
 
   const connected = google.status === "connected";
+  /** A run that stopped part way carries on from there; anything else starts again. */
+  const resumable = run !== null && !run.done;
+
+  async function sync() {
+    setBusy(true);
+    setSyncing(true);
+    setError(null);
+    let current = resumable ? run : null;
+    setRun(current);
+    try {
+      do {
+        const page = await syncGoogle(current?.nextCursor ?? undefined);
+        current = addPage(current, page);
+        setRun(current);
+      } while (!current.done && !current.stopped);
+      await refresh();
+    } catch (err) {
+      setError(publicErrorMessage(err, "Sync failed."));
+    } finally {
+      setBusy(false);
+      setSyncing(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -66,11 +114,14 @@ export function IntegrationsPanel({
                 Google Merchant Center
               </h2>
               <p className="mt-1 text-sm text-muted">
-                Optional product sync. Service account JSON is never stored in the browser after
-                submit.
+                Lists products from all your live stores on Google. Google removes a listing 30 days
+                after it was last sent, so sync at least once a month, and after changing prices or
+                stock.
               </p>
-              {google.status === "error" && google.message ? (
-                <p className="mt-2 text-sm text-error-text">{google.message}</p>
+              {google.message ? (
+                <p className={`mt-2 text-sm ${google.status === "error" ? "text-error-text" : "text-foreground"}`}>
+                  {google.message}
+                </p>
               ) : null}
             </div>
           </div>
@@ -94,6 +145,7 @@ export function IntegrationsPanel({
         {google.status === "connected" && google.merchantId ? (
           <p className="mb-3 text-sm text-muted">
             Merchant ID {google.merchantId}
+            {google.country ? ` · selling in ${google.country}` : ""}
             {google.lastSyncAt
               ? ` · last sync ${new Date(google.lastSyncAt).toLocaleString()}`
               : ""}
@@ -105,12 +157,15 @@ export function IntegrationsPanel({
         <GoogleForm
           jsonRef={googleJsonRef}
           busy={busy}
-          onSave={async (merchantId, serviceAccountJson) => {
+          connected={connected}
+          initialMerchantId={google.merchantId ?? ""}
+          initialCountry={google.country ?? defaultCountry}
+          onSave={async (body) => {
             setBusy(true);
             setError(null);
-            setSyncMessage(null);
+            setRun(null);
             try {
-              const next = await putGoogle({ merchantId, serviceAccountJson });
+              const next = await putGoogle(body);
               setGoogle(next);
               await refresh();
             } catch (err) {
@@ -129,24 +184,9 @@ export function IntegrationsPanel({
                 type="button"
                 variant="secondary"
                 disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError(null);
-                  setSyncMessage(null);
-                  try {
-                    const result = await syncGoogle();
-                    setSyncMessage(
-                      `Synced ${result.synced} · failed ${result.failed}`,
-                    );
-                    await refresh();
-                  } catch (err) {
-                    setError(publicErrorMessage(err, "Sync failed."));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
+                onClick={() => void sync()}
               >
-                Sync products
+                {syncing ? "Syncing…" : resumable ? "Continue sync" : "Sync products"}
               </Button>
               <Button
                 type="button"
@@ -160,9 +200,7 @@ export function IntegrationsPanel({
             </>
           ) : null}
         </div>
-        {syncMessage ? (
-          <p className="mt-2 text-sm text-muted">{syncMessage}</p>
-        ) : null}
+        {run ? <SyncReport run={run} syncing={syncing} /> : null}
         </>
         ) : (
           <p className="text-sm text-muted">{blocked}</p>
@@ -174,7 +212,7 @@ export function IntegrationsPanel({
       <ConfirmDialog
         open={disconnectOpen}
         title="Disconnect Google Merchant Center?"
-        description="Product sync stops until you reconnect. Existing catalog data in Markii is unchanged."
+        description="You can’t sync until you reconnect. Products already on Google stay there for up to 30 days. Nothing in Markii changes."
         confirmLabel="Disconnect"
         danger
         busy={busy}
@@ -187,6 +225,7 @@ export function IntegrationsPanel({
             setGoogle({
               status: "not_connected",
               merchantId: null,
+              country: null,
               lastSyncAt: null,
             });
             setDisconnectOpen(false);
@@ -202,24 +241,80 @@ export function IntegrationsPanel({
   );
 }
 
+function SyncReport({ run, syncing }: { run: SyncRun; syncing: boolean }) {
+  const skipped = run.skipped.reduce((n, s) => n + s.count, 0);
+  const handled = run.synced + run.failed + skipped;
+  return (
+    <div role="status" className="mt-3 space-y-2 text-sm text-muted">
+      <p className="text-foreground">
+        {run.done
+          ? run.total === 0
+            ? "Nothing to send: no live store has a product switched on."
+            : `Finished. ${run.synced} of ${run.total} products sent to Google.`
+          : `${syncing ? "Sending" : "Stopped after"} ${handled} of ${run.total} products.`}
+      </p>
+      {run.stopped ? <p className="text-error-text">{run.stopped}</p> : null}
+      {run.done && run.synced > 0 ? <p>Google reviews products before showing them. Check their status in Merchant Center.</p> : null}
+      {skipped > 0 ? (
+        <div>
+          <p>Left out:</p>
+          <ul className="list-disc pl-5">
+            {run.skipped.map((s) => (
+              <li key={s.reason}>
+                {s.reason}: {s.count}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {run.failed > 0 ? (
+        <div>
+          <p className="text-error-text">Google refused {run.failed}:</p>
+          <ul className="list-disc pl-5">
+            {run.problems.map((p) => (
+              <li key={p.productId}>
+                {p.name}: {p.message}
+              </li>
+            ))}
+            {run.failed > run.problems.length ? <li>and {run.failed - run.problems.length} more</li> : null}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function GoogleForm({
   busy,
+  connected,
+  initialMerchantId,
+  initialCountry,
   onSave,
   jsonRef,
 }: {
   busy: boolean;
-  onSave: (merchantId: string, serviceAccountJson: string) => Promise<void>;
+  connected: boolean;
+  initialMerchantId: string;
+  initialCountry: string;
+  onSave: (body: Parameters<typeof putGoogle>[0]) => Promise<void>;
   jsonRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
-  const [merchantId, setMerchantId] = useState("");
+  const [merchantId, setMerchantId] = useState(initialMerchantId);
+  const [country, setCountry] = useState(initialCountry);
+  const [developerEmail, setDeveloperEmail] = useState("");
   return (
     <form
       className="space-y-3"
       autoComplete="off"
       onSubmit={(e) => {
         e.preventDefault();
-        const json = jsonRef.current?.value?.trim() ?? "";
-        void onSave(merchantId.trim(), json);
+        const serviceAccountJson = jsonRef.current?.value?.trim() ?? "";
+        void onSave({
+          merchantId: merchantId.trim(),
+          country: country.trim().toUpperCase(),
+          ...(developerEmail.trim() ? { developerEmail: developerEmail.trim() } : {}),
+          ...(serviceAccountJson ? { serviceAccountJson } : {}),
+        });
       }}
     >
       <div>
@@ -229,9 +324,40 @@ function GoogleForm({
           value={merchantId}
           onChange={(e) => setMerchantId(e.target.value)}
           placeholder="123456"
+          inputMode="numeric"
           autoComplete="off"
           required
         />
+      </div>
+      <div>
+        <Label htmlFor="google-country">Country you sell in (two letters, like US)</Label>
+        <Input
+          id="google-country"
+          value={country}
+          maxLength={2}
+          onChange={(e) => setCountry(e.target.value.toUpperCase())}
+          autoComplete="off"
+          required
+        />
+        <p className="mt-1.5 text-sm text-muted">
+          Google shows your products to shoppers there. Each store’s products are sent in that store’s
+          own language and currency.
+        </p>
+      </div>
+      <div>
+        <Label htmlFor="google-developer-email">Google account email</Label>
+        <Input
+          id="google-developer-email"
+          type="email"
+          value={developerEmail}
+          onChange={(e) => setDeveloperEmail(e.target.value)}
+          autoComplete="off"
+          required={!connected}
+        />
+        <p className="mt-1.5 text-sm text-muted">
+          Google asks for this once, to register your project. It sends notices about the connection
+          there and may email an invitation to accept.
+        </p>
       </div>
       <div>
         <Label htmlFor="sa-json">Service account JSON</Label>
@@ -239,15 +365,19 @@ function GoogleForm({
           id="sa-json"
           ref={jsonRef}
           rows={5}
-          placeholder='{"type":"service_account",…}'
+          placeholder={connected ? "Leave empty to keep the current key" : '{"type":"service_account",…}'}
           autoComplete="off"
           spellCheck={false}
-          required
+          required={!connected}
           className="font-mono text-xs"
         />
+        <p className="mt-1.5 text-sm text-muted">
+          From a Google Cloud project with the Merchant API switched on. Give the service account admin
+          access in Merchant Center, where your website must be verified.
+        </p>
       </div>
       <Button type="submit" disabled={busy}>
-        Connect Google
+        {connected ? "Update connection" : "Connect Google"}
       </Button>
     </form>
   );

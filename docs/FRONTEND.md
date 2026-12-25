@@ -547,6 +547,14 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — Google sync sends everything, a page at a time (D67, §8) — screens built
+
+- **`syncGoogle(cursor?)` returns one `GoogleSyncPage`.** Call it again with `nextCursor` until it is null; the loop is in
+  `integrations-panel.tsx`. When `stopped` is set, show it and offer to continue from `nextCursor`. Do not call a run
+  finished before `nextCursor` is null.
+- `putGoogle()` takes `country` and `developerEmail`, and `serviceAccountJson` is optional once connected.
+  `GoogleIntegration` gained `country`, and `message` can now accompany `connected`.
+
 ### 🟢 New 2026-12-25 — deleting a store is protected, and new-order emails (D65, D66) — screens built
 
 - **`deleteSite` now asks for a fresh second factor.** The step-up handler in `lib/api/client.ts` does the prompt

@@ -147,6 +147,17 @@ Verification is what makes Markii serve the domain; pointing is reported separat
       links: [{ label: "Domains", href: "/dashboard/settings/domains" }],
     },
     {
+      id: "google_shopping",
+      title: "Listing products on Google",
+      summary: "Connecting Google Merchant Center, what is sent, and how often to sync.",
+      body: `On the Integrations page you can connect your own Google Merchant Center account and send it the products from all your live stores. It needs your Merchant ID, a service account key from Google Cloud, the country you sell in, and the email of a Google account for Google's one-time registration.
+
+Press Sync products to send them. It is not automatic: sync again after changing prices or stock, and at least once a month, because Google removes a listing 30 days after it was last sent. Google reviews products before showing them, and their status is in Merchant Center.
+
+Each store's products go in that store's own language and currency, one listing per product. Products with no photo or no price, members-only products and renewing memberships are left out, and the page says how many.`,
+      links: [{ label: "Integrations", href: "/dashboard/integrations" }],
+    },
+    {
       id: "email",
       title: "Customer email",
       summary: "Order emails, sending from your own domain, sending limits, abandoned carts.",

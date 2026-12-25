@@ -12,8 +12,22 @@ export type X402Integration = {
 export type GoogleIntegration = {
   status: IntegrationStatus;
   merchantId: string | null;
+  /** Two letters: where the products are sold. */
+  country: string | null;
+  /** When a sync last reached the end. Google drops a listing 30 days after it was last sent. */
   lastSyncAt: string | null;
   message?: string;
+};
+
+/** One page of a sync. Call again with `nextCursor` until it is null, unless `stopped` says why not to yet. */
+export type GoogleSyncPage = {
+  synced: number;
+  failed: number;
+  skipped: { reason: string; count: number }[];
+  problems: { productId: number; name: string; message: string }[];
+  stopped: string | null;
+  total: number;
+  nextCursor: number | null;
 };
 
 export type StripeIntegration = {
@@ -55,16 +69,16 @@ export function putX402(
 }
 
 export function putGoogle(
-  body: { merchantId: string; serviceAccountJson: string },
+  body: { merchantId: string; country?: string; developerEmail?: string; serviceAccountJson?: string },
   init?: RequestInit,
 ) {
   return apiPut<GoogleIntegration>("/api/integrations/google", body, init);
 }
 
-export function syncGoogle(init?: RequestInit) {
-  return apiPost<{ synced: number; failed: number }>(
+export function syncGoogle(cursor?: number, init?: RequestInit) {
+  return apiPost<GoogleSyncPage>(
     "/api/integrations/google/sync",
-    undefined,
+    cursor === undefined ? {} : { cursor },
     init,
   );
 }

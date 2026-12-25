@@ -27,6 +27,7 @@ export default async function IntegrationsPage() {
       ) : (
         <IntegrationsPanel
           initial={data}
+          defaultCountry={me.data?.org.country ?? ""}
           blocked={orgWideBlock(canEditCatalog(me.data), me.data?.storeIds)}
         />
       )}

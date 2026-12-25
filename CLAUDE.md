@@ -885,6 +885,10 @@ merchant would miss joins `SiteDeletionImpact`.** `/api/import/commit` still ins
 **The merchant is emailed about each new order** (D66, `lib/email/new-order.ts`, `sites.newOrderEmails`, on by
 default; migration 0066, applied): platform mail to `billingEmail`, 200 a day per store.
 
+**Google Merchant sync uses the Merchant API and sends every product** (D67, 2026-12-25, `lib/google-merchant/`), one page per
+`integrations.syncProducts` call. **Never hand a pasted Google credential to `GoogleAuth`**: some types make it read a server
+file and post it to an address in the JSON. `parseServiceAccount` keeps the two fields signing needs.
+
 **Team invitations work as of 2026-12-25** (D64, `lib/auth/invitations.ts`, no migration). They had never
 been acceptable: nothing set `userId` on an invited row. **The confirmed email address admits someone,
 never the link.** An invited person who signs up gets no org of their own, so **a session with no

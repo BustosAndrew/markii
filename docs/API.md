@@ -983,7 +983,7 @@ Columns: `id,date,product,quantity,amount,currency,provider,status,tx_hash,agent
 > | | Action | Permission | Risk | Step-up |
 > |---|---|---|---|---|
 > | Rails (`x402`, `stripe`) | `payments.connectRail` · `disconnectRail` | `billing.write` | `high` | **yes** |
-> | Feeds (`google`) | `integrations.connect` · `disconnect` | `catalog.write` | `medium` | no |
+> | Feeds (`google`) | `integrations.connect` · `disconnect` · `syncProducts` | `catalog.write` | `medium` | no |
 >
 > `PUT`/`DELETE /api/integrations/:provider` still works and **dispatches by provider class**, so
 > existing callers are unaffected — but the authority applied now differs by what the provider can
@@ -1001,18 +1001,38 @@ Columns: `id,date,product,quantity,amount,currency,provider,status,tx_hash,agent
 ```json
 {
   "x402": { "status": "connected", "walletAddress": "0xabc…", "network": "base-sepolia" },
-  "google": { "status": "not_connected", "merchantId": null, "lastSyncAt": null },
+  "google": { "status": "not_connected", "merchantId": null, "country": null, "lastSyncAt": null },
   "stripe": { "status": "not_connected", "accountId": null }
 }
 ```
-`status`: `"connected" | "not_connected" | "error"` (with `"message"` when `error`).
+`status`: `"connected" | "not_connected" | "error"`, with a `"message"` when there is something to say.
 
 ### `PUT /api/integrations/x402`
 `{ "walletAddress": "0x…" }` — default receiving wallet for new sites. → `200` status object.
 
 ### `PUT /api/integrations/google`
-`{ "merchantId": "123456", "serviceAccountJson": "{…}" }` → `200` status object.
-### `POST /api/integrations/google/sync` — push all live products to GMC. → `{ "synced": 42, "failed": 0 }`
+`{ "merchantId": "123456", "serviceAccountJson"?: "{…}", "country"?: "US", "developerEmail"?: "…" }` → `200` status object.
+Google is asked before anything is saved, so `connected` means it accepted the key.
+
+- `serviceAccountJson` may be left out to keep the stored key. **Only a `service_account` key is accepted, and only its
+  `client_email` and `private_key` are kept or used**: Google's auth library acts on other credential types by reading a
+  file on this server and sending it to an address in the same JSON.
+- `country` is where the products are sold; the organization's own when left out.
+- `developerEmail`: Google requires each Google Cloud project to be registered once with the Merchant Center account. If
+  it is not, the answer is `400` with `details.reason: "google_not_registered"`; send the email to register it. Google
+  may take five minutes, and `message` says so.
+
+### `POST /api/integrations/google/sync` — send one page of products to Google (D67)
+
+Delegates to `integrations.syncProducts`. `{ "cursor"?: 1234 }` →
+`{ synced, failed, skipped: [{ reason, count }], problems: [{ productId, name, message }], stopped, total, nextCursor }`.
+**Call again with `nextCursor` until it is null.** Up to 200 products of every live store per page. `stopped` is why Google
+refused the run (its rate limit, a revoked key); `nextCursor` is then where to go on from, once that is fixed. `skipped`
+counts products left out on purpose: no photo, no price, members-only, renewing memberships. `lastSyncAt` moves only when
+a run reaches the end. Google drops a listing 30 days after it was last sent, and nothing here runs on a schedule.
+
+Uses Google's **Merchant API v1** (`lib/google-merchant/`); the Content API it replaced was retired on 2026-08-18. Each
+product goes in its store's own language and currency.
 
 ### `PUT /api/integrations/stripe` — ⛔ refuses, by design
 

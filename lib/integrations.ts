@@ -97,6 +97,8 @@ export function integrationStatus(provider: Provider, row: Integration | null) {
       return {
         ...base,
         merchantId: row?.config.merchantId ?? null,
+        /** Where the products are sold (Google's target country). */
+        country: row?.config.country ?? null,
         lastSyncAt: row?.config.lastSyncAt ?? null,
       };
     case "stripe":
