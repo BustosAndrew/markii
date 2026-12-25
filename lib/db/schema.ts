@@ -531,6 +531,10 @@ export const orders = pgTable(
     // Stripe's refund and dispute events name a PaymentIntent, never an order —
     // this is the only way back to ours.
     index("orders_payment_reference_idx").on(t.paymentReference),
+    // One customer's orders, newest first (D79): the customer screens, and the shopper's own account.
+    index("orders_customer_idx").on(t.customerId, t.createdAt),
+    // Orders placed as a guest, found by the address the shopper proved is theirs (`lib/storefront/shopper-orders.ts`).
+    index("orders_guest_email_idx").on(t.siteId, sql`lower(${t.email})`).where(sql`${t.customerId} is null`),
   ],
 );
 

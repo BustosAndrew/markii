@@ -426,6 +426,10 @@ public surface publishes `publicStock`, which is null for a private count.
 `available - committed` in the same statement, and take `unitsInOpenCheckouts()` off `products.stock` for a product with no
 variants. The open checkout is that product's hold, so insert the session before calling `reserveForSession`.
 
+**Markii's contact form is limited** (D79, 2026-12-25, `lib/contact-limits.ts`), and a customer's orders have indexes
+(migration 0072). **Never join "theirs by customer or by guest email" with `or` and a page limit**: Postgres then reads every
+order on the platform. Look up the ids of each and join them, as `lib/storefront/shopper-orders.ts` does.
+
 **`taxable: false` is never taxed, on either path** (D60, 2026-12-23, reversing D46). A manual rate
 applies to the taxed goods plus their share of delivery (`manualTaxBase`). The flag is the
 product's while it has no variants and each variant's once it does (`products.taxable`, migration 0063,

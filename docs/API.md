@@ -2013,6 +2013,13 @@ still known, is what keeps one password-spraying run from locking the whole plat
 sign-in. **Fails open** like the MCP limiter — an unreachable counter is a degraded abuse control,
 not an outage. Counters are keyed on a hash of the subject, never the address itself, and rows
 whose window ended more than a day ago are swept by the nightly cron (§25).
+
+**Markii's contact form is limited too — ✅ LIVE 2026-12-25 (D79, `lib/contact-limits.ts`).**
+`POST /api/contact` `{ name, email, topic?, message }` → `{ ok: true }`, no sign-in, emailed to `CONTACT_TO`.
+5 an hour per client address and 3 an hour per sender email, both counted before the message is checked;
+100 per UTC day across everyone, counted only for a message about to be sent. The refusal is the same
+`429 RATE_LIMITED`, and its message always names `support@markii.shop`, so show it as it is. Overridable
+by env (`CONTACT_RATE_LIMIT_*`). A body that is not JSON is `400`.
 | `GET` | `/api/me` | Current user, org, role, entitlements — one call to boot the dashboard. **Cookie-only: answers `401` to an API token**, since a token has no user and no org switcher. Programmatic callers want `GET /api/org` |
 | `GET`/`PATCH` | `/api/org` | Org profile, billing email, currency. `GET` also returns `billingAddress` (G3, 2026-09-13) — **read-only here**; it moves through `billing.updateBillingAddress` because the write also goes to Stripe |
 | `GET` | `/api/org/staff` | List staff |

@@ -547,6 +547,11 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — the contact form can refuse with a limit (D79, §16) — nothing to build
+
+`POST /api/contact` can answer `429 RATE_LIMITED`. Its message says when to try again and names the support address, and the
+form already shows the server's message as it is. Keep it that way: it is how someone who needs help still finds a way to ask.
+
 ### 🟢 New 2026-12-25 — products with no variants are held at checkout (D78, §18.4) — nothing to build
 
 No shape changed. The cart's `insufficient_stock` issue and checkout's "only N left" refusal can now appear for a product with

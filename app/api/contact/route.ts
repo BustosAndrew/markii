@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { badRequest, handler } from "@/lib/api";
+import { readJsonBody } from "@/lib/auth/rate-limits";
+import { limitContactSender, limitContactTotal } from "@/lib/contact-limits";
 import { isResendConfigured, sendPlatformMail } from "@/lib/email";
 
 const contactSchema = z.object({
@@ -31,7 +33,10 @@ function escapeHtml(s: string) {
 }
 
 export const POST = handler(async (req) => {
-  const input = contactSchema.parse(await req.json());
+  const body = await readJsonBody(req);
+  // Before the message is checked, so a script sending rubbish is counted too.
+  await limitContactSender(req, body.email);
+  const input = contactSchema.parse(body);
 
   // Silent success for honeypot hits so scrapers do not learn the field exists.
   if (input.company?.trim()) {
@@ -43,6 +48,8 @@ export const POST = handler(async (req) => {
       "Email is not configured on this deployment yet. Please write us at support@markii.shop.",
     );
   }
+
+  await limitContactTotal();
 
   const to = process.env.CONTACT_TO?.trim() || "support@markii.shop";
   const topic = TOPIC_LABEL[input.topic] ?? "General";

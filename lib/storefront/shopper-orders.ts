@@ -1,6 +1,7 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
 import { db, fulfillments, orderLines, orders, type Order, type OrderLine } from "../db";
 import { getShopperUser } from "../auth/shopper";
 
@@ -15,18 +16,28 @@ export const ORDERS_PER_PAGE = 20;
  * the one **they proved is theirs** to Supabase, never the one on the customer
  * record, which a merchant can edit. A guest order's receipt, download links
  * included, went to that same inbox, so this shows nobody anything new.
+ *
+ * The two kinds are looked up apart and joined by id. Written as one `or` with a
+ * page limit, Postgres walks every order on the platform by date instead of using
+ * either index.
  */
 async function theirs(siteId: number, customerId: number) {
   const user = await getShopperUser();
   const proven = user?.email_confirmed_at ? user.email?.toLowerCase() : undefined;
+  const signedIn = db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.siteId, siteId), eq(orders.customerId, customerId)));
+  const asGuest = (email: string) =>
+    db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.siteId, siteId), isNull(orders.customerId), sql`lower(${orders.email}) = ${email}`));
   return and(
     eq(orders.siteId, siteId),
     // An unpaid or failed attempt is not an order to them.
     inArray(orders.status, ["success", "cancel"]),
-    or(
-      eq(orders.customerId, customerId),
-      proven ? and(isNull(orders.customerId), sql`lower(${orders.email}) = ${proven}`) : undefined,
-    ),
+    inArray(orders.id, proven ? unionAll(signedIn, asGuest(proven)) : signedIn),
   );
 }
 

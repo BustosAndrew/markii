@@ -1,0 +1,2 @@
+CREATE INDEX "orders_customer_idx" ON "orders" USING btree ("customer_id","created_at");--> statement-breakpoint
+CREATE INDEX "orders_guest_email_idx" ON "orders" USING btree ("site_id",lower("email")) WHERE "orders"."customer_id" is null;
