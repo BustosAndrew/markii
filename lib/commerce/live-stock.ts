@@ -1,6 +1,7 @@
 import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import { publicStock } from "@markii/renderer/stock";
 import { db, inventoryLedger, orderLines, products, variants, type DbHandle, type Product } from "../db";
+import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
 
 /**
  * A product's stock as the storefront shows it.
@@ -63,17 +64,19 @@ export function liveStockByProduct(rows: VariantStockRow[]): Map<number, LiveSto
 
 /**
  * Overlays live stock — and a variant product's price range — on product rows.
- * A product with no variants is left as it is. One whose stock is not counted
+ * A product with no variants keeps its own count, less what is `held`. One whose stock is not counted
  * (`trackStock: false`, D61) is never refused, which is what `continueSelling` says.
  */
 export function applyLiveStock<P extends { id: number; stock: number; priceCents?: number; trackStock?: boolean }>(
   rows: P[],
   live: Map<number, LiveStock>,
+  /** Units open checkouts are buying, for products with no variants. */
+  held: Map<number, number> = new Map(),
 ): WithLiveStock<P>[] {
   return rows.map((p) => {
     const l = live.get(p.id);
     const uncounted = p.trackStock === false;
-    if (!l) return { ...p, continueSelling: uncounted, priceMaxCents: null };
+    if (!l) return { ...p, stock: Math.max(0, p.stock - (held.get(p.id) ?? 0)), continueSelling: uncounted, priceMaxCents: null };
     const priced = l.minPriceMinor != null && l.maxPriceMinor != null;
     return {
       ...p,
@@ -86,14 +89,16 @@ export function applyLiveStock<P extends { id: number; stock: number; priceCents
 }
 
 /** Each variant of these products with what it can still sell — one query, however many products. */
-async function variantStock(productIds: number[]): Promise<VariantStockRow[]> {
+async function variantStock(productIds: number[], holds = true): Promise<VariantStockRow[]> {
   if (productIds.length === 0) return [];
   const rows = await db
     .select({
       productId: variants.productId,
       inventoryPolicy: variants.inventoryPolicy,
       priceMinor: variants.priceMinor,
-      available: sql<string>`coalesce(sum(${inventoryLedger.availableDelta}), 0) - coalesce(sum(${inventoryLedger.committedDelta}), 0)`,
+      available: holds
+        ? sql<string>`coalesce(sum(${inventoryLedger.availableDelta}), 0) - coalesce(sum(${inventoryLedger.committedDelta}), 0) + ${expiredHolds("variants")}`
+        : sql<string>`coalesce(sum(${inventoryLedger.availableDelta}), 0)`,
     })
     .from(variants)
     .leftJoin(inventoryLedger, sql`${inventoryLedger.variantId} = ${variants.id}`)
@@ -107,11 +112,12 @@ async function variantStock(productIds: number[]): Promise<VariantStockRow[]> {
  * rows — automated collection rules and the dashboard's "in stock" filter.
  * Correlated on `products.id`, so it belongs in a query **from `products`**.
  * With no variants the inner select has no rows, its sum is null, and the
- * legacy counter answers — exactly as `applyLiveStock` does.
+ * legacy counter answers — as `applyLiveStock` does, but without what open
+ * checkouts hold: a filter need not move a product for those fifteen minutes.
  */
 export const liveStockSql = sql<number>`coalesce((
   select sum(greatest(0, per_variant.available)) from (
-    select coalesce(sum(${inventoryLedger.availableDelta}), 0) - coalesce(sum(${inventoryLedger.committedDelta}), 0) as available
+    select coalesce(sum(${inventoryLedger.availableDelta}), 0) - coalesce(sum(${inventoryLedger.committedDelta}), 0) + ${expiredHolds("variants")} as available
     from ${variants} left join ${inventoryLedger} on ${inventoryLedger.variantId} = ${variants.id}
     where ${variants.productId} = ${products.id}
     group by ${variants.id}
@@ -137,9 +143,21 @@ export async function liveStockFor(productIds: number[]): Promise<Map<number, Li
   return liveStockByProduct(await variantStock(productIds));
 }
 
-/** Product rows with their stock read from the ledger where they have variants. */
-export async function withLiveStock<P extends { id: number; stock: number; trackStock?: boolean }>(rows: P[]): Promise<WithLiveStock<P>[]> {
-  return applyLiveStock(rows, await liveStockFor(rows.map((p) => p.id)));
+/**
+ * Product rows with the stock a shopper can buy now: from the ledger where they
+ * have variants, and without what open checkouts hold.
+ *
+ * `holds: false` counts what checkouts hold as in stock. For somewhere told once
+ * a day (Google), which would otherwise list an item as sold out until tomorrow
+ * because someone was paying for it at the time.
+ */
+export async function withLiveStock<P extends { id: number; stock: number; trackStock?: boolean }>(
+  rows: P[],
+  { holds = true }: { holds?: boolean } = {},
+): Promise<WithLiveStock<P>[]> {
+  const live = liveStockByProduct(await variantStock(rows.map((p) => p.id), holds));
+  const plain = holds ? rows.filter((p) => !live.has(p.id) && p.trackStock !== false && p.stock > 0) : [];
+  return applyLiveStock(rows, live, await unitsInOpenCheckouts(db, plain.map((p) => p.id)));
 }
 
 /** A variant's stock as a store may publish it: the picker, and the read API (§23). */

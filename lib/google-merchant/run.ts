@@ -92,7 +92,7 @@ export async function sendFeedPage(
     .orderBy(asc(products.id))
     .limit(SYNC_PAGE);
   const siteOf = new Map(rows.map((r) => [r.product.id, r.site]));
-  const live = await withLiveStock(rows.map((r) => r.product));
+  const live = await withLiveStock(rows.map((r) => r.product), { holds: false });
 
   const google = await merchantClient(account, merchantId);
   /** Kept, and looked up again only when the country changes or the list is gone: Google limits these calls. */

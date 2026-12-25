@@ -422,6 +422,10 @@ download or membership nobody gave a number starts that way. **Anything that ref
 `isSellable` / `stockLine` (`@markii/renderer/stock`) or `lib/commerce/live-stock.ts`, never `stock > 0`**, and a
 public surface publishes `publicStock`, which is null for a private count.
 
+**Every count of what can be sold goes through `lib/commerce/held-stock.ts`** (D78, 2026-12-25): add `expiredHolds()` to
+`available - committed` in the same statement, and take `unitsInOpenCheckouts()` off `products.stock` for a product with no
+variants. The open checkout is that product's hold, so insert the session before calling `reserveForSession`.
+
 **`taxable: false` is never taxed, on either path** (D60, 2026-12-23, reversing D46). A manual rate
 applies to the taxed goods plus their share of delivery (`manualTaxBase`). The flag is the
 product's while it has no variants and each variant's once it does (`products.taxable`, migration 0063,

@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, notExists, sql } from "drizzle-orm";
 import { shopperConflict } from "../api";
 import {
   checkoutSessions,
@@ -9,7 +9,8 @@ import {
   products,
   variants,
 } from "../db";
-import { soldVariants } from "./add-ons";
+import { countedUnits, soldVariants, type SoldLine } from "./add-ons";
+import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
 
 /**
  * Inventory reservation for in-flight checkouts (§18.4).
@@ -28,19 +29,19 @@ import { soldVariants } from "./add-ons";
  * holds what, so release and expiry are indexed lookups rather than a replay.
  */
 
-/** How long stock is held for an unpaid checkout before the sweeper takes it back. */
+/** How long stock is held for an unpaid checkout. */
 export const RESERVATION_TTL_MS = 15 * 60 * 1000;
 
-export type ReservationRequest = { variantId: number; quantity: number };
+type ReservationRequest = { variantId: number; quantity: number };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Level for a variant read under the caller's lock. Committed stock is not available. */
+/** Level for a variant read under the caller's lock. Committed stock is not available, until its checkout expires. */
 async function lockedLevel(tx: Tx, variantId: number) {
   const [row] = await tx
     .select({
       available: sql<string>`coalesce(sum(${inventoryLedger.availableDelta}), 0)`,
-      committed: sql<string>`coalesce(sum(${inventoryLedger.committedDelta}), 0)`,
+      committed: sql<string>`coalesce(sum(${inventoryLedger.committedDelta}), 0) - ${expiredHolds(variantId)}`,
     })
     .from(inventoryLedger)
     .where(eq(inventoryLedger.variantId, variantId));
@@ -73,19 +74,20 @@ export async function locationForVariant(variantId: number, tx: Tx | typeof db =
  * the merchant cannot ship. Because it runs in one transaction, a refusal
  * leaves no holds behind.
  *
- * Variant-less products (everything predating §18.1) carry no ledger, so there
- * is nothing to reserve; they are checked against `products.stock` by the
- * pricing layer and decremented at completion. That gap is exactly why variants
- * are the direction of travel, and it is narrowed by migrating products, not by
- * inventing a ledger they never had.
+ * **A product with no variants is held too** (D78), by the checkout itself: see
+ * `checkCountedStock`. Insert the session, lines included, before calling this.
+ *
+ * `paid`: the money has already arrived (a one-shot USDC sale), so a product with
+ * no variants is not refused. The payment cannot be sent back.
  */
 export async function reserveForSession(
   tx: Tx,
-  sessionId: string,
-  requests: ReservationRequest[],
-  expiresAt: Date,
+  session: { id: string; cartId: number; expiresAt: Date },
+  lines: SoldLine[],
+  { paid = false }: { paid?: boolean } = {},
 ): Promise<void> {
-  if (requests.length === 0) return;
+  const { id: sessionId, expiresAt } = session;
+  const requests = reservationsFor(lines);
 
   // Deterministic order across concurrent checkouts. Two sessions holding two
   // variants in opposite orders would deadlock; ascending id makes that
@@ -138,6 +140,41 @@ export async function reserveForSession(
       reason: `reserved for checkout ${sessionId}`,
       actorType: "system",
     });
+  }
+
+  if (!paid) await checkCountedStock(tx, session.cartId, lines);
+}
+
+/**
+ * Refuses a checkout whose products sold without a variant are not all free.
+ *
+ * Nothing is written: the open checkout is the hold. The lock is what makes that
+ * safe. Of two checkouts after one unit, the second waits here until the first
+ * has committed, and then sees it. Completing a sale updates the same row, so it
+ * waits too. Always after the variants, as completion does, so the two cannot
+ * deadlock.
+ */
+async function checkCountedStock(tx: Tx, cartId: number, lines: SoldLine[]): Promise<void> {
+  const units = countedUnits(lines);
+  if (units.size === 0) return;
+  const rows = await tx
+    .select({ id: products.id, name: products.name, stock: products.stock })
+    .from(products)
+    .where(
+      and(
+        inArray(products.id, [...units.keys()]),
+        eq(products.trackStock, true),
+        // One with variants keeps its stock on them, and its own number is stale.
+        notExists(tx.select({ one: sql`1` }).from(variants).where(eq(variants.productId, products.id))),
+      ),
+    )
+    .orderBy(products.id)
+    .for("no key update");
+  const held = await unitsInOpenCheckouts(tx, rows.map((p) => p.id), cartId);
+  for (const p of rows) {
+    const requested = units.get(p.id)!;
+    const available = Math.max(0, p.stock - (held.get(p.id) ?? 0));
+    if (available < requested) throw shopperConflict("onlyLeft", { available, product: p.name, requested });
   }
 }
 
@@ -230,10 +267,10 @@ export async function consumeForSession(tx: Tx, sessionId: string): Promise<numb
 }
 
 /**
- * What a checkout needs to reserve: each variant its lines sell, their add-ons'
- * included. Variant-less products are absent — see {@link reserveForSession}.
+ * What a checkout reserves in the ledger: each variant its lines sell, their
+ * add-ons' included.
  */
-export function reservationsFor(lines: Parameters<typeof soldVariants>[0]): ReservationRequest[] {
+function reservationsFor(lines: SoldLine[]): ReservationRequest[] {
   const rows = soldVariants(lines);
 
   const merged = new Map<number, number>();
@@ -245,12 +282,11 @@ export function reservationsFor(lines: Parameters<typeof soldVariants>[0]): Rese
 }
 
 /**
- * Releases stock held by checkouts that were never completed.
+ * Gives back in the ledger what expired checkouts held, 100 at a time. Run when a
+ * checkout opens and hourly (`/api/cron/payments`).
  *
- * Called opportunistically before a reservation attempt rather than only from a
- * cron: without it, a store that abandons carts faster than a scheduled sweep
- * runs will refuse sales for stock nobody is buying. Cheap because the sweep
- * index is `(status, expires_at)`.
+ * Only bookkeeping: every count of what can be sold already ignores an expired
+ * hold (`held-stock.ts`). This is what corrects "committed" in the dashboard.
  */
 export async function sweepExpiredReservations(now = new Date()): Promise<number> {
   const stale = await db

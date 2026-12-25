@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, notExists, sql } from "drizzle-orm";
 import {
   checkoutSessions,
   db,
@@ -12,6 +12,7 @@ import {
   type Product,
   type SoldAddOn,
 } from "../db";
+import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
 import { stripeTaxCode } from "./tax-lines";
 
 /**
@@ -30,7 +31,7 @@ export type LineWithAddOns = {
   quantity: number;
   addOns?: { productId: number; variantId?: number | null; locationId?: number | null }[] | null;
 };
-type SoldLine = LineWithAddOns & { productId: number; variantId: number | null };
+export type SoldLine = LineWithAddOns & { productId: number; variantId: number | null };
 
 /**
  * Whether a product may be sold as an add-on, or carry any itself.
@@ -173,7 +174,9 @@ export async function addOnCatalog(productIds: number[], forCartId?: number): Pr
       },
     ]);
   }
-  for (const p of productRows) if (!catalog.options.has(p.id)) catalog.stock.set(p.id, p.stock);
+  const plain = productRows.filter((p) => !catalog.options.has(p.id));
+  const held = await unitsInOpenCheckouts(db, plain.map((p) => p.id), forCartId);
+  for (const p of plain) catalog.stock.set(p.id, Math.max(0, p.stock - (held.get(p.id) ?? 0)));
   return catalog;
 }
 
@@ -185,7 +188,7 @@ async function freeStock(variantIds: number[], forCartId?: number): Promise<Map<
     db
       .select({
         id: inventoryLedger.variantId,
-        free: sql<string>`coalesce(sum(${inventoryLedger.availableDelta} - ${inventoryLedger.committedDelta}), 0)`,
+        free: sql<string>`coalesce(sum(${inventoryLedger.availableDelta} - ${inventoryLedger.committedDelta}), 0) + ${expiredHolds("ledger")}`,
       })
       .from(inventoryLedger)
       .where(inArray(inventoryLedger.variantId, variantIds))
@@ -203,6 +206,7 @@ async function freeStock(variantIds: number[], forCartId?: number): Promise<Map<
             and(
               eq(checkoutSessions.cartId, forCartId),
               eq(inventoryReservations.status, "held"),
+              gt(inventoryReservations.expiresAt, sql`now()`),
               inArray(inventoryReservations.variantId, variantIds),
             ),
           )
@@ -325,17 +329,21 @@ export function countedAddOnUnits(lines: LineWithAddOns[]): Map<number, number> 
   return units;
 }
 
-/**
- * Takes a sale out of `products.stock`: every line and every add-on sold without
- * a variant. One with a variant leaves through the ledger instead
- * (`consumeForSession`).
- */
-export async function takeCountedStock(tx: DbHandle, lines: SoldLine[]): Promise<void> {
+/** Units a sale takes from `products.stock`: every line and every add-on sold without a variant. */
+export function countedUnits(lines: SoldLine[]): Map<number, number> {
   const units = countedAddOnUnits(lines);
   for (const line of lines) {
     if (line.variantId == null) units.set(line.productId, (units.get(line.productId) ?? 0) + line.quantity);
   }
-  await moveStock(tx, units, "sold");
+  return units;
+}
+
+/**
+ * Takes a sale out of `products.stock`. What is sold with a variant leaves
+ * through the ledger instead (`consumeForSession`).
+ */
+export async function takeCountedStock(tx: DbHandle, lines: SoldLine[]): Promise<void> {
+  await moveStock(tx, countedUnits(lines), "sold");
 }
 
 /**

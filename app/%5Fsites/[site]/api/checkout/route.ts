@@ -11,7 +11,6 @@ import { availableToSell } from "@/lib/commerce/pricing";
 import {
   RESERVATION_TTL_MS,
   locationForVariant,
-  reservationsFor,
   reserveForSession,
   sweepExpiredReservations,
 } from "@/lib/commerce/reservations";
@@ -397,7 +396,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
       ],
       expiresAt,
     });
-    await reserveForSession(tx, sessionId, reservationsFor([sold]), expiresAt);
+    await reserveForSession(tx, { id: sessionId, cartId: cart.id, expiresAt }, [sold], { paid: true });
   });
 
   const [session] = await db

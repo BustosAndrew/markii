@@ -18,7 +18,6 @@ import { priceCart, snapshotLines } from "@/lib/commerce/pricing";
 import { callOffEarlierCheckouts, releaseReplaced } from "@/lib/commerce/replaced-checkouts";
 import {
   RESERVATION_TTL_MS,
-  reservationsFor,
   reserveForSession,
   sweepExpiredReservations,
 } from "@/lib/commerce/reservations";
@@ -224,12 +223,10 @@ export const POST = handler(async (req, { params }) => {
       ? payment.instructions.paymentIntentId
       : null;
 
-  // Reclaim stock from checkouts that were abandoned, so an idle store does not
-  // refuse a real sale for inventory nobody is buying.
+  // Gives back what abandoned checkouts held, in the ledger. The counts above ignored it already.
   await sweepExpiredReservations();
 
   const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS);
-  const requests = reservationsFor(lines);
 
   await db.transaction(async (tx) => {
     await tx.insert(checkoutSessions).values({
@@ -270,7 +267,7 @@ export const POST = handler(async (req, { params }) => {
       expiresAt,
     });
     await releaseReplaced(tx, replaced);
-    await reserveForSession(tx, sessionId, requests, expiresAt);
+    await reserveForSession(tx, { id: sessionId, cartId: cart.id, expiresAt }, lines);
   });
 
   const [session] = await db

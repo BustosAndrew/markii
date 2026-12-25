@@ -547,6 +547,11 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — products with no variants are held at checkout (D78, §18.4) — nothing to build
+
+No shape changed. The cart's `insufficient_stock` issue and checkout's "only N left" refusal can now appear for a product with
+no variants while someone else is paying for it, and clear within 15 minutes. The dashboard still shows the merchant's own number.
+
 ### 🟢 New 2026-12-25 — page views are kept for 13 months (D77, §6) — screens updated
 
 No shape changed. `traffic.total` on the overview and on a store's summary covers the last 13 months, not all time, so never

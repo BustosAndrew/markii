@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import {
   checkoutSessions,
   inventoryReservations,
@@ -15,6 +15,7 @@ import {
 import type { ShopperWording } from "../i18n/errors";
 import { addOnCatalog, addOnName, addOnTaxCode, choiceProductId, inStock, optionsToChoose, pickAddOn, renews, type AddOnOptionJson } from "./add-ons";
 import { evaluateDiscounts, type DiscountEvaluation } from "./discounts";
+import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
 import { selectedRate, type QuotedRate, type ShippingQuote } from "./shipping";
 import { calculateTax } from "./tax";
 import { nothingTaxable, stripeTaxCode, taxableParts, taxByLine } from "./tax-lines";
@@ -171,10 +172,11 @@ export async function availableToSell(variantId: number, forCartId?: number): Pr
     .select({
       available: sql<string>`coalesce(sum(${inventoryLedger.availableDelta}), 0)`,
       committed: sql<string>`coalesce(sum(${inventoryLedger.committedDelta}), 0)`,
+      expired: expiredHolds(variantId),
     })
     .from(inventoryLedger)
     .where(eq(inventoryLedger.variantId, variantId));
-  const free = Number(row?.available ?? 0) - Number(row?.committed ?? 0);
+  const free = Number(row?.available ?? 0) - Number(row?.committed ?? 0) + Number(row?.expired ?? 0);
   if (forCartId === undefined) return free;
 
   /**
@@ -191,6 +193,8 @@ export async function availableToSell(variantId: number, forCartId?: number): Pr
         eq(checkoutSessions.cartId, forCartId),
         eq(inventoryReservations.variantId, variantId),
         eq(inventoryReservations.status, "held"),
+        // An expired one is free to everybody, so it is counted already.
+        gt(inventoryReservations.expiresAt, sql`now()`),
       ),
     );
   return free + Number(own?.held ?? 0);
@@ -371,7 +375,9 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       });
 
     if (product.trackStock && variant?.inventoryPolicy !== "continue") {
-      const stock = variant ? await availableToSell(variant.id, cart.id) : product.stock;
+      const stock = variant
+        ? await availableToSell(variant.id, cart.id)
+        : Math.max(0, product.stock - ((await unitsInOpenCheckouts(db, [product.id], cart.id)).get(product.id) ?? 0));
       if (stock < line.quantity) {
         issues.push({ code: "insufficient_stock", available: stock, requested: line.quantity });
       }

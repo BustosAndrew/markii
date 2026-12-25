@@ -2795,8 +2795,18 @@ returns 409, because that cost is real and charging zero means the merchant abso
 appended to `inventory_ledger` as `committedDelta`. The last-unit race is solved with `SELECT … FOR
 UPDATE` on the variant row *inside* the transaction, never an application-level read-then-write;
 reservations are taken in ascending variant id so two carts cannot deadlock. Holds expire after 15
-minutes and are swept before each new reservation. `products.stock` remains the source for products
-that predate §18.1 variants — reading the wrong one of the two oversells.
+minutes. `products.stock` remains the source for products with no variants — reading the wrong one of the
+two oversells.
+
+**An expired hold stops counting at once** (D78, 2026-12-25, `lib/commerce/held-stock.ts`). It used to
+count until the next checkout anywhere swept it, and a shopper wanting the last unit was refused before
+reaching that sweep, so an abandoned checkout could leave a product sold out. The sweep, at each checkout
+and hourly (§25), now only corrects `committed` in the ledger.
+
+**A product with no variants is held too** (D78). The open checkout is the hold: its frozen lines say
+what it is buying, and it is checked under a lock on the product. Nothing is written, so `products.stock`
+stays the number the merchant typed until the sale completes. Storefront pages, the cart and agents see
+the stock without what others hold. A USDC sale already paid on-chain is never refused for this.
 
 **A cart has one open checkout (2026-12-18).** Opening another for the same cart — after *Change cart*, a
 reload, a declined card — replaces the earlier one (`lib/commerce/replaced-checkouts.ts`): its hold is
@@ -4308,7 +4318,10 @@ makes the order through the same `completeCheckout` the webhook uses, receipt in
 amount, it makes none and emails the merchant once. It covers card orders, not membership renewals, which rely on Stripe's own
 retries. Mints no actor. `?orgId=` checks one organization.
 
-Answers `{ ok, checked, recovered: [orderId], unmatched, problems[] }`.
+It also gives back in the ledger what expired checkouts held (D78), whatever `?orgId=` says. `holdsReleased` is `null` if
+that failed.
+
+Answers `{ ok, checked, recovered: [orderId], unmatched, problems[], holdsReleased }`.
 
 ### `GET /api/cron/job-report` — ✅ LIVE (D75, migration 0070)
 

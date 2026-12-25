@@ -21,6 +21,7 @@ import { stripeConfigured } from "../payments";
 import { isSesConfigured } from "../email/ses";
 import { resolveSender } from "../email/identity";
 import { ownSites } from "../tenancy";
+import { expiredHolds } from "../commerce/held-stock";
 import { liveStockByProduct } from "../commerce/live-stock";
 import { issueId, productFindings, storeFindings, type ProductFacts, type RuleFinding, type StoreFacts } from "./rules";
 import { buildReport, compareIssues } from "./score";
@@ -96,7 +97,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
         .select({
           variantId: inventoryLedger.variantId,
           available: sql<string>`coalesce(sum(${inventoryLedger.availableDelta}), 0)`,
-          committed: sql<string>`coalesce(sum(${inventoryLedger.committedDelta}), 0)`,
+          committed: sql<string>`coalesce(sum(${inventoryLedger.committedDelta}), 0) - ${expiredHolds("ledger")}`,
         })
         .from(inventoryLedger)
         .where(inArray(inventoryLedger.variantId, variantIds))
