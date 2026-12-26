@@ -43,7 +43,7 @@ describe("live stock on the dashboard and in collection rules", () => {
     const vs = await sql`select id from variants where product_id = ${products[0].id} order by position, id`;
     for (const v of vs) cleanup.variantIds.push(v.id);
     navyId = vs[0].id;
-    const [loc] = await sql`insert into locations (site_id, name, is_default) values (${siteId}, 'Live stock', true) returning id`;
+    const [loc] = await sql`select id from locations where site_id = ${siteId} and is_default`;
     locationId = loc.id;
     cleanup.locationIds.push(locationId);
   });

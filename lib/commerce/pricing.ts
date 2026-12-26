@@ -19,6 +19,7 @@ import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
 import { selectedRate, type QuotedRate, type ShippingQuote } from "./shipping";
 import { calculateTax } from "./tax";
 import { nothingTaxable, stripeTaxCode, taxableParts, taxByLine } from "./tax-lines";
+import { offered } from "./offered";
 
 /**
  * Server-side cart pricing (§18.4).
@@ -268,7 +269,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     ? await db
         .select()
         .from(variants)
-        .where(or(inArray(variants.id, variantIds), inArray(variants.productId, unpicked)))
+        .where(and(or(inArray(variants.id, variantIds), inArray(variants.productId, unpicked)), offered))
     : [];
 
   const byProduct = new Map(prods.map((p) => [p.id, p]));
@@ -359,7 +360,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
         else if (picked.left !== null && picked.left < line.quantity) {
           issues.push({ code: "insufficient_stock", available: Math.max(picked.left, 0), requested: line.quantity, addOnId: id });
         }
-        const options = optionsToChoose(catalog, id);
+        const options = optionsToChoose(catalog, id, picked.needsOption);
         return {
           productId: id,
           variantId: picked.variantId,
@@ -386,7 +387,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
           (chosen.has(p.id) || inStock(catalog, p.id)),
       )
       .map((p) => {
-        const options = optionsToChoose(catalog, p.id);
+        const options = optionsToChoose(catalog, p.id, pickAddOn(catalog, p, chosen.get(p.id)).needsOption);
         return {
           productId: p.id,
           name: p.name,

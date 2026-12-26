@@ -69,7 +69,7 @@ const category = {
 afterEach(cleanup);
 beforeEach(() => {
   vi.resetAllMocks();
-  listLocations.mockResolvedValue({ items: [{ id: "l1", name: "Berlin" }] });
+  listLocations.mockResolvedValue({ items: [{ id: 1, siteId: 1, name: "Berlin", isDefault: true }] });
   server.listSites.mockResolvedValue(list(site));
   server.listCategories.mockResolvedValue(list());
   server.listCollections.mockResolvedValue(list(collection));
@@ -85,7 +85,7 @@ beforeEach(() => {
   server.getCollection.mockResolvedValue(collection);
   server.getCategory.mockResolvedValue(category);
   server.getVariantMatrix.mockResolvedValue({
-    productId: 10, options: [{ name: "Size", position: 0, values: ["Large"] }], variants: [variant],
+    productId: 10, options: [{ name: "Size", position: 0, values: ["Large"] }], variants: [variant], removed: [],
   });
 });
 

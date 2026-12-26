@@ -139,3 +139,19 @@ it("lets a merchant choose how few left is low, down to only when sold out, or n
   await waitFor(() => expect(updateSite).toHaveBeenCalledWith("tea", { lowStockEmailAt: null }));
   await waitFor(() => expect(screen.queryByLabelText(/Running low means/)).toBeNull());
 });
+
+it("takes an address for customer replies, and says plainly who they see without one", async () => {
+  render(<SiteControls site={{ ...site({ x402: false, stripe: true }), contactEmail: null }} canEdit orderEmail="owner@tea.example" maxCartDays={180} />);
+  expect(screen.getByText(/Left empty, replies go to owner@tea.example, which customers can then see/)).toBeTruthy();
+  const field = screen.getByLabelText("Email for customer replies");
+  const save = () => within(field.closest("form")!).getByRole("button", { name: "Save" });
+  expect(save()).toHaveProperty("disabled", true);
+  fireEvent.change(field, { target: { value: " help@tea.example " } });
+  fireEvent.click(save());
+  await waitFor(() => expect(updateSite).toHaveBeenCalledWith("tea", { contactEmail: "help@tea.example" }));
+
+  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Email for customer replies").value).toBe("help@tea.example"));
+  fireEvent.change(screen.getByLabelText("Email for customer replies"), { target: { value: "" } });
+  fireEvent.click(within(screen.getByLabelText("Email for customer replies").closest("form")!).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(updateSite).toHaveBeenLastCalledWith("tea", { contactEmail: null }));
+});

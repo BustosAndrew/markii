@@ -146,6 +146,7 @@ Mode flag with a persistent indicator, and must never be presented as production
   abandonedCartDays: number,     // default 30: days an abandoned cart is kept after it stops working (D80, §24)
   newOrderEmails: boolean,       // default true: email the merchant about each order (D66, §24)
   lowStockEmailAt: number | null, // default 5: email the merchant when this many or fewer are left; 0 only when sold out, null never (D81, §24)
+  contactEmail: string | null,   // where customers' replies go, and the address order emails name (D106, §24)
   productCount: number,          // computed, read-only
   categoryCount: number,         // computed, read-only
   storefrontUrl: string,         // computed, e.g. "https://demo-store.markii.shop"
@@ -876,7 +877,7 @@ An allocation may name an existing **`categoryId`** on its site instead of a `ca
 **Variants are built through the registry**: an item with `options` and `variants` gets them from
 one `catalog.setProductOptions` invocation as the person committing — audited, permission- and
 standing-checked — using that action's `initialValues` (2026-10-22) to set each variant's price,
-compare-at price and SKU in the same call. The option matrix is the full grid, so combinations the
+compare-at price, SKU and, where the source publishes one, stock (`variants[].stock`, D104) in the same call. The option matrix is the full grid, so combinations the
 source never sold are created with no stock and reported as `EXTRA_VARIANTS`. If the variant step is
 refused, the product still exists and `failed` says *"the product was created, but its variants were
 not: …"*. The product row itself is still a direct insert, as `POST /api/products` is — product
@@ -2557,9 +2558,22 @@ out. Extends §4's Product.
 > no coherent identity, so variants are created by regenerating the matrix.
 >
 > **Regeneration preserves.** Adding a value creates only the new combinations and keeps existing
-> variants' price, SKU, and stock. Removing a value **reports orphans rather than deleting them** —
-> deleting a variant cascades away its inventory ledger, which is not a side effect an option edit
-> should have.
+> variants' price, SKU, and stock. Adding an option puts existing variants at its first value, and renaming
+> one (same values, new name) keeps them.
+>
+> **Removing a value takes its variants off sale** (D105, migration 0079). They are archived, never deleted:
+> a delete cascades away stock history and licence keys. The answer is `{ created, kept, removed: [{ id, title }],
+> restored: [{ id, title }], stockCleared, withoutInitialValues }`. Nothing public lists or sells an archived
+> variant; past orders, refunds and a checkout already at the payment step still use it; a cart holding one gets
+> the `unavailable` issue with `cause: "option_gone"`. Putting the value back restores it with its price, SKU and stock.
+> `GET /api/products/:idOrSlug/variants` lists them in `removed: [{ id, title, optionValues, removedAt }]`.
+>
+> **With no options left the product is sold as itself**, taking the lowest price its variants had, their stock added
+> together (less what open checkouts hold), and whether they were taxed and shipped. If it is sold before the options
+> return, the restored variants start at 0 and `stockCleared` is true.
+>
+> **Every store has a default location, "Main"** (D104), made with the store; there is one default per store.
+> `initialValues[].stock` is opening stock there, for variants the call creates.
 >
 > Levels are always summed from the ledger, never stored. Still planned: `PATCH`/`DELETE
 > /api/variants/:id` as REST aliases, and multi-location committed-stock flows (which arrive with
@@ -2580,7 +2594,7 @@ interface Variant {
   requiresShipping: boolean; taxable: boolean; taxCode: string | null;
   imageId: string | null;
   inventoryPolicy: "deny" | "continue";   // sell past zero?
-  inventoryLevels: { locationId: string; available: number; committed: number }[];
+  inventoryLevels: { locationId: number; available: number; committed: number }[];
   position: number;
 }
 ```
@@ -4872,6 +4886,13 @@ not be read.
 
 **Shopper auth mail is built** (`POST /api/webhooks/supabase-email`), and **dormant until the hook is
 enabled in the Supabase dashboard** — see below.
+
+### Where customers' replies go — ✅ LIVE (D106)
+
+The Reply-To of every email to a customer is the first of: `sites.contactEmail` (`PATCH /api/sites/:idOrSlug`, migration 0079); the
+`replyTo` set on the verified sending domain; and, only while the store still sends from its Markii address, the organization's
+`billingEmail`. Nobody can receive at the Markii address. A verified domain with no `replyTo` gets replies at its own From address.
+With a `contactEmail`, order emails name it instead of saying to reply.
 
 ### New-order email to the merchant — ✅ LIVE (D66)
 

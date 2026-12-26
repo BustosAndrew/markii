@@ -79,6 +79,11 @@ export type Site = {
   /** Email that address when an item has this many or fewer left (D81). 0 is only when it sells out; null is never. */
   lowStockEmailAt: number | null;
   /**
+   * Where customers' replies to this store's emails go (D106). Null: the reply address set on the verified sending
+   * domain, or the organization's billing email while there is no such domain.
+   */
+  contactEmail: string | null;
+  /**
    * The language the store's products and pages are written in, served
    * unprefixed (migration 0057). Set with `translations.setLanguages`
    * (`lib/api/translations.ts`) — `PATCH /api/sites/:id` refuses it by name.

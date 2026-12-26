@@ -1,7 +1,7 @@
 /* Seed demo data: 3 sites, categories, ~30 products, orders, agent traffic.
    Run with: pnpm db:seed (after pnpm db:push) */
 import { eq } from "drizzle-orm";
-import { agentTraffic, categories, db, integrations, orders, organizations, products, sites, staff, sql } from "../lib/db";
+import { agentTraffic, categories, db, integrations, locations, orders, organizations, products, sites, staff, sql } from "../lib/db";
 
 if (!process.env.DATABASE_URL) {
   console.error("DATABASE_URL is not set — create .env.local (see .env.example) first.");
@@ -85,6 +85,8 @@ async function main() {
       { orgId: demoOrg.id, name: "Brew Haus", slug: "brew-haus", status: "draft" },
     ])
     .returning();
+
+  await db.insert(locations).values([aurora, pixel, brew].map((s) => ({ siteId: s.id, name: "Main", isDefault: true })));
 
   console.log("Creating categories…");
   const [deskGear, edc, notebooks, tees, hoodies, beans, gear] = await db

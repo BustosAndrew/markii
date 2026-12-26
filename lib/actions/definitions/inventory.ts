@@ -161,8 +161,10 @@ export const createLocation = defineAction({
       .limit(1);
     if (!site) throw notFound("Site");
 
-    // Exactly one default per store, so a checkout never has to guess.
-    if (input.isDefault) {
+    // Exactly one default per store, so a checkout never has to guess. The first is it.
+    const [other] = await ctx.db.select({ id: locations.id }).from(locations).where(eq(locations.siteId, input.siteId)).limit(1);
+    const isDefault = input.isDefault || !other;
+    if (isDefault) {
       await ctx.db
         .update(locations)
         .set({ isDefault: false })
@@ -171,7 +173,7 @@ export const createLocation = defineAction({
 
     const [row] = await ctx.db
       .insert(locations)
-      .values({ siteId: input.siteId, name: input.name, isDefault: input.isDefault })
+      .values({ siteId: input.siteId, name: input.name, isDefault })
       .returning();
 
     ctx.recordDiff({

@@ -26,6 +26,7 @@ import {
   isPlatformConfigured,
   unregisterDomain,
 } from "../../domains/platform";
+import { ensureLocation } from "../../commerce/locations";
 import { entitlementsFor } from "../../plans";
 import { isReservedSiteSlug, siteCreateSchema, siteUpdateSchema } from "../../validation";
 import { patchInverse } from "../inverse";
@@ -168,6 +169,8 @@ export const createSite = defineAction({
       // Written out so a database without migration 0061 still gets card (D58).
       .values({ ...input, paymentProviders: input.paymentProviders ?? DEFAULT_PAYMENT_PROVIDERS, slug, orgId })
       .returning();
+    // Somewhere to keep stock, without which a product with options cannot be stocked or sold (D104).
+    await ensureLocation(ctx.db, row.id);
 
     ctx.recordDiff({
       entity: "site",
@@ -190,7 +193,7 @@ export const updateSite = defineAction({
   id: "sites.update",
   description:
     "Change a storefront's settings: name, slug (its address), theme, whether it is live or paused, search " +
-    "indexing, agent documents, purchases, payment rails, abandoned cart emails to shoppers, how many days abandoned carts are kept after they stop working " +
+    "indexing, agent documents, purchases, payment rails, where customers' replies go (`contactEmail`, null for the default), abandoned cart emails to shoppers, how many days abandoned carts are kept after they stop working " +
     "(up to the plan's limit), and the merchant's own emails: new orders, and low stock (`lowStockEmailAt`: when that many or fewer are left, 0 for only when sold out, null for never). Only the fields supplied change. Pausing takes the store offline and stops its members being billed until it is live again.",
   input: siteUpdateSchema.extend({ siteId: z.number().int().positive() }).strict(),
   permission: "cms.write",

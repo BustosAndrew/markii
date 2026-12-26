@@ -182,6 +182,12 @@ export const sites = pgTable(
      */
     lowStockEmailAt: integer("low_stock_email_at").default(DEFAULT_LOW_STOCK),
     /**
+     * Where customers' replies to this store's emails go, and the address those
+     * emails name (D106, migration 0079). Null: replies go where `replyAddress`
+     * (`lib/email/index.ts`) says, which can be the billing email.
+     */
+    contactEmail: text("contact_email"),
+    /**
      * Multi-language content (migration 0057): the language the store is
      * written in, served unprefixed, and the further languages it offers at
      * `/{code}/…`. Codes come from `STORE_LANGUAGES` (`@markii/renderer/i18n`)
@@ -1017,6 +1023,14 @@ export const variants = pgTable(
       .notNull()
       .default("deny"),
     position: integer("position").notNull().default(0),
+    /**
+     * When its option was removed from the product (D105, migration 0079). It is no
+     * longer for sale, and stays here because orders, refunds and stock history
+     * name it, and so that putting the option back brings it back as it was.
+     * **Anything that lists or sells a product's variants filters on `offered`**
+     * (`lib/commerce/offered.ts`).
+     */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1295,7 +1309,11 @@ export const locations = pgTable(
     isDefault: boolean("is_default").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("locations_site_idx").on(t.siteId)],
+  (t) => [
+    index("locations_site_idx").on(t.siteId),
+    /** One default per store, so a sale never has to guess where stock leaves from. */
+    uniqueIndex("locations_site_default_uq").on(t.siteId).where(sql`${t.isDefault}`),
+  ],
 );
 
 /**

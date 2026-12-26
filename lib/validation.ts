@@ -128,6 +128,8 @@ export const siteCreateSchema = z.object({
   newOrderEmails: z.boolean().optional(),
   /** Email the merchant when this many or fewer are left (D81). 0 is only when it sells out; null is never. */
   lowStockEmailAt: z.number().int().min(0).max(MAX_LOW_STOCK).nullish(),
+  /** Where customers' replies go, and the address the store's emails name (D106). Null for the default. */
+  contactEmail: z.string().trim().email("Enter an email address, like help@yourstore.com.").max(320).nullish(),
   googleSiteVerification: z.string().max(200).nullish(),
 });
 
@@ -281,6 +283,7 @@ export const importItemSchema = z.object({
         priceCents: z.number().int().nonnegative(),
         compareAtCents: z.number().int().nonnegative().nullish(),
         sku: z.string().max(120).nullish(),
+        stock: z.number().int().nonnegative().nullish(),
         requiresShipping: z.boolean().nullish(),
         weightGrams: z.number().int().nonnegative().nullish(),
       }),

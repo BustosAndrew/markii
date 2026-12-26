@@ -23,7 +23,6 @@ describe("tenantFallbackSender", () => {
       // The shopper sees the store, not the platform — that is the whole point
       // of preferring this over a bare markii.shop address.
       name: "Aurora Supply Co.",
-      replyTo: null,
     });
   });
 

@@ -24,6 +24,8 @@ export type StagedVariant = {
   priceCents: number;
   compareAtCents: number | null;
   sku: string | null;
+  /** Units on hand. Absent when the source does not publish a count for it. */
+  stock?: number;
 } & StagedDelivery;
 
 /** Whether it is delivered and what it weighs. Absent when the source does not say. */
@@ -581,6 +583,7 @@ export function fromShopify(
           priceCents: vPrice,
           compareAtCents: parsePriceToMinor(v?.compare_at_price, exponent),
           sku: v?.sku ? String(v.sku) : null,
+          ...(Number.isInteger(v?.inventory_quantity) ? { stock: Math.max(0, v.inventory_quantity) } : {}),
           ...shopifyDelivery(v),
         });
       }
@@ -688,6 +691,16 @@ export function wooVariationIds(p: any): number[] {
 }
 
 /**
+ * Units on hand, or null. The Store API publishes a number only when stock is
+ * low; otherwise just in stock or not. "Out of stock" is a real 0; "in stock"
+ * is unknown.
+ */
+function wooStock(p: any): number | null {
+  if (p?.is_in_stock === false) return 0;
+  return Number.isInteger(p?.low_stock_remaining) ? Math.max(0, p.low_stock_remaining) : null;
+}
+
+/**
  * A WooCommerce variable product's options and variants, from the parent's
  * attribute terms and each variation's own record.
  *
@@ -744,12 +757,14 @@ export function wooVariants(
     if (price == null) return null;
     const regular = read(v.prices?.regular_price);
 
+    const stock = wooStock(v);
     variants.push({
       title: Object.values(optionValues).join(" / "),
       optionValues,
       priceCents: price,
       compareAtCents: regular != null && regular > price ? regular : null,
       sku: v.sku ? String(v.sku) : null,
+      ...(stock !== null ? { stock } : {}),
     });
   }
   return { options, variants };
@@ -812,13 +827,10 @@ export function fromWoo(
       else withVariations.push(tempId);
     }
 
-    /**
-     * The Store API publishes a number only when stock is low; otherwise just
-     * in-stock or not. "Out of stock" is a real 0; "in stock" is unknown.
-     */
-    const low = p.low_stock_remaining;
-    const stockKnown = p.is_in_stock === false || Number.isInteger(low);
-    const stock = p.is_in_stock === false ? 0 : Number.isInteger(low) ? Math.max(0, low) : 0;
+    // With variants it is theirs added up, known only when every one is.
+    const counts = staged.variants ? staged.variants.map((v) => v.stock ?? null) : [wooStock(p)];
+    const stockKnown = counts.every((n) => n !== null);
+    const stock = stockKnown ? counts.reduce<number>((sum, n) => sum + n!, 0) : 0;
 
     items.push({
       tempId,

@@ -16,6 +16,7 @@ import { shopperErrorText, type ShopperErrorId } from "@/lib/i18n/errors";
 import { limitedPerCustomer, type DiscountRejection } from "./discounts";
 import type { MoneyComponent } from "./pricing";
 import { withoutHeldRails } from "../x402-hold";
+import { offered } from "./offered";
 
 /**
  * Cart service (§18.4).
@@ -150,7 +151,7 @@ export async function addLine(
   const options = await db
     .select()
     .from(variants)
-    .where(eq(variants.productId, product.id))
+    .where(and(eq(variants.productId, product.id), offered))
     .orderBy(asc(variants.position), asc(variants.id));
   const variant =
     input.variantId != null

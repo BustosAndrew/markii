@@ -2,6 +2,7 @@ import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import { publicStock } from "@markii/renderer/stock";
 import { db, inventoryLedger, orderLines, products, variants, type DbHandle, type Product } from "../db";
 import { expiredHolds, heldByCart, unitsInOpenCheckouts } from "./held-stock";
+import { offered } from "./offered";
 
 /**
  * A product's stock as the storefront shows it.
@@ -102,7 +103,7 @@ async function variantStock(productIds: number[], holds = true): Promise<Variant
     })
     .from(variants)
     .leftJoin(inventoryLedger, sql`${inventoryLedger.variantId} = ${variants.id}`)
-    .where(inArray(variants.productId, productIds))
+    .where(and(inArray(variants.productId, productIds), offered))
     .groupBy(variants.id);
   return rows.map((r) => ({ productId: r.productId, inventoryPolicy: r.inventoryPolicy, priceMinor: r.priceMinor, available: Number(r.available) }));
 }
@@ -122,7 +123,7 @@ const liveStockAs = (forCartId?: number) => sql<number>`coalesce((
     select coalesce(sum(${inventoryLedger.availableDelta}), 0) - coalesce(sum(${inventoryLedger.committedDelta}), 0) + ${expiredHolds("variants")}
       + ${forCartId === undefined ? sql`0` : heldByCart(forCartId)} as available
     from ${variants} left join ${inventoryLedger} on ${inventoryLedger.variantId} = ${variants.id}
-    where ${variants.productId} = ${products.id}
+    where ${variants.productId} = ${products.id} and ${offered}
     group by ${variants.id}
   ) as per_variant
 ), ${products.stock})::int`;
@@ -138,7 +139,7 @@ export const ruleStockSql = (forCartId?: number) =>
 
 /** Not counted, or some variant is sold past zero — `continueSelling`, as SQL. */
 export const continueSellingSql = sql<boolean>`(not ${products.trackStock} or exists (
-  select 1 from ${variants} where ${variants.productId} = ${products.id} and ${variants.inventoryPolicy} = 'continue'
+  select 1 from ${variants} where ${variants.productId} = ${products.id} and ${offered} and ${variants.inventoryPolicy} = 'continue'
 ))`;
 
 /** Buyable (`stock > 0 || continueSelling`), as SQL. */

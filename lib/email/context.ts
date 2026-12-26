@@ -25,7 +25,8 @@ import type { OrderMailContext } from "./templates";
  */
 
 /**
- * The store's name and reply address, for the From header and the footer.
+ * The store's name, and the address its emails tell customers to write to: the one
+ * the merchant chose, or null, when the email says to reply instead (D106).
  *
  * Falls back to the organization's name only if the site is gone, which happens
  * when a site is deleted out from under a historic order (`orders.siteId` is
@@ -37,11 +38,15 @@ export async function storeIdentity(
 ): Promise<{ storeName: string; supportEmail: string | null; storeLanguage: string | null }> {
   if (siteId == null) return { storeName: "Your order", supportEmail: null, storeLanguage: null };
   const [site] = await handle
-    .select({ name: sites.name, defaultLanguage: sites.defaultLanguage })
+    .select({ name: sites.name, defaultLanguage: sites.defaultLanguage, contactEmail: sites.contactEmail })
     .from(sites)
     .where(eq(sites.id, siteId))
     .limit(1);
-  return { storeName: site?.name ?? "Your order", supportEmail: null, storeLanguage: site?.defaultLanguage ?? null };
+  return {
+    storeName: site?.name ?? "Your order",
+    supportEmail: site?.contactEmail ?? null,
+    storeLanguage: site?.defaultLanguage ?? null,
+  };
 }
 
 /**

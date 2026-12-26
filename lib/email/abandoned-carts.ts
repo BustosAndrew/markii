@@ -9,6 +9,7 @@ import { retrievePaymentIntent } from "../payments/stripe-charges";
 import { storefrontUrl } from "../queries";
 import { sendMerchantMail } from "./index";
 import { abandonedCart, type AbandonedCartItem } from "./templates";
+import { offered } from "../commerce/offered";
 
 /**
  * Abandoned-cart recovery (§24, D27 — "abandoned cart ships free").
@@ -260,9 +261,10 @@ async function remind(
       .from(cartLines)
       .innerJoin(products, eq(products.id, cartLines.productId))
       .leftJoin(variants, eq(variants.id, cartLines.variantId))
-      .where(eq(cartLines.cartId, c.cartId));
+      // An option since removed is not something to come back for.
+      .where(and(eq(cartLines.cartId, c.cartId), offered));
 
-    // Emptied since it was picked.
+    // Emptied since it was picked, or nothing in it is sold any more.
     if (lines.length === 0) {
       result.skipped++;
       return;
@@ -314,7 +316,7 @@ async function remind(
        * address the shopper typed into that cart.
        */
       recoverUrl: `${storefrontUrl(site)}${language ? `/${language}` : ""}/cart?recover=${encodeURIComponent(c.token)}`,
-      supportEmail: null,
+      supportEmail: site.contactEmail,
       lang: language ?? site.defaultLanguage,
     });
 

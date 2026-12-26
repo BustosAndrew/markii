@@ -220,6 +220,45 @@ describe("Shopify", () => {
   });
 });
 
+/** A variant's own count comes with it, or the product arrives unable to be sold (D104). */
+describe("stock per variant", () => {
+  const variantsOf = (r: { items: { variants?: { stock?: number }[] }[] }) => r.items[0].variants?.map((v) => v.stock);
+
+  it("is read from Shopify where it is published, never below zero", () => {
+    const r = fromShopify(
+      {
+        products: [shopifyProduct({
+          options: [{ name: "Size", values: ["S", "M", "L"] }],
+          variants: [
+            { option1: "S", price: "1", inventory_quantity: 4 },
+            { option1: "M", price: "1", inventory_quantity: -2 },
+            { option1: "L", price: "1" },
+          ],
+        })],
+      },
+      "USD",
+    );
+    expect(variantsOf(r)).toEqual([4, 0, undefined]);
+    expect(r.items[0].stockKnown).toBe(false);
+  });
+
+  it("is read from WooCommerce's variations, and the product's is known only when all of theirs are", () => {
+    const prices = { price: "100", currency_code: "GBP", currency_minor_unit: 2 };
+    const product = {
+      name: "Tee", slug: "tee", type: "variable", prices, is_in_stock: true,
+      attributes: [{ name: "Size", has_variations: true, terms: [{ name: "S", slug: "s" }, { name: "M", slug: "m" }] }],
+      variations: [{ id: 1, attributes: [{ name: "Size", value: "s" }] }, { id: 2, attributes: [{ name: "Size", value: "m" }] }],
+    };
+    const read = (m: object) => fromWoo([product], 0, new Map([[1, { prices, is_in_stock: true, low_stock_remaining: 2 }], [2, { prices, ...m }]]));
+    const known = read({ is_in_stock: false });
+    expect(variantsOf(known)).toEqual([2, 0]);
+    expect(known.items[0]).toMatchObject({ stock: 2, stockKnown: true });
+    const partly = read({ is_in_stock: true });
+    expect(variantsOf(partly)).toEqual([2, undefined]);
+    expect(partly.items[0]).toMatchObject({ stock: 0, stockKnown: false });
+  });
+});
+
 describe("WooCommerce", () => {
   const woo = (overrides: Record<string, unknown> = {}) => ({
     name: "Mug &#8211; Large",

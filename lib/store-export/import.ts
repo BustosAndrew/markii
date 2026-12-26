@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
+import { ensureLocation } from "../commerce/locations";
 import type { DbHandle } from "../db";
 import { customerMemberships, downloadGrants, organizations, sites } from "../db/schema";
 import { soldFilePath } from "../storage/blob";
@@ -266,7 +267,10 @@ export async function importStore(input: {
       }
       log(`  rows  ${spec.key}: ${prepared.length}`);
     }
-    return ids.get("sites")!.get(Number(rowsOf("sites")[0].id))!;
+    const siteId = ids.get("sites")!.get(Number(rowsOf("sites")[0].id))!;
+    // An export made before every store had one (D104).
+    await ensureLocation(tx, siteId);
+    return siteId;
   };
 
   const siteId = await db.transaction((tx) => run(tx as DbHandle));

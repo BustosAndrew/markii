@@ -191,7 +191,7 @@ describe("what an add-on delivers", () => {
       // Digital, so no shipping zone is needed; the shipping test turns it on.
       await sql`update variants set requires_shipping = false where product_id = ${mug.id}`;
       await sql`update variants set price_minor = 900 where id = ${large}`;
-      const [loc] = await sql`insert into locations (site_id, name, is_default) values (${siteId}, 'Shelf', true) returning id`;
+      const [loc] = await sql`select id from locations where site_id = ${siteId} and is_default`;
       cleanup.locationIds.push(loc.id);
       for (const id of [small, large]) {
         await sql`insert into inventory_ledger (variant_id, location_id, available_delta, reason, actor_type)

@@ -14,6 +14,7 @@ import {
 } from "../db";
 import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
 import { stripeTaxCode } from "./tax-lines";
+import { offered } from "./offered";
 
 /**
  * Add-ons as things that are **sold**, not only priced (§18.4).
@@ -119,7 +120,7 @@ export async function namedChoices(
     ? await db
         .select({ id: variants.id, productId: variants.productId })
         .from(variants)
-        .where(inArray(variants.id, addOnVariantIds))
+        .where(and(inArray(variants.id, addOnVariantIds), offered))
     : [];
   return {
     choices: [...rows.map((r) => ({ productId: r.productId, variantId: r.id })), ...addOnIds],
@@ -155,7 +156,7 @@ export async function addOnCatalog(productIds: number[], forCartId?: number): Pr
         taxCode: variants.taxCode,
       })
       .from(variants)
-      .where(inArray(variants.productId, ids))
+      .where(and(inArray(variants.productId, ids), offered))
       .orderBy(asc(variants.position), asc(variants.id)),
   ]);
 
@@ -231,7 +232,7 @@ export type PickedAddOn = {
 
 /**
  * Which option a sale uses. **A lone option needs no choosing**; with several and
- * none chosen (or the chosen one since removed) the answer is `needsOption`,
+ * none chosen, or the chosen one since removed, the answer is `needsOption`,
  * never a guess — the shopper would be sent a size they never picked.
  */
 export function pickAddOn(
@@ -249,7 +250,7 @@ export function pickAddOn(
       needsOption: false,
     };
   }
-  const option = options.length === 1 ? options[0] : options.find((o) => o.id === variantId);
+  const option = options.length === 1 && variantId == null ? options[0] : options.find((o) => o.id === variantId);
   if (!option) {
     return {
       variantId: null,
@@ -278,10 +279,13 @@ export function addOnTaxCode(
   return option ? option.taxCode : stripeTaxCode(product);
 }
 
-/** The options a shopper picks between. Undefined when there is nothing to pick. */
-export function optionsToChoose(catalog: AddOnCatalog, productId: number): AddOnOptionJson[] | undefined {
+/**
+ * The options a shopper picks between. Undefined when there is nothing to pick:
+ * a lone one is offered only to replace a choice since removed (`needsOption`).
+ */
+export function optionsToChoose(catalog: AddOnCatalog, productId: number, needsOption = false): AddOnOptionJson[] | undefined {
   const options = catalog.options.get(productId) ?? [];
-  if (options.length < 2) return undefined;
+  if (options.length < (needsOption ? 1 : 2)) return undefined;
   return options.map((o) => ({
     id: o.id,
     title: o.title,
@@ -362,7 +366,7 @@ export async function returnAddOnStock(
   const moves = lines.flatMap((l) =>
     (l.addOns ?? []).flatMap((a) =>
       a.variantId != null && a.locationId != null
-        ? [{ variantId: a.variantId, locationId: a.locationId, quantity: l.quantity }]
+        ? [{ productId: a.productId, variantId: a.variantId, locationId: a.locationId, quantity: l.quantity }]
         : [],
     ),
   );
@@ -381,7 +385,17 @@ export async function returnAddOnStock(
       actorType: actor.type,
       actorId: actor.id,
     });
+    await returnToProduct(tx, m.productId, m.quantity);
   }
+}
+
+/**
+ * Units back in a variant's ledger, whose product has since lost its options
+ * (D105): it is sold by its own count now, so they join that too. Does nothing
+ * while any variant is for sale.
+ */
+export async function returnToProduct(tx: DbHandle, productId: number, quantity: number): Promise<void> {
+  await moveStock(tx, new Map([[productId, quantity]]), "returned");
 }
 
 /** Add-ons as an order line records them: what was sold, and where its stock left from. */
@@ -409,7 +423,7 @@ async function moveStock(tx: DbHandle, units: Map<number, number>, direction: "s
         and(
           eq(products.id, productId),
           eq(products.trackStock, true),
-          notExists(tx.select({ one: sql`1` }).from(variants).where(eq(variants.productId, products.id))),
+          notExists(tx.select({ one: sql`1` }).from(variants).where(and(eq(variants.productId, products.id), offered))),
         ),
       );
   }

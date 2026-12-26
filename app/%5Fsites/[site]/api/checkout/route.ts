@@ -35,6 +35,7 @@ import {
   normalizeChoices,
   pickAddOn,
 } from "@/lib/commerce/add-ons";
+import { offered as optionOffered } from "@/lib/commerce/offered";
 
 /**
  * The x402 agent checkout — one shot: challenge, pay, present the hash.
@@ -114,7 +115,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
       inventoryPolicy: variants.inventoryPolicy,
     })
     .from(variants)
-    .where(eq(variants.productId, product.id))
+    .where(and(eq(variants.productId, product.id), optionOffered))
     .orderBy(variants.position, variants.id);
 
   let defaultVariant: (typeof productVariants)[number] | undefined;

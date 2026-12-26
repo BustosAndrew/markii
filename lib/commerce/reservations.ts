@@ -11,6 +11,7 @@ import {
 } from "../db";
 import { countedUnits, soldVariants, type SoldLine } from "./add-ons";
 import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
+import { offered } from "./offered";
 
 /**
  * Inventory reservation for in-flight checkouts (§18.4).
@@ -101,12 +102,13 @@ export async function reserveForSession(
      * on the next line cannot be stale by the time the hold is written.
      */
     const [locked] = await tx
-      .select({ id: variants.id, policy: variants.inventoryPolicy, title: variants.title, productId: variants.productId })
+      .select({ id: variants.id, policy: variants.inventoryPolicy, title: variants.title, productId: variants.productId, archivedAt: variants.archivedAt })
       .from(variants)
       .where(eq(variants.id, req.variantId))
       .limit(1)
       .for("update");
-    if (!locked) throw shopperConflict("variantGone", { variant: req.variantId });
+    // Its option can be removed between pricing the cart and here.
+    if (!locked || locked.archivedAt) throw shopperConflict("variantGone", { variant: req.variantId });
     // Nothing is counted (D61), so there is nothing to hold and no location to hold it at.
     const [product] = await tx.select({ counted: products.trackStock }).from(products).where(eq(products.id, locked.productId)).limit(1);
     if (product?.counted === false) continue;
@@ -165,7 +167,7 @@ async function checkCountedStock(tx: Tx, cartId: number, lines: SoldLine[]): Pro
         inArray(products.id, [...units.keys()]),
         eq(products.trackStock, true),
         // One with variants keeps its stock on them, and its own number is stale.
-        notExists(tx.select({ one: sql`1` }).from(variants).where(eq(variants.productId, products.id))),
+        notExists(tx.select({ one: sql`1` }).from(variants).where(and(eq(variants.productId, products.id), offered))),
       ),
     )
     .orderBy(products.id)

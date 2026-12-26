@@ -44,7 +44,7 @@ export type Variant = {
   taxCode: string | null;
   imageId: string | null;
   inventoryPolicy: "deny" | "continue";
-  inventoryLevels: { locationId: string; available: number; committed: number }[];
+  inventoryLevels: { locationId: number; available: number; committed: number }[];
   position: number;
 };
 
@@ -52,7 +52,10 @@ export type Variant = {
 export type VariantMatrix = {
   productId: number;
   options: ProductOption[];
+  /** What the product is sold as. */
   variants: Variant[];
+  /** Off sale because their option was removed, latest first. Putting the option back brings one back as it was. */
+  removed: { id: number; title: string; optionValues: Record<string, string>; removedAt: string }[];
 };
 
 export type Collection = {
@@ -245,7 +248,7 @@ export function getDiscount(id: number, init?: RequestInit) {
 }
 
 export type Location = {
-  id: string;
+  id: number;
   siteId: number;
   name: string;
   isDefault: boolean;
@@ -271,7 +274,12 @@ export type SetProductOptionsResult = {
   productId: number;
   created: number;
   kept: number;
-  orphaned: { id: number; title: string }[];
+  /** Taken off sale: their option is gone. Past orders keep them. */
+  removed: { id: number; title: string }[];
+  /** Back on sale, with the price, SKU and stock they had. */
+  restored: { id: number; title: string }[];
+  /** Those came back with no stock, because the product was sold without options since. */
+  stockCleared: boolean;
 };
 
 export function setProductOptions(
@@ -428,13 +436,14 @@ export function setCollectionProducts(
 export function adjustInventory(
   body: {
     variantId: number;
-    locationId: string;
+    locationId: number;
     delta: number;
+    /** Kept in the stock history. Required by the action, so one is given when the merchant is not asked. */
     reason?: string;
   },
   init?: RequestInit,
 ) {
-  return invokeAction("inventory.adjust", body, init);
+  return invokeAction("inventory.adjust", { ...body, reason: body.reason?.trim() || "Adjusted in the dashboard" }, init);
 }
 
 export type DiscountInput = {

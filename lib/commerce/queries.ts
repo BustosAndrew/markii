@@ -51,6 +51,7 @@ export async function serializeVariants(list: Variant[]) {
   const levels = await levelsForVariants(list.map((v) => v.id));
   return list.map((v) => ({
     ...v,
+    archivedAt: undefined,
     inventoryLevels: levels.get(v.id) ?? [],
     createdAt: v.createdAt.toISOString(),
     updatedAt: v.updatedAt.toISOString(),
@@ -76,12 +77,16 @@ export async function variantsForProduct(orgId: OrgId, productId: number) {
     .select()
     .from(variants)
     .where(eq(variants.productId, productId))
-    .orderBy(asc(variants.position));
+    .orderBy(asc(variants.position), asc(variants.id));
 
   return {
     productId,
     options: options.map((o) => ({ name: o.name, position: o.position, values: o.values })),
-    variants: await serializeVariants(rows),
+    variants: await serializeVariants(rows.filter((v) => !v.archivedAt)),
+    /** Taken off sale with their option (D105), latest first. Putting the option back brings one back. */
+    removed: rows
+      .flatMap((v) => (v.archivedAt ? [{ id: v.id, title: v.title, optionValues: v.optionValues, removedAt: v.archivedAt.toISOString() }] : []))
+      .sort((a, b) => b.removedAt.localeCompare(a.removedAt)),
   };
 }
 

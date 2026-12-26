@@ -10,12 +10,12 @@ import {
   updateVariant,
   type Location,
   type ProductOption,
+  type SetProductOptionsResult,
   type Variant,
   type VariantMatrix,
 } from "@/lib/api/commerce";
 import { currencyExponent, decimalMinor, formatMinor } from "@markii/renderer/money";
 import { ApiClientError } from "@/lib/api/types";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/field";
@@ -83,6 +83,19 @@ function variantDraftFromRow(v: Variant, currency: string): VariantDraft {
   };
 }
 
+/** What saving did to the variants on sale. Null when it took none off and brought none back. */
+function optionsNotice({ removed, restored, stockCleared }: SetProductOptionsResult, none: boolean): string | null {
+  const names = (list: { title: string }[]) =>
+    list.length > 5 ? `${list.length} variants` : list.map((v) => v.title).join(", ");
+  const parts = [
+    removed.length > 0 && `Off sale: ${names(removed)}.`,
+    none && removed.length > 0 && "The product is now sold without options. Check its price and stock on the product.",
+    restored.length > 0 && `Back on sale: ${names(restored)}.`,
+    stockCleared && "Their stock is back at 0, because the product was sold without options in between.",
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" ") : null;
+}
+
 function inventoryAvailable(v: Variant): number {
   return v.inventoryLevels.reduce((sum, level) => sum + level.available, 0);
 }
@@ -113,7 +126,7 @@ export function VariantEditor({
     ),
   );
   const [locations, setLocations] = useState<Location[]>([]);
-  const [orphanedNotice, setOrphanedNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -130,6 +143,9 @@ export function VariantEditor({
       cancelled = true;
     };
   }, [siteId]);
+
+  /** Where an adjustment goes unless another is picked. Most stores have only this one. */
+  const mainLocationId = (locations.find((l) => l.isDefault) ?? locations[0])?.id;
 
   const totalInventory = useMemo(
     () => matrix.variants.reduce((sum, v) => sum + inventoryAvailable(v), 0),
@@ -182,8 +198,9 @@ export function VariantEditor({
         <h2 className="text-base font-medium text-foreground">Option axes</h2>
         <p className="mt-1 text-sm leading-6 text-muted">
           Up to three axes (for example Size and Color). Saving regenerates the variant matrix.
-          Existing combinations keep their price, SKU, and stock; removed combinations are reported
-          as orphaned and are not deleted automatically.
+          Existing combinations keep their price, SKU, and stock, and an axis you add puts them at its
+          first value. Combinations you remove come off sale; past orders keep them, and putting one back
+          brings back its price, SKU, and stock.
         </p>
 
         <div className="mt-4 space-y-4">
@@ -274,16 +291,7 @@ export function VariantEditor({
                     throw new ApiClientError(400, "VALIDATION_ERROR", "Options could not be saved.");
                   }
 
-                  const result = outcome.result;
-                  if (result.orphaned.length > 0) {
-                    setOrphanedNotice(
-                      `${result.orphaned.length} variant${
-                        result.orphaned.length === 1 ? "" : "s"
-                      } no longer match the option axes and remain in the catalog until you remove them manually.`,
-                    );
-                  } else {
-                    setOrphanedNotice(null);
-                  }
+                  setNotice(optionsNotice(outcome.result, options.length === 0));
 
                   await refreshMatrix();
                 })
@@ -292,10 +300,25 @@ export function VariantEditor({
               {busy === "options" ? "Saving options…" : "Save options"}
             </Button>
           ) : null}
-          {orphanedNotice ? (
-            <Badge variant="warning">{orphanedNotice}</Badge>
-          ) : null}
+          {notice ? <p role="status" className="text-sm leading-6 text-foreground">{notice}</p> : null}
         </div>
+        {matrix.removed.length > 0 ? (
+          <details className="mt-4 text-sm text-muted">
+            <summary className="cursor-pointer">Off sale ({matrix.removed.length})</summary>
+            <p className="mt-2 leading-6">
+              Their option was removed. Customers can’t buy them. To sell one again, put its option back above.
+            </p>
+            <ul className="mt-2 space-y-1">
+              {matrix.removed.map((v) => (
+                <li key={v.id}>
+                  {Object.entries(v.optionValues)
+                    .map(([name, value]) => `${name}: ${value}`)
+                    .join(" · ") || v.title}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </section>
 
       <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
@@ -447,7 +470,7 @@ export function VariantEditor({
                         <td className="py-3 pr-4">
                           <div className="flex flex-wrap items-center gap-2">
                             <Select
-                              value={draft.adjustLocationId}
+                              value={draft.adjustLocationId || mainLocationId}
                               disabled={busy !== null}
                               onChange={(e) =>
                                 updateVariantDraft(v.id, { adjustLocationId: e.target.value })
@@ -455,7 +478,6 @@ export function VariantEditor({
                               className="w-36"
                               aria-label={`Location for ${v.title}`}
                             >
-                              <option value="">Location</option>
                               {locations.map((loc) => (
                                 <option key={loc.id} value={loc.id}>
                                   {loc.name}
@@ -479,20 +501,16 @@ export function VariantEditor({
                               onClick={() =>
                                 void run(`adjust-${v.id}`, async () => {
                                   const delta = Number(draft.adjustDelta);
-                                  if (
-                                    !draft.adjustLocationId ||
-                                    !Number.isFinite(delta) ||
-                                    delta === 0
-                                  ) {
+                                  if (!Number.isFinite(delta) || delta === 0) {
                                     throw new ApiClientError(
                                       400,
                                       "VALIDATION_ERROR",
-                                      "Pick a location and a non-zero adjustment.",
+                                      "Enter how many to add, or a minus number to take away.",
                                     );
                                   }
                                   await adjustInventory({
                                     variantId: v.id,
-                                    locationId: draft.adjustLocationId,
+                                    locationId: Number(draft.adjustLocationId || mainLocationId),
                                     delta: Math.trunc(delta),
                                   });
                                   updateVariantDraft(v.id, { adjustDelta: "" });

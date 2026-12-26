@@ -251,6 +251,7 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
               sku: v.sku ?? null,
               requiresShipping: v.requiresShipping,
               weightGrams: v.weightGrams,
+              stock: v.stock,
             })),
           },
           { actor: session.actor },

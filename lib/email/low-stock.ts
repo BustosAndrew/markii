@@ -43,12 +43,12 @@ async function recordLevels(siteId: number, lowAt: number): Promise<Fallen[]> {
       select p.id as product_id, null::int as variant_id, p.name, null::text as title, p.stock as available, false as oversells
       from products p
       where p.site_id = ${siteId} and p.enabled and p.track_stock
-        and not exists (select 1 from variants v where v.product_id = p.id)
+        and not exists (select 1 from variants v where v.product_id = p.id and v.archived_at is null)
       union all
       select p.id, v.id, p.name, v.title,
         coalesce((select sum(l.available_delta) from inventory_ledger l where l.variant_id = v.id), 0)::int,
         v.inventory_policy = 'continue'
-      from products p join variants v on v.product_id = p.id
+      from products p join variants v on v.product_id = p.id and v.archived_at is null
       where p.site_id = ${siteId} and p.enabled and p.track_stock
     ), now_at as (
       select *, case when available <= 0 then 'out' when available <= ${lowAt}::int then 'low' else 'ok' end as level from items

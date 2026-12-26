@@ -5,6 +5,7 @@ import { orgHandler } from "@/lib/auth/handler";
 import { levelsForVariants } from "@/lib/commerce/queries";
 import { db, products, variants } from "@/lib/db";
 import { siteScope } from "@/lib/tenancy";
+import { offered } from "@/lib/commerce/offered";
 
 /**
  * `GET /api/inventory/levels` — filter by location, variant, or low stock (§18.1).
@@ -17,7 +18,7 @@ export const GET = orgHandler(async (req, { orgId }) => {
   const sp = new URL(req.url).searchParams;
   const { page, limit, offset } = pagination(sp);
 
-  const conds: SQL[] = [siteScope(orgId, products.siteId)];
+  const conds: SQL[] = [siteScope(orgId, products.siteId), offered];
   const siteId = intParam(sp, "siteId");
   if (siteId != null) conds.push(eq(products.siteId, siteId));
   const productId = intParam(sp, "productId");

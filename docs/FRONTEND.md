@@ -547,6 +547,19 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — stock locations, removed options and reply address (D104–D106, §18.1, §24) — screens built
+
+- **Migration 0079 must be applied before this code runs.** Every product and store read uses its columns.
+- **`SetProductOptionsResult`** has `removed` (was `orphaned`), `restored` and `stockCleared`. `VariantMatrix.variants` is only what is on
+  sale; `removed` lists the rest, latest first. `variant-editor.tsx` says what a save did and lists what is off sale.
+- **`Location.id` and `inventoryLevels[].locationId` are numbers**, as the API always sent them. They were typed as text, and Adjust stock
+  sent text the action refuses. `adjustInventory` now fills in the reason the action requires.
+- Every store has a location, so preselect the default (`isDefault`) and do not ask.
+- The product page remounts `ProductForm` when `stockTrackedBy` changes: losing the last option gives the product a new price and stock.
+- **`Site.contactEmail`** (string or null) is "Email for customer replies" in `site-controls.tsx`. Null means customers can see the billing
+  email, so say it wherever this is shown.
+- `ImportedVariant.stock` is there when the source published one. Pass it through untouched.
+
 ### 🟢 New 2026-12-26 — correcting an order's email and delivery address (D103, §18.7) — screens built
 
 - **`updateOrderContact({ orderId, email?, shippingAddress?, sendReceipt? })`** in `lib/api/orders.ts`, used by

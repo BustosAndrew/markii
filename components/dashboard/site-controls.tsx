@@ -237,6 +237,15 @@ export function SiteControls({
           ) : null}
         </div>
         <div className="border-t border-border">
+          <ContactEmail
+            key={current.contactEmail}
+            chosen={current.contactEmail}
+            billingEmail={orderEmail}
+            busy={busy}
+            onSave={(contactEmail) => void patch({ contactEmail })}
+          />
+        </div>
+        <div className="border-t border-border">
           {/*
             Opt-in, and the copy says whose mail it is. Enabling this sends from
             the merchant's own domain to their customers and lands on their
@@ -391,6 +400,54 @@ function LowStockAt({ chosen, busy, onSave }: { chosen: number; busy: boolean; o
       </div>
       <p id="low-stock-range" className={`mt-2 text-sm leading-6 ${allowed ? "text-muted" : "text-error-text"}`}>
         From 0 to {MAX_LOW_STOCK.toLocaleString("en-US")}. With 0, you hear only when something sells out.
+      </p>
+    </form>
+  );
+}
+
+/** Where customers' replies go (D106). Blank says plainly which address they see instead, as it can be a private one. */
+function ContactEmail({
+  chosen,
+  billingEmail,
+  busy,
+  onSave,
+}: {
+  chosen: string | null;
+  billingEmail: string | null;
+  busy: boolean;
+  onSave: (email: string | null) => void;
+}) {
+  const [typed, setTyped] = useState(chosen ?? "");
+  const email = typed.trim() || null;
+  return (
+    <form
+      className="py-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (email !== chosen) onSave(email);
+      }}
+    >
+      <Label htmlFor="contact-email">Email for customer replies</Label>
+      <div className="mt-2 flex items-center gap-2">
+        <Input
+          id="contact-email"
+          type="email"
+          className="max-w-xs"
+          maxLength={320}
+          value={typed}
+          placeholder="help@yourstore.com"
+          disabled={busy}
+          aria-describedby="contact-email-help"
+          onChange={(e) => setTyped(e.target.value)}
+        />
+        <Button type="submit" variant="secondary" disabled={busy || email === chosen}>
+          Save
+        </Button>
+      </div>
+      <p id="contact-email-help" className="mt-2 text-sm leading-6 text-muted">
+        Customers see this address on their order emails, and their replies go to it. Left empty, replies go to{" "}
+        {billingEmail ?? "your organization’s billing email"}, which customers can then see, or to your own domain once
+        you verify one for email.
       </p>
     </form>
   );

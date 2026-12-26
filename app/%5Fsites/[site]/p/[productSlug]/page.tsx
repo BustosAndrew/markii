@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { redirectOrNotFound } from "@/lib/storefront/redirects";
@@ -23,6 +23,7 @@ import { translateOptions } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
 import { StorefrontBuilderPage } from "@/components/storefront/builder-page";
 import { fill, fillNodes } from "@markii/renderer/i18n";
+import { offered } from "@/lib/commerce/offered";
 
 type Props = { params: Promise<{ site: string; productSlug: string }> };
 
@@ -81,7 +82,7 @@ export default async function ProductPage({ params }: Props) {
   const variantRows = await db
     .select()
     .from(variants)
-    .where(eq(variants.productId, dbProduct.id))
+    .where(and(eq(variants.productId, dbProduct.id), offered))
     // Position, then id — the same order the agent checkout and the read API list them in.
     .orderBy(asc(variants.position), asc(variants.id));
   const levels = await levelsForVariants(variantRows.map((v) => v.id));

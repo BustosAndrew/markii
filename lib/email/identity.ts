@@ -103,13 +103,12 @@ export async function resolveSender(
 export function tenantFallbackSender(input: {
   slug: string;
   storeName: string;
-}): { address: string; name: string; replyTo: null } | null {
+}): { address: string; name: string } | null {
   const root = normalizeDomain(process.env.ROOT_DOMAIN ?? "");
   if (!root || root === "localhost" || root.endsWith(".localhost")) return null;
   return {
     address: `accounts@${input.slug}.${root}`,
     name: input.storeName,
-    replyTo: null,
   };
 }
 

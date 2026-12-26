@@ -91,6 +91,11 @@ describe("pickAddOn", () => {
     }
   });
 
+  it("does not swap a removed option for the only one left, and offers that one to pick", () => {
+    expect(pickAddOn(catalog, product(1), 999)).toMatchObject({ variantId: null, needsOption: true });
+    expect(optionsToChoose(catalog, 1, true)?.map((o) => o.id)).toEqual([11]);
+  });
+
   it("is in stock while any option is", () => {
     expect([1, 2, 3].map((id) => inStock(catalog, id))).toEqual([true, true, true]);
     expect(inStock({ options: new Map([[2, [option(21, "S", 900, 0)]]]), stock: new Map() }, 2)).toBe(false);

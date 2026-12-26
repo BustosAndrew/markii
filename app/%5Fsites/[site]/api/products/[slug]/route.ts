@@ -10,6 +10,7 @@ import { contentLanguage } from "@/lib/storefront";
 import { addOnsFor } from "@/lib/storefront/add-ons";
 import { translatedVariantTitle, translateOptions } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
+import { offered } from "@/lib/commerce/offered";
 
 /**
  * `GET /api/products/{slug}` on a storefront host (D53) — one enabled product
@@ -24,7 +25,7 @@ export const GET = handler(async (_req, { params }) => {
 
   const [options, variantRows] = await Promise.all([
     db.select().from(productOptions).where(eq(productOptions.productId, product.id)).orderBy(asc(productOptions.position)),
-    db.select().from(variants).where(eq(variants.productId, product.id)).orderBy(asc(variants.position)),
+    db.select().from(variants).where(and(eq(variants.productId, product.id), offered)).orderBy(asc(variants.position)),
   ]);
   const levels = await levelsForVariants(variantRows.map((v) => v.id));
   const [tier] = product.requiresTierId

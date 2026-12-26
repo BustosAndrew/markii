@@ -27,6 +27,7 @@ import { issueId, productFindings, shippedItems, storeFindings, type ProductFact
 import { buildReport, compareIssues } from "./score";
 import type { AgentReadinessReport, ReadinessIssue } from "./types";
 import { withoutHeldRails } from "../x402-hold";
+import { offered } from "../commerce/offered";
 
 /**
  * Readiness computation (§9) — reads the real catalog, applies the rules,
@@ -84,7 +85,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
 
   const productIds = productRows.map((p) => p.id);
   const variantRows = productIds.length
-    ? await db.select().from(variants).where(inArray(variants.productId, productIds))
+    ? await db.select().from(variants).where(and(inArray(variants.productId, productIds), offered))
     : [];
 
   /**

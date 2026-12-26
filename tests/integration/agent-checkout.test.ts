@@ -45,7 +45,7 @@ describe("agent checkout with variants", () => {
     // The large one costs more than the product — the case the old checkout undercharged.
     await sql`update variants set price_minor = 1800 where id = ${largeId}`;
 
-    const [loc] = await sql`insert into locations (site_id, name, is_default) values (${store.site.id}, 'Agent', true) returning id`;
+    const [loc] = await sql`select id from locations where site_id = ${store.site.id} and is_default`;
     cleanup.locationIds.push(loc.id);
     for (const id of [smallId, largeId]) {
       await sql`insert into inventory_ledger (variant_id, location_id, available_delta, reason, actor_type)

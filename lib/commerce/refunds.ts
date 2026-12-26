@@ -8,7 +8,7 @@ import {
   type Order,
   type OrderLine,
 } from "../db";
-import { returnAddOnStock } from "./add-ons";
+import { returnAddOnStock, returnToProduct } from "./add-ons";
 import { shareOfUnits } from "./allocation";
 
 /**
@@ -256,6 +256,7 @@ export async function restockRefundLines(
         actorType: actor.type,
         actorId: actor.id,
       });
+      if (line.productId != null) await returnToProduct(tx, line.productId, line.quantity);
       restocked.push(line.orderLineId);
     } else if (line.productId != null) {
       const counted = await tx

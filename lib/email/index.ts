@@ -1,7 +1,7 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
-import { db, emailDeliveries, orders, sites } from "../db";
+import { eq, sql } from "drizzle-orm";
+import { db, emailDeliveries, orders, organizations, sites } from "../db";
 import { resolveSender, tenantFallbackSender } from "./identity";
 import { cappedReason } from "./sending-cap";
 import { loadSendingCap } from "./sending-cap-guard";
@@ -47,32 +47,41 @@ export function sendPlatformMail(input: MailInput): Promise<SendResult> {
  * here would report a confirmation that never left the building.
  */
 /**
- * The storefront whose address a fallback send goes out from.
+ * The storefront an email is about: its name and address for a fallback send, and
+ * where its customers' replies go.
  *
  * Takes `siteId` when the caller knows it, and otherwise derives it from the
  * order — which is what let the transactional callers keep their signatures
- * when the fallback widened past account mail (D44). Runs **only** when there is
- * no verified sender, so the happy path pays for neither lookup.
+ * when the fallback widened past account mail (D44).
  */
-async function fallbackSender(input: MerchantMailInput) {
-  let siteId = input.siteId ?? null;
-
-  if (siteId === null && input.orderId != null) {
-    const [row] = await db
-      .select({ siteId: orders.siteId })
-      .from(orders)
-      .where(eq(orders.id, input.orderId))
-      .limit(1);
-    siteId = row?.siteId ?? null;
-  }
-  if (siteId === null) return null;
-
+async function mailStore(input: MerchantMailInput) {
   const [site] = await db
-    .select({ slug: sites.slug, name: sites.name })
+    .select({ slug: sites.slug, name: sites.name, contactEmail: sites.contactEmail })
     .from(sites)
-    .where(eq(sites.id, siteId))
+    .where(
+      input.siteId != null
+        ? eq(sites.id, input.siteId)
+        : eq(sites.id, sql`(select ${orders.siteId} from ${orders} where ${orders.id} = ${input.orderId ?? null})`),
+    )
     .limit(1);
-  return site ? tenantFallbackSender({ slug: site.slug, storeName: site.name }) : null;
+  return site ?? null;
+}
+
+/**
+ * Where a customer's reply goes (D106): the address the store chose, else the one
+ * set on the verified domain.
+ *
+ * **With neither, replies to a verified domain go to its own From address**, which
+ * is the merchant's to have a mailbox at. Nobody can receive at the storefront's
+ * Markii address, so mail from there names the billing email instead: every order
+ * email says "just reply", and those replies used to bounce.
+ */
+export function replyAddress(from: {
+  store: { contactEmail: string | null } | null;
+  verified: { replyTo: string | null } | null;
+  billingEmail: string | null;
+}): string | null {
+  return from.store?.contactEmail ?? (from.verified ? from.verified.replyTo : from.billingEmail) ?? null;
 }
 
 export async function sendMerchantMail(
@@ -145,8 +154,8 @@ export async function sendMerchantMail(
    * destination. The cost it accepts is that those bounces land on Markii's
    * shared SES reputation, which is why the readiness finding stays loud.
    */
-  const fallback =
-    !verified && isSesConfigured() ? await fallbackSender(input) : null;
+  const store = isSesConfigured() ? await mailStore(input) : null;
+  const fallback = !verified && store ? tenantFallbackSender({ slug: store.slug, storeName: store.name }) : null;
 
   const sender = verified ?? fallback;
   if (!sender) {
@@ -159,10 +168,16 @@ export async function sendMerchantMail(
     return { sent: false, provider: "none", reason };
   }
 
+  let billingEmail: string | null = null;
+  if (!verified && !store?.contactEmail) {
+    const [org] = await db.select({ email: organizations.billingEmail }).from(organizations).where(eq(organizations.id, orgId)).limit(1);
+    billingEmail = org?.email ?? null;
+  }
+
   const result = await sendViaSes(input, {
     address: sender.address,
     name: sender.name,
-    replyTo: sender.replyTo,
+    replyTo: replyAddress({ store, verified, billingEmail }),
   });
 
   if (result.sent) {

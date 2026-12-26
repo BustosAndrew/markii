@@ -111,6 +111,8 @@ export default async function ProductDetailPage({
       )}
       <ImportProvenance product={product} />
       <ProductForm
+        // Losing its last option gives the product a price and stock of its own, which the form must show.
+        key={product.stockTrackedBy}
         mode="edit"
         product={product}
         sites={sites}
@@ -141,7 +143,7 @@ export default async function ProductDetailPage({
       <div className="mt-6">
         {matrixResult.data ? (
           <VariantEditor
-            key={`variants-${matrixResult.data.productId}-${matrixResult.data.variants.length}-${matrixResult.data.options.map((o) => o.values.join(",")).join("|")}`}
+            key={product.id}
             productId={product.id}
             siteId={product.siteId}
             currency={currency}

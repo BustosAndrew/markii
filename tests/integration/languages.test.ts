@@ -312,7 +312,7 @@ describe("multi-language storefronts", () => {
     const [navy] = await sql`select id from variants where product_id = ${product.id} and option_values ->> 'Color' = 'Navy'`;
     // Nothing to ship, so the test store needs no shipping rates to quote a total.
     await sql`update variants set requires_shipping = false where id = ${navy.id}`;
-    const [loc] = await sql`insert into locations (site_id, name, is_default) values (${siteId}, 'Languages', true) returning id`;
+    const [loc] = await sql`select id from locations where site_id = ${siteId} and is_default`;
     cleanup.locationIds.push(loc.id);
     await sql`insert into inventory_ledger (variant_id, location_id, available_delta, reason, actor_type)
       values (${navy.id}, ${loc.id}, 5, 'test seed', 'system')`;

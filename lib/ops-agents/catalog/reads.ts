@@ -16,6 +16,7 @@ import { computeReadiness } from "../../readiness/compute";
 import { ownSitesForStaff, siteScopeForStaff } from "../../tenancy";
 import { membersAmong } from "../../commerce/collection-queries";
 import { liveStockFor, type LiveStock } from "../../commerce/live-stock";
+import { offered } from "@/lib/commerce/offered";
 
 /**
  * The catalog agent's reads (D47).
@@ -147,7 +148,7 @@ export async function getProduct(scope: ReadScope, productId: number) {
   const variantRows = await db
     .select()
     .from(variants)
-    .where(eq(variants.productId, p.id))
+    .where(and(eq(variants.productId, p.id), offered))
     .orderBy(asc(variants.position));
 
   /** On-hand per variant and location: the ledger summed, which is what "stock" means here. */

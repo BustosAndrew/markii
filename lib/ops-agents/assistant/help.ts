@@ -175,12 +175,14 @@ Each store's products go in that store's own language and currency, one listing 
     {
       id: "email",
       title: "Customer email",
-      summary: "Order emails, low stock emails, sending from your own domain, sending limits, abandoned carts.",
+      summary: "Order emails, low stock emails, sending from your own domain, customer replies, sending limits, abandoned carts.",
       body: `Order confirmations, shipping and refund notices, and digital deliveries are sent automatically.
 
 If a receipt or download email cannot be sent, Markii tries again for three days, and emails your billing address if it is still not sent after four hours.
 
 Until you verify a domain of your own, they go from your store's own address (accounts@${storeAddress}), under your store's name. Verifying your domain — publishing the DNS records shown in email settings — makes them come from you.
+
+When a customer replies to an order email, the reply goes to the address under Email for customer replies on the store's Websites page, and customers see that address. If it is empty, replies go to your organization's billing email, which customers can then see. Once you send from your own domain, they go to the reply address set for that domain, or to the address the email came from.
 
 New accounts have a daily sending limit while they build a track record: 100 a day during the free month, 1,000 a day for a paying account's first 30 days.
 
@@ -198,7 +200,7 @@ Abandoned-cart reminders are off by default and switched on per store — one re
       id: "products_and_catalog",
       title: "Products, variants, collections and importing",
       summary: "Adding products, variants and stock, collections, categories, and imports.",
-      body: `Products can have options and variants (size, colour), each with its own price, SKU and stock. Stock is tracked per location as a ledger, so every change has a reason and can be reversed. Once a product has variants, its stock is the variants' added together — change it in each variant's Adjust stock, not on the product. A variant set to keep selling at zero stays buyable and shows as "Available to order" in the store; automated collections with a stock rule, the catalog list and its In stock filter all use the same numbers the store shows.
+      body: `Products can have options and variants (size, colour), each with its own price, SKU and stock. Stock is tracked per location as a ledger, so every change has a reason and can be reversed. Once a product has variants, its stock is the variants' added together — change it in each variant's Adjust stock, not on the product. Every store has a stock location called Main, and stock goes there unless another is picked. Removing an option value takes its variants off sale; past orders keep them, and putting the value back brings back their price, SKU and stock. Adding a new option puts the existing variants at its first value. If every option is removed, the product is sold as one item again, at the lowest price its variants had and with their stock added together, so check both. A variant set to keep selling at zero stays buyable and shows as "Available to order" in the store; automated collections with a stock rule, the catalog list and its In stock filter all use the same numbers the store shows.
 
 Counting stock is a choice, made on the product with Keep count of stock. Untick it and the product never sells out and says nothing about stock; its variants, if it has any, never run out either. While it is counted, Show shoppers how many are left decides whether the store displays the number. With that off, shoppers see only when it is sold out, or how many are left if they ask for more than you have. In an automated collection's stock rule, a product that is not counted is treated as having plenty.
 

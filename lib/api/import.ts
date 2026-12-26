@@ -9,6 +9,8 @@ export type ImportedVariant = {
   priceCents: number;
   compareAtCents: number | null;
   sku: string | null;
+  /** Units on hand. Absent when the source published none. */
+  stock?: number;
   requiresShipping?: boolean;
   weightGrams?: number;
 };

@@ -1,12 +1,24 @@
-import { and, count, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, badRequest, conflict, notFound, slugify } from "../../api";
 import { availableKeys, keysPromised } from "../../commerce/licence-keys";
-import { categories, products, productOptions, sites, variants, type Category, type Product } from "../../db";
+import {
+  categories,
+  inventoryLedger,
+  products,
+  productOptions,
+  sites,
+  variants,
+  type Category,
+  type Product,
+  type Variant,
+} from "../../db";
 import { assertTiersOnSite, uniqueCategorySlug, uniqueProductSlug } from "../../queries";
 import { ownSites, siteScope } from "../../tenancy";
 import { categoryCreateSchema, categoryUpdateSchema, productCreateSchema, productUpdateSchema } from "../../validation";
 import { stockNeverCounted } from "../../commerce/live-stock";
+import { ensureLocation } from "../../commerce/locations";
+import { offered } from "../../commerce/offered";
 import { optionKey, planMatrix, type OptionSpec } from "../../commerce/variants";
 import { movedPathDiffs, redirectMovedPath } from "../../storefront/redirect-moves";
 import { patchInverse } from "../inverse";
@@ -40,14 +52,19 @@ const optionSchema = z.object({
   values: z.array(z.string().min(1).max(120)).min(1).max(100),
 });
 
+/** What a stock count can hold. */
+const MAX_OPENING_STOCK = 2_000_000_000;
+
 export const setProductOptions = defineAction({
   id: "catalog.setProductOptions",
   description:
     "Replace a product's option axes (e.g. Size, Color) and regenerate its variant matrix. " +
-    "Existing variants that still match a valid combination keep their price, SKU, and stock. " +
-    "Combinations that no longer exist are reported as orphaned and are NOT deleted. " +
-    "`initialValues` sets price, compare-at price, SKU, weight and whether it ships on variants this call creates; it " +
-    "never touches a variant that already existed.",
+    "Existing variants that still match a valid combination keep their price, SKU, and stock; adding an option " +
+    "puts them at its first value, and renaming one keeps them. Combinations that no longer exist are taken off " +
+    "sale and listed in `removed`: past orders keep them, and putting the option back brings them back as they " +
+    "were. With no options left the product is sold as itself again, at its variants' lowest price and with " +
+    "their stock added together. `initialValues` sets price, compare-at price, SKU, weight, whether it ships and " +
+    "opening stock on variants this call creates; it never touches a variant that already existed.",
   input: z.object({
     productId: z.number().int().positive(),
     options: z.array(optionSchema).max(3),
@@ -71,6 +88,8 @@ export const setProductOptions = defineAction({
           sku: z.string().max(120).nullish(),
           requiresShipping: z.boolean().nullish(),
           weightGrams: z.number().int().nonnegative().nullish(),
+          /** Units on hand to start with, at the store's default location. Left out: none. */
+          stock: z.number().int().nonnegative().max(MAX_OPENING_STOCK).nullish(),
         }),
       )
       .max(250)
@@ -101,12 +120,17 @@ export const setProductOptions = defineAction({
       values: o.values.map((v) => v.trim()),
     }));
 
+    const previous = await ctx.db.select().from(productOptions).where(eq(productOptions.productId, product.id));
+    // Locked in the order checkout locks them, so none is sold while it comes off sale.
     const existing = await ctx.db
       .select()
       .from(variants)
-      .where(eq(variants.productId, product.id));
+      .where(eq(variants.productId, product.id))
+      .orderBy(asc(variants.id))
+      .for("update");
 
-    const plan = planMatrix(specs, existing);
+    const plan = planMatrix(specs, existing, previous);
+    const locationId = specs.length > 0 ? await ensureLocation(ctx.db, product.siteId) : null;
 
     await ctx.db.delete(productOptions).where(eq(productOptions.productId, product.id));
     if (specs.length > 0) {
@@ -123,9 +147,23 @@ export const setProductOptions = defineAction({
     for (const k of plan.keep) {
       await ctx.db
         .update(variants)
-        .set({ title: k.title, position: k.position, updatedAt: new Date() })
+        .set({ title: k.title, optionValues: k.optionValues, position: k.position, archivedAt: null, updatedAt: new Date() })
         .where(eq(variants.id, k.id));
+      const was = existing.find((v) => v.id === k.id)!;
+      if (k.restored || optionKey(was.optionValues) !== optionKey(k.optionValues)) {
+        ctx.recordDiff({
+          entity: "variant",
+          entityId: String(k.id),
+          path: k.restored ? "restored" : "optionValues",
+          before: k.restored ? null : was.optionValues,
+          after: k.optionValues,
+        });
+      }
     }
+    const restored = plan.keep.filter((k) => k.restored);
+    const soldAsItself = !existing.some((v) => !v.archivedAt);
+    const stockCleared =
+      soldAsItself && restored.length > 0 ? await clearStaleStock(ctx, product, restored.map((k) => k.id)) : false;
 
     const price = input.defaultPriceMinor ?? product.priceCents;
     const initial = new Map((input.initialValues ?? []).map((v) => [optionKey(v.optionValues), v]));
@@ -166,16 +204,36 @@ export const setProductOptions = defineAction({
         after: c.optionValues,
       });
     }
-    for (const o of plan.orphaned) {
-      // Surfaced, never silently deleted: removing a variant cascades away its
-      // inventory ledger, which is not a side effect an option edit should have.
-      ctx.recordDiff({
-        entity: "variant",
-        entityId: String(o.id),
-        path: "orphaned",
-        before: o.optionValues,
-        after: null,
-      });
+
+    const opening = created.flatMap((c) => {
+      const stock = initial.get(optionKey(c.optionValues))?.stock ?? 0;
+      return stock > 0 ? [{ variantId: c.id, stock }] : [];
+    });
+    if (opening.length > 0 && locationId !== null) {
+      await ctx.db.insert(inventoryLedger).values(
+        opening.map((o) => ({
+          variantId: o.variantId,
+          locationId,
+          availableDelta: o.stock,
+          reason: "opening stock",
+          actorType: ctx.actor.type,
+          actorId: ctx.actor.id,
+        })),
+      );
+      for (const o of opening) {
+        ctx.recordDiff({ entity: "inventoryLevel", entityId: `${o.variantId}@${locationId}`, path: "available", before: 0, after: o.stock });
+      }
+    }
+
+    if (plan.removed.length > 0) {
+      await ctx.db
+        .update(variants)
+        .set({ archivedAt: new Date(), updatedAt: new Date() })
+        .where(inArray(variants.id, plan.removed.map((v) => v.id)));
+      for (const v of plan.removed) {
+        ctx.recordDiff({ entity: "variant", entityId: String(v.id), path: "removed", before: v.optionValues, after: null });
+      }
+      if (plan.keep.length + created.length === 0) await sellAsItself(ctx, product, plan.removed);
     }
 
     return {
@@ -183,10 +241,81 @@ export const setProductOptions = defineAction({
       created: created.length,
       withoutInitialValues,
       kept: plan.keep.length,
-      orphaned: plan.orphaned.map((o) => ({ id: o.id, title: o.title })),
+      /** Off sale from now on. Past orders keep them. */
+      removed: plan.removed.map((v) => ({ id: v.id, title: v.title })),
+      /** Back on sale, because the option they had was put back. */
+      restored: restored.map((k) => ({ id: k.id, title: k.title })),
+      /** Their old stock counts were out of date, so they are back at 0. */
+      stockCleared,
     };
   },
 });
+
+/** What variants have on hand, and how much of it open checkouts are buying. */
+async function onHand(ctx: ActionContext, variantIds: number[]): Promise<{ total: number; held: number }> {
+  const ids = sql.join(variantIds.map((id) => sql`${id}`), sql`, `);
+  const [row] = await ctx.db.execute<{ total: string; held: string }>(sql`
+    select
+      (select coalesce(sum(l.available_delta), 0) from inventory_ledger l where l.variant_id in (${ids})) as total,
+      (select coalesce(sum(r.quantity), 0) from inventory_reservations r
+        where r.variant_id in (${ids}) and r.status = 'held' and r.expires_at > now()) as held`);
+  return { total: Number(row.total), held: Number(row.held) };
+}
+
+/**
+ * The last option is gone, so the product's own fields are what it is sold by
+ * again, and they are whatever they were before it had variants. They take what
+ * the store was selling it with: the lowest price, which is the one it showed,
+ * and the stock added together, less what open checkouts are already buying.
+ */
+async function sellAsItself(ctx: ActionContext, product: Product, removed: Variant[]): Promise<void> {
+  const { total, held } = await onHand(ctx, removed.map((v) => v.id));
+  const weights = removed.flatMap((v) => (v.weightGrams === null ? [] : [v.weightGrams]));
+  const next = {
+    priceCents: Math.min(...removed.map((v) => v.priceMinor)),
+    stock: Math.max(0, total - held),
+    taxable: removed.some((v) => v.taxable),
+    requiresShipping: removed.some((v) => v.requiresShipping),
+    weightGrams: weights.length > 0 ? Math.max(...weights) : null,
+  };
+  for (const [path, after] of Object.entries(next)) {
+    const before = product[path as keyof typeof next];
+    if (before !== after) ctx.recordDiff({ entity: "product", entityId: String(product.id), path, before, after });
+  }
+  await ctx.db.update(products).set({ ...next, updatedAt: new Date() }).where(eq(products.id, product.id));
+}
+
+/**
+ * Variants brought back after the product was sold without options. Their stock
+ * went to the product then, so if it is no longer all there, some was sold and
+ * nobody can say of which: they start at 0, never at units already sold.
+ */
+async function clearStaleStock(ctx: ActionContext, product: Product, variantIds: number[]): Promise<boolean> {
+  const [now] = await ctx.db.select({ stock: products.stock }).from(products).where(eq(products.id, product.id)).for("no key update");
+  const { total } = await onHand(ctx, variantIds);
+  if (total <= now.stock) return false;
+  const levels = await ctx.db
+    .select({
+      variantId: inventoryLedger.variantId,
+      locationId: inventoryLedger.locationId,
+      available: sql<string>`sum(${inventoryLedger.availableDelta})`,
+    })
+    .from(inventoryLedger)
+    .where(inArray(inventoryLedger.variantId, variantIds))
+    .groupBy(inventoryLedger.variantId, inventoryLedger.locationId);
+  const stale = levels.filter((l) => Number(l.available) !== 0);
+  await ctx.db.insert(inventoryLedger).values(
+    stale.map((l) => ({
+      variantId: l.variantId,
+      locationId: l.locationId,
+      availableDelta: -Number(l.available),
+      reason: "cleared: sold without options since",
+      actorType: ctx.actor.type,
+      actorId: ctx.actor.id,
+    })),
+  );
+  return true;
+}
 
 export const updateVariant = defineAction({
   id: "catalog.updateVariant",
@@ -308,7 +437,7 @@ export const updateProduct = defineAction({
       (input.requiresShipping !== undefined && input.requiresShipping !== product.requiresShipping) ||
       (input.weightGrams !== undefined && input.weightGrams !== product.weightGrams);
     if (changesStock || changesTax || changesDelivery) {
-      const [hasVariant] = await ctx.db.select({ id: variants.id }).from(variants).where(eq(variants.productId, product.id)).limit(1);
+      const [hasVariant] = await ctx.db.select({ id: variants.id }).from(variants).where(and(eq(variants.productId, product.id), offered)).limit(1);
       if (hasVariant) {
         throw conflict(
           changesStock

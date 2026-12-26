@@ -1,0 +1,65 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { VariantMatrix } from "@/lib/api/commerce";
+import { VariantEditor } from "./variant-editor";
+
+const { invokeAction, apiGet } = vi.hoisted(() => ({ invokeAction: vi.fn(), apiGet: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// The service itself runs, so what reaches the server is what is checked.
+vi.mock("@/lib/api/actions", () => ({ invokeAction, dryRunAction: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({ apiGet, apiPost: vi.fn() }));
+
+const variant = (id: number, size: string) => ({
+  id, productId: 1, title: size, optionValues: { Size: size }, sku: null, barcode: null, priceMinor: 1000, compareAtMinor: null,
+  costMinor: null, weightGrams: null, requiresShipping: true, taxable: true, taxCode: null, imageId: null,
+  inventoryPolicy: "deny" as const, inventoryLevels: [], position: 0,
+});
+const matrix = (extra: Partial<VariantMatrix> = {}): VariantMatrix => ({
+  productId: 1, options: [{ name: "Size", position: 0, values: ["S", "M"] }], variants: [variant(1, "S"), variant(2, "M")], removed: [], ...extra,
+});
+const after = matrix({
+  options: [{ name: "Size", position: 0, values: ["S"] }], variants: [variant(1, "S")],
+  removed: [{ id: 2, title: "M", optionValues: { Size: "M" }, removedAt: "2026-12-26T00:00:00.000Z" }],
+});
+
+beforeEach(() => {
+  apiGet.mockImplementation(async (path: string) =>
+    path === "/api/locations" ? { items: [{ id: 4, siteId: 1, name: "Annex", isDefault: false }, { id: 9, siteId: 1, name: "Main", isDefault: true }] } : after,
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+const show = (m = matrix()) => render(<VariantEditor productId={1} siteId={1} currency="USD" matrix={m} canEdit />);
+
+it("adjusts stock at the main location unless another is picked, in the form the action accepts", async () => {
+  invokeAction.mockResolvedValue({ ok: true });
+  show();
+  fireEvent.change(await screen.findByLabelText("Stock adjustment for S"), { target: { value: "5" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Apply" })[0]);
+  await waitFor(() =>
+    expect(invokeAction).toHaveBeenCalledWith("inventory.adjust", { variantId: 1, locationId: 9, delta: 5, reason: "Adjusted in the dashboard" }, undefined),
+  );
+});
+
+it("says what came off sale, and lists it with how to sell it again", async () => {
+  invokeAction.mockResolvedValue({
+    ok: true, result: { productId: 1, created: 0, kept: 1, removed: [{ id: 2, title: "M" }], restored: [], stockCleared: false },
+  });
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Save options" }));
+  expect((await screen.findByRole("status")).textContent).toBe("Off sale: M.");
+  expect(screen.getByText("Off sale (1)")).toBeTruthy();
+  expect(screen.getByText("Size: M")).toBeTruthy();
+  expect(screen.queryByLabelText("Price for M")).toBeNull();
+});
+
+it("says when stock has to be entered again", async () => {
+  invokeAction.mockResolvedValue({
+    ok: true, result: { productId: 1, created: 0, kept: 2, removed: [], restored: [{ id: 1, title: "S" }, { id: 2, title: "M" }], stockCleared: true },
+  });
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Save options" }));
+  expect((await screen.findByRole("status")).textContent).toMatch(/Back on sale: S, M\..*back at 0/);
+});
