@@ -288,7 +288,9 @@ Refunds and other actions that move money ask for a fresh MFA code.
 
 Sales totals are shown per currency, after refunds. Old x402 orders are left out, because they were paid on a test network and no real money arrived. Membership renewals are not orders, so they are not in them either.
 
-Orders and customers can each be exported as a CSV from their pages, with the filters on screen, up to 10,000 at a time. The customer list can be exported by owners and administrators only and asks for a fresh MFA code. It has no private notes or addresses, and no guest buyers unless they bought a membership: their emails are in the orders export.`,
+Orders and customers can each be exported as a CSV from their pages, with the filters on screen, up to 10,000 at a time. The customer list can be exported by owners and administrators only and asks for a fresh MFA code. It has no private notes or addresses, and no guest buyers unless they bought a membership: their emails are in the orders export.
+
+To erase someone who asks for it, open them under Customers and choose Delete customer. For a guest, open one of their orders and choose Erase this customer's details. Both remove their email, name, phone and address from your store: their record, past orders, carts, checkouts, downloads and the email log. Memberships end, and recurring ones are cancelled. It cannot be undone. The orders stay with their items, amounts, dates, country and state, and can still be refunded, but the customer gets no email about it. Tick the box to keep the details on past orders if your country requires them on sales records. The details have to stay on the orders while something is still to be sent, licence keys are owed or a dispute is open. Not removed: what you typed in notes yourself, apart from their email address; contact form messages, which you delete on the form's own page; their sign-in, which other stores may use; and what your Stripe account holds.`,
       links: [
         { label: "Orders", href: "/dashboard/orders" },
         { label: "Customers", href: "/dashboard/customers" },

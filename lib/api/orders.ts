@@ -260,6 +260,11 @@ export type OrderDetail = Order & {
   /** Null for guest and agent-placed orders — `email` still carries the buyer. */
   customer: { id: number; email: string; name: string | null } | null;
   /**
+   * The buyer's details were erased (D100): `email` is null and `shippingAddress`
+   * keeps only the country and state.
+   */
+  customerErased: boolean;
+  /**
    * Where it goes (D88). Null when the shopper gave none. A download's order can
    * have one too, given to work out the tax.
    */

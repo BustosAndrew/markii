@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FetchError } from "@/components/dashboard/fetch-error";
+import { EraseOrderCustomer } from "@/components/dashboard/erase-customer";
 import { OrderActions } from "@/components/dashboard/order-actions";
 import { OrderDownloads } from "@/components/dashboard/order-downloads";
 import { OrderLicenceKeys } from "@/components/dashboard/order-licence-keys";
@@ -536,6 +537,8 @@ export default async function OrderDetailPage({
                     </div>
                   ) : null}
                 </div>
+              ) : o.customerErased ? (
+                <p className="text-sm text-muted">This customer&rsquo;s details were erased.</p>
               ) : (
                 /*
                   An agent-placed order carries no buyer identity. Naming the
@@ -545,6 +548,11 @@ export default async function OrderDetailPage({
                   No buyer identity — this order was placed by an agent.
                 </div>
               )}
+              {canEdit && (buyer || o.shippingAddress?.line1) ? (
+                <div className="mt-4">
+                  <EraseOrderCustomer order={{ id: o.id, email: buyer }} />
+                </div>
+              ) : null}
             </Card>
           </Section>
 

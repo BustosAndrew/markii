@@ -536,8 +536,8 @@ export const orders = pgTable(
     /**
      * Where confirmations and refund notices go. Copied from the checkout
      * session rather than read through `customerId`, because guests have no
-     * customer record and a deleted customer must not silently orphan the
-     * merchant's ability to contact a buyer about their own order.
+     * customer record. Null for an agent's order, and once the buyer is erased
+     * (`lib/commerce/erase-customer.ts`), which is refused while it is needed.
      */
     email: text("email"),
     /**

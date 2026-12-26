@@ -1,8 +1,8 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, conflict, notFound } from "../../api";
-import { endRenewals } from "../../commerce/membership-renewals";
-import { customerAddresses, customers, sites } from "../../db";
+import { eraseCustomerDetails } from "../../commerce/erase-customer";
+import { customerAddresses, customers, orders, sites } from "../../db";
 import { ownSites, siteScope } from "../../tenancy";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
@@ -15,6 +15,9 @@ import type { ActionContext } from "../types";
  * is explicit and timestamped. `redactInput` keeps names, emails, and phone
  * numbers out of the audit table, which is long-lived and widely readable.
  */
+
+/** Some countries require the buyer's name and address on sales records for years. Knowing that is the merchant's part. */
+const keepOrderDetails = z.boolean().default(false);
 
 async function ownedCustomer(ctx: ActionContext, id: number) {
   if (!ctx.actor.orgId) throw notFound("Customer");
@@ -244,28 +247,79 @@ export const addCustomerAddress = defineAction({
 export const deleteCustomer = defineAction({
   id: "customers.delete",
   description:
-    "Erase a customer record and their addresses — the deletion half of the §18.3 PII duty. " +
-    "Their orders are kept with the customer link nulled: erasing a person must not destroy the " +
-    "merchant's financial and tax records. Recurring memberships are cancelled at Stripe first.",
-  input: z.object({ customerId: z.number().int().positive() }),
+    "Erase a customer: their record, addresses and memberships, and their email, name, phone and address " +
+    "wherever else this store has them (past orders and their timelines, the email log, carts, checkouts, downloads). " +
+    "The orders stay, with their money, items, country and state. keepOrderDetails leaves the details on past orders. " +
+    "Refused while an order still has items to send, owes licence keys or has an open dispute, unless keepOrderDetails " +
+    "is set. Recurring memberships are cancelled at Stripe first.",
+  input: z.object({ customerId: z.number().int().positive(), keepOrderDetails }),
   permission: "commerce.write",
   /** Irreversible and privacy-affecting: a human should see it before it runs. */
   riskTier: "high",
   undoable: false,
   async run(input, ctx) {
     const customer = await ownedCustomer(ctx, input.customerId);
-    /** Before the delete: memberships cascade, and the subscription ids with them. */
-    const { renewalsEnded } = await endRenewals(ctx.actor.orgId!, { customerId: customer.id }, ctx);
-    // `orders.customerId` is ON DELETE SET NULL, so order history survives.
-    await ctx.db.delete(customers).where(eq(customers.id, customer.id));
+    const done = await eraseCustomerDetails(
+      ctx,
+      { orgId: ctx.actor.orgId!, siteId: customer.siteId, customerId: customer.id, email: customer.email },
+      input.keepOrderDetails,
+    );
+    return { deleted: true, id: customer.id, renewalsEnded: done.renewalsEnded, orders: done.orders, orderDetails: done.orderDetails };
+  },
+});
 
-    ctx.recordDiff({
-      entity: "customer",
-      entityId: String(customer.id),
-      path: "erased",
-      before: true,
-      after: null,
-    });
-    return { deleted: true, id: customer.id, renewalsEnded };
+/** Most guests have no customer record, so the order is the only way to name them (D100). */
+export const eraseCustomerByOrder = defineAction({
+  id: "customers.eraseByOrder",
+  description:
+    "Erase the person who placed an order, for a guest with no customer record: everything customers.delete removes, " +
+    "for every order and basket under the same email address at that store, and their customer record if they have one. " +
+    "Same keepOrderDetails and the same refusals.",
+  input: z.object({ orderId: z.number().int().positive(), keepOrderDetails }),
+  permission: "commerce.write",
+  riskTier: "high",
+  undoable: false,
+  async run(input, ctx) {
+    if (!ctx.actor.orgId) throw notFound("Order");
+    const [order] = await ctx.db
+      .select({ siteId: orders.siteId, customerId: orders.customerId, email: orders.email, address: orders.shippingAddress })
+      .from(orders)
+      .where(and(eq(orders.id, input.orderId), siteScope(ctx.actor.orgId, orders.siteId)))
+      .limit(1);
+    if (!order || order.siteId === null) throw notFound("Order");
+    if (order.customerId === null && !order.email && !order.address?.line1) {
+      throw conflict("This order has no customer details on it");
+    }
+
+    /**
+     * Whoever was signed in, or whoever has the guest's address. A signed-in
+     * customer who typed somebody else's address does not take that person's
+     * record with them.
+     */
+    const email = order.email?.trim().toLowerCase();
+    const [customer] =
+      order.customerId !== null || email
+        ? await ctx.db
+            .select({ id: customers.id, email: customers.email })
+            .from(customers)
+            .where(
+              and(
+                eq(customers.siteId, order.siteId),
+                order.customerId !== null ? eq(customers.id, order.customerId) : eq(sql`lower(${customers.email})`, email!),
+              ),
+            )
+            .limit(1)
+        : [];
+    return eraseCustomerDetails(
+      ctx,
+      {
+        orgId: ctx.actor.orgId,
+        siteId: order.siteId,
+        customerId: customer?.id ?? null,
+        email: customer?.email ?? email ?? null,
+        orderId: input.orderId,
+      },
+      input.keepOrderDetails,
+    );
   },
 });

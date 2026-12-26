@@ -367,14 +367,37 @@ export function updateCustomer(
   return invokeAction<Customer>("customers.update", body, init);
 }
 
-type CustomerDeletion = { deleted: true; id: number; renewalsEnded: number };
+/** What erasing somebody took with it, or would (D100). */
+export type CustomerErasure = {
+  /** Null for a guest with no customer record. */
+  customerId: number | null;
+  /** Stripe subscriptions cancelled first. */
+  renewalsEnded: number;
+  /** Their past orders at this store. */
+  orders: number;
+  orderDetails: "removed" | "kept";
+};
+type CustomerDeletion = Omit<CustomerErasure, "customerId"> & { deleted: true; id: number };
 
-export function previewCustomerDeletion(customerId: number) {
-  return dryRunAction<CustomerDeletion>("customers.delete", { customerId });
+/**
+ * `409` with `details.reason`: `details_still_needed` while an order has items to send, is owed licence keys or has
+ * an open dispute (`keepOrderDetails: true` goes through), `checking_out`, or `renewal_not_stopped`.
+ */
+export function previewCustomerDeletion(customerId: number, keepOrderDetails = false) {
+  return dryRunAction<CustomerDeletion>("customers.delete", { customerId, keepOrderDetails });
 }
 
-export function deleteCustomer(customerId: number) {
-  return invokeAction<CustomerDeletion>("customers.delete", { customerId });
+export function deleteCustomer(customerId: number, keepOrderDetails = false) {
+  return invokeAction<CustomerDeletion>("customers.delete", { customerId, keepOrderDetails });
+}
+
+/** The same for whoever placed an order, which is the only way to name most guests. */
+export function previewCustomerErasure(orderId: number, keepOrderDetails = false) {
+  return dryRunAction<CustomerErasure>("customers.eraseByOrder", { orderId, keepOrderDetails });
+}
+
+export function eraseCustomerByOrder(orderId: number, keepOrderDetails = false) {
+  return invokeAction<CustomerErasure>("customers.eraseByOrder", { orderId, keepOrderDetails });
 }
 
 export function createDiscount(

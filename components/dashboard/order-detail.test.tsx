@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrderDetail } from "@/lib/api/orders";
 
@@ -6,7 +6,7 @@ const server = vi.hoisted(() => ({
   getOrder: vi.fn(),
   getMe: vi.fn(),
 }));
-const api = vi.hoisted(() => ({ invokeAction: vi.fn() }));
+const api = vi.hoisted(() => ({ invokeAction: vi.fn(), dryRunAction: vi.fn() }));
 vi.mock("@/lib/api/server", () => server);
 vi.mock("@/lib/api/actions", async (real) => ({ ...(await real<object>()), ...api }));
 vi.mock("next/navigation", () => ({
@@ -30,6 +30,7 @@ function sampleOrder(over: Partial<OrderDetail> = {}): OrderDetail {
     site: { id: 1, name: "Atelier", slug: "atelier" },
     customerId: 7,
     customer: { id: 7, email: "buyer@example.com", name: "Ada" },
+    customerErased: false,
     email: "buyer@example.com",
     status: "success",
     financialStatus: "paid",
@@ -192,6 +193,44 @@ describe("OrderDetailPage", () => {
     for (const text of ["Ada Lovelace", "Flat 2", "Denver, CO 80202", "United States", "Express"]) {
       expect(document.body.textContent).toContain(text);
     }
+  });
+
+  describe("erasing the buyer (D100)", () => {
+    const open = async (over: Partial<OrderDetail>, role = "owner") => {
+      server.getOrder.mockResolvedValue(sampleOrder({ customerId: null, customer: null, email: "guest@example.com", ...over }));
+      server.getMe.mockResolvedValue({ role, standing: { state: "active" } });
+      render(await OrderDetailPage({ params: Promise.resolve({ id: "42" }) }));
+    };
+    const button = () => screen.queryByRole("button", { name: /Erase this customer/ });
+
+    it("previews a guest, then erases them from their order", async () => {
+      const result = { customerId: null, renewalsEnded: 0, orders: 3, orderDetails: "removed" };
+      api.dryRunAction.mockResolvedValue({ ok: true, dryRun: true, result });
+      api.invokeAction.mockResolvedValue({ ok: true, dryRun: false, result });
+      await open({});
+      fireEvent.click(button()!);
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(dialog.getByText(/removes guest@example.com from this store/)).toBeTruthy();
+      expect(dialog.getByText(/come off 3 past orders/)).toBeTruthy();
+      expect(api.invokeAction).not.toHaveBeenCalled();
+      fireEvent.click(dialog.getByRole("button", { name: /Erase this customer/ }));
+      await waitFor(() =>
+        expect(api.invokeAction).toHaveBeenCalledWith("customers.eraseByOrder", { orderId: 42, keepOrderDetails: false }),
+      );
+    });
+
+    it("says they were erased, not that an agent bought it, and has nothing left to erase", async () => {
+      await open({ email: null, customerErased: true, shippingAddress: { line1: "", city: "", province: "CO", country: "US" } });
+      expect(screen.getByText(/details were erased/)).toBeTruthy();
+      expect(screen.queryByText(/placed by an agent/)).toBeNull();
+      expect(screen.getByText("United States")).toBeTruthy();
+      expect(button()).toBeNull();
+    });
+
+    it("is not offered to a viewer", async () => {
+      await open({}, "viewer");
+      expect(button()).toBeNull();
+    });
   });
 
   describe("licence keys (D97)", () => {

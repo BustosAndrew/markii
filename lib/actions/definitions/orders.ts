@@ -1337,6 +1337,9 @@ export const resendOrderConfirmation = defineAction({
   permission: "commerce.write",
   riskTier: "low",
   undoable: false,
+  /** The address is on the order's timeline, where erasing the customer removes it (D100). */
+  redactInput: ({ orderId }) => ({ orderId }),
+  redactResult: (result) => ({ ...(result as object), to: undefined }),
   async run(input, ctx) {
     const order = await ownedOrder(ctx, input.orderId);
     const to = input.to ?? order.email;

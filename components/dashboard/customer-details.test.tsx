@@ -6,6 +6,8 @@ const api = vi.hoisted(() => ({
   updateCustomer: vi.fn(),
   previewCustomerDeletion: vi.fn(),
   deleteCustomer: vi.fn(),
+  previewCustomerErasure: vi.fn(),
+  eraseCustomerByOrder: vi.fn(),
 }));
 const { updateCustomer } = api;
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
@@ -26,7 +28,8 @@ vi.mock("@/lib/api/server", () => ({
 }));
 
 import CustomerDetailPage from "@/app/(platform)/(dashboard)/dashboard/customers/[id]/page";
-import { CustomerDetails, DeleteCustomer } from "./customer-details";
+import { CustomerDetails } from "./customer-details";
+import { DeleteCustomer } from "./erase-customer";
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -35,7 +38,7 @@ beforeEach(() => {
   api.previewCustomerDeletion.mockResolvedValue({
     ok: true,
     dryRun: true,
-    result: { id: 4, deleted: true, renewalsEnded: 3 },
+    result: { id: 4, deleted: true, renewalsEnded: 3, orders: 2, orderDetails: "removed" },
   });
 });
 
@@ -92,21 +95,60 @@ describe("customer details", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("checks renewals first and only navigates after a confirmed deletion", async () => {
-    api.deleteCustomer.mockResolvedValue({
-      ok: true,
-      dryRun: false,
-      result: { id: 4, deleted: true },
-    });
+  const openDialog = async () => {
     render(<DeleteCustomer customer={customer} />);
     fireEvent.click(screen.getByRole("button", { name: "Delete customer" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText(/cancel immediately: 3/)).toBeTruthy();
-    expect(api.previewCustomerDeletion).toHaveBeenCalledWith(4);
+    return within(await screen.findByRole("dialog"));
+  };
+
+  it("says what goes first and only navigates after a confirmed deletion", async () => {
+    api.deleteCustomer.mockResolvedValue({ ok: true, dryRun: false, result: { id: 4, deleted: true } });
+    const dialog = await openDialog();
+    expect(dialog.getByText(/3 membership subscriptions will be cancelled/)).toBeTruthy();
+    expect(dialog.getByText(/also come off 2 past orders/)).toBeTruthy();
+    expect(api.previewCustomerDeletion).toHaveBeenCalledWith(4, false);
     expect(api.deleteCustomer).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole("button", { name: "Delete customer" }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/dashboard/customers"));
-    expect(api.deleteCustomer).toHaveBeenCalledWith(4);
+    expect(api.deleteCustomer).toHaveBeenCalledWith(4, false);
+  });
+
+  it("keeps the details on past orders when the box is ticked, and says so", async () => {
+    api.deleteCustomer.mockResolvedValue({ ok: true, dryRun: false, result: { id: 4, deleted: true } });
+    const dialog = await openDialog();
+    fireEvent.click(dialog.getByRole("checkbox"));
+    expect(dialog.getByText(/2 past orders keep the customer/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Delete customer" }));
+    await waitFor(() => expect(api.deleteCustomer).toHaveBeenCalledWith(4, true));
+  });
+
+  /** The rest can go today; the orders say why they cannot, and nothing offers to remove them. */
+  it("offers only to keep them while an order still needs them", async () => {
+    api.previewCustomerDeletion.mockRejectedValueOnce(
+      new ApiClientError(
+        409,
+        "CONFLICT",
+        "The details on this customer's orders are still needed, so nothing was removed. Order #9 still has items to send.",
+        { reason: "details_still_needed" },
+      ),
+    );
+    api.deleteCustomer.mockResolvedValue({ ok: true, dryRun: false, result: { id: 4, deleted: true } });
+    const dialog = await openDialog();
+    expect(api.previewCustomerDeletion).toHaveBeenLastCalledWith(4, true);
+    expect(dialog.getByText(/still needed\. Order #9 still has items to send\. To remove those too/)).toBeTruthy();
+    expect(dialog.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Delete customer" }));
+    await waitFor(() => expect(api.deleteCustomer).toHaveBeenCalledWith(4, true));
+  });
+
+  it("shows any other refusal and opens nothing", async () => {
+    api.previewCustomerDeletion.mockRejectedValue(
+      new ApiClientError(409, "CONFLICT", "This customer is checking out right now.", { reason: "checking_out" }),
+    );
+    render(<DeleteCustomer customer={customer} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete customer" }));
+    expect(await screen.findByText(/checking out right now/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("reports partial Stripe cancellation and keeps the customer on screen", async () => {

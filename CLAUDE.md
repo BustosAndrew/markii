@@ -462,6 +462,10 @@ are not `cancelled`, so only `orders.fulfill` and `orders.cancelShipment` move i
 guests count. **Whatever learns who is buying at checkout goes through `identifyShopper`**, which refuses if the total goes up because of it.
 Of one person's checkouts open on a discount with no uses to spare, only the newest can be paid (`lib/commerce/discount-holds.ts`).
 
+**A shopper is erased only through `eraseCustomerDetails`** (D100, 2026-12-26, `lib/commerce/erase-customer.ts`), for `customers.delete` and, for a
+guest, `customers.eraseByOrder`. **A new column, message or log that holds a shopper's email, name, address or IP is cleared there too.** The sale
+stays, country and state included, and so do the "never email" lists. Refused while an order still needs the details, unless they are kept.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

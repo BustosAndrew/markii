@@ -153,6 +153,7 @@ export const GET = orgHandler(
             name: [customer.firstName, customer.lastName].filter(Boolean).join(" ") || null,
           }
         : null,
+      customerErased: order.email === null && timeline.some((e) => e.data.customerErased === true),
       shippingAddress: order.shippingAddress,
       shippingMethod: order.shippingMethod,
       lines: lines.map((l) => ({

@@ -547,6 +547,15 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — erasing a customer covers their orders, and guests (D100, §18.3) — screens built
+
+- **Delete customer** now also takes their details off past orders. Its dialog says how many, and has a box to keep them.
+  The order page has **Erase this customer's details** for guests. Both are `components/dashboard/erase-customer.tsx`.
+- `deleteCustomer(id, keepOrderDetails)` and `eraseCustomerByOrder(orderId, keepOrderDetails)` in `lib/api/commerce.ts`, each with
+  a preview. On `409` with `details.reason: "details_still_needed"`, preview again with `true`: the rest can still go.
+- **`OrderDetail.customerErased`**: `email` is null, and `shippingAddress` has only a country and state (`line1` is `""`). Say the
+  details were erased. A null email alone still means an agent bought it.
+
 ### 🟢 New 2026-12-26 — once per customer covers guests (D99, §18.5) — screens built
 
 - The discount form has **Uses per customer**. It had no control before, so only the API and agents could set

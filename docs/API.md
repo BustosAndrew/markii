@@ -2676,9 +2676,19 @@ are merchandising.** Do not merge them; do document the distinction in the UI.
 > Customer actions carry `redactInput`, so emails, names, and phone numbers never reach the
 > long-lived audit table; diffs record which field changed, not to what.
 >
-> **Erasure keeps the financial record.** `customers.delete` is `high` risk (irreversible,
-> privacy-affecting). It removes the customer and their addresses; orders survive with
-> `customerId` nulled, because erasing a person must not destroy the merchant's tax records.
+> **Erasure keeps the sale, not the person** (D100, 2026-12-26; `lib/commerce/erase-customer.ts`). `customers.delete`
+> `{ customerId, keepOrderDetails? }` and `customers.eraseByOrder` `{ orderId, keepOrderDetails? }` (for a guest, who has no
+> customer record) are both `high` and not undoable. They match one store, by account or by email address in any case, and remove:
+> the record, addresses and memberships (recurring ones are cancelled at Stripe first); email and address on carts and checkouts;
+> the email, IP address and device on downloads; the address in the email log; and, unless `keepOrderDetails`, everything on past
+> orders and their timelines but the items, money, dates, payment reference, country and state. An address in the audit log's
+> `orders.*` rows goes too. `email_suppressions` and `form_blocklist` stay. Not reached: notes a merchant typed (only the email
+> address comes out of those), form messages (`forms.deleteSubmission`), the shopper's sign-in, which other stores may share, and Stripe.
+>
+> They answer `{ renewalsEnded, orders, orderDetails: "removed" | "kept" }`, with `customerId` (null for a guest without a record)
+> or, for `customers.delete`, `deleted` and `id`. **`409`**, with nothing removed, and `details.reason`:
+> `details_still_needed` (an order has items to send, is owed licence keys or has an open dispute; `waiting[]` names up to five;
+> `keepOrderDetails: true` goes through), `checking_out`, or `renewal_not_stopped`. `GET /api/orders/:id` has `customerErased`.
 >
 > `ordersCount` / `totalSpentMinor` are derived from **successful** orders only, never stored — a
 > denormalised total drifts after the first refund.
