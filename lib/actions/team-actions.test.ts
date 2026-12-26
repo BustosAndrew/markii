@@ -8,7 +8,7 @@ import { getAction } from "./registry";
  * must never wait for one, or for an unpaid bill (D64).
  */
 describe("who may act in an organization", () => {
-  it.each(["team.invite", "team.updateMember", "tokens.create"])("%s is held for a person who just proved it is them", (id) => {
+  it.each(["team.invite", "team.updateMember", "tokens.create", "org.transferOwnership"])("%s is held for a person who just proved it is them", (id) => {
     expect(getAction(id)).toMatchObject({ riskTier: "high", requiresStepUp: true });
   });
 

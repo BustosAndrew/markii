@@ -4,6 +4,7 @@ import { checkoutSessions, db, type Cart, type Site } from "../db";
 import { getIntegration } from "../integrations";
 import { accountForPayment } from "../payments/accounts";
 import { cancelPaymentIntent } from "../payments/stripe-charges";
+import { REPLACED } from "./payable-checkouts";
 import { releaseForSession } from "./reservations";
 
 /**
@@ -31,9 +32,6 @@ export type ReplacedCheckouts = {
   /** Those among them that must not become an order now: card ones, cancelled, and free ones. */
   closed: string[];
 };
-
-/** Marks a checkout whose payment was cancelled for a newer one. */
-export const REPLACED = "replaced by a newer checkout";
 
 /** Settles the money side. Call before a new payment is opened; throws when one may still land. */
 export async function callOffEarlierCheckouts(site: Site, cart: Cart): Promise<ReplacedCheckouts> {

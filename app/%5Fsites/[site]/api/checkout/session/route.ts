@@ -194,7 +194,7 @@ export const POST = handler(async (req, { params }) => {
    * does not cost the shopper the one they have.
    */
   const replaced = await callOffEarlierCheckouts(site, cart);
-  /** And so has a limited discount: this person's older checkouts with it, in any cart, make way (D99). */
+  /** And so has a limited discount: this person's older checkouts with it, in any cart, make way (D99, D109). */
   const discountIds = priced.discounts.map((d) => d.discountId);
   const freed = await callOffOtherUses(site, cart, discountIds);
 
@@ -301,7 +301,7 @@ export const POST = handler(async (req, { params }) => {
     });
     /** Every row this changes is locked in one order, sessions then discounts then stock, as a free order does. */
     await lockReplaced(tx, [...replaced.closed, ...freed.closed]);
-    await assertDiscountsFree(tx, cart, discountIds, freed.settled);
+    await assertDiscountsFree(tx, cart, discountIds, freed);
     await releaseReplaced(tx, replaced);
     await releaseReplaced(tx, freed);
     await reserveForSession(tx, { id: sessionId, cartId: cart.id, expiresAt }, lines);

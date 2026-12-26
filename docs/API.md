@@ -1817,7 +1817,7 @@ delivered when no mail service is wired.
 > open while a bill is unpaid, refused during a suspension. Changing `billingEmail` also updates the Stripe customer, and answers `502` with
 > nothing saved if Stripe does not respond. `planId` is not settable through `PATCH /api/org` —
 > plans change through billing (§17), not by editing the profile. `owner` is not an assignable role:
-> there is one owner, recorded on `organizations.ownerId`, changed only by explicit transfer, and
+> there is one owner, recorded on `organizations.ownerId`, changed only by `org.transferOwnership` (below), and
 > neither the owner's staff row nor your own may be edited through the staff routes.
 >
 > ✅ **Invitations work end to end (2026-12-25, D64).** Until then an invitation was a row nothing ever
@@ -1842,6 +1842,12 @@ delivered when no mail service is wired.
 > it is stale, and **an API token is refused with `HUMAN_APPROVAL_REQUIRED`** and may only propose.
 > **Removing** it needs neither, and works while the account is held or suspended. The REST routes
 > below delegate to them.
+>
+> ✅ **The owner can hand the account on** (2026-12-26, D107): `POST /api/actions/org.transferOwnership` with
+> `{ memberId }`, an active member. At once they hold `owner` and every store, and the caller becomes an
+> `administrator`. Only the current owner, signed in, with a fresh second factor: `403` for anyone else whatever their
+> role. `409` when the member has not joined, is disabled or already is the owner. Returns `{ owner, previousOwner }`.
+> The billing email, plan and payment accounts do not change. Both people and the billing address are emailed.
 >
 > ✅ `sites.orgId` and `integrations.orgId` are now **`NOT NULL`** (migration `0005`, with a guard
 > that names any orphans rather than failing on a bare constraint violation).
@@ -2573,6 +2579,8 @@ out. Extends §4's Product.
 > return, the restored variants start at 0 and `stockCleared` is true.
 >
 > **Every store has a default location, "Main"** (D104), made with the store; there is one default per store.
+> **A sale takes its units from the default if it has them all, else from another that does, else from several** (D108,
+> `takeFrom`). `order_lines.locationId` is the one that gave the most, and is where a refund puts them back.
 > `initialValues[].stock` is opening stock there, for variants the call creates.
 >
 > Levels are always summed from the ledger, never stored. Still planned: `PATCH`/`DELETE
@@ -3001,8 +3009,8 @@ the cart is priced. Until then only hand-picked collections worked, and a code f
 product in that collection?" through `membersAmong` (`lib/commerce/collection-queries.ts`), never `collection_products`.
 
 **A rejected code says why.** `not_found`, `disabled`, `not_started`, `expired`, `below_minimum`
-(with the minimum *and* the current subtotal), `usage_limit_reached`, `customer_limit_reached`,
-`not_eligible`, `no_matching_items`, `does_not_combine`, `not_on_renewing`, `renewing_not_free`. "Invalid code" for all twelve would leave a
+(with the minimum *and* the current subtotal), `usage_limit_reached`, `usage_limit_held`, `customer_limit_reached`,
+`not_eligible`, `no_matching_items`, `does_not_combine`, `not_on_renewing`, `renewing_not_free`. "Invalid code" for all thirteen would leave a
 shopper who is £2 short of a threshold with no idea they are £2 short.
 
 **`usageLimitPerCustomer` covers guests** (D99): a person is their account or their email address, whichever they used at the
@@ -3030,9 +3038,13 @@ shipping rate rather than removing it, so the merchant's record still shows whic
 **Redemptions are recorded at order completion**, from the discounts frozen on the checkout session
 — not re-evaluated, since a code that hit its limit in between would silently raise a price the
 shopper already agreed to. The unique key on `(discountId, orderId)` makes a retried completion
-unable to burn a code twice. **Known limit:** two *different* checkouts racing for a
-last-remaining use can both complete, exceeding `usageLimit` by one; refusing after payment is worse
-on the x402 rail, where the shopper has already settled on-chain.
+unable to burn a code twice.
+
+**`usageLimit` counts open checkouts** (2026-12-26, D109), because each can still be paid. While other shoppers' checkouts
+hold the last uses, a code is rejected with `usage_limit_held`, which clears by itself, and an automatic discount is left
+out of the price. Opening a checkout answers `409` if the last use went in between. A checkout that ran out holds nothing,
+but its card payment could still be made, so it is cancelled at Stripe before its use is given to someone else
+(`lib/commerce/discount-holds.ts`). A discount nobody typed never refuses a checkout.
 
 **Frontend:** `/dashboard/discounts` (2026-08-03) — list with status and store filters, derived
 redemption counts, and a **Fully redeemed** badge, since an exhausted code still reads as active by

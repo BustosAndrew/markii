@@ -1,4 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { callOffOtherUses } from "@/lib/commerce/discount-holds";
+import { carts, db, sites } from "@/lib/db";
 import { Cleanup, Client, createTestStore, sql, trackCart, trackOrderCascade } from "./helpers";
 
 /**
@@ -33,9 +36,9 @@ describe.skipIf(!STRIPE_ON)("several checkouts on one limited discount", () => {
   const statusOf = async (intent: string) => (await stripe(`/payment_intents/${intent}`)).status as string;
   const pay = (intent: string) => stripe(`/payment_intents/${intent}/confirm`, { payment_method: "pm_card_visa", return_url: "https://markii.shop" });
 
-  async function discount(code: string, each: number) {
-    const [d] = await sql`insert into discounts (site_id, code, title, type, percentage_bps, usage_limit_per_customer, renewing_memberships)
-      values (${siteId}, ${code}, ${code}, 'percentage', 1000, ${each}, 'first') returning id`;
+  async function discount(code: string, each: number | null, total: number | null = null) {
+    const [d] = await sql`insert into discounts (site_id, code, title, type, percentage_bps, usage_limit_per_customer, usage_limit, renewing_memberships)
+      values (${siteId}, ${code}, ${code}, 'percentage', 1000, ${each}, ${total}, 'first') returning id`;
     cleanup.discountIds.push(d.id);
     return code;
   }
@@ -59,7 +62,7 @@ describe.skipIf(!STRIPE_ON)("several checkouts on one limited discount", () => {
       if (r.json.orderId) await trackOrderCascade(cleanup, r.json.orderId);
       return r;
     };
-    return { open, complete, subscribe: () => shopper.post(`/_sites/${slug}/api/checkout/subscription`, { cartToken: token }) };
+    return { token, open, complete, subscribe: () => shopper.post(`/_sites/${slug}/api/checkout/subscription`, { cartToken: token }) };
   }
 
   beforeAll(async () => {
@@ -163,5 +166,70 @@ describe.skipIf(!STRIPE_ON)("several checkouts on one limited discount", () => {
     expect(await statusOf(a.intent)).toBe("canceled");
     // Pressing it again carries on with the same one, and does not end it.
     expect((await joining.subscribe()).json.subscriptionId).toBe(rejoin.json.subscriptionId);
+  });
+
+  /** A total limit, whoever is buying (D109). */
+  const runOut = (id: string) => sql`update checkout_sessions set status = 'expired', expires_at = now() - interval '1 hour' where id = ${id}`;
+
+  it("gives the last use to the next shopper once an abandoned payment is called off", async () => {
+    const code = await discount("LASTONE", null, 1);
+    const carts = [await basket(code), await basket(code)];
+    const a = await carts[0].open("total-1@example.com");
+    expect(a.json.discountMinor).toBe(200);
+    await runOut(a.id);
+    const b = await carts[1].open("total-2@example.com");
+    expect(b.json, JSON.stringify(b.json)).toMatchObject({ discountMinor: 200 });
+    expect(await statusOf(a.intent)).toBe("canceled");
+  });
+
+  it("does not give it out while one that ran out has been paid after all", async () => {
+    const code = await discount("PAIDLATE", null, 1);
+    const [first, second] = [await basket(code), await basket(code)];
+    const a = await first.open("total-3@example.com");
+    await runOut(a.id);
+    expect((await pay(a.intent)).status).toBe("succeeded");
+    const b = await second.open("total-4@example.com");
+    expect(b.status).toBe(409);
+    expect(b.json.error.message).toMatch(/last uses of this discount/);
+    expect((await first.complete(a)).status).toBe(200);
+    expect((await second.open("total-4@example.com")).json).toMatchObject({ discountMinor: 0 });
+  });
+
+  it("moves with one shopper from one device to another", async () => {
+    const code = await discount("MYLAST", null, 1);
+    const [phone, laptop] = [await basket(code), await basket(code)];
+    const a = await phone.open("total-5@example.com");
+    const b = await laptop.open("total-5@example.com");
+    expect(b.json, JSON.stringify(b.json)).toMatchObject({ discountMinor: 200 });
+    expect(await statusOf(a.intent)).toBe("canceled");
+  });
+
+  it("holds one for a membership waiting for its first payment, for as long as a checkout", async () => {
+    const email = `holds-total-${Date.now()}@markii.shop`;
+    const onStripe = await stripe("/customers", { email });
+    stripeCustomers.push(onStripe.id);
+    const [member] = await sql`insert into customers (site_id, email, stripe_customer_id) values (${siteId}, ${email}, ${onStripe.id}) returning id`;
+    const code = await discount("CLUBLAST", null, 1);
+    const sub = await (await basket(code, { productId: club, customerId: member.id })).subscribe();
+    expect(sub.status, JSON.stringify(sub.json)).toBe(201);
+    const statusNow = async () => (await stripe(`/subscriptions/${sub.json.subscriptionId}`)).status as string;
+
+    const other = await basket(code);
+    const refused = await other.open("total-6@example.com");
+    expect(refused.status, JSON.stringify(refused.json)).toBe(409);
+    expect(await statusNow()).toBe("incomplete");
+
+    // Twenty minutes on. Stripe's own date cannot be moved, so this side's is.
+    const [d] = await sql`select id from discounts where site_id = ${siteId} and code = ${code}`;
+    const [site] = await db.select().from(sites).where(eq(sites.id, siteId));
+    const [cart] = await db.select().from(carts).where(eq(carts.token, other.token));
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 20 * 60_000 });
+    try {
+      expect((await callOffOtherUses(site, cart, [d.id])).memberships.get(d.id)).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await statusNow()).toMatch(/canceled|incomplete_expired/);
+    expect((await other.open("total-6@example.com")).json).toMatchObject({ discountMinor: 200 });
   });
 });

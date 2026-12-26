@@ -11,6 +11,7 @@ import {
   resendInvitation,
   ROLE_LABEL,
   storesWithinReach,
+  transferOwnership,
   updateStaff,
   type InvitedMember,
   type StaffMember,
@@ -41,6 +42,7 @@ export function StaffPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<StaffMember | null>(null);
+  const [promoting, setPromoting] = useState<StaffMember | null>(null);
   const [email, setEmail] = useState("");
   const [invited, setInvited] = useState<InvitedMember | null>(null);
   const canChange = canManageStaff(callerRole);
@@ -160,6 +162,11 @@ export function StaffPanel({
                             }
                           >
                             {busy === `resend-${m.id}` ? "Sending…" : "Send again"}
+                          </Button>
+                        ) : null}
+                        {callerRole === "owner" && m.status === "active" ? (
+                          <Button variant="secondary" disabled={busy !== null} onClick={() => setPromoting(m)}>
+                            {busy === `owner-${m.id}` ? "Changing…" : "Make owner"}
                           </Button>
                         ) : null}
                         <Button variant="secondary" disabled={busy !== null} onClick={() => setRemoving(m)}>
@@ -282,6 +289,27 @@ export function StaffPanel({
           </div>
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={promoting !== null}
+        danger
+        busy={busy?.startsWith("owner-") ?? false}
+        title={`Make ${promoting?.email ?? ""} the owner?`}
+        description="They become the owner at once and can use every store. You become an administrator, and only they can hand it back."
+        confirmLabel="Make owner"
+        onClose={() => setPromoting(null)}
+        onConfirm={() => {
+          const target = promoting;
+          setPromoting(null);
+          if (target) void run(`owner-${target.id}`, () => transferOwnership(target.id));
+        }}
+      >
+        <p className="text-sm leading-6 text-muted">
+          The owner is the only person who can close the account or make someone else the owner. The billing email, your
+          plan&apos;s card and your Stripe account stay as they are, so change those too if the store is changing hands. We
+          email you both.
+        </p>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={removing !== null}

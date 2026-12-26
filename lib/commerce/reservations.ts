@@ -10,7 +10,8 @@ import {
   variants,
 } from "../db";
 import { countedUnits, soldVariants, type SoldLine } from "./add-ons";
-import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
+import { unitsInOpenCheckouts } from "./held-stock";
+import { takeFrom } from "./locations";
 import { offered } from "./offered";
 
 /**
@@ -37,18 +38,21 @@ type ReservationRequest = { variantId: number; quantity: number };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Level for a variant read under the caller's lock. Committed stock is not available, until its checkout expires. */
-async function lockedLevel(tx: Tx, variantId: number) {
-  const [row] = await tx
-    .select({
-      available: sql<string>`coalesce(sum(${inventoryLedger.availableDelta}), 0)`,
-      committed: sql<string>`coalesce(sum(${inventoryLedger.committedDelta}), 0) - ${expiredHolds(variantId)}`,
-    })
-    .from(inventoryLedger)
-    .where(eq(inventoryLedger.variantId, variantId));
-  const available = Number(row?.available ?? 0);
-  const committed = Number(row?.committed ?? 0);
-  return { available, committed, ats: available - committed };
+/**
+ * What a variant has free at each location, read under the caller's lock.
+ * Committed stock is not free, until its checkout expires.
+ */
+async function lockedLevels(tx: Tx, variantId: number): Promise<{ locationId: number; free: number }[]> {
+  const rows = await tx.execute<{ location_id: number; free: string }>(sql`
+    select l.location_id, sum(l.available_delta - l.committed_delta) + coalesce((
+      select sum(stale.quantity) from inventory_reservations stale
+      where stale.variant_id = ${variantId} and stale.location_id = l.location_id
+        and stale.status = 'held' and stale.expires_at <= now()
+    ), 0) as free
+    from inventory_ledger l
+    where l.variant_id = ${variantId}
+    group by l.location_id`);
+  return [...rows].map((r) => ({ locationId: Number(r.location_id), free: Number(r.free) }));
 }
 
 /**
@@ -113,35 +117,35 @@ export async function reserveForSession(
     const [product] = await tx.select({ counted: products.trackStock }).from(products).where(eq(products.id, locked.productId)).limit(1);
     if (product?.counted === false) continue;
 
-    const level = await lockedLevel(tx, req.variantId);
+    const levels = await lockedLevels(tx, req.variantId);
+    const free = levels.reduce((n, l) => n + l.free, 0);
     // `continue` is a merchant's explicit choice to oversell, so it is honoured.
-    if (locked.policy === "deny" && level.ats < req.quantity) {
+    if (locked.policy === "deny" && free < req.quantity) {
       throw shopperConflict("onlyLeft", {
-        available: Math.max(level.ats, 0),
+        available: Math.max(free, 0),
         product: locked.title,
         requested: req.quantity,
       });
     }
 
-    const locationId = await locationForVariant(req.variantId, tx);
-    if (locationId == null) {
+    const defaultId = await locationForVariant(req.variantId, tx);
+    if (defaultId == null) {
       throw shopperConflict("noStockLocation", { product: locked.title });
     }
 
-    await tx.insert(inventoryReservations).values({
-      checkoutSessionId: sessionId,
-      variantId: req.variantId,
-      locationId,
-      quantity: req.quantity,
-      expiresAt,
-    });
-    await tx.insert(inventoryLedger).values({
-      variantId: req.variantId,
-      locationId,
-      committedDelta: req.quantity,
-      reason: `reserved for checkout ${sessionId}`,
-      actorType: "system",
-    });
+    const taken = takeFrom(levels, req.quantity, defaultId);
+    await tx.insert(inventoryReservations).values(
+      taken.map((t) => ({ checkoutSessionId: sessionId, variantId: req.variantId, ...t, expiresAt })),
+    );
+    await tx.insert(inventoryLedger).values(
+      taken.map((t) => ({
+        variantId: req.variantId,
+        locationId: t.locationId,
+        committedDelta: t.quantity,
+        reason: `reserved for checkout ${sessionId}`,
+        actorType: "system" as const,
+      })),
+    );
   }
 
   if (!paid) await checkCountedStock(tx, session.cartId, lines);

@@ -527,11 +527,13 @@ export type ExistingSubscription = {
   clientSecret: string | null;
   /** `discountsNote` of what it was sold with; empty for none. */
   discounts: string;
+  createdAt: Date;
 };
 
 type RawSubscription = {
   id: string;
   status: string;
+  created?: number;
   cancel_at_period_end?: boolean;
   cancel_at?: number | null;
   automatic_tax?: { enabled?: boolean };
@@ -558,6 +560,7 @@ function existingSubscription(raw: RawSubscription): ExistingSubscription {
     currentPeriodEnd: periodEnd === null ? null : new Date(periodEnd * 1000),
     clientSecret: invoice?.confirmation_secret?.client_secret ?? null,
     discounts: raw.metadata?.markii_discounts ?? "",
+    createdAt: new Date((raw.created ?? 0) * 1000),
   };
 }
 
@@ -577,6 +580,25 @@ export async function shopperSubscriptions(
   });
   if (!res.ok) return res;
   return { ok: true, subscriptions: (res.data.data ?? []).map(existingSubscription) };
+}
+
+/**
+ * Every membership on this account waiting for its first payment, oldest first.
+ * Stripe drops one by itself after a day, so there are never many.
+ */
+export async function unpaidSubscriptions(
+  accountId: string,
+): Promise<{ ok: true; subscriptions: ExistingSubscription[] } | MembershipBillingFailure> {
+  const found: ExistingSubscription[] = [];
+  for (let page = 0; page < 5; page++) {
+    const query = new URLSearchParams({ status: "incomplete", limit: "100" });
+    if (page > 0) query.set("starting_after", found[found.length - 1].id);
+    const res = await call<{ data?: RawSubscription[]; has_more?: boolean }>(accountId, `/subscriptions?${query}`, { method: "GET" });
+    if (!res.ok) return res;
+    found.push(...(res.data.data ?? []).map(existingSubscription));
+    if (!res.data.has_more || !res.data.data?.length) break;
+  }
+  return { ok: true, subscriptions: found.reverse() };
 }
 
 export async function readMembershipSubscription(

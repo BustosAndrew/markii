@@ -480,6 +480,11 @@ counts or sells a product's variants, or asks whether it has any, filters on `of
 `catalog.setProductOptions` archives or restores one. Every store has one default stock location (D104): anything that opens a store calls `ensureLocation`.
 **Where a customer's reply goes is decided in `replyAddress`** (D106, `lib/email/index.ts`): `sites.contactEmail`, else the domain's, else the billing email.
 
+**The owner is `organizations.ownerId`, and it moves** (D107, 2026-12-26, `org.transferOwnership`), so never keep a copy of it or take it for whoever
+signed up. **Which location a sale takes stock from is decided only in `takeFrom`** (D108, `lib/commerce/locations.ts`), and one variant can come
+from several. **A discount's total limit counts open checkouts** (D109): `heldByOthers` and `discount-holds.ts`. Which checkouts can still be paid is
+asked through `couldStillBePaid`, never `status`.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

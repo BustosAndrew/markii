@@ -211,7 +211,9 @@ async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession
       locationId: inventoryReservations.locationId,
     })
     .from(inventoryReservations)
-    .where(eq(inventoryReservations.checkoutSessionId, session.id));
+    .where(eq(inventoryReservations.checkoutSessionId, session.id))
+    // Taken from several (D108): the last one wins below, so it is the one that gave the most.
+    .orderBy(inventoryReservations.quantity, sql`${inventoryReservations.locationId} desc`);
   const locationByVariant = new Map(held.map((h) => [h.variantId, h.locationId]));
 
   await tx.insert(orderLines).values(
@@ -427,13 +429,9 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
      * than at session creation because a checkout that is never paid must not
      * consume someone's single-use code.
      *
-     * **Known limit, stated rather than papered over:** two checkouts of a
-     * last-remaining use can both complete, exceeding `usageLimit` by one. The
-     * unique key stops one order counting twice, not two orders racing. Refusing
-     * at completion is worse — on the x402 rail the shopper has already settled
-     * on-chain, so it would take their money and give nothing. Closing it
-     * properly needs a reservation like inventory's, which is the right fix if
-     * this ever matters more than the money it would strand.
+     * Nothing is checked here: the shopper has paid, so refusing would take their
+     * money and give nothing. The limits are held when a checkout opens, where an
+     * open one counts as a use (D109, `discount-holds.ts`).
      */
     await recordRedemptions(tx, {
       orderId: order.id,

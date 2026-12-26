@@ -309,6 +309,7 @@ describe("billing action registration", () => {
       "orders.refund",
       // Every store offline, and a month later deleted (D70).
       "org.close",
+      "org.transferOwnership",
       "payments.connectRail",
       "payments.disconnectRail",
       // The account Markii opens (D56): its screens can change the bank account payouts go to.
@@ -344,6 +345,7 @@ describe("billing action registration", () => {
       // A closed account can be opened again, and one with a lapsed trial closed (D70).
       "org.close",
       "org.reopen",
+      "org.transferOwnership",
       // Where Markii's invoices are sent is fixed here (D65).
       "org.updateProfile",
       "payments.openManagedSession",

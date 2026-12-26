@@ -10,6 +10,7 @@ const sub = (over: Partial<ExistingSubscription>): ExistingSubscription => ({
   priceId: "price_now",
   automaticTax: false,
   ending: false,
+  createdAt: new Date(0),
   currentPeriodEnd: null,
   clientSecret: null,
   discounts: "",

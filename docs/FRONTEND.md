@@ -547,6 +547,14 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — a new owner, and discounts with few uses left (D107, D109, §16, §18.5) — screens built
+
+- `transferOwnership(memberId)` in `lib/api/org.ts`, and **Make owner** on the Team page, shown to the owner beside members who
+  have joined. The caller's own role changes, so read `getMe()` again. Ask "is this the owner?" by `org.ownerId` or `role`, never by who signed up.
+- `rejectedCodes` can hold **`usage_limit_held`**: other shoppers are checking out with the last uses. It clears by itself, so say
+  "try again", never "used up". `checkout/session` can answer `409` for the same reason; read the cart again after it.
+- A cart nothing can be delivered for now says so without the zone's name, the weight or a raw amount.
+
 ### 🟢 New 2026-12-26 — stock locations, removed options and reply address (D104–D106, §18.1, §24) — screens built
 
 - **Migration 0079 must be applied before this code runs.** Every product and store read uses its columns.

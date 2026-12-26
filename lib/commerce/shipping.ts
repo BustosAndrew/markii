@@ -223,13 +223,9 @@ export async function quoteShipping(input: {
     return {
       state: "no_zone",
       rates: [],
-      reason:
-        `No rate in "${zone.name}" applies to this cart ` +
-        `(${weightGrams}g, subtotal ${input.subtotalMinor}). The merchant has not set one up.`,
-      reasonWording: {
-        id: "shipNoRate",
-        vars: { zone: zone.name, weight: weightGrams, subtotal: input.subtotalMinor },
-      },
+      // The shopper reads this: the zone's name and the weight are the merchant's business.
+      reason: "None of this store's delivery options fit this cart. Contact the store, or change what is in the cart.",
+      reasonWording: { id: "shipNoRate", vars: {} },
     };
   }
 

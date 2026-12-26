@@ -1,5 +1,6 @@
-import { and, count, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, count, countDistinct, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import {
+  checkoutSessions,
   collections,
   customers,
   db,
@@ -10,6 +11,7 @@ import {
 } from "../db";
 import { spreadDiscounts } from "./allocation";
 import { membersAmong } from "./collection-queries";
+import { couldStillBePaid, pricedWith } from "./payable-checkouts";
 
 /**
  * Discount evaluation (§18.5).
@@ -33,6 +35,7 @@ export type DiscountRejection =
   | { code: "expired"; message: string; endsAt: string }
   | { code: "below_minimum"; message: string; minimumSubtotalMinor: number; subtotalMinor: number }
   | { code: "usage_limit_reached"; message: string }
+  | { code: "usage_limit_held"; message: string }
   | { code: "customer_limit_reached"; message: string }
   | { code: "not_eligible"; message: string }
   | { code: "no_matching_items"; message: string }
@@ -109,6 +112,39 @@ export async function usesBy(
           ids.length ? inArray(discountRedemptions.customerId, ids) : undefined,
           emails.length ? inArray(sql`lower(${orders.email})`, emails) : undefined,
         ),
+      ),
+    );
+  return Number(row?.c ?? 0);
+}
+
+/**
+ * Other people's open checkouts with this discount, one per cart (D109).
+ *
+ * Each may still become a use, so a discount with a total limit counts them, as
+ * stock does. Only while they are open: an abandoned one would otherwise keep a
+ * discount from everybody for good. What an expired one could still do is settled
+ * when a checkout opens (`discount-holds.ts`).
+ */
+export async function heldByOthers(
+  conn: Pick<typeof db, "select">,
+  d: { id: number; siteId: number },
+  who: Buyer,
+  cartId?: number,
+): Promise<number> {
+  const s = checkoutSessions;
+  const { ids, emails } = await everyoneWhoIs(conn, d.siteId, who);
+  const [row] = await conn
+    .select({ c: countDistinct(s.cartId) })
+    .from(s)
+    .where(
+      and(
+        eq(s.siteId, d.siteId),
+        gt(s.expiresAt, sql`now()`),
+        cartId === undefined ? undefined : ne(s.cartId, cartId),
+        ids.length ? or(isNull(s.customerId), notInArray(s.customerId, ids)) : undefined,
+        emails.length ? or(isNull(s.email), notInArray(sql`lower(${s.email})`, emails)) : undefined,
+        pricedWith(d.id),
+        couldStillBePaid(),
       ),
     );
   return Number(row?.c ?? 0);
@@ -285,11 +321,25 @@ async function eligibility(
     }
   }
 
-  if (d.usageLimit != null && (await usedCount(d.id)) >= d.usageLimit) {
-    return {
-      ok: false,
-      reason: { code: "usage_limit_reached", message: "This code has been fully redeemed." },
-    };
+  if (d.usageLimit != null) {
+    // In this order: one paid for in between is then counted twice, never missed.
+    const held = await heldByOthers(db, d, ctx, ctx.cartId);
+    const used = await usedCount(d.id);
+    if (used >= d.usageLimit) {
+      return {
+        ok: false,
+        reason: { code: "usage_limit_reached", message: "This code has been fully redeemed." },
+      };
+    }
+    if (used + held >= d.usageLimit) {
+      return {
+        ok: false,
+        reason: {
+          code: "usage_limit_held",
+          message: "Other shoppers are checking out with the last uses of this discount. Try again in a few minutes.",
+        },
+      };
+    }
   }
   if (d.usageLimitPerCustomer != null) {
     if ((await usesBy(db, d, ctx)) >= d.usageLimitPerCustomer) {

@@ -3,13 +3,14 @@ import { z } from "zod";
 import { SUPPORT_ADDRESS } from "../../account/closure";
 import { ApiError, conflict, forbidden, notFound } from "../../api";
 import { isOrgOwner } from "../../auth/permissions";
-import { serializeOrg } from "../../auth/serialize";
+import { serializeOrg, serializeStaff } from "../../auth/serialize";
 import { accountStanding, eraseDate, serializeStanding } from "../../billing/standing";
 import { billingConfigured, syncCustomerBillingDetails } from "../../billing/stripe-billing";
 import { syncMembershipCollection } from "../../commerce/membership-holds";
 import { customerMemberships, customers, orders, organizations, products, sites, staff } from "../../db";
 import { sendPlatformMail } from "../../email";
 import { accountClosed } from "../../email/templates/account-closure";
+import { ownershipMoved } from "../../email/templates/ownership";
 import { getIntegration } from "../../integrations";
 import { beforeByPath } from "../inverse";
 import { defineAction } from "../registry";
@@ -90,7 +91,7 @@ export const updateProfile = defineAction({
   },
 });
 
-/** Closing and reopening belong to the owner alone, and no role or token stands in for them. */
+/** Closing, reopening and handing on the account belong to the owner alone, and no role or token stands in for them. */
 async function ownOrg(ctx: ActionContext) {
   if (!ctx.actor.orgId) throw notFound("Organization");
   const [org] = await ctx.db.select().from(organizations).where(eq(organizations.id, ctx.actor.orgId)).limit(1);
@@ -98,6 +99,83 @@ async function ownOrg(ctx: ActionContext) {
   if (ctx.actor.type !== "user" || !isOrgOwner(org, ctx.actor.id)) throw forbidden("Only the account's owner can do this.");
   return org;
 }
+
+export const transferOwnership = defineAction({
+  id: "org.transferOwnership",
+  description:
+    "Make another member of the team the account's owner. The person who was the owner becomes an administrator. It " +
+    "takes effect at once and only the new owner can hand it back. Only the owner can do this. The billing email, the " +
+    "plan and the connected payment accounts stay as they are.",
+  input: z.object({ memberId: z.string().min(1).max(64) }).strict(),
+  permission: "org.write",
+  riskTier: "high",
+  requiresStepUp: true,
+  orgWide: true,
+  /** Selling a store, or leaving it to a partner, must not need a plan first. */
+  openOnBillingHold: true,
+  /** The person who could undo it is no longer the owner. */
+  undoable: false,
+  async run(input, ctx) {
+    const org = await ownOrg(ctx);
+    const inOrg = eq(staff.orgId, org.id);
+    const [member] = await ctx.db.select().from(staff).where(and(eq(staff.id, input.memberId), inOrg)).limit(1);
+    if (!member) throw notFound("Staff member");
+    if (member.userId === org.ownerId) throw conflict("They are already the owner.");
+    if (member.status !== "active" || !member.userId) {
+      throw conflict(
+        member.status === "invited"
+          ? `${member.email} has not accepted their invitation yet. They can become the owner once they join.`
+          : `${member.email} is disabled. Enable them first.`,
+      );
+    }
+
+    /**
+     * The organization first, on the condition that it is still the caller's, so
+     * two transfers at once cannot both go through. Then each person, on the
+     * condition that they still are who was read above.
+     */
+    const moved = await ctx.db
+      .update(organizations)
+      .set({ ownerId: member.userId, updatedAt: new Date() })
+      .where(and(eq(organizations.id, org.id), eq(organizations.ownerId, org.ownerId)))
+      .returning({ id: organizations.id });
+    const [before] = await ctx.db
+      .update(staff)
+      .set({ role: "administrator" })
+      .where(and(inOrg, eq(staff.userId, org.ownerId)))
+      .returning();
+    /** Every store: an owner limited to some of them could not run the account. */
+    const [owner] = await ctx.db
+      .update(staff)
+      .set({ role: "owner", storeIds: "all" })
+      .where(and(eq(staff.id, member.id), inOrg, eq(staff.status, "active"), eq(staff.userId, member.userId)))
+      .returning();
+    if (moved.length === 0 || !before || !owner) throw conflict("The team has just changed. Reload the page and try again.");
+
+    ctx.recordDiff({ entity: "organization", entityId: org.id, path: "ownerId", before: org.ownerId, after: owner.userId });
+    ctx.recordDiff({ entity: "staff", entityId: owner.id, path: "role", before: member.role, after: "owner" });
+    if (member.storeIds !== "all") {
+      ctx.recordDiff({ entity: "staff", entityId: owner.id, path: "storeIds", before: member.storeIds, after: "all" });
+    }
+    ctx.recordDiff({ entity: "staff", entityId: before.id, path: "role", before: "owner", after: "administrator" });
+
+    ctx.effect("email both people that the owner changed", async () => {
+      const base = (process.env.NEXT_PUBLIC_APP_URL || "https://markii.shop").replace(/\/+$/, "");
+      const mail = ownershipMoved({
+        orgName: org.name,
+        previousOwner: before.email,
+        newOwner: owner.email,
+        teamUrl: `${base}/dashboard/settings/team`,
+        supportAddress: SUPPORT_ADDRESS,
+      });
+      for (const to of new Set([before.email, owner.email, org.billingEmail].filter((e): e is string => !!e))) {
+        const sent = await sendPlatformMail({ to, ...mail });
+        if (!sent.sent) console.error(`[org.transferOwnership] ${org.id}: notice not sent: ${sent.reason}`);
+      }
+    });
+    return { owner: serializeStaff(owner), previousOwner: serializeStaff(before) };
+  },
+});
 
 /** What closing the account affects, shown before the owner confirms. */
 export type AccountClosureImpact = {

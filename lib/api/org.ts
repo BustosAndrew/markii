@@ -147,6 +147,18 @@ export async function reopenAccount(init?: RequestInit): Promise<{ standing: Acc
   return (await invokeAction<{ standing: AccountStanding; planEndsAt: string | null }>("org.reopen", {}, init)).result!;
 }
 
+/**
+ * Makes an active member the account's owner; the caller becomes an administrator.
+ * Only the owner may, whatever anyone's role. Expect `403 MFA_REQUIRED`, which the
+ * step-up modal handles. Read `getMe()` again after: the caller's role has changed.
+ */
+export async function transferOwnership(
+  memberId: string,
+  init?: RequestInit,
+): Promise<{ owner: StaffMember; previousOwner: StaffMember }> {
+  return (await invokeAction<{ owner: StaffMember; previousOwner: StaffMember }>("org.transferOwnership", { memberId }, init)).result!;
+}
+
 type Caller = Pick<MeResponse, "role" | "standing">;
 
 /** False while the account is suspended, closed or on a billing hold that covers writes, whatever the role. */

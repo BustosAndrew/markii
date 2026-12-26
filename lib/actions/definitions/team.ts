@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../../api";
 import { inviteUrl } from "../../auth/invitations";
@@ -32,7 +32,7 @@ import type { ActionContext } from "../types";
  * as `storefront.createKey` and `storefront.revokeKey`.
  */
 
-/** `owner` is absent on purpose: there is one, on `organizations.ownerId`, moved only by a transfer. */
+/** `owner` is absent on purpose: there is one, on `organizations.ownerId`, moved only by `org.transferOwnership`. */
 const grantableRole = z.enum([
   "administrator",
   "catalog_manager",
@@ -105,11 +105,15 @@ async function manageableMember(ctx: ActionContext, caller: Caller, memberId: st
     throw forbidden("You cannot change your own role or access");
   }
   if (member.role === "owner") {
-    throw forbidden("The organization owner cannot be modified here — transfer ownership instead");
+    throw forbidden("The owner cannot be changed or removed. They can make someone else the owner first.");
   }
   assertManages(member, caller.storeIds, "member");
   return member;
 }
+
+/** Asked again by the write itself: they may have been made the owner since the check above. */
+const notOwner = ne(staff.role, "owner");
+const CHANGED_MEANWHILE = "This person's access has just changed. Reload the page and try again.";
 
 const DAY = 24 * 60 * 60_000;
 
@@ -326,8 +330,9 @@ export const updateMember = defineAction({
     const [row] = await ctx.db
       .update(staff)
       .set(changes)
-      .where(and(eq(staff.id, member.id), eq(staff.orgId, caller.orgId)))
+      .where(and(eq(staff.id, member.id), eq(staff.orgId, caller.orgId), notOwner))
       .returning();
+    if (!row) throw conflict(CHANGED_MEANWHILE);
 
     for (const path of Object.keys(changes) as (keyof typeof changes)[]) {
       ctx.recordDiff({ entity: "staff", entityId: member.id, path, before: member[path], after: row[path] });
@@ -348,7 +353,11 @@ export const removeMember = defineAction({
   async run(input, ctx) {
     const caller = await callerOf(ctx);
     const member = await manageableMember(ctx, caller, input.memberId);
-    await ctx.db.delete(staff).where(and(eq(staff.id, member.id), eq(staff.orgId, caller.orgId)));
+    const gone = await ctx.db
+      .delete(staff)
+      .where(and(eq(staff.id, member.id), eq(staff.orgId, caller.orgId), notOwner))
+      .returning({ id: staff.id });
+    if (gone.length === 0) throw conflict(CHANGED_MEANWHILE);
     // The address and role stay in the log, or it would name an id nothing can resolve.
     ctx.recordDiff({ entity: "staff", entityId: member.id, path: "email", before: member.email, after: null });
     ctx.recordDiff({ entity: "staff", entityId: member.id, path: "role", before: member.role, after: null });
