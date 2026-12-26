@@ -145,6 +145,7 @@ Mode flag with a persistent indicator, and must never be presented as production
   abandonedCartEmails: boolean,  // default false (§24)
   abandonedCartDays: number,     // default 30: days an abandoned cart is kept after it stops working (D80, §24)
   newOrderEmails: boolean,       // default true: email the merchant about each order (D66, §24)
+  lowStockEmailAt: number | null, // default 5: email the merchant when this many or fewer are left; 0 only when sold out, null never (D81, §24)
   productCount: number,          // computed, read-only
   categoryCount: number,         // computed, read-only
   storefrontUrl: string,         // computed, e.g. "https://demo-store.markii.shop"
@@ -2655,13 +2656,33 @@ are merchandising.** Do not merge them; do document the distinction in the UI.
 ### 18.3 Customers
 
 `Customer { id, storeId, email, firstName, lastName, phone, addresses[], defaultAddressId,
-acceptsMarketing, marketingConsentAt, tags[], note, ordersCount, totalSpentMinor, createdAt }`
+acceptsMarketing, marketingConsentAt, tags[], note, ordersCount, spent[], totalSpentMinor, createdAt }`
+
+`spent` is `{ currency, minor }[]`: completed orders before refunds, one amount per currency. **Show it, not
+`totalSpentMinor`**, which adds currencies together and is right only when there is one.
+
+The list filters by `siteId`, `q` (email or name), `acceptsMarketing`, and `from`/`to` on `createdAt`.
 
 `GET`/`POST` `/api/customers`, `GET`/`PATCH`/`DELETE` `/api/customers/:id`,
 `GET /api/customers/:id/orders`, `POST /api/customers/:id/addresses`.
 
 PII rules: never log or prompt-inject customer records; support export and deletion requests;
 marketing consent is explicit, timestamped, and never defaulted on.
+
+#### `customers.export` — ✅ LIVE (D82)
+
+`POST /api/actions/customers.export` `{ siteId?, q?, from?, to? }` → `{ fileName, customers, csv }`, from the same filters
+as the list (`lib/commerce/customer-list.ts`). **An action, not a `GET` like the orders export**, because every customer's
+personal data in one file is what a stolen session would take first: `store.export` permission (owner and administrator),
+`high`, step-up, so a token or agent can only dry-run it, and a dry run returns the count and no file. The audit row
+says who and how many; it never holds the file or the search text. Open on a billing hold or a closed account, refused on a suspended one.
+
+Columns: `id, created_at, store, email, first_name, last_name, phone, accepts_marketing, marketing_consent_at, tags,
+orders, total_spent, currency`. A customer who paid in two currencies has both, in the same order: `1500; 12.50` and
+`JPY; USD`. Private notes and addresses are left out, and guest buyers have no customer record: their emails are in the orders export.
+
+`400` when nothing matches, over 10,000 customers, or over about 3.5 MB (Vercel refuses a response over 4.5 MB). In
+every Markii CSV, text that a spreadsheet would run as a formula gets an apostrophe in front (`lib/csv.ts`).
 
 ### 18.4 Cart & checkout ✅ LIVE — x402 rail and card rail (Stripe Connect direct charges; this heading said the card rail was PLANNED long after it shipped)
 
@@ -4284,6 +4305,13 @@ promises.
 
 ---
 
+### `GET /api/cron/low-stock` — ✅ LIVE (D81, §24, migration 0074)
+
+Hourly at `50 * * * *`. Emails merchants what has run low or sold out since the last run (`lib/email/low-stock.ts`).
+Mints no actor. Stops starting new stores after 200 seconds; the order is random, so the same ones are never always last.
+
+Answers `{ stores, sent, failed, problems[] }`.
+
 ### `GET /api/cron/google-sync` — ✅ LIVE (D69, §8)
 
 Hourly at `20 * * * *`; each organization is due once a day. Sends its products to Google again through the same page
@@ -4716,6 +4744,20 @@ the total and a link to the order, with the customer as Reply-To. Sent once per 
 count toward the store's sending cap. At most 200 a day per store. The order's timeline says whether it went
 (`email_sent` / `email_failed`, `data.template: "new_order"`). A subscription's payments create no order and
 send nothing.
+
+### Low stock email to the merchant — ✅ LIVE (D81)
+
+`sites.lowStockEmailAt`, default **5**, set through `PATCH /api/sites/:idOrSlug` (0 to 10,000, migration 0074). Once an hour
+(§25) Markii emails the organization's `billingEmail` one message per store naming what has fallen to that many or fewer, and
+what has sold out. 0 tells only when something sells out; `null` turns it off. It is Markii's own mail, outside the store's sending cap.
+
+**Each drop is told once.** `stock_alerts` holds the level each item was last seen at, written before the email is sent, so
+a crash costs one email and never repeats it. Restocking is silent and makes the next drop news again. An item is only
+recorded the first time it is seen, so a new store, or a store when this shipped, is not sent its whole catalogue.
+
+Each variant is an item, and so is a product with none. Stock is what is on hand: a checkout in progress is not a
+sale. Left out: products switched off or not counted (`trackStock: false`), and stores that are not live or are on hold.
+An item that may oversell is listed as still for sale.
 
 ### Abandoned-cart recovery — ✅ LIVE (D27)
 

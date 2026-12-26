@@ -13,7 +13,7 @@ vi.mock("@/lib/api/commerce", () => api);
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/api/server", () => ({
   getMe: async () => ({ role: "viewer", org: { currency: "USD" } }),
-  getCustomer: async () => ({ ...customer, addresses: [], ordersCount: 0, totalSpentMinor: 0 }),
+  getCustomer: async () => ({ ...customer, addresses: [], ordersCount: 0, spent: [], totalSpentMinor: 0 }),
   getCustomerOrders: async () => ({ items: [] }),
   getCustomerMemberships: async () => ({
     items: [

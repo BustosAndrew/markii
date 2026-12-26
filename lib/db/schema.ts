@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { DesignTokens } from "@markii/renderer/tokens";
 import type { FormField } from "@markii/renderer/forms";
 import type { PageNode, PageSeo } from "@markii/renderer/types";
+import { DEFAULT_LOW_STOCK, STOCK_LEVELS } from "../low-stock";
 import { DEFAULT_CART_DAYS } from "../retention";
 import {
   bigint,
@@ -174,6 +175,11 @@ export const sites = pgTable(
      * nobody hears about is worse than one email too many.
      */
     newOrderEmails: boolean("new_order_emails").notNull().default(true),
+    /**
+     * Markii emails the merchant when an item has this many or fewer left, and when
+     * it sells out (D81, migration 0074). 0 is only when it sells out; null is never.
+     */
+    lowStockEmailAt: integer("low_stock_email_at").default(DEFAULT_LOW_STOCK),
     /**
      * Multi-language content (migration 0057): the language the store is
      * written in, served unprefixed, and the further languages it offers at
@@ -542,6 +548,28 @@ export const orders = pgTable(
     index("orders_customer_idx").on(t.customerId, t.createdAt),
     // Orders placed as a guest, found by the address the shopper proved is theirs (`lib/storefront/shopper-orders.ts`).
     index("orders_guest_email_idx").on(t.siteId, sql`lower(${t.email})`).where(sql`${t.customerId} is null`),
+  ],
+);
+
+/**
+ * The stock level each item was at when `lib/email/low-stock.ts` last looked (D81,
+ * migration 0074), so a merchant is told of a drop once. `variantId` is null for a
+ * product with no variants. Never read this as current stock.
+ */
+export const stockAlerts = pgTable(
+  "stock_alerts",
+  {
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    variantId: integer("variant_id").references((): AnyPgColumn => variants.id, { onDelete: "cascade" }),
+    level: text("level", { enum: STOCK_LEVELS }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Nulls count as equal, or a product with no variants would be a new item every hour.
+    unique("stock_alerts_item_uq").on(t.productId, t.variantId).nullsNotDistinct(),
+    index("stock_alerts_variant_idx").on(t.variantId),
   ],
 );
 

@@ -76,6 +76,8 @@ export type Site = {
   abandonedCartDays: number;
   /** Email the organization's billing address about each new order. On by default. */
   newOrderEmails: boolean;
+  /** Email that address when an item has this many or fewer left (D81). 0 is only when it sells out; null is never. */
+  lowStockEmailAt: number | null;
   /**
    * The language the store's products and pages are written in, served
    * unprefixed (migration 0057). Set with `translations.setLanguages`

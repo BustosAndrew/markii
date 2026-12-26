@@ -426,6 +426,12 @@ public surface publishes `publicStock`, which is null for a private count.
 `available - committed` in the same statement, and take `unitsInOpenCheckouts()` off `products.stock` for a product with no
 variants. The open checkout is that product's hold, so insert the session before calling `reserveForSession`.
 
+**Low stock is emailed to the merchant** (D81, 2026-12-25, `lib/email/low-stock.ts`, hourly; **migration 0074 must be applied before
+this code deploys**, and `pnpm build` fails without it). `sites.lowStockEmailAt`: 0 is "only when sold out", null is off. `stock_alerts` is what was told, never stock.
+
+**The customer list exports through `customers.export`** (D82), an owner/administrator action with step-up, never a `GET`. The list and
+the file share `customerListFilters`. Show a customer's `spent` (per currency), never `totalSpentMinor`. Build every CSV with `lib/csv.ts`, which makes formulas inert.
+
 **Merchants choose how long abandoned carts are kept, up to their plan's limit** (D80, 2026-12-25, `lib/cron/old-carts.ts`; migration
 0073, applied). Read it through `cartDaysKept`, never the column alone. **Deleting a cart deletes its checkouts and the
 record of the stock they hold**, so anything else that deletes one needs the same three exceptions that file lists.

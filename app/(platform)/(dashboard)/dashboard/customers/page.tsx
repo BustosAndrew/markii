@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { getMe, listCustomers, listSites } from "@/lib/api/server";
+import { canExportStore } from "@/lib/api/org";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import { formatMinor } from "@markii/renderer/money";
+import { ExportCustomers } from "@/components/dashboard/export-customers";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -12,13 +14,9 @@ import { Pagination } from "@/components/ui/pagination";
 /**
  * `/dashboard/customers` (§18.3).
  *
- * `ordersCount` and `totalSpentMinor` are **derived by the API, never stored** —
- * a denormalised total drifts after the first refund, and then this list
- * disagrees with the orders list.
- *
- * Money is formatted from the **org's** currency (D31), never a hardcoded
- * `/100`: `Organization.currency` is merchant-set, so JPY and KRW would render
- * 100× wrong under a fixed two-decimal assumption.
+ * `ordersCount` and `spent` are **derived by the API, never stored** — a
+ * denormalised total drifts after the first refund, and then this list disagrees
+ * with the orders list. `spent` is per currency, each formatted as its own (D31).
  */
 export default async function CustomersPage({
   searchParams,
@@ -29,26 +27,39 @@ export default async function CustomersPage({
   const q = firstParam(sp.q);
   const siteIdRaw = firstParam(sp.siteId);
   const siteId = siteIdRaw ? Number(siteIdRaw) : undefined;
+  const from = firstParam(sp.from);
+  const to = firstParam(sp.to);
   const page = parsePage(sp.page);
   const limit = parseLimit(sp.limit);
 
+  const filters = { q, siteId, from, to };
+
   const [customers, sites, me] = await Promise.all([
-    loadOrError(() => listCustomers({ q, siteId, page, limit })),
+    loadOrError(() => listCustomers({ ...filters, page, limit })),
     loadOrError(() => listSites({ limit: 100 })),
     loadOrError(() => getMe()),
   ]);
 
-  const currency = me.data?.org.currency ?? "USD";
+  const filtered = Boolean(q || siteId || from || to);
+  // Suspended by Markii. An unpaid or closed account may still take its data (D70).
+  const canExport = canExportStore(me.data?.role) && me.data?.standing.state !== "suspended";
 
   return (
     <div>
       <PageHeader
         title="Customers"
         description="Everyone who has ordered from or created an account at one of your stores."
+        actions={
+          canExport && customers.data && customers.data.items.length > 0 ? (
+            // The same filters as the list, so the file matches this screen.
+            <ExportCustomers filters={filters} total={customers.data.total} />
+          ) : undefined
+        }
       />
 
       <ListFilters
         searchPlaceholder="Search email or name…"
+        dateRange
         filters={
           sites.data && sites.data.items.length > 1
             ? [
@@ -69,10 +80,10 @@ export default async function CustomersPage({
         <FetchError message={customers.error ?? "Customers could not be loaded."} />
       ) : customers.data.items.length === 0 ? (
         <EmptyState
-          title={q ? "No customers matched" : "No customers yet"}
+          title={filtered ? "No customers matched" : "No customers yet"}
           description={
-            q
-              ? "Try a different email or name."
+            filtered
+              ? "Try a different email, name, store or date."
               : "A customer record appears the first time someone orders or creates an account at one of your stores."
           }
         />
@@ -116,7 +127,7 @@ export default async function CustomersPage({
                       </td>
                       <td className="px-4 py-3 tabular-nums text-foreground">{c.ordersCount}</td>
                       <td className="px-4 py-3 tabular-nums text-foreground">
-                        {formatMinor(c.totalSpentMinor, currency)}
+                        {c.spent.length === 0 ? "—" : c.spent.map((s) => formatMinor(s.minor, s.currency)).join(", ")}
                       </td>
                       <td className="px-4 py-3 text-muted">
                         {new Date(c.createdAt).toLocaleDateString()}

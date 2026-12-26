@@ -58,7 +58,6 @@ export default async function CustomerDetailPage({
 
   const c = customer.data;
   const canEdit = canEditCommerce(me.data);
-  const currency = me.data?.org.currency;
   const name = [c.firstName, c.lastName].filter(Boolean).join(" ");
 
   return (
@@ -71,7 +70,7 @@ export default async function CustomerDetailPage({
       <div className="space-y-6">
         <section className="grid gap-4 sm:grid-cols-3">
           <Stat label="Orders" value={String(c.ordersCount)} />
-          <Stat label="Total spent" value={currency ? formatMinor(c.totalSpentMinor, currency) : "Unavailable"} />
+          <Stat label="Total spent" value={c.spent.length === 0 ? "—" : c.spent.map((s) => formatMinor(s.minor, s.currency)).join(", ")} />
           <Stat label="First seen" value={new Date(c.createdAt).toLocaleDateString()} />
         </section>
 

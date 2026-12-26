@@ -318,6 +318,7 @@ export const LEFT_OUT: Record<string, string> = {
   cartLines: "Transient: shopper baskets that expire.",
   checkoutSessions: "Transient: checkouts in flight. Completed ones are orders, which travel.",
   inventoryReservations: "Transient: stock held for checkouts in flight.",
+  stockAlerts: "Which low stock emails this deployment has sent. The first run where the store now lives starts it again.",
   downloadEvents: "Access log of downloads on this deployment.",
   fileUploads: "Transient: sold files still on their way to storage. Finished ones are digital assets, which travel.",
   usageRecords: "Markii's meter of the merchant's sales, for Markii's own fee.",

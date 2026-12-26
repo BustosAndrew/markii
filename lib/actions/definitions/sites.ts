@@ -189,7 +189,7 @@ export const updateSite = defineAction({
   description:
     "Change a storefront's settings: name, slug (its address), theme, whether it is live or paused, search " +
     "indexing, agent documents, purchases, payment rails, abandoned cart emails to shoppers, how many days abandoned carts are kept after they stop working " +
-    "(up to the plan's limit), and new-order emails to the merchant. Only the fields supplied change. Pausing takes the store offline and stops its members being billed until it is live again.",
+    "(up to the plan's limit), and the merchant's own emails: new orders, and low stock (`lowStockEmailAt`: when that many or fewer are left, 0 for only when sold out, null for never). Only the fields supplied change. Pausing takes the store offline and stops its members being billed until it is live again.",
   input: siteUpdateSchema.extend({ siteId: z.number().int().positive() }).strict(),
   permission: "cms.write",
   riskTier: "medium",

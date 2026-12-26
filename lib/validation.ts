@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { badRequest } from "@/lib/api";
+import { MAX_LOW_STOCK } from "@/lib/low-stock";
 import { MAX_CART_DAYS, MIN_CART_DAYS } from "@/lib/retention";
 
 // ---------- auth (§16) ----------
@@ -125,6 +126,8 @@ export const siteCreateSchema = z.object({
   abandonedCartDays: z.number().int().min(MIN_CART_DAYS).max(MAX_CART_DAYS).optional(),
   /** Markii's own email to the merchant about each new order. On by default (D66). */
   newOrderEmails: z.boolean().optional(),
+  /** Email the merchant when this many or fewer are left (D81). 0 is only when it sells out; null is never. */
+  lowStockEmailAt: z.number().int().min(0).max(MAX_LOW_STOCK).nullish(),
   googleSiteVerification: z.string().max(200).nullish(),
 });
 

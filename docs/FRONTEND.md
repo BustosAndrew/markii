@@ -547,6 +547,19 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — customer list export (D82, §18.3) — screens built
+
+- **Export CSV on the Customers page** (`export-customers.tsx`) calls `exportCustomers(filters)` in `lib/api/commerce.ts`. It is an
+  action with a second factor, so it cannot be a link like the orders export. Show it only when `canExportStore(role)`.
+- **`Customer.spent`** (`{ currency, minor }[]`) replaces `totalSpentMinor` on both customer screens. The old total added currencies
+  together and showed the sum in the organization's currency. `totalSpentMinor` is still sent; do not show it.
+- The list takes `from` and `to` (first seen), and the page has the date filters.
+
+### 🟢 New 2026-12-25 — low stock emails (D81, §24) — screens built
+
+**`Site.lowStockEmailAt`** (number or null) is a switch and a number on a store's Websites page (`site-controls.tsx`). **0 is a
+choice, "only when sold out", and null is off**, so test for null and never for a falsy value. Limits are in `lib/low-stock.ts`.
+
 ### 🟢 New 2026-12-25 — how long abandoned carts are kept (D80, §24) — screens built
 
 - **`Site.abandonedCartDays`** is what the merchant chose; **`entitlements.abandonedCartMaxDays`** is the most their plan allows.

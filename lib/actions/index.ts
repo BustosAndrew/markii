@@ -21,6 +21,7 @@ import "./definitions/catalog";
 import "./definitions/inventory";
 import "./definitions/collections";
 import "./definitions/customers";
+import "./definitions/customer-export";
 import "./definitions/discounts";
 import "./definitions/shipping";
 import "./definitions/orders";

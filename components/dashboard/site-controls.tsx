@@ -19,6 +19,7 @@ import {
   type Site,
   type ThemeId,
 } from "@/lib/api/types";
+import { DEFAULT_LOW_STOCK, MAX_LOW_STOCK } from "@/lib/low-stock";
 import { cartDaysKept, CART_LIFE_DAYS, MAX_CART_DAYS, MIN_CART_DAYS } from "@/lib/retention";
 import { THEMES } from "@markii/renderer/themes";
 import { Button } from "@/components/ui/button";
@@ -214,6 +215,23 @@ export function SiteControls({
           />
         </div>
         <div className="border-t border-border">
+          <Toggle
+            label="Low stock emails"
+            description="Email the same address when something you sell runs low or sells out. Checked once an hour, for products whose stock you count."
+            checked={current.lowStockEmailAt !== null}
+            disabled={busy}
+            onChange={(on) => patch({ lowStockEmailAt: on ? DEFAULT_LOW_STOCK : null })}
+          />
+          {current.lowStockEmailAt !== null ? (
+            <LowStockAt
+              key={current.lowStockEmailAt}
+              chosen={current.lowStockEmailAt}
+              busy={busy}
+              onSave={(lowStockEmailAt) => void patch({ lowStockEmailAt })}
+            />
+          ) : null}
+        </div>
+        <div className="border-t border-border">
           {/*
             Opt-in, and the copy says whose mail it is. Enabling this sends from
             the merchant's own domain to their customers and lands on their
@@ -334,6 +352,42 @@ export function SiteControls({
         <DeletionImpact impact={impact} />
       </ConfirmDialog>
     </fieldset>
+  );
+}
+
+/** How few left counts as running low (D81). */
+function LowStockAt({ chosen, busy, onSave }: { chosen: number; busy: boolean; onSave: (left: number) => void }) {
+  const [typed, setTyped] = useState(String(chosen));
+  const left = /^\d+$/.test(typed.trim()) ? Number(typed) : null;
+  const allowed = left !== null && left <= MAX_LOW_STOCK;
+  return (
+    <form
+      className="pb-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (allowed && left !== chosen) onSave(left);
+      }}
+    >
+      <Label htmlFor="low-stock-at">Running low means this many left, or fewer</Label>
+      <div className="mt-2 flex items-center gap-2">
+        <Input
+          id="low-stock-at"
+          className="w-24"
+          inputMode="numeric"
+          value={typed}
+          disabled={busy}
+          aria-describedby="low-stock-range"
+          aria-invalid={!allowed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+        <Button type="submit" variant="secondary" disabled={busy || !allowed || left === chosen}>
+          Save
+        </Button>
+      </div>
+      <p id="low-stock-range" className={`mt-2 text-sm leading-6 ${allowed ? "text-muted" : "text-error-text"}`}>
+        From 0 to {MAX_LOW_STOCK.toLocaleString("en-US")}. With 0, you hear only when something sells out.
+      </p>
+    </form>
   );
 }
 

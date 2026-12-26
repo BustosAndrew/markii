@@ -173,7 +173,7 @@ Each store's products go in that store's own language and currency, one listing 
     {
       id: "email",
       title: "Customer email",
-      summary: "Order emails, sending from your own domain, sending limits, abandoned carts.",
+      summary: "Order emails, low stock emails, sending from your own domain, sending limits, abandoned carts.",
       body: `Order confirmations, shipping and refund notices, and digital deliveries are sent automatically.
 
 Until you verify a domain of your own, they go from your store's own address (accounts@${storeAddress}), under your store's name. Verifying your domain — publishing the DNS records shown in email settings — makes them come from you.
@@ -181,6 +181,8 @@ Until you verify a domain of your own, they go from your store's own address (ac
 New accounts have a daily sending limit while they build a track record: 100 a day during the free month, 1,000 a day for a paying account's first 30 days.
 
 You get an email for each new order, sent to your organization's billing email. An owner or administrator can change that email on the Billing page; it is the same for all your stores and also gets notices about your free month and failed payments. Each store has a New order emails switch on its Websites page.
+
+The same address gets a low stock email when something runs low or sells out. Markii checks once an hour and tells you once per drop, and again only after you restock. Low means 5 or fewer left unless you change it under Low stock emails on the store's Websites page, where you can also turn it off; 0 means only when something sells out. The number is per store, not per product. Products whose stock you do not count are left out.
 
 Abandoned-cart reminders are off by default and switched on per store — one reminder per cart. A shopper can come back to a cart for 14 days. After that Markii deletes it, with any email and address in it, once the days chosen under Delete abandoned carts on the store's Websites page have passed: 30 unless changed, 7 at the least, and at the most what the plan allows. Moving to a plan that allows less deletes older carts that night. Carts that became orders are not affected. Marketing campaigns and newsletters are not offered; use a dedicated email marketing service for those.`,
       links: [
@@ -254,7 +256,7 @@ If a renewal payment fails, the member is emailed a link to pay with the same ca
     {
       id: "orders_and_refunds",
       title: "Orders, fulfillment and refunds",
-      summary: "Fulfilling, cancelling and refunding orders, per payment method.",
+      summary: "Fulfilling, cancelling and refunding orders, per payment method, and exporting orders and customers.",
       body: `Orders are where you fulfil, cancel, add notes, resend the confirmation, and refund.
 
 Refunding an item returns what was paid for it, with its own discount and tax: a code for one product comes off that product only.
@@ -263,8 +265,13 @@ Card refunds are made by Stripe, out of your own Stripe balance. x402 (USDC) pay
 
 If a customer disputes a card payment with their bank, the order shows it with the reason and the date to reply by, and Markii emails your billing address. You reply in Stripe, or on the Payments page if you use Markii Payments. Not replying in time loses the money, and you can only reply once. You cannot refund an order while a chargeback on it is open. A disputed membership payment is emailed to you but has no order to show it on.
 
-Refunds and other actions that move money ask for a fresh MFA code.`,
-      links: [{ label: "Orders", href: "/dashboard/orders" }],
+Refunds and other actions that move money ask for a fresh MFA code.
+
+Orders and customers can each be exported as a CSV from their pages, with the filters on screen, up to 10,000 at a time. The customer list can be exported by owners and administrators only and asks for a fresh MFA code. It has no private notes or addresses, and no guest buyers: their emails are in the orders export.`,
+      links: [
+        { label: "Orders", href: "/dashboard/orders" },
+        { label: "Customers", href: "/dashboard/customers" },
+      ],
     },
     {
       id: "agent_discovery",

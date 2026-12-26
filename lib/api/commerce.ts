@@ -103,6 +103,9 @@ export type Customer = {
   tags: string[];
   note: string | null;
   ordersCount: number;
+  /** Completed orders, before refunds, one amount per currency. Empty when they have bought nothing. */
+  spent: { currency: string; minor: number }[];
+  /** `spent` added together whatever the currency, so only right when there is one. Show `spent`. */
   totalSpentMinor: number;
   createdAt: string;
   updatedAt: string;
@@ -180,8 +183,20 @@ export function getCollection(idOrHandle: string | number, init?: RequestInit) {
   );
 }
 
+/** `from`/`to` are `YYYY-MM-DD`, both days included, on when the customer was first seen. */
+export type CustomerExportFilters = { siteId?: number; q?: string; from?: string; to?: string };
+
+/**
+ * The list as a CSV, with the filters the screen is showing (D82). Owner and
+ * administrator only (`canExportStore`), and it asks for a second factor, which is
+ * why it is not a link. Over 10,000 customers it is refused.
+ */
+export function exportCustomers(filters: CustomerExportFilters) {
+  return invokeAction<{ fileName: string; customers: number; csv: string }>("customers.export", filters);
+}
+
 export function listCustomers(
-  query?: { siteId?: number; q?: string; page?: number; limit?: number },
+  query?: CustomerExportFilters & { page?: number; limit?: number },
   init?: RequestInit,
 ) {
   return callWhenLive(CUSTOMERS_API_LIVE, COMMERCE_SECTION, () =>

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Site } from "@/lib/api/types";
 import { SiteControls } from "./site-controls";
@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 vi.mock("@/lib/api/sites", () => ({ updateSite, deleteSite, siteDeletionImpact, deploySite: vi.fn() }));
 
 const site = (paymentProviders: Site["paymentProviders"]) =>
-  ({ id: 7, slug: "tea", name: "Tea", status: "live", newOrderEmails: true, abandonedCartDays: 30, themeId: "studio", paymentProviders }) as Site;
+  ({ id: 7, slug: "tea", name: "Tea", status: "live", newOrderEmails: true, lowStockEmailAt: 5, abandonedCartDays: 30, themeId: "studio", paymentProviders }) as Site;
 
 beforeEach(() => {
   updateSite.mockImplementation(async (_slug, body) => ({ ...site({ x402: false, stripe: true }), ...body }));
@@ -95,7 +95,7 @@ it("names the losses in words when they could not be counted", async () => {
 it("lets a merchant choose how long abandoned carts are kept, within the plan's limit", async () => {
   render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
   const days = screen.getByLabelText("Delete abandoned carts") as HTMLInputElement;
-  const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  const save = within(days.form!).getByRole("button", { name: "Save" }) as HTMLButtonElement;
   expect(days.value).toBe("30");
   expect(screen.getByText("From 7 to 180 days on your plan.")).toBeTruthy();
   for (const refused of ["30", "6", "181", "", "60.5", "-60"]) {
@@ -112,4 +112,25 @@ it("shows what applies when the plan now allows less than was chosen", () => {
   render(<SiteControls site={chosen} canEdit orderEmail="orders@tea.example" maxCartDays={90} />);
   expect((screen.getByLabelText("Delete abandoned carts") as HTMLInputElement).value).toBe("90");
   expect(screen.getByText(/You chose 365, which is more than your plan allows now/)).toBeTruthy();
+});
+
+it("lets a merchant choose how few left is low, down to only when sold out, or no email at all", async () => {
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
+  const left = () => screen.getByLabelText(/Running low means/) as HTMLInputElement;
+  const save = () => within(left().form!).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  expect(left().value).toBe("5");
+  for (const refused of ["5", "", "-1", "2.5", "10001"]) {
+    fireEvent.change(left(), { target: { value: refused } });
+    expect(save().disabled, refused).toBe(true);
+  }
+  fireEvent.change(left(), { target: { value: "0" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(updateSite).toHaveBeenCalledWith("tea", { lowStockEmailAt: 0 }));
+  // 0 is a choice, not off.
+  const toggle = screen.getByRole("switch", { name: /Low stock emails/ });
+  await waitFor(() => expect(left().value).toBe("0"));
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(toggle);
+  await waitFor(() => expect(updateSite).toHaveBeenCalledWith("tea", { lowStockEmailAt: null }));
+  await waitFor(() => expect(screen.queryByLabelText(/Running low means/)).toBeNull());
 });

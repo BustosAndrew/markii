@@ -519,6 +519,13 @@
       "when": 1798255355193,
       "tag": "0073_abandoned_cart_days",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798258588484,
+      "tag": "0074_low_stock_emails",
+      "breakpoints": true
     }
   ]
 }
