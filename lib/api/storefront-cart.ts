@@ -135,7 +135,8 @@ export type StorefrontCart = {
   discounts: unknown[];
   /** For a membership that renews: what each later payment is, before any tax added to it. */
   renewal?: { interval: "month" | "year"; amountMinor: number } | null;
-  rejectedCodes: unknown[];
+  /** Codes on the cart that take nothing off, and why, in the shopper's language. */
+  rejectedCodes: { code: string; reason: { code: string; message: string } }[];
   totalMinor: number;
   totalState: "final" | "provisional";
   /** Blocking problems across the cart — never `price_changed`. */

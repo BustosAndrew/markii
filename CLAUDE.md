@@ -458,6 +458,10 @@ in `owed_licence_keys`, so **anything that frees or loads keys calls `settleOwed
 **A recorded shipment counts as sent until it is cancelled** (D98, 2026-12-26): `order_lines.quantity_fulfilled` is the sum of its shipments that
 are not `cancelled`, so only `orders.fulfill` and `orders.cancelShipment` move it. `orders.updateShipment` corrects details, never units.
 
+**Who has used a discount is asked only through `usesBy`** (D99, 2026-12-26, `lib/commerce/discounts.ts`): an account or an email address, so
+guests count. **Whatever learns who is buying at checkout goes through `identifyShopper`**, which refuses if the total goes up because of it.
+Of one person's checkouts open on a discount with no uses to spare, only the newest can be paid (`lib/commerce/discount-holds.ts`).
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

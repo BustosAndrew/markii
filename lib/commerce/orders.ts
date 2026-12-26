@@ -24,7 +24,7 @@ import { paymentAccount } from "../payments/accounts";
 import { createTaxTransaction } from "../payments/stripe-tax";
 import { ownOrAllocated } from "./allocation";
 import { deliverableItems, issueDelivery } from "./delivery";
-import { recordRedemptions } from "./discounts";
+import { recordRedemptions, usesBy } from "./discounts";
 import { linesShip } from "./fulfillment";
 import { grantMembershipsForOrder } from "./memberships";
 import { netSalesByClass, type ProductClass } from "./product-class";
@@ -708,8 +708,6 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
  *
  * `no key update`, not `update`: a second press inserts a checkout that refers to
  * the cart, and the stronger lock would leave the two waiting on each other.
- *
- * Someone who is not signed in is recognised by the email address on their orders.
  */
 async function assertStillFree(tx: Tx, session: CheckoutSession): Promise<void> {
   const [cart] = await tx.select({ status: carts.status }).from(carts).where(eq(carts.id, session.cartId)).limit(1).for("no key update");
@@ -718,24 +716,17 @@ async function assertStillFree(tx: Tx, session: CheckoutSession): Promise<void> 
   const ids = session.appliedDiscounts.map((d) => d.discountId);
   if (ids.length === 0) return;
   const limits = await tx
-    .select({ id: discounts.id, total: discounts.usageLimit, each: discounts.usageLimitPerCustomer })
+    .select({ id: discounts.id, siteId: discounts.siteId, total: discounts.usageLimit, each: discounts.usageLimitPerCustomer })
     .from(discounts)
     .where(inArray(discounts.id, ids))
     .orderBy(discounts.id)
     .for("no key update");
   for (const d of limits) {
     if (d.total === null && d.each === null) continue;
-    const [used] = await tx
-      .select({
-        total: sql<number>`count(*)::int`,
-        theirs: sql<number>`(count(*) filter (where ${discountRedemptions.customerId} = ${session.customerId}
-          or lower(${orders.email}) = lower(${session.email})))::int`,
-      })
-      .from(discountRedemptions)
-      .leftJoin(orders, eq(orders.id, discountRedemptions.orderId))
-      .where(eq(discountRedemptions.discountId, d.id));
-    if (d.total !== null && used.total >= d.total) throw shopperConflict("discountUsageLimit");
-    if (d.each !== null && used.theirs >= d.each) throw shopperConflict("discountCustomerLimit");
+    if (d.total !== null && (await tx.$count(discountRedemptions, eq(discountRedemptions.discountId, d.id))) >= d.total) {
+      throw shopperConflict("discountUsageLimit");
+    }
+    if (d.each !== null && (await usesBy(tx, d, session)) >= d.each) throw shopperConflict("discountCustomerLimit");
   }
 }
 

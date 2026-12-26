@@ -40,6 +40,21 @@ describe("DiscountForm", () => {
     expect(body).toMatchObject({ discountId: 3, renewingMemberships: "every" });
   });
 
+  it("limits how often one customer can use it, and says how a customer is recognised", async () => {
+    const body = await save(() => {
+      fireEvent.change(screen.getByLabelText("Uses per customer (optional)"), { target: { value: "1" } });
+      expect(screen.getByText(/different address counts as someone new/)).toBeTruthy();
+    });
+    expect(body).toMatchObject({ usageLimitPerCustomer: 1, usageLimit: null });
+  });
+
+  it("keeps a limit per customer that was already set", async () => {
+    render(<DiscountForm mode="edit" discount={{ ...discount, usageLimitPerCustomer: 2 }} sites={[]} currency="USD" canEdit />);
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateDiscount).toHaveBeenCalled());
+    expect(updateDiscount.mock.calls[0][0]).toMatchObject({ usageLimitPerCustomer: 2 });
+  });
+
   it("leaves a discount for certain products as it is", async () => {
     expect(await save()).not.toHaveProperty("appliesToScope");
   });

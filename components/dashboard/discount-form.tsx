@@ -66,6 +66,9 @@ export function DiscountForm({
   const [usageLimit, setUsageLimit] = useState(
     discount?.usageLimit != null ? String(discount.usageLimit) : "",
   );
+  const [perCustomer, setPerCustomer] = useState(
+    discount?.usageLimitPerCustomer != null ? String(discount.usageLimitPerCustomer) : "",
+  );
   const [renewingMemberships, setRenewingMemberships] = useState<Discount["renewingMemberships"]>(
     discount?.renewingMemberships ?? "none",
   );
@@ -91,6 +94,7 @@ export function DiscountForm({
       startsAt: startsAt ? new Date(`${startsAt}T00:00:00`).toISOString() : null,
       endsAt: endsAt ? new Date(`${endsAt}T23:59:59`).toISOString() : null,
       usageLimit: usageLimit.trim() ? Number(usageLimit) : null,
+      usageLimitPerCustomer: perCustomer.trim() ? Number(perCustomer) : null,
     };
 
     if (type === "percentage") {
@@ -292,17 +296,36 @@ export function DiscountForm({
           </div>
         </div>
 
-        <div>
-          <Label htmlFor="usage-limit">Usage limit (optional)</Label>
-          <Input
-            id="usage-limit"
-            type="number"
-            min={1}
-            value={usageLimit}
-            onChange={(e) => setUsageLimit(e.target.value)}
-            placeholder="Unlimited"
-          />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="usage-limit">Usage limit (optional)</Label>
+            <Input
+              id="usage-limit"
+              type="number"
+              min={1}
+              value={usageLimit}
+              onChange={(e) => setUsageLimit(e.target.value)}
+              placeholder="Unlimited"
+            />
+          </div>
+          <div>
+            <Label htmlFor="per-customer">Uses per customer (optional)</Label>
+            <Input
+              id="per-customer"
+              type="number"
+              min={1}
+              value={perCustomer}
+              onChange={(e) => setPerCustomer(e.target.value)}
+              placeholder="Unlimited"
+            />
+          </div>
         </div>
+        {perCustomer.trim() ? (
+          <p className="text-xs text-muted">
+            Customers are recognised by their account or their email address, so someone who checks out with a different
+            address counts as someone new.
+          </p>
+        ) : null}
 
         <div className="rounded-[var(--radius-card)] border border-border bg-surface px-5">
           <Toggle

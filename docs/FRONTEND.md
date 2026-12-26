@@ -547,6 +547,18 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — once per customer covers guests (D99, §18.5) — screens built
+
+- The discount form has **Uses per customer**. It had no control before, so only the API and agents could set
+  `usageLimitPerCustomer`.
+- Opening a checkout can answer `409` because the discount was used already. **Read the cart again after any refusal**: its
+  total may have gone up. Send the email address with `checkout/session`, never in a separate `PATCH` just before, or the
+  refusal is skipped and the shopper pays more than they were shown.
+- **Compare a new checkout's `totalMinor` with what the page shows** before asking for a card. The cart page stops if it is more.
+- A payment form can be called off by a newer checkout: Stripe's error then has `payment_intent.status` `canceled`. The cart
+  page says so in the shopper's language (`checkoutReplaced`).
+- `StorefrontCart.rejectedCodes` is typed now, and the cart page shows each reason under its code.
+
 ### 🟢 New 2026-12-26 — shipments can be corrected or cancelled (D98, §18.7) — screens built
 
 - `updateShipment` and `cancelShipment` in `lib/api/orders.ts`. No response shape changed and there is no migration.

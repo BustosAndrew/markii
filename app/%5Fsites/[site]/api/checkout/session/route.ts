@@ -9,16 +9,17 @@ import { saleFeeFor, splitSale, totalFee, withoutFee } from "@/lib/billing/sale-
 import { currentCustomerId } from "@/lib/auth/shopper";
 import {
   assertPurchasable,
-  attachShopper,
+  identifyShopper,
   loadCart,
   loadStore,
-  setCartContact,
 } from "@/lib/commerce/cart";
 import { deliveryForOrder } from "@/lib/commerce/delivery";
+import { limitedPerCustomer } from "@/lib/commerce/discounts";
 import { assertCartAccess, recurringMembershipInCart } from "@/lib/commerce/memberships";
 import { completeCheckout, failCheckout } from "@/lib/commerce/orders";
-import { priceCart, snapshotLines } from "@/lib/commerce/pricing";
-import { callOffEarlierCheckouts, releaseReplaced } from "@/lib/commerce/replaced-checkouts";
+import { snapshotLines } from "@/lib/commerce/pricing";
+import { assertDiscountsFree, callOffOtherUses } from "@/lib/commerce/discount-holds";
+import { callOffEarlierCheckouts, lockReplaced, releaseReplaced } from "@/lib/commerce/replaced-checkouts";
 import {
   RESERVATION_TTL_MS,
   reserveForSession,
@@ -61,16 +62,16 @@ export const POST = handler(async (req, { params }) => {
   const input = { ...body, rail: askedRail ?? (x402Only ? ("x402" as const) : ("stripe" as const)) };
   /** The language checkout opens in is the one the order's mail is written in (D55). */
   let cart = await rememberCartLanguage(await loadCart(site, input.cartToken), await shopperLanguage(site));
-  if (input.email) cart = await setCartContact(cart, { email: input.email });
 
   /**
    * Claim the cart for the signed-in shopper before the session freezes its
    * `customerId`. Done here rather than at cart creation because signing in
-   * *after* filling a basket is the ordinary order of events.
+   * *after* filling a basket is the ordinary order of events. The email address
+   * goes on with it, and a discount either one rules out stops here (D99).
    */
-  cart = await attachShopper(site, cart);
-
-  const priced = await priceCart(cart);
+  const known = await identifyShopper(site, cart, input.email);
+  cart = known.cart;
+  const priced = known.priced;
   if (priced.lines.length === 0) throw shopperBadRequest("cartEmpty");
 
   /** Nothing to pay, so it does not matter which payments the store takes. */
@@ -183,6 +184,9 @@ export const POST = handler(async (req, { params }) => {
 
   /** Where the order goes, and what a "once per customer" code is held to for a guest. */
   if (free && !cart.email) throw shopperConflict("freeOrderNeedsEmail");
+  if (!cart.email && cart.customerId === null && (await limitedPerCustomer(site.id, priced.discounts.map((d) => d.discountId)))) {
+    throw shopperConflict("freeOrderNeedsEmail");
+  }
 
   /**
    * A cart has one open checkout. Any earlier one is called off here — after
@@ -190,6 +194,9 @@ export const POST = handler(async (req, { params }) => {
    * does not cost the shopper the one they have.
    */
   const replaced = await callOffEarlierCheckouts(site, cart);
+  /** And so has a limited discount: this person's older checkouts with it, in any cart, make way (D99). */
+  const discountIds = priced.discounts.map((d) => d.discountId);
+  const freed = await callOffOtherUses(site, cart, discountIds);
 
   /**
    * Minted before the payment starts, because on the card rail it *is* the
@@ -292,7 +299,11 @@ export const POST = handler(async (req, { params }) => {
         typeof payment?.instructions.accountId === "string" ? payment.instructions.accountId : null,
       expiresAt,
     });
+    /** Every row this changes is locked in one order, sessions then discounts then stock, as a free order does. */
+    await lockReplaced(tx, [...replaced.closed, ...freed.closed]);
+    await assertDiscountsFree(tx, cart, discountIds, freed.settled);
     await releaseReplaced(tx, replaced);
+    await releaseReplaced(tx, freed);
     await reserveForSession(tx, { id: sessionId, cartId: cart.id, expiresAt }, lines);
   });
 

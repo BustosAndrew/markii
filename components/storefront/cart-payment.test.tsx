@@ -119,6 +119,49 @@ describe("a card payment whose order is not confirmed", () => {
   });
 });
 
+describe("a discount this shopper has used already", () => {
+  it("shows the new total and why, and charges nothing until asked again", async () => {
+    await renderCart(900, true);
+    const refused = "You have already used this discount";
+    createCheckoutSession.mockRejectedValue(new ApiClientError(409, "CONFLICT", refused));
+    getCart.mockResolvedValue({
+      ...cartOf(1000),
+      discountCodes: ["ONCE"],
+      rejectedCodes: [{ code: "ONCE", reason: { code: "customer_limit_reached", message: "Used the maximum number of times" } }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    expect(await screen.findByText(refused)).toBeTruthy();
+    expect(await screen.findByText("Used the maximum number of times")).toBeTruthy();
+    expect(screen.queryByText("$9.00")).toBeNull();
+    expect(screen.queryByText("card form")).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue to payment" })).toBeTruthy();
+  });
+});
+
+describe("a checkout that is not what the page showed", () => {
+  it("does not ask for a card when it costs more", async () => {
+    await renderCart(900, true);
+    getCart.mockResolvedValue(cartOf(1000));
+    createCheckoutSession.mockResolvedValue({ id: "cs_1", totalMinor: 1000, payment: { clientSecret: "s", publishableKey: "pk" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    expect(await screen.findByText("Your total has changed. Check it before you pay.")).toBeTruthy();
+    expect(screen.queryByText("card form")).toBeNull();
+
+    // Agreed to: the page and the checkout now say the same.
+    await waitFor(() => expect(screen.queryByText("$9.00")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    expect(await screen.findByText("card form")).toBeTruthy();
+  });
+
+  it("says plainly that a newer checkout replaced it", async () => {
+    await openCard();
+    confirmPayment.mockResolvedValue({ error: { message: "This PaymentIntent's status is canceled", payment_intent: { status: "canceled" } } });
+    fireEvent.click(screen.getByRole("button", { name: "Pay now" }));
+    expect(await screen.findByText(/You opened a newer checkout/)).toBeTruthy();
+    expect(screen.queryByText(/PaymentIntent/)).toBeNull();
+  });
+});
+
 describe("a cart with nothing to pay", () => {
   it("places the order without a card, on a store that takes no payments", async () => {
     await renderCart(0, false);

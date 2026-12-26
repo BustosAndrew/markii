@@ -166,7 +166,9 @@ function StripePay({
         redirect: "if_required",
       });
       if (result.error) {
-        setError(result.error.message ?? l.paymentFailed);
+        // Called off for a checkout opened since (D99). Stripe's own words for it mean nothing to a shopper.
+        const replaced = result.error.payment_intent?.status === "canceled";
+        setError(replaced ? l.checkoutReplaced : (result.error.message ?? l.paymentFailed));
         return;
       }
       taken = true;
@@ -714,17 +716,22 @@ export function CartCheckout({
             {l.apply}
           </button>
         </div>
-        {cart.discountCodes.map((c) => (
-          <button
-            key={c}
-            type="button"
-            className="sf-link"
-            disabled={locked}
-            onClick={() => void run(() => removeDiscount(cart.token, c))}
-          >
-            {fill(l.removeCode, { code: c })}
-          </button>
-        ))}
+        {cart.discountCodes.map((c) => {
+          const rejected = cart.rejectedCodes.find((r) => r.code === c);
+          return (
+            <Fragment key={c}>
+              <button
+                type="button"
+                className="sf-link"
+                disabled={locked}
+                onClick={() => void run(() => removeDiscount(cart.token, c))}
+              >
+                {fill(l.removeCode, { code: c })}
+              </button>
+              {rejected ? <p className="sf-muted">{rejected.reason.message}</p> : null}
+            </Fragment>
+          );
+        })}
 
         {free ? (
           <p className="sf-muted">{l.nothingToPay}</p>
@@ -767,7 +774,6 @@ export function CartCheckout({
                 setError(null);
                 try {
                   await ensureCart();
-                  await patchCart(cart.token, { email });
 
                   let session;
                   try {
@@ -820,6 +826,8 @@ export function CartCheckout({
                     setOrderId(session.orderId);
                     return;
                   }
+                  // Dearer than the page says, whatever the reason: show it before asking for a card.
+                  if (session.totalMinor > cart.totalMinor) throw new Error(l.totalChanged);
                   if (rail === "stripe") {
                     if (
                       !session.payment.clientSecret ||
@@ -846,6 +854,9 @@ export function CartCheckout({
                   setError(
                     err instanceof Error ? err.message : l.checkoutFailed,
                   );
+                  // A refusal can change the total: the discount turned out to be used already (D99).
+                  const now = await getCart(cart.token).catch(() => null);
+                  if (now) setCart(now);
                 } finally {
                   setBusy(false);
                 }

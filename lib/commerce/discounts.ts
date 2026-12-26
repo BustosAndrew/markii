@@ -1,9 +1,11 @@
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
   collections,
+  customers,
   db,
   discountRedemptions,
   discounts,
+  orders,
   type Discount,
 } from "../db";
 import { spreadDiscounts } from "./allocation";
@@ -69,14 +71,83 @@ export function statusOf(d: Discount, now = new Date()): "active" | "scheduled" 
 }
 
 /** How many times a discount has been used. Derived — see the schema comment. */
-export async function usedCount(discountId: number, customerId?: number | null): Promise<number> {
-  const conds = [eq(discountRedemptions.discountId, discountId)];
-  if (customerId != null) conds.push(eq(discountRedemptions.customerId, customerId));
+export async function usedCount(discountId: number): Promise<number> {
   const [row] = await db
     .select({ c: count() })
     .from(discountRedemptions)
-    .where(and(...conds));
+    .where(eq(discountRedemptions.discountId, discountId));
   return Number(row?.c ?? 0);
+}
+
+/** Who is buying, as far as anyone knows yet: an account, an email address, both or neither. */
+export type Buyer = { customerId: number | null; email: string | null };
+
+/**
+ * How many times one person has used a discount (D99): the only answer to "once
+ * per customer", for a cart and for a free order alike.
+ *
+ * Most shoppers never sign in, so a person is their account **or** their email
+ * address, whichever way round they used them: a guest who joins afterwards, and
+ * a member who checks out signed out, are each still one customer. Nobody known
+ * counts as no uses; checkout asks for an address before that can matter.
+ */
+export async function usesBy(
+  conn: Pick<typeof db, "select">,
+  d: { id: number; siteId: number },
+  who: Buyer,
+): Promise<number> {
+  const { ids, emails } = await everyoneWhoIs(conn, d.siteId, who);
+  if (ids.length === 0 && emails.length === 0) return 0;
+  const [row] = await conn
+    .select({ c: count() })
+    .from(discountRedemptions)
+    .leftJoin(orders, eq(orders.id, discountRedemptions.orderId))
+    .where(
+      and(
+        eq(discountRedemptions.discountId, d.id),
+        or(
+          ids.length ? inArray(discountRedemptions.customerId, ids) : undefined,
+          emails.length ? inArray(sql`lower(${orders.email})`, emails) : undefined,
+        ),
+      ),
+    );
+  return Number(row?.c ?? 0);
+}
+
+/** The accounts and the addresses, lower-cased, that are one buyer on a store. */
+export async function everyoneWhoIs(
+  conn: Pick<typeof db, "select">,
+  siteId: number,
+  who: Buyer,
+): Promise<{ ids: number[]; emails: string[]; stripeCustomerIds: string[] }> {
+  const typed = who.email?.trim().toLowerCase() || null;
+  if (who.customerId === null && typed === null) return { ids: [], emails: [], stripeCustomerIds: [] };
+
+  const people = await conn
+    .select({ id: customers.id, email: customers.email, stripeCustomerId: customers.stripeCustomerId })
+    .from(customers)
+    .where(
+      and(
+        eq(customers.siteId, siteId),
+        or(who.customerId === null ? undefined : eq(customers.id, who.customerId), typed === null ? undefined : eq(customers.email, typed)),
+      ),
+    );
+  return {
+    ids: [...new Set([who.customerId, ...people.map((p) => p.id)].filter((id) => id !== null))],
+    emails: [...new Set([typed, ...people.map((p) => p.email.toLowerCase())].filter((e) => e !== null))],
+    stripeCustomerIds: people.flatMap((p) => p.stripeCustomerId ?? []),
+  };
+}
+
+/** Whether any discount on a store, or any of `ids`, is limited per customer: only then does it matter who is buying. */
+export async function limitedPerCustomer(siteId: number, ids?: number[]): Promise<boolean> {
+  if (ids?.length === 0) return false;
+  const [row] = await db
+    .select({ id: discounts.id })
+    .from(discounts)
+    .where(and(eq(discounts.siteId, siteId), isNotNull(discounts.usageLimitPerCustomer), ids ? inArray(discounts.id, ids) : undefined))
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Counts for a batch of discounts, so a list route is one query rather than N. */
@@ -165,7 +236,7 @@ export async function automaticFor(siteId: number): Promise<Discount[]> {
 /** Every check that does not depend on what else is already applied. */
 async function eligibility(
   d: Discount,
-  ctx: { subtotalMinor: number; customerId: number | null; lines: PricedLineLite[]; now: Date; cartId?: number },
+  ctx: { subtotalMinor: number; customerId: number | null; email: string | null; lines: PricedLineLite[]; now: Date; cartId?: number },
 ): Promise<{ ok: true; baseMinor: number; applies: boolean[] } | { ok: false; reason: DiscountRejection }> {
   const status = statusOf(d, ctx.now);
   if (status === "disabled") {
@@ -220,8 +291,8 @@ async function eligibility(
       reason: { code: "usage_limit_reached", message: "This code has been fully redeemed." },
     };
   }
-  if (d.usageLimitPerCustomer != null && ctx.customerId != null) {
-    if ((await usedCount(d.id, ctx.customerId)) >= d.usageLimitPerCustomer) {
+  if (d.usageLimitPerCustomer != null) {
+    if ((await usesBy(db, d, ctx)) >= d.usageLimitPerCustomer) {
       return {
         ok: false,
         reason: {
@@ -272,6 +343,8 @@ export async function evaluateDiscounts(input: {
   lines: PricedLineLite[];
   subtotalMinor: number;
   customerId: number | null;
+  /** What someone who is not signed in is recognised by. */
+  email?: string | null;
   /** The cart being priced, if there is one, so its own held stock is not counted against it. */
   cartId?: number;
   now?: Date;
@@ -305,6 +378,7 @@ export async function evaluateDiscounts(input: {
     const verdict = await eligibility(discount, {
       subtotalMinor: input.subtotalMinor,
       customerId: input.customerId,
+      email: input.email ?? null,
       lines: input.lines,
       now,
       cartId: input.cartId,

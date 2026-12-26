@@ -306,7 +306,7 @@ export function discountsNote(discounts: MembershipDiscount[]): string {
   return discounts.map((d) => `${d.discountId}:${d.amountMinor}:${d.every ? "every" : "first"}`).join(",");
 }
 
-function readDiscountsNote(note: string | undefined): { discountId: number; amountMinor: number }[] {
+export function readDiscountsNote(note: string | undefined): { discountId: number; amountMinor: number }[] {
   return [...(note ?? "").matchAll(/(\d+):(\d+):(?:every|first)/g)].map((m) => ({
     discountId: Number(m[1]),
     amountMinor: Number(m[2]),

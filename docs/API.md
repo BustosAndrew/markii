@@ -2852,8 +2852,11 @@ Its response carries `membershipHeldFor`: the address a guest's membership will 
 priced at zero. The answer is `201` with `status: "completed"`, `rail: "free"`, `orderId`, an empty `payment` and
 `delivery` (as `/complete` returns it); there is nothing to complete. `orderId` is `null` on every other checkout. It works
 whatever payments the store takes, `rail` is ignored, and it needs an email address (`409`). A code's limits are checked
-again as the order is placed, and a guest is held to "once per customer" by email address. That guest check applies to free
-orders only.
+again as the order is placed.
+
+**Checkout refuses to open when learning who is buying raises the total** (D99): `409`, on both checkout routes. Until an email
+address or a sign-in arrives, a discount limited per customer shows as applied, because nobody can say it was used. The address is
+kept on the cart, so reading it gives the new total and why, and opening checkout again goes through at that price.
 
 **`/complete` refuses a card checkout that expired or failed only after asking Stripe** (D96). One Stripe says was paid
 becomes an order, however late.
@@ -2972,6 +2975,12 @@ product in that collection?" through `membersAmong` (`lib/commerce/collection-qu
 (with the minimum *and* the current subtotal), `usage_limit_reached`, `customer_limit_reached`,
 `not_eligible`, `no_matching_items`, `does_not_combine`, `not_on_renewing`, `renewing_not_free`. "Invalid code" for all twelve would leave a
 shopper who is £2 short of a threshold with no idea they are £2 short.
+
+**`usageLimitPerCustomer` covers guests** (D99): a person is their account or their email address, whichever they used at the
+time. `usesBy` (`lib/commerce/discounts.ts`) is the only place it is counted. Opening a checkout calls off that person's older
+ones on the same discount, in any cart, once there are no uses left for them (`lib/commerce/discount-holds.ts`): their payments
+are cancelled at Stripe. If one was already paid, or cannot be called off, the new one answers `409`. A cart using such a discount needs an email address
+or a signed-in shopper before checkout opens (`409`).
 
 **Rejected codes are not stored on the cart** — except `below_minimum`, which is the one rejection
 the shopper can fix by adding to their cart, so that code stays and starts working when they do.

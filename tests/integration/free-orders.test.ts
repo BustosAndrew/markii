@@ -117,7 +117,7 @@ describe("free orders", () => {
     expect((await (await basket(paid.id, { code: once })).place("free-once@example.com")).status).toBe(201);
     const again = await (await basket(paid.id, { code: once })).place("Free-Once@example.com");
     expect(again.status).toBe(409);
-    expect(again.json.error.message).toMatch(/already used this code/);
+    expect(again.json.error.message).toMatch(/already used this discount/);
     expect((await (await basket(paid.id, { code: once })).place("someone-else@example.com")).status).toBe(201);
   });
 

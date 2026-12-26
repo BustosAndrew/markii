@@ -274,6 +274,8 @@ An order shows the delivery address and the delivery option the shopper chose. B
 
 An order with nothing to pay, because a code covered the whole price or the items are free, is placed without a card, and works before card payments are set up. The customer has to give an email address. There is nothing to refund on one; cancel it instead, which takes back any downloads, licence keys and membership it gave and returns items not yet sent to stock.
 
+A discount can have a total usage limit and a limit on uses per customer. A customer is recognised by their account or their email address, guests included, so someone using a different address counts as someone new. If their address shows they have used it already, checkout tells them and shows the new total before they pay.
+
 Refunding an item returns what was paid for it, with its own discount and tax: a code for one product comes off that product only.
 
 Card refunds are made by Stripe, out of your own Stripe balance. If you tick the box to email the customer, the email says whether the money went back to their card or came from you directly. Old x402 (USDC) orders cannot be refunded through Markii.

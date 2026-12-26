@@ -441,6 +441,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     }),
     subtotalMinor,
     customerId: cart.customerId,
+    email: cart.email,
     cartId: cart.id,
   });
 

@@ -32,7 +32,8 @@ export type ReplacedCheckouts = {
   closed: string[];
 };
 
-const REPLACED = "replaced by a newer checkout";
+/** Marks a checkout whose payment was cancelled for a newer one. */
+export const REPLACED = "replaced by a newer checkout";
 
 /** Settles the money side. Call before a new payment is opened; throws when one may still land. */
 export async function callOffEarlierCheckouts(site: Site, cart: Cart): Promise<ReplacedCheckouts> {
@@ -90,6 +91,12 @@ export async function callOffEarlierCheckouts(site: Site, cart: Cart): Promise<R
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Takes the replaced checkouts' rows before anything else is locked: one may be completing at this moment. */
+export async function lockReplaced(tx: Tx, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await tx.select({ id: checkoutSessions.id }).from(checkoutSessions).where(inArray(checkoutSessions.id, ids)).orderBy(checkoutSessions.id).for("update");
+}
 
 /** Gives back the replaced checkouts' stock, in the transaction that reserves it again — so nobody else can take it between. */
 export async function releaseReplaced(tx: Tx, replaced: ReplacedCheckouts): Promise<void> {

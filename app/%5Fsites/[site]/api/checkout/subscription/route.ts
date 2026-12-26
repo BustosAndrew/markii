@@ -5,7 +5,7 @@ import { handler, shopperBadRequest, shopperConflict, shopperNotFound } from "@/
 import { shopperWords } from "@/lib/i18n/error-language";
 import { currentCustomerId } from "@/lib/auth/shopper";
 import { feePercent, saleFeeFor, totalFee } from "@/lib/billing/sale-fee";
-import { assertPurchasable, attachShopper, loadCart, loadStore } from "@/lib/commerce/cart";
+import { assertPurchasable, identifyShopper, loadCart, loadStore } from "@/lib/commerce/cart";
 import {
   createMembershipSubscription,
   discountsNote,
@@ -16,7 +16,9 @@ import {
 } from "@/lib/commerce/membership-billing";
 import { prepareSubscription } from "@/lib/commerce/membership-checkout";
 import { recurringMembershipInCart } from "@/lib/commerce/memberships";
-import { priceCart, type PricedCart } from "@/lib/commerce/pricing";
+import { callOffOtherUses } from "@/lib/commerce/discount-holds";
+import type { PricedCart } from "@/lib/commerce/pricing";
+import { lockReplaced, releaseReplaced } from "@/lib/commerce/replaced-checkouts";
 import { taxSettingsFor } from "@/lib/commerce/tax";
 import { customers, db } from "@/lib/db";
 import { getIntegration } from "@/lib/integrations";
@@ -110,9 +112,9 @@ export const POST = handler(async (req, { params }) => {
    * order of events, and a subscription with no customer attached has nobody to
    * give the membership to.
    */
-  cart = await attachShopper(site, cart);
-
-  const priced = await priceCart(cart);
+  const known = await identifyShopper(site, cart);
+  cart = known.cart;
+  const priced = known.priced;
   if (priced.lines.length === 0) throw shopperBadRequest("cartEmpty");
 
   /**
@@ -363,6 +365,15 @@ export const POST = handler(async (req, { params }) => {
   if (prepared.refuse) {
     /** A client acts on `reason`, never on the wording. */
     throw shopperConflict("alreadySubscribed", { product: recurring.name }, { reason: "already_subscribed" });
+  }
+
+  /** This person's other open checkouts with a discount they have no uses left for make way for this one (D99). */
+  const freed = await callOffOtherUses(site, cart, discounts.map((d) => d.discountId), prepared.reuse?.id);
+  if (freed.release.length > 0) {
+    await db.transaction(async (tx) => {
+      await lockReplaced(tx, freed.closed);
+      await releaseReplaced(tx, freed);
+    });
   }
 
   const subscription = prepared.reuse

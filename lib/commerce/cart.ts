@@ -13,7 +13,7 @@ import { variants } from "../db";
 import { CART_LIFE_DAYS } from "../retention";
 import { translateCartLines } from "@/lib/i18n/cart";
 import { shopperErrorText, type ShopperErrorId } from "@/lib/i18n/errors";
-import type { DiscountRejection } from "./discounts";
+import { limitedPerCustomer, type DiscountRejection } from "./discounts";
 import type { MoneyComponent } from "./pricing";
 import { withoutHeldRails } from "../x402-hold";
 
@@ -342,6 +342,28 @@ export async function attachShopper(site: Site, cart: Cart): Promise<Cart> {
     .returning();
 
   return row ?? cart;
+}
+
+/**
+ * Who is buying, settled as checkout opens, and the cart priced for them.
+ *
+ * Until the email address is given or the shopper signs in, a "once per
+ * customer" discount shows as applied, because nobody can say yet that it was
+ * used (D99). If knowing them takes it off, the total goes **up** after they
+ * agreed to it, so this refuses rather than charging the higher one. What was
+ * learned stays on the cart, so it now shows the new total and asking again
+ * goes through.
+ */
+export async function identifyShopper(site: Site, cart: Cart, email?: string): Promise<{ cart: Cart; priced: PricedCart }> {
+  const newEmail = email !== undefined && email.toLowerCase() !== cart.email;
+  const signedIn = cart.customerId === null && (await currentCustomerId(site.id)) !== null;
+  const shown = (newEmail || signedIn) && (await limitedPerCustomer(site.id)) ? await priceCart(cart) : null;
+
+  if (newEmail) cart = await setCartContact(cart, { email });
+  if (signedIn) cart = await attachShopper(site, cart);
+  const priced = await priceCart(cart);
+  if (shown && shown.discounts.length > 0 && priced.totalMinor > shown.totalMinor) throw shopperConflict("discountDropped");
+  return { cart, priced };
 }
 
 /**
