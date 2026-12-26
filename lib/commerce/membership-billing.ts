@@ -681,6 +681,68 @@ export async function readMembershipSubscription(
   return { ok: true, subscription: existingSubscription(res.data) };
 }
 
+/** What Stripe will do next with a membership that started free. */
+export type FirstCharge =
+  /** It will charge the card this, then. The amount is Stripe's own: tax in, any credit off. */
+  | { state: "due"; at: Date; amountMinor: number; currency: string; interval: "month" | "year" }
+  /** Set to stop first, or there is nothing to pay. It may still change. */
+  | { state: "none" }
+  /** The free time is over: it was charged, a payment is owed, or the subscription has ended. */
+  | { state: "past" };
+
+/**
+ * When a member who started free is first charged, and how much (D116).
+ *
+ * Asked of Stripe rather than worked out here. Tax is Stripe's to add, and the date
+ * moves when a store was offline as it came round, because that charge was voided.
+ */
+export async function firstChargeOf(
+  accountId: string,
+  subscriptionId: string,
+  now: Date = new Date(),
+): Promise<{ ok: true; charge: FirstCharge } | MembershipBillingFailure> {
+  const query = new URLSearchParams({ "expand[]": "latest_invoice" });
+  const res = await call<{
+    status?: string;
+    cancel_at_period_end?: boolean;
+    cancel_at?: number | null;
+    items?: { data?: { current_period_end?: number | null; price?: { recurring?: { interval?: string } | null } }[] };
+    latest_invoice?: { status?: string; total?: number } | null;
+  }>(accountId, `/subscriptions/${encodeURIComponent(subscriptionId)}?${query}`, { method: "GET" });
+  if (!res.ok) return res;
+
+  const { status, latest_invoice: latest, items, cancel_at, cancel_at_period_end } = res.data;
+  /** Drafted: it is charged within the hour, and the period has already moved on to the next. */
+  if (latest?.status === "draft" && (latest.total ?? 0) > 0) return { ok: true, charge: { state: "none" } };
+  const charged = latest?.status === "open" || latest?.status === "uncollectible" || (latest?.status === "paid" && (latest.total ?? 0) > 0);
+  if ((status !== "active" && status !== "trialing") || charged) return { ok: true, charge: { state: "past" } };
+
+  const item = items?.data?.[0];
+  const end = item?.current_period_end ?? null;
+  if (end === null || cancel_at_period_end === true || (cancel_at != null && cancel_at <= end)) {
+    return { ok: true, charge: { state: "none" } };
+  }
+  /** The period is over and Stripe is about to charge: too late for a reminder, too early to say how it went. */
+  if (end * 1000 <= now.getTime()) return { ok: true, charge: { state: "none" } };
+
+  const preview = await call<{ amount_due?: number; currency?: string }>(accountId, "/invoices/create_preview", {
+    method: "POST",
+    body: new URLSearchParams({ subscription: subscriptionId }),
+  });
+  if (!preview.ok) return preview;
+  if (!preview.data.amount_due || !preview.data.currency) return { ok: true, charge: { state: "none" } };
+  return {
+    ok: true,
+    charge: {
+      state: "due",
+      at: new Date(end * 1000),
+      amountMinor: preview.data.amount_due,
+      currency: preview.data.currency.toUpperCase(),
+      interval: item?.price?.recurring?.interval === "year" ? "year" : "month",
+    },
+  };
+}
+
 /**
  * Reads back who a subscription belongs to.
  *

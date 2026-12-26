@@ -11,6 +11,7 @@ export const JOBS = {
   "google-sync": { title: "Google product sync", everyHours: 1 },
   "job-report": { title: "This report", everyHours: 24 },
   "low-stock": { title: "Low stock emails", everyHours: 1 },
+  "membership-reminders": { title: "Emails before a member's first payment", everyHours: 1 },
   payments: { title: "Looking for payments with no order", everyHours: 1 },
   receipts: { title: "Sending order emails that failed", everyHours: 1 },
   "storage-cleanup": { title: "Deleting unused files", everyHours: 24 },

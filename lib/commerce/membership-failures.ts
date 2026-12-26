@@ -54,7 +54,8 @@ export async function recordRenewalFailure(
 ): Promise<Outcome> {
   const [row] = await db
     .update(customerMemberships)
-    .set({ renewalFailedAt: now, renewalFailedInvoiceId: invoice.id, updatedAt: now })
+    /** A first charge that was tried is no longer to come, so nobody is reminded of it (D116). */
+    .set({ renewalFailedAt: now, renewalFailedInvoiceId: invoice.id, firstChargeAt: null, updatedAt: now })
     .where(
       and(
         eq(customerMemberships.stripeSubscriptionId, subscriptionId),
@@ -117,10 +118,14 @@ export async function recordSubscriptionEnded(
   };
 }
 
-async function loadMembership(membershipId: number) {
+export async function loadMembership(membershipId: number) {
   const [row] = await db
     .select({
       ...membershipColumns,
+      id: customerMemberships.id,
+      stripeAccountId: customerMemberships.stripeAccountId,
+      firstChargeAt: customerMemberships.firstChargeAt,
+      firstChargeRemindedAt: customerMemberships.firstChargeRemindedAt,
       tier: membershipTiers.name,
       customerId: customers.id,
       email: customers.email,
@@ -137,10 +142,10 @@ async function loadMembership(membershipId: number) {
     .limit(1);
   return row ?? null;
 }
-type Loaded = NonNullable<Awaited<ReturnType<typeof loadMembership>>>;
+export type LoadedMembership = NonNullable<Awaited<ReturnType<typeof loadMembership>>>;
 
 /** The language they signed up in, when the store still offers it (D55), else the store's. */
-async function memberLanguage(row: Loaded): Promise<string> {
+export async function memberLanguage(row: LoadedMembership): Promise<string> {
   if (!row.authUserId) return row.site.defaultLanguage;
   const [user] = await db.execute<{ lang: string | null }>(
     sql`select raw_user_meta_data->>'lang' as lang from auth.users where id::text = ${row.authUserId} limit 1`,
@@ -149,13 +154,17 @@ async function memberLanguage(row: Loaded): Promise<string> {
 }
 
 /** What the member can still open, as a date in the mail's language, or null when access has already run out. */
-function accessUntil(row: Loaded, lang: string): string | null {
+function accessUntil(row: LoadedMembership, lang: string): string | null {
   const endsAt = accessEndsAt(row);
   if (!endsAt || endsAt <= new Date()) return null;
-  return new Intl.DateTimeFormat(languageInfo(lang).locale, { dateStyle: "long", timeZone: "UTC" }).format(endsAt);
+  return writtenDate(endsAt, lang);
 }
 
-function storeAddress(row: Loaded, lang: string): string {
+export function writtenDate(date: Date, lang: string): string {
+  return new Intl.DateTimeFormat(languageInfo(lang).locale, { dateStyle: "long", timeZone: "UTC" }).format(date);
+}
+
+export function storeAddress(row: LoadedMembership, lang: string): string {
   return `${storefrontUrl(row.site)}${lang === row.site.defaultLanguage ? "" : `/${lang}`}`;
 }
 
@@ -213,9 +222,10 @@ async function tellAboutEnd(membershipId: number): Promise<void> {
 }
 
 /** Markii's own mail to the merchant, so to the billing email, as a new order is (D66). */
-async function tellMerchant(
-  row: Loaded,
+export async function tellMerchant(
+  row: LoadedMembership,
   problem:
+    | { kind: "not_reminded"; memberTold: false; amountMinor: number; currency: string; chargeAt: Date }
     | { kind: "failed"; memberTold: boolean; amountMinor: number; currency: string; retryAt: Date | null }
     | { kind: "ended"; memberTold: boolean },
 ): Promise<void> {

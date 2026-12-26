@@ -59,6 +59,8 @@ export const TEMPLATE_IDS = [
   /** A membership renewal that failed, and one that ended unpaid (D73). */
   "membership_renewal_failed",
   "membership_ended",
+  /** A week before a member who started free is first charged (D116). */
+  "membership_first_charge",
 ] as const;
 
 export type TemplateId = (typeof TEMPLATE_IDS)[number];

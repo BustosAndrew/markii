@@ -3483,6 +3483,20 @@ the merchant's reputation. Three properties are load-bearing:
 The routes accept a form-encoded body and answer `303`, so the account page needs **no client
 JavaScript** — `CLAUDE.md` sanctions only three storefront islands and an account page is not one.
 
+### The email before a first payment — ✅ LIVE (2026-12-26, D116, migration 0081)
+
+A member who started free (D114) gets one email from the store, in their language, 7 days before they are first charged: the
+amount, the date, and a link to `/account`, where they can cancel. Sent by `GET /api/cron/membership-reminders` (§25,
+`lib/commerce/first-charge-reminders.ts`).
+
+- `customer_memberships.first_charge_at` is set when Stripe reports a first invoice whose **total** is 0, and cleared by the first
+  payment that is taken or fails. It only says when to look: the amount and the date in the email come from Stripe as it is sent.
+- Nobody who cancelled, was revoked or never started free is emailed, and nobody while the store is offline. If the charge moved
+  because the store was offline, the member is told the new date.
+- One that fails is tried again every six hours. The merchant is emailed once if it has not gone 3 days before the charge, or at once
+  if the address is suppressed.
+- **A first payment that is discounted but not free sends nothing.**
+
 ### A renewal that is not paid — ✅ LIVE (2026-12-25, D73, migration 0068)
 
 Stripe raises `invoice.payment_failed` (or `invoice.payment_action_required`, when a bank wants the
@@ -3622,7 +3636,8 @@ pay at once, whether or not there is a card, so none is made until one is saved:
 
 `409` on the second call: the card is not saved, or is not this shopper's; or `details.reason: "free_start_changed"`, when the
 price or discount moved in between, so nobody is signed up to a price they were not shown. Access still comes from
-`invoice.paid`, which Stripe sends for a bill of zero too. Cards only. Markii sends no email before the first charge.
+`invoice.paid`, which Stripe sends for a bill of zero too. Cards only. The member is emailed a week before
+the first charge (D116, below).
 
 **A new member pays the price the store shows now** (2026-12-25, D93). The first Price made for a product
 used to be stored and reused for good, so after a price, currency or interval change, or for a second
@@ -4495,6 +4510,13 @@ an order that was cancelled or refunded in full, or a suspended or closed accoun
 
 After four hours the merchant is emailed, one email per store listing its orders, and each order is told about once.
 Only a success is added to the order's timeline. Mints no actor. Answers `{ due, sent, failed, told, problems[] }`.
+
+### `GET /api/cron/membership-reminders` — ✅ LIVE (D116, §18.9, migration 0081)
+
+Hourly at `30 * * * *`. Emails members who started free a week before their first payment. Reads each one's subscription from
+Stripe, on the merchant's account. Mints no actor. Stops starting new members after 200 seconds, soonest charge first.
+
+Answers `{ due, sent, failed, problems[] }`. `due` counts everyone looked for, including those a store being offline passes over.
 
 ### `GET /api/cron/low-stock` — ✅ LIVE (D81, §24, migration 0074)
 

@@ -333,6 +333,8 @@ export async function extendRenewedMembership(
     days: number;
     /** Stripe's invoice id — the idempotency key. */
     invoiceId: string;
+    /** When this invoice was for nothing: the end of the period it covers (D116). */
+    freeUntil?: Date | null;
   },
   now: Date = new Date(),
 ): Promise<
@@ -358,6 +360,7 @@ export async function extendRenewedMembership(
       ...membershipColumns,
       id: customerMemberships.id,
       lastRenewalInvoiceId: customerMemberships.lastRenewalInvoiceId,
+      firstChargeAt: customerMemberships.firstChargeAt,
       siteId: customers.siteId,
       orgId: sites.orgId,
     })
@@ -414,6 +417,9 @@ export async function extendRenewedMembership(
       lastRenewalInvoiceId: input.invoiceId,
       renewalFailedAt: null,
       renewalFailedInvoiceId: null,
+      /** Charged now, unless this one was free as well: then the first charge is still to come. */
+      firstChargeAt: membership.firstChargeAt && input.freeUntil ? input.freeUntil : null,
+      firstChargeRemindedAt: null,
       updatedAt: now,
     })
     .where(eq(customerMemberships.id, membership.id));
@@ -452,6 +458,8 @@ export async function grantSubscriptionMembership(
     stripeAccountId: string;
     days: number;
     invoiceId: string;
+    /** Set when it started free: the first charge is due then (D116). */
+    freeUntil?: Date | null;
   },
   now: Date = new Date(),
 ): Promise<
@@ -510,6 +518,7 @@ export async function grantSubscriptionMembership(
       stripeSubscriptionId: input.subscriptionId,
       stripeAccountId: input.stripeAccountId,
       lastRenewalInvoiceId: input.invoiceId,
+      firstChargeAt: input.freeUntil ?? null,
     })
     .onConflictDoUpdate({
       /**
@@ -532,6 +541,8 @@ export async function grantSubscriptionMembership(
         renewalCanceledAt: null,
         renewalFailedAt: null,
         renewalFailedInvoiceId: null,
+        firstChargeAt: input.freeUntil ?? null,
+        firstChargeRemindedAt: null,
         orderId: null,
         updatedAt: now,
       },

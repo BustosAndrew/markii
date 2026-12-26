@@ -562,6 +562,11 @@ permissions problem, so neither should show the step-up modal or "your role cann
   "try again", never "used up". `checkout/session` can answer `409` for the same reason; read the cart again after it.
 - A cart nothing can be delivered for now says so without the zone's name, the weight or a raw amount.
 
+### 🟢 New 2026-12-26 — members are emailed before their first payment (D116, §18.9) — nothing to build
+
+- No response changed. A screen that offers a free first month may now say a reminder is sent a week before the first charge.
+  It is not sent when the first payment is only discounted, so do not say it there.
+
 ### 🟢 New 2026-12-26 — guests on the customer list, and a free first month (D113, D114, §18.3, §18.9) — screens built
 
 - `GET /api/customers` now has everyone who bought without signing in, and their guest orders count in `ordersCount` and `spent`.

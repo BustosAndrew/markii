@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sweepFirstChargeReminders } from "@/lib/commerce/first-charge-reminders";
 import { Cleanup, Client, createTestStore, sql, trackCart } from "./helpers";
 import { BASE_URL } from "./setup";
 
@@ -274,7 +275,26 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
       expect([...(await used())]).toEqual(once);
       expect(await sql`select 1 from usage_records where dedupe_key = ${`renewal:${invoice.id}`}`).toHaveLength(0);
 
+      /** The reminder a week before (D116) must name what Stripe goes on to charge, tax included. */
+      const firstCharge = async () => (await sql`select first_charge_at from customer_memberships where stripe_subscription_id = ${made.id}`)[0].first_charge_at;
+      const chargeAt = made.items.data[0].current_period_end * 1000;
+      expect(new Date(await firstCharge()).getTime()).toBe(chargeAt);
+      const [{ org_id: orgId }] = await sql`select org_id from sites where id = ${siteId}`;
+      const mails: { to: unknown; text?: string }[] = [];
+      const sweep = (daysBefore: number) =>
+        sweepFirstChargeReminders(new Date(chargeAt - daysBefore * 86_400_000), {
+          onlyOrgId: orgId,
+          send: async (_org, mail) => (mails.push(mail), { sent: true, provider: "ses", id: "x" }),
+        });
+      expect((await sweep(8)).due).toBe(0);
+      expect(await sweep(7)).toMatchObject({ due: 1, sent: 1, problems: [] });
+      expect((await sweep(6)).due).toBe(0);
+      expect(mails).toHaveLength(1);
+
       const renewal = await renew(member, made.id);
+      expect(mails[0].text).toContain(`$${(renewal.total / 100).toFixed(2)}`);
+      await deliver(renewal);
+      expect(await firstCharge()).toBeNull();
       expect(renewal.subtotal).toBe(PRICE);
       expect(renewal.total).toBeGreaterThan(PRICE);
       expect(renewal.amount_paid).toBe(renewal.total);

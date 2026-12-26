@@ -1189,6 +1189,14 @@ export const customerMemberships = pgTable(
     renewalFailedAt: timestamp("renewal_failed_at", { withTimezone: true }),
     /** The unpaid Stripe invoice: what "Pay now" opens, and what stops a retry sending the mail again. */
     renewalFailedInvoiceId: text("renewal_failed_invoice_id"),
+    /**
+     * When a member who started free is first charged (D114, D116). Null for everyone
+     * else, and again once that payment has been taken or has failed. Stripe holds the
+     * real date: the reminder job reads it there and corrects this one.
+     */
+    firstChargeAt: timestamp("first_charge_at", { withTimezone: true }),
+    /** When the member was emailed about it. Cleared if the date moves, so the new one is told. */
+    firstChargeRemindedAt: timestamp("first_charge_reminded_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1200,6 +1208,8 @@ export const customerMemberships = pgTable(
      * answers, and the gate would have to pick one.
      */
     uniqueIndex("customer_memberships_customer_tier_uq").on(t.customerId, t.tierId),
+    /** The hourly reminder job reads only these, which are few. */
+    index("customer_memberships_first_charge_idx").on(t.firstChargeAt).where(sql`first_charge_at is not null`),
     index("customer_memberships_customer_idx").on(t.customerId),
     index("customer_memberships_tier_idx").on(t.tierId),
     /**

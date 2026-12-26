@@ -894,6 +894,7 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
     lines?: { data?: { period?: { start?: number; end?: number } }[] };
     currency?: string;
     subtotal?: number;
+    total?: number;
     total_excluding_tax?: number | null;
     amount_paid?: number;
   };
@@ -959,11 +960,14 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
     period?.start && period?.end && period.end > period.start
       ? Math.max(1, Math.round((period.end - period.start) / 86_400))
       : 31;
+  /** By its total: an invoice settled from the member's credit was not free. */
+  const freeUntil = invoice.total === 0 && period?.end ? new Date(period.end * 1000) : null;
 
   let result = await extendRenewedMembership(db, {
     subscriptionId,
     days,
     invoiceId: invoice.id,
+    freeUntil,
   });
 
   /**
@@ -1009,6 +1013,7 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
           stripeAccountId,
           days,
           invoiceId,
+          freeUntil,
         });
         if (made.ok) {
           await recordMembershipRedemptions(tx, {

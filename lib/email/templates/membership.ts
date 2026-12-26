@@ -33,6 +33,36 @@ export function renewalFailedMail(
   });
 }
 
+/**
+ * A week before a member who started free is first charged (D116). The card networks
+ * ask for the amount, the date, and a way to cancel online, so none of them may be
+ * left out.
+ */
+export function firstChargeMail(
+  ctx: Omit<MemberMail, "accessUntil"> & {
+    amountMinor: number;
+    currency: string;
+    /** A written date. */
+    date: string;
+    interval: "month" | "year";
+    accountUrl: string;
+  },
+): RenderedEmail {
+  const t = mailStrings(ctx.lang);
+  const vars = { store: ctx.storeName, tier: ctx.tier, date: ctx.date };
+  return memberMail(ctx, {
+    subject: fillMail(t.firstChargeSubject, vars),
+    heading: t.firstChargeHeading,
+    body: [
+      fillMail(t.firstChargeBody, { ...vars, amount: money(ctx.amountMinor, ctx.currency, ctx.lang) }),
+      ctx.interval === "year" ? t.firstChargeYearly : t.firstChargeMonthly,
+      fillMail(t.firstChargeCancel, vars),
+    ],
+    cta: t.firstChargeCta,
+    url: ctx.accountUrl,
+  });
+}
+
 export function membershipEndedMail(ctx: MemberMail & { storeUrl: string }): RenderedEmail {
   const t = mailStrings(ctx.lang);
   const vars = { store: ctx.storeName, tier: ctx.tier };
@@ -50,7 +80,7 @@ export function membershipEndedMail(ctx: MemberMail & { storeUrl: string }): Ren
 }
 
 function memberMail(
-  ctx: MemberMail,
+  ctx: Omit<MemberMail, "accessUntil">,
   mail: { subject: string; heading: string; body: string[]; cta: string; url: string },
 ): RenderedEmail {
   const signoff = mailStrings(ctx.lang).signoff;
@@ -84,7 +114,14 @@ export type RenewalProblem = {
   accessUntil: string | null;
   /** The customer in the dashboard. */
   url: string;
-} & ({ kind: "failed"; amountMinor: number; currency: string; retryAt: Date | null } | { kind: "ended" });
+} & (
+  | { kind: "failed"; amountMinor: number; currency: string; retryAt: Date | null }
+  | { kind: "ended" }
+  /** They started free, and could not be told what they are about to be charged (D116). */
+  | { kind: "not_reminded"; memberTold: false; amountMinor: number; currency: string; chargeAt: Date }
+);
+
+const longDate = (d: Date) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(d);
 
 export function renewalProblemNotice(ctx: RenewalProblem): RenderedEmail {
   const store = ctx.storeName.replace(/\s+/g, " ").trim().slice(0, 80);
@@ -104,11 +141,19 @@ export function renewalProblemNotice(ctx: RenewalProblem): RenderedEmail {
             access,
             told,
             ctx.retryAt
-              ? `Stripe will try their card again on ${new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(ctx.retryAt)}.`
+              ? `Stripe will try their card again on ${longDate(ctx.retryAt)}.`
               : "Whether Stripe tries their card again depends on the retry settings in your Stripe account.",
           ],
         }
-      : {
+      : ctx.kind === "not_reminded"
+        ? {
+            heading: "A member could not be told about their first payment",
+            lines: [
+              `${ctx.memberEmail} started ${ctx.tier} on ${store} free. Their card will be charged ${money(ctx.amountMinor, ctx.currency)} on ${longDate(ctx.chargeAt)}.`,
+              "We could not email them a reminder. Visa and Mastercard ask stores to send one before the first payment, with a way to cancel, so please write to them yourself.",
+            ],
+          }
+        : {
           heading: "A membership ended because it was not paid",
           lines: [
             `Stripe stopped ${ctx.memberEmail}'s ${ctx.tier} membership on ${store} after the renewal could not be paid. It will not renew.`,
