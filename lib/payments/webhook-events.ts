@@ -89,7 +89,7 @@ export const REQUIRED_CONNECT_EVENTS: RequiredEvent[] = [
     reason:
       "**The pre-charge stop for a halted store never fires** (D45). A lapsed merchant's members " +
       "keep being charged, and only the weaker invoice.paid refusal catches it — after the money " +
-      "has moved.",
+      "has moved. Nor does a member's first full charge say TRIAL OVER on their card statement (D118).",
   },
   {
     type: "checkout.session.completed",

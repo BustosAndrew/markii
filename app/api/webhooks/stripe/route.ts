@@ -1,7 +1,8 @@
-import { and, eq, lt, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, lt, or, sql } from "drizzle-orm";
 import { after, NextResponse } from "next/server";
 import {
   checkoutSessions,
+  customerMemberships,
   db,
   integrations,
   organizations,
@@ -21,6 +22,7 @@ import {
 import {
   invoiceSalesFee,
   membershipSubscriptionOwner,
+  markTrialOver,
   setInvoiceSalesFee,
 } from "@/lib/commerce/membership-billing";
 import { collectsPerSale, saleFeeFor, totalFee } from "@/lib/billing/sale-fee";
@@ -409,13 +411,15 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
         };
       }
       const fee = await chargeRenewalFee(event, invoice, siteId);
+      const wording = await wordFirstCharge(event.account, invoice, subscriptionId);
       return {
-        changed: !resumed.alreadyActive || fee !== null,
+        changed: !resumed.alreadyActive || fee !== null || wording !== null,
         detail:
           (resumed.alreadyActive
             ? `Store ${siteId} is trading; invoice left to bill.`
             : `Store ${siteId} is trading again; released the paused collection on ${subscriptionId}.`) +
-          (fee ? ` ${fee}` : ""),
+          (fee ? ` ${fee}` : "") +
+          (wording ? ` ${wording}` : ""),
       };
     }
 
@@ -638,6 +642,37 @@ async function chargeRenewalFee(
   if (set.ok) return `Markii's sales fee on it: ${feeMinor}.`;
   if (!set.gone) throw new Error(`Could not set the sales fee on ${invoice.id}: ${set.message}`);
   return `Markii's sales fee was not set: ${set.message}`;
+}
+
+/**
+ * Says "TRIAL OVER" on the card statement for a member's first full charge after a free
+ * or cheaper start (D118). `first_charge_at` is set only until that charge is taken or
+ * fails, so no later one carries it.
+ *
+ * Like the fee, a failure to reach Stripe is thrown so the event comes again before
+ * the charge, and a refusal is not: the member is charged without the words.
+ */
+async function wordFirstCharge(
+  account: string,
+  invoice: { id?: string; status?: string; total?: number },
+  subscriptionId: string,
+): Promise<string | null> {
+  if (!invoice.id || invoice.status !== "draft" || invoice.total === 0) return null;
+  const [first] = await db
+    .select({ id: customerMemberships.id })
+    .from(customerMemberships)
+    .where(and(eq(customerMemberships.stripeSubscriptionId, subscriptionId), isNotNull(customerMemberships.firstChargeAt)))
+    .limit(1);
+  if (!first) return null;
+  const set = await markTrialOver(account, invoice.id);
+  if (set.ok) {
+    if (set.japanese === "refused") console.error(`[webhook] no Japanese statement wording on ${invoice.id}`);
+    const japanese = { set: ", and the same in Japanese on cards from Japan", refused: ", but not in Japanese on cards from Japan" };
+    return `First full charge: the card statement will say "${set.line}"${set.japanese ? japanese[set.japanese] : ""}.`;
+  }
+  if (!set.gone) throw new Error(`Could not set the statement wording on ${invoice.id}: ${set.message}`);
+  console.error(`[webhook] statement wording on ${invoice.id}: ${set.message}`);
+  return `The card statement will not say the trial is over: ${set.message}`;
 }
 
 /**

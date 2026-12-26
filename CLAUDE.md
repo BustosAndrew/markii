@@ -495,6 +495,9 @@ Find a customer's orders for the merchant through `orderIdsOf` / `guestOrderOf` 
 **Whoever starts free or at a lower first price is emailed a week before the first full charge** (D116, `lib/commerce/first-charge-reminders.ts`),
 **and every new renewing member is emailed the terms on joining** (D117, `lib/commerce/join-confirmations.ts`; **migration 0082 must be applied first**).
 `first_charge_at` and `join_mail_due_at` only say when to look: what the emails say comes from `nextChargeOf`, never from the row.
+**That first full charge says `NAME* TRIAL OVER` on the card statement** (D118, `markTrialOver` at `invoice.created`). For a Japanese
+business it also finalizes that invoice, to say it in Japanese, so anything that changes a drafted renewal goes before it. An invoice's
+`statement_descriptor` replaces the whole line, so never set one without the store's name in it.
 **Every foreign key starts an index** (D115); a unit test holds it.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is

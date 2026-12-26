@@ -545,6 +545,113 @@ export async function setInvoiceSalesFee(
 }
 
 /**
+ * The card statement line for the first full charge after a free or cheaper start
+ * (D118): the store's own name, cut to the ten characters Stripe leaves it, then the
+ * words. The form Stripe uses for its own trials, and exactly its limit of 22.
+ *
+ * Null when the account has no name to put first. What is set on an invoice replaces
+ * the whole line, and a charge that does not say whose it is gets disputed.
+ */
+export function trialOverLine(name: string | null | undefined): string | null {
+  const short = (name ?? "").slice(0, 10).trim();
+  return short.length < 2 ? null : `${short}* TRIAL OVER`;
+}
+
+interface StatementNames {
+  country?: string;
+  settings?: {
+    card_payments?: {
+      statement_descriptor_prefix?: string | null;
+      statement_descriptor_prefix_kanji?: string | null;
+      statement_descriptor_prefix_kana?: string | null;
+    };
+    payments?: {
+      statement_descriptor?: string | null;
+      statement_descriptor_kanji?: string | null;
+      statement_descriptor_kana?: string | null;
+    };
+  };
+}
+
+/**
+ * "Trial over" in Japanese, for a Japanese business, or null for anyone else.
+ *
+ * A Visa or Mastercard issued in Japan shows such a business's Japanese name in place
+ * of the Latin line, so the words have to be there too. Stripe puts the name in front.
+ * It takes at most 10 characters and "* " two more, of 17 in kanji and 22 in kana, so
+ * these are exactly the longest that always fit. Only for a script that has a name.
+ */
+export function trialOverInJapanese({ country, settings }: StatementNames): Record<string, string> | null {
+  if (country !== "JP") return null;
+  const { card_payments: cards, payments } = settings ?? {};
+  const words: Record<string, string> = {};
+  const option = "payment_method_options[card][statement_descriptor_suffix_";
+  if (cards?.statement_descriptor_prefix_kanji || payments?.statement_descriptor_kanji) words[`${option}kanji]`] = "お試し終了";
+  if (cards?.statement_descriptor_prefix_kana || payments?.statement_descriptor_kana) words[`${option}kana]`] = "オタメシシュウリョウ";
+  return Object.keys(words).length ? words : null;
+}
+
+type Marked =
+  | { ok: true; line: string; japanese?: "set" | "refused" }
+  | { ok: false; gone: boolean; message: string };
+
+/**
+ * Puts that line on a drafted invoice. Visa asks for it on the first charge at the end
+ * of a trial or introductory price. Stripe adds it only to trials of its own making,
+ * and these start with a discount instead.
+ *
+ * `gone` is a refusal nothing can fix by asking again, as with `setInvoiceSalesFee`.
+ */
+export async function markTrialOver(accountId: string, invoiceId: string): Promise<Marked> {
+  const failed = (res: MembershipBillingFailure) =>
+    ({ ok: false, gone: res.rejected === true, message: res.message }) as const;
+  const account = await call<StatementNames>(accountId, "/account", { method: "GET" });
+  if (!account.ok) return failed(account);
+  const { card_payments: cards, payments } = account.data.settings ?? {};
+  const line = trialOverLine(cards?.statement_descriptor_prefix) ?? trialOverLine(payments?.statement_descriptor);
+  if (!line) return { ok: false, gone: true, message: "the Stripe account has no statement name." };
+
+  const path = `/invoices/${encodeURIComponent(invoiceId)}`;
+  const setLine = () => call(accountId, path, { method: "POST", body: new URLSearchParams({ statement_descriptor: line }) });
+  const words = trialOverInJapanese(account.data);
+  if (!words) {
+    const res = await setLine();
+    return res.ok ? { ok: true, line } : failed(res);
+  }
+
+  /**
+   * An invoice has no Japanese field, only its payment has, and Stripe makes that when it
+   * finalizes the invoice. So finalize it now: Stripe still collects an hour later, as it
+   * would have. Nothing on the invoice can change after this, so the sales fee goes first.
+   * A repeat of the event finds it finalized and carries on from there.
+   */
+  type Invoice = { status?: string; auto_advance?: boolean; payments?: { data?: { payment?: { payment_intent?: string } }[] } };
+  const found = await call<Invoice>(accountId, `${path}?expand[]=payments`, { method: "GET" });
+  if (!found.ok) return failed(found);
+  let invoice = found.data;
+  if (invoice.status === "draft") {
+    const res = await setLine();
+    if (!res.ok) return failed(res);
+    /** The merchant is holding this one back in Stripe. It is theirs to finalize. */
+    if (!invoice.auto_advance) return { ok: true, line, japanese: "refused" };
+    const finalized = await call<Invoice>(accountId, `${path}/finalize`, {
+      method: "POST",
+      body: new URLSearchParams({ auto_advance: "true", "expand[]": "payments" }),
+    });
+    if (!finalized.ok) return finalized.rejected ? { ok: true, line, japanese: "refused" } : failed(finalized);
+    invoice = finalized.data;
+  }
+  const payment = invoice.payments?.data?.[0]?.payment?.payment_intent;
+  if (!payment) return { ok: true, line, japanese: "refused" };
+  const res = await call(accountId, `/payment_intents/${encodeURIComponent(payment)}`, {
+    method: "POST",
+    body: new URLSearchParams(words),
+  });
+  if (!res.ok && !res.rejected) return failed(res);
+  return { ok: true, line, japanese: res.ok ? "set" : "refused" };
+}
+
+/**
  * What Stripe actually sent Markii out of a paid invoice, or null when it cannot
  * say. The invoice itself carries no fee field, so this reads its payment.
  */

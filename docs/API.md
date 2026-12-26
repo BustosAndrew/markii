@@ -3508,6 +3508,16 @@ their language, 7 days before they are first charged in full: the amount, the da
 - One that fails is tried again every six hours. The merchant is emailed once if it has not gone 3 days before the charge, or at once
   if the address is suppressed.
 
+**That charge says so on the card statement** (D118): `NAME* TRIAL OVER`, with the name the merchant's Stripe account uses on
+statements, cut to ten characters. Set on Stripe's draft at `invoice.created`, beside the sales fee, so it needs that event on the
+Connect endpoint. Later renewals show the usual name. If Stripe refuses it, the member is charged without the words and the event's
+`detail` says so.
+
+A Visa or Mastercard issued in Japan shows a Japanese business's Japanese name instead of that line, so for such a business the
+payment says お試し終了 (kanji) and オタメシシュウリョウ (kana) after the name as well, in each script the Stripe account has a name in.
+Only a payment can carry those, and Stripe makes it when the invoice is finalized, so Markii finalizes that one invoice at
+`invoice.created`. Stripe still collects it an hour later. One the merchant has set not to collect by itself is left alone.
+
 ### A renewal that is not paid — ✅ LIVE (2026-12-25, D73, migration 0068)
 
 Stripe raises `invoice.payment_failed` (or `invoice.payment_action_required`, when a bank wants the

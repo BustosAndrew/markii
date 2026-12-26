@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createMembershipSubscription,
   endMembershipSubscription,
+  markTrialOver,
   membershipSubscriptionOwner,
   recurringPrice,
+  trialOverInJapanese,
+  trialOverLine,
   type RecurringPriceTerms,
 } from "./membership-billing";
 
@@ -204,6 +207,97 @@ describe("ending a member's subscription", () => {
     expect(await endMembershipSubscription("acct_shop", "sub_1")).toMatchObject({
       ok: false,
       message: "Stripe is down",
+    });
+  });
+});
+
+/** Visa's wording on the first charge after a free or cheaper start (D118). */
+describe("the card statement line for a first full charge", () => {
+  const account = (prefix: string | null, name: string | null) => ({
+    status: 200,
+    body: { settings: { card_payments: { statement_descriptor_prefix: prefix }, payments: { statement_descriptor: name } } },
+  });
+
+  it("keeps the store's name in front, and fits Stripe's 22 characters", () => {
+    expect(trialOverLine("HARBOR")).toBe("HARBOR* TRIAL OVER");
+    expect(trialOverLine("HARBOR GOODS LTD")).toBe("HARBOR GOO* TRIAL OVER");
+    expect(trialOverLine("HARBOR GOODS LTD")).toHaveLength(22);
+    expect(trialOverLine("THE GREAT STORE")).toBe("THE GREAT* TRIAL OVER");
+    for (const none of [null, undefined, "", "A"]) expect(trialOverLine(none)).toBeNull();
+  });
+
+  it("uses the short name for cards, or the full one, on the merchant's account", async () => {
+    const calls = stripeAnswers(account("HARBOR", "HARBOR GOODS LTD"), { status: 200, body: {} });
+    expect(await markTrialOver("acct_1", "in_1")).toEqual({ ok: true, line: "HARBOR* TRIAL OVER" });
+    expect(calls.map((c) => c.account)).toEqual(["acct_1", "acct_1"]);
+    expect(sent[1].url.pathname).toBe("/v1/invoices/in_1");
+    expect(sent[1].body.get("statement_descriptor")).toBe("HARBOR* TRIAL OVER");
+
+    stripeAnswers(account(null, "HARBOR GOODS LTD"), { status: 200, body: {} });
+    expect(await markTrialOver("acct_1", "in_1")).toMatchObject({ line: "HARBOR GOO* TRIAL OVER" });
+  });
+
+  it("never sends the words without a name, and tells a refusal from no answer", async () => {
+    stripeAnswers(account(null, null));
+    expect(await markTrialOver("acct_1", "in_1")).toMatchObject({ ok: false, gone: true });
+    expect(sent).toHaveLength(1);
+    stripeAnswers(account("HARBOR", null), { status: 400, body: { error: { message: "This invoice is final." } } });
+    expect(await markTrialOver("acct_1", "in_1")).toMatchObject({ ok: false, gone: true });
+    stripeAnswers({ status: 503, body: {} });
+    expect(await markTrialOver("acct_1", "in_1")).toMatchObject({ ok: false, gone: false });
+  });
+
+  describe("for a Japanese business", () => {
+    const japan = (cards: object, payments: object = {}) => ({
+      status: 200,
+      body: { country: "JP", settings: { card_payments: { statement_descriptor_prefix: "HARBOR", ...cards }, payments } },
+    });
+    const named = japan({ statement_descriptor_prefix_kanji: "港商店", statement_descriptor_prefix_kana: "ミナト" });
+    const paidBy = { payments: { data: [{ payment: { payment_intent: "pi_1" } }] } };
+    const draft = { status: 200, body: { status: "draft", auto_advance: true } };
+    const open = { status: 200, body: { status: "open", ...paidBy } };
+    const done = { status: 200, body: {} };
+    const option = (script: string) => `payment_method_options[card][statement_descriptor_suffix_${script}]`;
+
+    it("always fits after the longest name Stripe allows", () => {
+      const words = trialOverInJapanese(named.body)!;
+      expect(words[option("kanji")].length).toBeLessThanOrEqual(17 - 10 - 2);
+      expect(words[option("kana")].length).toBeLessThanOrEqual(22 - 10 - 2);
+      expect(words[option("kana")]).toMatch(/^[ァ-ヶ]+$/);
+    });
+
+    it("is said only in a script the store has a name in, and to nobody else", () => {
+      expect(Object.keys(trialOverInJapanese(japan({}, { statement_descriptor_kanji: "港商店" }).body)!)).toEqual([option("kanji")]);
+      expect(trialOverInJapanese(japan({}).body)).toBeNull();
+      expect(trialOverInJapanese({ ...named.body, country: "US" })).toBeNull();
+    });
+
+    it("finalizes the invoice so its payment can carry the words, and leaves Stripe to collect", async () => {
+      stripeAnswers(named, draft, done, open, done);
+      expect(await markTrialOver("acct_1", "in_1")).toEqual({ ok: true, line: "HARBOR* TRIAL OVER", japanese: "set" });
+      expect(sent.map((r) => r.url.pathname)).toEqual([
+        "/v1/account", "/v1/invoices/in_1", "/v1/invoices/in_1", "/v1/invoices/in_1/finalize", "/v1/payment_intents/pi_1",
+      ]);
+      expect(sent[2].body.get("statement_descriptor")).toBe("HARBOR* TRIAL OVER");
+      expect(sent[3].body.get("auto_advance")).toBe("true");
+      expect(sent[4].body.get(option("kanji"))).toBe("お試し終了");
+      expect(sent[4].body.get(option("kana"))).toBe("オタメシシュウリョウ");
+    });
+
+    it("carries on from a finalized invoice when the event comes again", async () => {
+      stripeAnswers(named, draft, done, open, { status: 503, body: {} });
+      expect(await markTrialOver("acct_1", "in_1")).toMatchObject({ ok: false, gone: false });
+      stripeAnswers(named, open, done);
+      expect(await markTrialOver("acct_1", "in_1")).toMatchObject({ ok: true, japanese: "set" });
+      expect(sent).toHaveLength(3);
+    });
+
+    it("keeps the Latin line when the Japanese one is refused, and never finalizes one the merchant holds", async () => {
+      stripeAnswers(named, draft, done, open, { status: 400, body: { error: { message: "No." } } });
+      expect(await markTrialOver("acct_1", "in_1")).toMatchObject({ ok: true, japanese: "refused" });
+      stripeAnswers(named, { status: 200, body: { status: "draft", auto_advance: false } }, done);
+      expect(await markTrialOver("acct_1", "in_1")).toMatchObject({ ok: true, japanese: "refused" });
+      expect(sent).toHaveLength(3);
     });
   });
 });

@@ -103,22 +103,42 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
   }
 
   /** Moves the clock past the renewal and the hour Stripe waits before charging it. */
-  async function renew(member: { clock: string; start: number }, subscription: string) {
-    await stripe(`/test_helpers/test_clocks/${member.clock}/advance`, { frozen_time: String(member.start + 32 * 86_400) });
+  async function advance(member: { clock: string }, to: number) {
+    await stripe(`/test_helpers/test_clocks/${member.clock}/advance`, { frozen_time: String(to) });
     await expect
       .poll(async () => (await stripe(`/test_helpers/test_clocks/${member.clock}`)).status, { timeout: 90_000, interval: 2_000 })
       .toBe("ready");
+  }
+
+  /**
+   * Stops first in the hour between Stripe drafting the renewal and charging it, and
+   * delivers the event it sends then. Returns what the card statement says as well.
+   */
+  async function renewAsDrafted(member: { clock: string; start: number }, subscription: string) {
+    const end = (await stripe(`/subscriptions/${subscription}`)).items.data[0].current_period_end as number;
+    await advance(member, end + 300);
+    const [draft] = await invoicesOf(subscription);
+    expect(draft.status).toBe("draft");
+    await deliver(draft, "invoice.created");
+    const invoice = await renew(member, subscription);
+    const paid = await stripe(`/invoices/${invoice.id}?expand[]=payments.data.payment.payment_intent`);
+    const charge = await stripe(`/charges/${paid.payments.data[0].payment.payment_intent.latest_charge}`);
+    return { invoice, statement: charge.calculated_statement_descriptor as string };
+  }
+
+  async function renew(member: { clock: string; start: number }, subscription: string) {
+    await advance(member, member.start + 32 * 86_400);
     const invoices = await invoicesOf(subscription);
     expect(invoices).toHaveLength(2);
     expect(invoices[0].status).toBe("paid");
     return invoices[0];
   }
 
-  async function deliver(invoice: any) {
+  async function deliver(invoice: any, type = "invoice.paid") {
     const id = `evt_disc_${Date.now()}_${events.length}`;
     events.push(id);
     const body = JSON.stringify({
-      id, type: "invoice.paid", created: Math.floor(Date.now() / 1000), livemode: false, account, data: { object: invoice },
+      id, type, created: Math.floor(Date.now() / 1000), livemode: false, account, data: { object: invoice },
     });
     const t = Math.floor(Date.now() / 1000);
     const v1 = createHmac("sha256", SECRET).update(`${t}.${body}`).digest("hex");
@@ -229,8 +249,11 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
     const next = await basket((await newMember()).id, code);
     expect(next.totalMinor).toBe(PRICE);
 
-    const renewal = await renew(member, joined.subscription);
+    const { invoice: renewal, statement } = await renewAsDrafted(member, joined.subscription);
     expect(renewal.amount_paid).toBe(later);
+    /** Only the first charge at the full price says so, with the store's own name in front (D118). */
+    if (renewing === "first") expect(statement).toMatch(/^\S.{0,9}\* TRIAL OVER$/);
+    else expect(statement).not.toContain("TRIAL");
     await deliver(renewal);
     const [after] = await sql`select ends_at from customer_memberships where customer_id = ${member.id} and tier_id = ${tierId}`;
     expect(new Date(after.ends_at).getTime()).toBeGreaterThan(new Date(before.ends_at).getTime());
@@ -326,7 +349,8 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
       expect(mail.texts).toHaveLength(2);
       expect(mail.texts[0]).toContain("You paid nothing when you joined");
 
-      const renewal = await renew(member, made.id);
+      const { invoice: renewal, statement } = await renewAsDrafted(member, made.id);
+      expect(statement).toMatch(/^\S.{0,9}\* TRIAL OVER$/);
       for (const text of mail.texts) expect(text).toContain(dollars(renewal.total));
       await deliver(renewal);
       expect((await mail.row()).first_charge_at).toBeNull();
