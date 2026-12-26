@@ -13,7 +13,7 @@ import { variants } from "../db";
 import { CART_LIFE_DAYS } from "../retention";
 import { translateCartLines } from "@/lib/i18n/cart";
 import { shopperErrorText, type ShopperErrorId } from "@/lib/i18n/errors";
-import { limitedPerCustomer, type DiscountRejection } from "./discounts";
+import { limitedPerCustomer, mayStartFree, type DiscountRejection } from "./discounts";
 import type { MoneyComponent } from "./pricing";
 import { withoutHeldRails } from "../x402-hold";
 import { offered } from "./offered";
@@ -358,7 +358,8 @@ export async function attachShopper(site: Site, cart: Cart): Promise<Cart> {
 export async function identifyShopper(site: Site, cart: Cart, email?: string): Promise<{ cart: Cart; priced: PricedCart }> {
   const newEmail = email !== undefined && email.toLowerCase() !== cart.email;
   const signedIn = cart.customerId === null && (await currentCustomerId(site.id)) !== null;
-  const shown = (newEmail || signedIn) && (await limitedPerCustomer(site.id)) ? await priceCart(cart) : null;
+  const matters = (newEmail || signedIn) && ((await limitedPerCustomer(site.id)) || (await mayStartFree(site.id)));
+  const shown = matters ? await priceCart(cart) : null;
 
   if (newEmail) cart = await setCartContact(cart, { email });
   if (signedIn) cart = await attachShopper(site, cart);

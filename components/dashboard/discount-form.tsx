@@ -268,7 +268,10 @@ export function DiscountForm({
             ) : null}
             {renewingMemberships !== "none" ? (
               <p className="mt-1 text-xs text-muted">
-                It must leave something to pay: a discount that covers the whole price is refused.
+                {renewingMemberships === "first"
+                  ? "Take off the whole price for a free first period. The member's card is saved when they join and " +
+                    "charged from the second payment, and each person can start free once with this discount."
+                  : "It must leave something to pay: a discount that covers the whole price is refused."}
                 {usageLimit.trim() ? " Each member counts once toward the usage limit." : null}
               </p>
             ) : null}

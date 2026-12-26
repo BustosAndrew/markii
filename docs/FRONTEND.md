@@ -562,6 +562,16 @@ permissions problem, so neither should show the step-up modal or "your role cann
   "try again", never "used up". `checkout/session` can answer `409` for the same reason; read the cart again after it.
 - A cart nothing can be delivered for now says so without the zone's name, the weight or a raw amount.
 
+### 🟢 New 2026-12-26 — guests on the customer list, and a free first month (D113, D114, §18.3, §18.9) — screens built
+
+- `GET /api/customers` now has everyone who bought without signing in, and their guest orders count in `ordersCount` and `spent`.
+  No shape changed. Their names are null, so always show the email. An order's `customer` is still null for a guest.
+- **`SubscriptionCheckout.saveCard`** is new, and `subscriptionId` and `clientSecret` can be null. With `saveCard: true`, call
+  `stripe.confirmSetup`, never `confirmPayment`, then `createSubscriptionCheckout` again with `setupIntentId`. Say it started only
+  after that second answer. If it fails, keep the `setupIntentId` and repeat the call; do not ask for the card again.
+- The cart says what comes after a free start and that nothing is charged today. A new cart screen must too.
+- The discount form explains a free first period under "First payment only". The refusal is now only for "Every payment".
+
 ### 🟢 New 2026-12-26 — stock locations, removed options and reply address (D104–D106, §18.1, §24) — screens built
 
 - **Migration 0079 must be applied before this code runs.** Every product and store read uses its columns.
@@ -648,7 +658,7 @@ permissions problem, so neither should show the step-up modal or "your role cann
 - No response changed shape. A new member is charged the product's (or the chosen option's) current price; members
   who already renew keep theirs. Say so if you show a price change on a renewing membership.
 - `Discount.renewingMemberships` (`none` / `first` / `every`) is on the discount form as "On memberships that renew".
-  A code the merchant did not allow is rejected with `not_on_renewing`; one that leaves nothing to pay, with
+  A code the merchant did not allow is rejected with `not_on_renewing`; one that makes every payment free, with
   `renewing_not_free`.
 - `StorefrontCart.renewal` is what each payment after the first is. The cart says it under the total; a new cart screen
   must too. `SubscriptionCheckout.amountMinor` is now the first payment, with `renewalAmountMinor` beside it.

@@ -146,6 +146,7 @@ async function forgetPaidCart() {
 function StripePay({
   mode,
   sessionId,
+  startWithCard,
   onOrderDone,
   onSubscriptionDone,
   onBusy,
@@ -156,6 +157,8 @@ function StripePay({
   onBusy: (busy: boolean) => void;
   mode: "order" | "subscription";
   sessionId: string | null;
+  /** Set when the first payment is free: a card is saved, not charged, and this starts the membership on it (D114). */
+  startWithCard?: (setupIntentId: string) => Promise<unknown>;
   onOrderDone: (orderId: number) => void;
   onSubscriptionDone: () => void;
 }) {
@@ -165,6 +168,8 @@ function StripePay({
   const [error, setError] = useState<string | null>(null);
   /** The payment Stripe accepted, while its order is still unconfirmed. Pressing again must only ask, never pay (D96). */
   const [accepted, setAccepted] = useState<{ id: string; settled: boolean } | null>(null);
+  /** The SetupIntent of a card already saved, while its membership has not started. Pressing again only asks for that. */
+  const [saved, setSaved] = useState<string | null>(null);
 
   async function confirmOrder(payment: { id: string; settled: boolean }) {
     try {
@@ -195,6 +200,26 @@ function StripePay({
     let taken = accepted !== null;
     try {
       if (accepted) return await confirmOrder(accepted);
+      if (startWithCard) {
+        let card = saved;
+        if (!card) {
+          const result = await stripe.confirmSetup({
+            elements,
+            confirmParams: { return_url: paymentReturnUrl(MEMBERSHIP_RETURN) },
+            redirect: "if_required",
+          });
+          if (result.error) {
+            setError(result.error.message ?? l.paymentFailed);
+            return;
+          }
+          card = result.setupIntent.id;
+          setSaved(card);
+        }
+        await startWithCard(card);
+        clearCartToken();
+        onSubscriptionDone();
+        return;
+      }
       const result = await stripe.confirmPayment({
         elements,
         /**
@@ -238,7 +263,7 @@ function StripePay({
 
   return (
     <form onSubmit={(e) => void pay(e)} className="sf-checkout-pay">
-      {accepted ? null : <PaymentElement />}
+      {accepted || saved ? null : <PaymentElement />}
       {error ? <p className="sf-error">{error}</p> : null}
       <button type="submit" className="sf-btn" disabled={!stripe || busy}>
         {busy ? l.paying : accepted ? l.checkAgain : mode === "subscription" ? l.subscribe : l.payNow}
@@ -293,6 +318,7 @@ export function CartCheckout({
     publishableKey: string;
     accountId?: string;
     note?: string;
+    saveCard?: boolean;
   } | null>(null);
   const [x402Pay, setX402Pay] = useState<{
     sessionId: string;
@@ -303,7 +329,7 @@ export function CartCheckout({
   const [txHash, setTxHash] = useState("");
   const [orderId, setOrderId] = useState<number | null>(null);
   const [membershipHeldFor, setMembershipHeldFor] = useState<string | null>(null);
-  const [subscriptionStarted, setSubscriptionStarted] = useState(false);
+  const [subscriptionStarted, setSubscriptionStarted] = useState<false | "paid" | "free">(false);
   /** Back from the payment's own page with no order to show yet: the reason, and what "Check again" asks about. */
   const [waiting, setWaiting] = useState<{ back: PaymentReturn; message: string } | null>(null);
 
@@ -338,7 +364,7 @@ export function CartCheckout({
     }
     if (settled.kind === "membership") {
       clearCartToken();
-      setSubscriptionStarted(true);
+      setSubscriptionStarted("paid");
     }
     setNotPaid(settled.kind === "not_paid");
     return settled.kind !== "not_paid";
@@ -434,7 +460,7 @@ export function CartCheckout({
     return (
       <div className="sf-cart-island">
         <h1 className="sf-title">{l.subscriptionStarted}</h1>
-        <p>{l.subscriptionConfirming}</p>
+        <p>{subscriptionStarted === "free" ? l.freeStartConfirming : l.subscriptionConfirming}</p>
         <p className="sf-muted">{fillNodes(l.manageRenewals, { link: <a href={accountHref}>{l.accountLink}</a> })}</p>
         <a className="sf-btn" href={homeHref}>
           {l.backToStore}
@@ -735,6 +761,7 @@ export function CartCheckout({
                     amount: formatMinor(cart.renewal.amountMinor, cart.currency),
                   }),
                 })}
+                {cart.totalMinor === 0 ? <> {l.freeStart}</> : null}
               </dd>
             </div>
           ) : null}
@@ -929,13 +956,17 @@ export function CartCheckout({
                         }
                         throw subErr;
                       }
+                      // Dearer than the page says, whatever the reason: show it before asking for a card.
+                      if (cart.totalMinor === 0 && !sub.saveCard) throw new Error(l.totalChanged);
+                      if (!sub.clientSecret) throw new Error(l.cardNotReady);
                       setStripePay({
                         mode: "subscription",
                         sessionId: null,
+                        saveCard: sub.saveCard,
                         clientSecret: sub.clientSecret,
                         publishableKey: sub.publishableKey,
                         accountId: sub.stripeAccount,
-                        note: sub.note,
+                        note: sub.saveCard ? undefined : sub.note,
                       });
                       setRail("stripe");
                       return;
@@ -1022,9 +1053,14 @@ export function CartCheckout({
                 l={l}
                 mode={stripePay.mode}
                 sessionId={stripePay.sessionId}
+                startWithCard={
+                  stripePay.saveCard
+                    ? (setupIntentId) => createSubscriptionCheckout({ cartToken: cart.token, email, setupIntentId })
+                    : undefined
+                }
                 onBusy={setBusy}
                 onOrderDone={(id) => setOrderId(id)}
-                onSubscriptionDone={() => setSubscriptionStarted(true)}
+                onSubscriptionDone={() => setSubscriptionStarted(stripePay.saveCard ? "free" : "paid")}
               />
             </Elements>
             {stripePay.mode === "subscription" ? (

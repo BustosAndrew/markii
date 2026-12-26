@@ -63,9 +63,9 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
     return { id: row.id as number, clock: clock.id as string, start: clock.frozen_time as number };
   }
 
-  async function discount(code: string, renewing: "first" | "every", usageLimit: number | null = null) {
+  async function discount(code: string, renewing: "first" | "every", usageLimit: number | null = null, bps = 1000) {
     const [d] = await sql`insert into discounts (site_id, code, title, type, percentage_bps, renewing_memberships, usage_limit)
-      values (${siteId}, ${code}, ${code}, 'percentage', 1000, ${renewing}, ${usageLimit}) returning id`;
+      values (${siteId}, ${code}, ${code}, 'percentage', ${bps}, ${renewing}, ${usageLimit}) returning id`;
     cleanup.discountIds.push(d.id);
     return d.id as number;
   }
@@ -201,6 +201,93 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
       `renewal:${renewal.id}`,
     ])} order by occurred_at`;
     expect(metered.map((m) => Number(m.amount_minor))).toEqual([first, later]);
+  }, 180_000);
+
+  /**
+   * A free first month (D114). Stripe starts a subscription with nothing to pay at
+   * once, so what matters is that there is none until a card is saved, and that the
+   * same card is charged a month later. With tax, which is nothing on nothing.
+   */
+  it("starts free only once a card is saved, once per person, and charges it a month later", async () => {
+    await sql`insert into tax_settings (site_id, provider, prices_include_tax, default_tax_code)
+      values (${siteId}, 'stripe', false, 'txcd_99999999')
+      on conflict (site_id) do update set provider = 'stripe', prices_include_tax = false, default_tax_code = 'txcd_99999999', updated_at = now()`;
+    try {
+      const discountId = await discount("FREEMONTH", "first", null, 10000);
+      coupons.add(`markii_${discountId}_once_usd_${PRICE}`);
+      const member = await newMember();
+      const cart = await basket(member.id, "FREEMONTH", DENVER);
+      expect(cart, JSON.stringify(cart.rejectedCodes)).toMatchObject({ totalMinor: 0, totalState: "final", renewal: { interval: "month", amountMinor: PRICE } });
+
+      const [{ stripe_customer_id: stripeId }] = await sql`select stripe_customer_id from customers where id = ${member.id}`;
+      const subscriptions = async () => (await stripe(`/subscriptions?customer=${stripeId}&status=all`)).data as any[];
+      const go = (setupIntentId?: string, token = cart.token) =>
+        shopper.post(`/_sites/${slug}/api/checkout/subscription`, { cartToken: token, ...(setupIntentId ? { setupIntentId } : {}) });
+
+      const asked = await go();
+      expect(asked.status, JSON.stringify(asked.json)).toBe(201);
+      expect(asked.json).toMatchObject({ saveCard: true, subscriptionId: null, amountMinor: 0, renewalAmountMinor: PRICE, membershipGranted: false });
+      const intent = asked.json.clientSecret.split("_secret_")[0] as string;
+
+      // Opened and left, or claimed without a card: nothing starts.
+      expect((await go(intent)).status).toBe(409);
+      expect(await subscriptions()).toHaveLength(0);
+      await stripe(`/setup_intents/${intent}/confirm`, { payment_method: "pm_card_visa", return_url: "https://markii.shop" });
+
+      // Somebody else's card, and a price they were not shown.
+      const other = await newMember();
+      expect((await go(intent, (await basket(other.id, "FREEMONTH", DENVER)).token)).status).toBe(409);
+      await sql`update products set price_cents = ${PRICE + 100} where id = ${productId}`;
+      const changed = await go(intent);
+      await sql`update products set price_cents = ${PRICE} where id = ${productId}`;
+      expect(changed.status, JSON.stringify(changed.json)).toBe(409);
+      expect(changed.json.error.details).toMatchObject({ reason: "free_start_changed" });
+      expect(await subscriptions()).toHaveLength(0);
+
+      const started = await go(intent);
+      expect(started.status, JSON.stringify(started.json)).toBe(201);
+      expect(started.json).toMatchObject({ saveCard: false, clientSecret: null, status: "active", amountMinor: 0 });
+      // The answer was lost, so the page asks again: the same membership, not a refusal and not a second one.
+      const again = await go(intent);
+      expect(again.json, JSON.stringify(again.json)).toMatchObject({ subscriptionId: started.json.subscriptionId, status: "active" });
+      const [made, ...more] = await subscriptions();
+      expect(more).toHaveLength(0);
+      archived.add(made.items.data[0].price.product);
+
+      const used = () => sql`select customer_id, stripe_subscription_id, amount_minor from discount_redemptions where discount_id = ${discountId}`;
+      const once = [{ customer_id: member.id, stripe_subscription_id: made.id, amount_minor: PRICE }];
+      expect([...(await used())]).toEqual(once);
+
+      const [invoice] = await invoicesOf(made.id);
+      expect(invoice).toMatchObject({ status: "paid", total: 0, amount_paid: 0 });
+      // Stripe reports a bill for nothing as paid, which is what grants the membership.
+      await expect
+        .poll(async () => (await stripe(`/events?type=invoice.paid&limit=50`)).data.some((e: any) => e.data.object.id === invoice.id), { timeout: 30_000, interval: 1_000 })
+        .toBe(true);
+      await deliver(invoice);
+      const until = async () => {
+        const [m] = await sql`select ends_at from customer_memberships where customer_id = ${member.id} and tier_id = ${tierId}`;
+        return (new Date(m.ends_at).getTime() - member.start * 1000) / 86_400_000;
+      };
+      expect(await until()).toBeGreaterThan(27);
+      expect(await until()).toBeLessThan(33);
+      expect([...(await used())]).toEqual(once);
+      expect(await sql`select 1 from usage_records where dedupe_key = ${`renewal:${invoice.id}`}`).toHaveLength(0);
+
+      const renewal = await renew(member, made.id);
+      expect(renewal.subtotal).toBe(PRICE);
+      expect(renewal.total).toBeGreaterThan(PRICE);
+      expect(renewal.amount_paid).toBe(renewal.total);
+
+      // Leaving and joining again does not make another month free.
+      await stripe(`/subscriptions/${made.id}`, undefined, "DELETE");
+      const back = await basket(member.id, undefined, DENVER);
+      const typed = await shopper.post(`/_sites/${slug}/api/cart/${back.token}/discount`, { code: "FREEMONTH" });
+      expect(JSON.stringify(typed.json)).toContain("customer_limit_reached");
+      expect(typed.json.discount.amountMinor).toBe(0);
+    } finally {
+      await sql`update tax_settings set provider = 'none' where site_id = ${siteId}`;
+    }
   }, 180_000);
 
   /**

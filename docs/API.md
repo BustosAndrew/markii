@@ -2692,6 +2692,12 @@ are merchandising.** Do not merge them; do document the distinction in the UI.
 > **Shopper login is ✅ LIVE as of 2026-08-03** (D34) — it landed with membership gating, which
 > could not be enforced without it. Routes and the identity rules are in **§18.9**.
 >
+> **Everyone who buys has a record** (D113, 2026-12-26; migration 0080 adds past guests). A guest order makes one for its email
+> address, inside the order's transaction (`recordGuest`, `lib/commerce/guest-customers.ts`), with no name and no marketing
+> consent. **The order keeps `customerId: null`**, which says nobody was signed in. `ordersCount`, `spent`, the export and
+> `GET /api/customers/:id/orders` count a customer's guest orders by address, so anything new about "this customer's orders" goes
+> through `orderIdsOf` or `guestOrderOf`, never `customerId` alone. Until then only guests who bought a membership had one.
+>
 > **Linking a guest record requires a confirmed address.** Guest rows carry order history, so
 > attaching one to whoever signs up with that email would let anybody claim a stranger's orders. An
 > unconfirmed shopper gets a session but no linkage, and `accountLinked: false` says so.
@@ -2707,8 +2713,8 @@ are merchandising.** Do not merge them; do document the distinction in the UI.
 > long-lived audit table; diffs record which field changed, not to what.
 >
 > **Erasure keeps the sale, not the person** (D100, 2026-12-26; `lib/commerce/erase-customer.ts`). `customers.delete`
-> `{ customerId, keepOrderDetails? }` and `customers.eraseByOrder` `{ orderId, keepOrderDetails? }` (for a guest, who has no
-> customer record) are both `high` and not undoable. They match one store, by account or by email address in any case, and remove:
+> `{ customerId, keepOrderDetails? }` and `customers.eraseByOrder` `{ orderId, keepOrderDetails? }` (from an order whose buyer
+> never signed in) are both `high` and not undoable. They match one store, by account or by email address in any case, and remove:
 > the record, addresses and memberships (recurring ones are cancelled at Stripe first); email and address on carts and checkouts;
 > the email, IP address and device on downloads; the address in the email log; and, unless `keepOrderDetails`, everything on past
 > orders and their timelines but the items, money, dates, payment reference, country and state. An address in the audit log's
@@ -2750,7 +2756,7 @@ says who and how many; it never holds the file or the search text. Open on a bil
 
 Columns: `id, created_at, store, email, first_name, last_name, phone, accepts_marketing, marketing_consent_at, tags,
 orders, total_spent, currency`. A customer who paid in two currencies has both, in the same order: `1500; 12.50` and
-`JPY; USD`. Private notes and addresses are left out. Guest buyers have no customer record unless they bought a membership (D89): their emails are in the orders export.
+`JPY; USD`. Private notes and addresses are left out. Guest buyers are in it (D113).
 
 `400` when nothing matches, over 10,000 customers, or over about 3.5 MB (Vercel refuses a response over 4.5 MB). In
 every Markii CSV, text that a spreadsheet would run as a formula gets an apostrophe in front (`lib/csv.ts`).
@@ -3004,8 +3010,9 @@ payment for as long as the member stays (`every`). Before this the cart showed m
 - It is charged through a coupon on the merchant's Stripe account for **the exact amount the cart showed**, never a
   percentage Stripe could round differently.
 - **Members keep what they joined with.** Editing, ending or deleting the discount changes nothing for them.
-- **It must leave something to pay** (`renewing_not_free`). Stripe starts a free subscription at once, with no card
-  for the renewals and without the shopper confirming.
+- **`first` may cover the whole price, for a free first period** (D114, 2026-12-26). `every` may not (`renewing_not_free`).
+  One person starts free once with each discount, whatever its limits say: after that it answers `customer_limit_reached`.
+  How it is bought is in §18.9.
 - It counts as **one use**, when the first payment arrives, however often it renews. The redemption has
   `stripeSubscriptionId` and no `orderId`; its amount is what came off the first payment.
 - The cart's `renewal: { interval, amountMinor } | null` is what each later payment is, before any tax added to it.
@@ -3604,6 +3611,18 @@ second subscription, charge both every period, and overwrite the only record of 
 **The `customer_memberships` row cannot answer this**: nothing tells Markii when Stripe gives up on a card or
 the merchant cancels in their own dashboard, so the row can say "renews" for ever. Where the subscription sits
 on a disconnected account and cannot be read, the purchase is refused only while paid access is still running.
+
+**When the first payment is free, the route is called twice** (D114, 2026-12-26). Stripe starts a subscription with nothing to
+pay at once, whether or not there is a card, so none is made until one is saved:
+
+1. `{ cartToken }` answers `201` with `saveCard: true`, `subscriptionId: null` and a `clientSecret` (`seti_…`) for Stripe's
+   `confirmSetup`. Nothing exists yet and nothing is charged. `amountMinor` is 0; `renewalAmountMinor` is what comes after.
+2. `{ cartToken, setupIntentId }` checks everything again and starts it: `201`, `saveCard: false`, `clientSecret: null`,
+   `status: "active"`. Safe to repeat: a lost answer gets the same membership back, never a second.
+
+`409` on the second call: the card is not saved, or is not this shopper's; or `details.reason: "free_start_changed"`, when the
+price or discount moved in between, so nobody is signed up to a price they were not shown. Access still comes from
+`invoice.paid`, which Stripe sends for a bill of zero too. Cards only. Markii sends no email before the first charge.
 
 **A new member pays the price the store shows now** (2026-12-25, D93). The first Price made for a product
 used to be stored and reused for good, so after a price, currency or interval change, or for a second

@@ -1,8 +1,9 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { normalizeAddress, regionsOf, unknownCountry } from "../../address";
 import { badRequest, conflict, notFound } from "../../api";
 import { eraseCustomerDetails } from "../../commerce/erase-customer";
+import { recordGuest } from "../../commerce/guest-customers";
 import { customerAddresses, customers, orders, sites } from "../../db";
 import { ownSites, siteScope } from "../../tenancy";
 import { defineAction } from "../registry";
@@ -108,7 +109,8 @@ export const updateCustomer = defineAction({
   id: "customers.update",
   description:
     "Update a customer's details, tags, note, or marketing consent. Withdrawing consent clears " +
-    "its timestamp; granting it sets a fresh one.",
+    "its timestamp; granting it sets a fresh one. Orders placed without signing in are found by their email address, so " +
+    "after a change of email they stay with the old one: correct those with orders.updateContact.",
   input: z.object({
     customerId: z.number().int().positive(),
     email: z.email().max(255).optional(),
@@ -185,6 +187,14 @@ export const updateCustomer = defineAction({
       .set({ ...changes, updatedAt: new Date() })
       .where(eq(customers.id, customerId))
       .returning();
+    if (row.email !== existing.email) {
+      const [left] = await ctx.db
+        .select({ id: orders.id })
+        .from(orders)
+        .where(and(eq(orders.siteId, row.siteId), isNull(orders.customerId), eq(sql`lower(${orders.email})`, existing.email.toLowerCase())))
+        .limit(1);
+      if (left) await recordGuest(ctx.db, row.siteId, existing.email);
+    }
     return { id: row.id, acceptsMarketing: row.acceptsMarketing };
   },
 });
@@ -356,11 +366,11 @@ export const deleteCustomer = defineAction({
   },
 });
 
-/** Most guests have no customer record, so the order is the only way to name them (D100). */
+/** The way in from an order whose buyer never signed in, which names no customer (D100). */
 export const eraseCustomerByOrder = defineAction({
   id: "customers.eraseByOrder",
   description:
-    "Erase the person who placed an order, for a guest with no customer record: everything customers.delete removes, " +
+    "Erase the person who placed an order, for one placed without signing in: everything customers.delete removes, " +
     "for every order and basket under the same email address at that store, and their customer record if they have one. " +
     "Same keepOrderDetails and the same refusals.",
   input: z.object({ orderId: z.number().int().positive(), keepOrderDetails }),

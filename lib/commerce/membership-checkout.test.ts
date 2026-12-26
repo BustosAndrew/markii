@@ -14,6 +14,7 @@ const sub = (over: Partial<ExistingSubscription>): ExistingSubscription => ({
   currentPeriodEnd: null,
   clientSecret: null,
   discounts: "",
+  setupIntentId: null,
   ...over,
 });
 

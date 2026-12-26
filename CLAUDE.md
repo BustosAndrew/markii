@@ -442,7 +442,7 @@ first**). Work out `fulfillmentStatus` only with `fulfillmentStatusOf` and what 
 **A renewing membership's Stripe Price is found by what it charges** (D93, 2026-12-25, `recurringPrice`), never by a stored id
 (`products.stripe_recurring_price_id` is unused). **A discount applies to one only as the merchant chose** (D94, **migration 0077 must
 be applied first**): `discounts.renewingMemberships` is `none`, `first` payment or `every` payment, sent to Stripe as a coupon for the exact
-amount the cart took off. It never makes one free: Stripe would start it with no card and no confirmation.
+amount the cart took off. Only a `first` one may cover the whole price (D114).
 
 **Ask whether a product is in a collection through `membersAmong`** (D95, `lib/commerce/collection-queries.ts`), never `collection_products`,
 which a rule-based collection has no rows in: discounts on those never applied.
@@ -487,6 +487,12 @@ asked through `couldStillBePaid`, never `status`.
 
 **A collection's products are listed only through `membersOf`** (D111, 2026-12-26), which applies the sort, hand-picked ones included; best selling
 is `unitsSold` in `lib/commerce/sales.ts`. **A postal address typed by staff uses `AddressFields`** (D112), and saved ones never change an order's.
+
+**A guest order makes a `customers` row and still has no `customerId`** (D113, 2026-12-26; migration 0080 adds past guests).
+Find a customer's orders for the merchant through `orderIdsOf` / `guestOrderOf` (`lib/commerce/guest-customers.ts`), never `customerId` alone.
+**A renewing membership may start free** (D114): the card is saved first, then `checkout/subscription` is called again with
+`setupIntentId`. Never make a subscription with nothing to pay before a card is saved: Stripe starts it at once.
+**Every foreign key starts an index** (D115); a unit test holds it.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this

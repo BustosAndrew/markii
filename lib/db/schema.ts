@@ -236,6 +236,7 @@ export const categories = pgTable(
   (t) => [
     uniqueIndex("categories_site_slug_uq").on(t.siteId, t.slug),
     index("categories_site_idx").on(t.siteId),
+    index("categories_parent_idx").on(t.parentId).where(sql`${t.parentId} is not null`),
   ],
 );
 
@@ -569,6 +570,7 @@ export const orders = pgTable(
     index("orders_customer_idx").on(t.customerId, t.createdAt),
     // Orders placed as a guest, found by the address the shopper proved is theirs (`lib/storefront/shopper-orders.ts`).
     index("orders_guest_email_idx").on(t.siteId, sql`lower(${t.email})`).where(sql`${t.customerId} is null`),
+    index("orders_product_idx").on(t.productId).where(sql`${t.productId} is not null`),
   ],
 );
 
@@ -611,6 +613,7 @@ export const agentTraffic = pgTable(
   (t) => [
     index("traffic_site_idx").on(t.siteId),
     index("traffic_created_idx").on(t.createdAt),
+    index("agent_traffic_product_idx").on(t.productId).where(sql`${t.productId} is not null`),
   ],
 );
 
@@ -1205,6 +1208,7 @@ export const customerMemberships = pgTable(
      * would both be extended by a single payment.
      */
     uniqueIndex("customer_memberships_stripe_subscription_uq").on(t.stripeSubscriptionId),
+    index("customer_memberships_order_idx").on(t.orderId).where(sql`${t.orderId} is not null`),
   ],
 );
 
@@ -1744,6 +1748,8 @@ export const cartLines = pgTable(
     // (migration 0059; it used to be product/variant only, so the second add
     // merged into the first and lost its add-on).
     uniqueIndex("cart_lines_cart_item_uq").on(t.cartId, t.productId, t.variantId, t.addOnIds),
+    index("cart_lines_product_idx").on(t.productId),
+    index("cart_lines_variant_idx").on(t.variantId).where(sql`${t.variantId} is not null`),
   ],
 );
 
@@ -1854,6 +1860,8 @@ export const checkoutSessions = pgTable(
     // half of replay protection: two concurrent completions of the same Stripe
     // intent or the same on-chain transaction cannot both create an order.
     uniqueIndex("checkout_sessions_payment_ref_uq").on(t.paymentReference),
+    index("checkout_sessions_customer_idx").on(t.customerId).where(sql`${t.customerId} is not null`),
+    index("checkout_sessions_order_idx").on(t.orderId).where(sql`${t.orderId} is not null`),
   ],
 );
 
@@ -1893,6 +1901,7 @@ export const inventoryReservations = pgTable(
     index("inventory_reservations_session_idx").on(t.checkoutSessionId),
     index("inventory_reservations_variant_idx").on(t.variantId),
     index("inventory_reservations_sweep_idx").on(t.status, t.expiresAt),
+    index("inventory_reservations_location_idx").on(t.locationId),
   ],
 );
 
@@ -1969,6 +1978,7 @@ export const usageRecords = pgTable(
     // The completion path is retried by Stripe webhooks and by agents, and
     // double-counting a sale overcharges a merchant at the threshold.
     uniqueIndex("usage_records_dedupe_uq").on(t.dedupeKey),
+    index("usage_records_site_idx").on(t.siteId).where(sql`${t.siteId} is not null`),
   ],
 );
 
@@ -2074,6 +2084,7 @@ export const discountRedemptions = pgTable(
     index("discount_redemptions_customer_idx").on(t.customerId),
     uniqueIndex("discount_redemptions_discount_order_uq").on(t.discountId, t.orderId),
     uniqueIndex("discount_redemptions_discount_subscription_uq").on(t.discountId, t.stripeSubscriptionId),
+    index("discount_redemptions_order_idx").on(t.orderId).where(sql`${t.orderId} is not null`),
   ],
 );
 
@@ -2260,6 +2271,8 @@ export const orderLines = pgTable(
   (t) => [
     index("order_lines_order_idx").on(t.orderId),
     index("order_lines_product_idx").on(t.productId),
+    index("order_lines_variant_idx").on(t.variantId).where(sql`${t.variantId} is not null`),
+    index("order_lines_location_idx").on(t.locationId).where(sql`${t.locationId} is not null`),
   ],
 );
 
@@ -2494,7 +2507,10 @@ export const disputes = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("disputes_order_idx").on(t.orderId), index("disputes_org_idx").on(t.orgId)],
+  (t) => [
+    index("disputes_order_idx").on(t.orderId), index("disputes_org_idx").on(t.orgId),
+    index("disputes_site_idx").on(t.siteId).where(sql`${t.siteId} is not null`),
+  ],
 );
 
 // ---------------------------------------------------------------------------
@@ -2571,7 +2587,10 @@ export const fileUploads = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("file_uploads_org_idx").on(t.orgId), index("file_uploads_expires_idx").on(t.expiresAt)],
+  (t) => [
+    index("file_uploads_org_idx").on(t.orgId), index("file_uploads_expires_idx").on(t.expiresAt),
+    index("file_uploads_site_idx").on(t.siteId).where(sql`${t.siteId} is not null`),
+  ],
 );
 export type FileUpload = typeof fileUploads.$inferSelect;
 
@@ -2600,6 +2619,7 @@ export const productDigitalAssets = pgTable(
     index("product_digital_assets_product_idx").on(t.productId),
     index("product_digital_assets_asset_idx").on(t.assetId),
     uniqueIndex("product_digital_assets_uq").on(t.productId, t.variantId, t.assetId),
+    index("product_digital_assets_variant_idx").on(t.variantId).where(sql`${t.variantId} is not null`),
   ],
 );
 
@@ -2655,6 +2675,7 @@ export const downloadGrants = pgTable(
     index("download_grants_order_idx").on(t.orderId),
     index("download_grants_asset_idx").on(t.assetId),
     index("download_grants_customer_idx").on(t.customerId),
+    index("download_grants_order_line_idx").on(t.orderLineId).where(sql`${t.orderLineId} is not null`),
   ],
 );
 
@@ -2741,6 +2762,9 @@ export const licenceKeys = pgTable(
     // must be an index seek rather than a scan of an exhausted pool.
     index("licence_keys_pool_idx").on(t.productId, t.assignedAt),
     uniqueIndex("licence_keys_org_key_uq").on(t.orgId, t.key),
+    index("licence_keys_variant_idx").on(t.variantId).where(sql`${t.variantId} is not null`),
+    index("licence_keys_order_line_idx").on(t.orderLineId).where(sql`${t.orderLineId} is not null`),
+    index("licence_keys_customer_idx").on(t.customerId).where(sql`${t.customerId} is not null`),
   ],
 );
 
@@ -3232,7 +3256,10 @@ export const agentSessions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("agent_sessions_owner_idx").on(t.orgId, t.userId, t.updatedAt)],
+  (t) => [
+    index("agent_sessions_owner_idx").on(t.orgId, t.userId, t.updatedAt),
+    index("agent_sessions_site_idx").on(t.siteId).where(sql`${t.siteId} is not null`),
+  ],
 );
 
 export const AGENT_PROPOSAL_STATUSES = [
@@ -3321,7 +3348,10 @@ export const agentUsage = pgTable(
     outputTokens: integer("output_tokens").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("agent_usage_org_idx").on(t.orgId, t.createdAt)],
+  (t) => [
+    index("agent_usage_org_idx").on(t.orgId, t.createdAt),
+    index("agent_usage_session_idx").on(t.sessionId).where(sql`${t.sessionId} is not null`),
+  ],
 );
 
 /**
@@ -3915,6 +3945,7 @@ export const themeListings = pgTable(
     uniqueIndex("theme_listings_slug_uq").on(t.slug),
     index("theme_listings_org_idx").on(t.orgId),
     index("theme_listings_status_idx").on(t.status),
+    index("theme_listings_source_site_idx").on(t.sourceSiteId).where(sql`${t.sourceSiteId} is not null`),
   ],
 );
 export type ThemeListing = typeof themeListings.$inferSelect;
@@ -4027,6 +4058,7 @@ export const themeLicenceSites = pgTable(
   (t) => [
     uniqueIndex("theme_licence_sites_listing_site_uq").on(t.listingId, t.siteId),
     index("theme_licence_sites_purchase_idx").on(t.purchaseId),
+    index("theme_licence_sites_site_idx").on(t.siteId),
   ],
 );
 

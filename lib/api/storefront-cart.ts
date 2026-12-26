@@ -320,9 +320,16 @@ export function createCheckoutSession(body: {
 
 /** Recurring membership checkout — separate from one-off PaymentIntent sessions. */
 export type SubscriptionCheckout = {
-  subscriptionId: string;
+  /** Null while a free first payment waits for a card: nothing has been made yet. */
+  subscriptionId: string | null;
   status: string;
-  clientSecret: string;
+  /**
+   * The first payment is free (D114). `clientSecret` saves a card and pays nothing;
+   * once it is saved, send the same request again with `setupIntentId`.
+   */
+  saveCard: boolean;
+  /** Null when there is nothing left to confirm: the membership has started. */
+  clientSecret: string | null;
   publishableKey: string;
   stripeAccount: string;
   tier: { id: number; productId: number; name: string };
@@ -339,6 +346,7 @@ export type SubscriptionCheckout = {
 export function createSubscriptionCheckout(body: {
   cartToken: string;
   email?: string;
+  setupIntentId?: string;
 }) {
   return sfFetch<SubscriptionCheckout>("/api/checkout/subscription", {
     method: "POST",

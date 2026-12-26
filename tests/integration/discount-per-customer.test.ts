@@ -126,7 +126,8 @@ describe("a discount limited per customer", () => {
     const id = await discount("ONEPERSON", 1);
     const d = { id, siteId };
     const { orderId } = await (await basket({ code: "ONEPERSON" })).buy("joined@example.com");
-    const [member] = await sql`insert into customers (site_id, email) values (${siteId}, 'joined@example.com') returning id`;
+    const [member] = await sql`insert into customers (site_id, email) values (${siteId}, 'joined@example.com')
+      on conflict (site_id, email) do update set updated_at = now() returning id`;
     const [other] = await sql`insert into customers (site_id, email) values (${siteId}, 'other@example.com') returning id`;
 
     expect(await usesBy(db, d, { customerId: member.id, email: null }), "a guest who joined afterwards").toBe(1);

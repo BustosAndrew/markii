@@ -343,6 +343,64 @@ async function membershipCoupon(
   return res;
 }
 
+/** A card the shopper has saved, and the SetupIntent they saved it with. */
+export type SavedCard = { setupIntentId: string; paymentMethodId: string };
+
+/**
+ * Asks for a card without charging it, for a membership whose first payment is
+ * free (D114).
+ *
+ * **The subscription is not made yet.** Stripe starts one with nothing to pay at
+ * once, so making it first would give access to somebody who left no card, or had
+ * only opened the page. Until the card is saved there is nothing to undo.
+ *
+ * Cards only. A bank account can take days to confirm, with nobody left on the
+ * page to start the membership when it does.
+ *
+ * `terms` is what they are agreeing to, read back by `savedCard` so a changed cart
+ * cannot start something else on this card.
+ */
+export async function askForCard(input: {
+  accountId: string;
+  stripeCustomerId: string;
+  terms: string;
+}): Promise<{ ok: true; clientSecret: string } | MembershipBillingFailure> {
+  const res = await call<{ client_secret?: string }>(input.accountId, "/setup_intents", {
+    method: "POST",
+    body: new URLSearchParams({
+      customer: input.stripeCustomerId,
+      usage: "off_session",
+      "payment_method_types[0]": "card",
+      "metadata[markii_terms]": input.terms,
+    }),
+  });
+  if (!res.ok) return res;
+  if (!res.data.client_secret) return { ok: false, code: "unavailable", message: "Stripe returned no way to save a card." };
+  return { ok: true, clientSecret: res.data.client_secret };
+}
+
+/** The card saved with a SetupIntent, if it is this shopper's, for these terms, and Stripe says it is saved. */
+export async function savedCard(input: {
+  accountId: string;
+  stripeCustomerId: string;
+  setupIntentId: string;
+  terms: string;
+}): Promise<{ ok: true; card: SavedCard | null; sameTerms: boolean } | MembershipBillingFailure> {
+  const res = await call<{ status?: string; customer?: string | null; payment_method?: string | null; metadata?: Record<string, string> }>(
+    input.accountId,
+    `/setup_intents/${encodeURIComponent(input.setupIntentId)}`,
+    { method: "GET" },
+  );
+  if (!res.ok) return res.rejected ? { ok: true, card: null, sameTerms: true } : res;
+  const { status, customer, payment_method, metadata } = res.data;
+  if (customer !== input.stripeCustomerId || status !== "succeeded" || !payment_method) return { ok: true, card: null, sameTerms: true };
+  return {
+    ok: true,
+    card: { setupIntentId: input.setupIntentId, paymentMethodId: payment_method },
+    sameTerms: metadata?.markii_terms === input.terms,
+  };
+}
+
 export type MembershipSubscription = {
   subscriptionId: string;
   status: string;
@@ -385,8 +443,10 @@ export async function createMembershipSubscription(input: {
   /** 0 when no fee is due on the first payment. */
   salesFeePercent: number;
   currency: string;
-  /** Those that take something off. Never the whole price: see `evaluateDiscounts`. */
+  /** Those that take something off. When they take off the whole first payment, `card` is required. */
   discounts: MembershipDiscount[];
+  /** What later payments are charged to, saved beforehand because the first one is free (D114). */
+  card?: SavedCard;
 }): Promise<{ ok: true; subscription: MembershipSubscription } | MembershipBillingFailure> {
   const body = new URLSearchParams({
     customer: input.stripeCustomerId,
@@ -406,6 +466,10 @@ export async function createMembershipSubscription(input: {
       if (!coupon.ok) return coupon;
       body.set(`discounts[${i}][coupon]`, coupon.id);
     }
+  }
+  if (input.card) {
+    body.set("default_payment_method", input.card.paymentMethodId);
+    body.set("metadata[markii_setup_intent]", input.card.setupIntentId);
   }
   if (input.automaticTax) body.set("automatic_tax[enabled]", "true");
   if (input.salesFeePercent > 0) body.set("application_fee_percent", String(input.salesFeePercent));
@@ -527,6 +591,8 @@ export type ExistingSubscription = {
   clientSecret: string | null;
   /** `discountsNote` of what it was sold with; empty for none. */
   discounts: string;
+  /** The SetupIntent its card was saved with, when it started free. */
+  setupIntentId: string | null;
   createdAt: Date;
 };
 
@@ -560,6 +626,7 @@ function existingSubscription(raw: RawSubscription): ExistingSubscription {
     currentPeriodEnd: periodEnd === null ? null : new Date(periodEnd * 1000),
     clientSecret: invoice?.confirmation_secret?.client_secret ?? null,
     discounts: raw.metadata?.markii_discounts ?? "",
+    setupIntentId: raw.metadata?.markii_setup_intent ?? null,
     createdAt: new Date((raw.created ?? 0) * 1000),
   };
 }

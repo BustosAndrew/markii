@@ -20,6 +20,7 @@ const api = vi.hoisted(() => ({
   readCartToken: vi.fn((): string | null => "tok"),
 }));
 const confirmPayment = vi.hoisted(() => vi.fn());
+const confirmSetup = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api/storefront-cart", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/storefront-cart")>()),
@@ -31,7 +32,7 @@ vi.mock("@stripe/stripe-js", () => ({ loadStripe: vi.fn(async () => null) }));
 vi.mock("@stripe/react-stripe-js", () => ({
   Elements: ({ children }: { children: React.ReactNode }) => children,
   PaymentElement: () => <div>card form</div>,
-  useStripe: () => ({ confirmPayment }),
+  useStripe: () => ({ confirmPayment, confirmSetup }),
   useElements: () => ({}),
 }));
 
@@ -56,7 +57,7 @@ const refused = (paymentStatus?: string) =>
   new ApiClientError(409, "CONFLICT", "English from the server", paymentStatus ? { paymentStatus } : undefined);
 
 beforeEach(() => {
-  for (const f of [...Object.values(api), confirmPayment]) f.mockReset();
+  for (const f of [...Object.values(api), confirmPayment, confirmSetup]) f.mockReset();
   api.readCartToken.mockReturnValue("tok");
   api.getCart.mockResolvedValue(cart);
 });
@@ -99,6 +100,60 @@ describe("leaving to pay", () => {
     fireEvent.click(screen.getByText(l.subscribe));
     await waitFor(() => expect(confirmPayment).toHaveBeenCalled());
     expect(confirmPayment.mock.calls[0][0].confirmParams.return_url).toBe(`${window.location.origin}/cart?checkout=membership`);
+  });
+});
+
+describe("a membership that starts free (D114)", () => {
+  const free = { ...cart, discount: { amountMinor: 5000, state: "calculated" }, totalMinor: 0, renewal: { interval: "month", amountMinor: 5000 } } as unknown as StorefrontCart;
+  const asked = { saveCard: true, clientSecret: "seti_1_secret", publishableKey: "pk_test_1", stripeAccount: "acct_1", note: "for agents" };
+  async function openCardForm() {
+    api.getCart.mockResolvedValue(free);
+    api.createCheckoutSession.mockRejectedValue(
+      new ApiClientError(409, "CONFLICT", "renews", { useEndpoint: "/_sites/demo/api/checkout/subscription" }),
+    );
+    show();
+    fireEvent.click(await screen.findByText(l.continueToPayment));
+    await screen.findByText("card form");
+  }
+
+  it("says what comes after, saves a card without charging it, then starts the membership", async () => {
+    api.createSubscriptionCheckout.mockResolvedValueOnce(asked).mockResolvedValueOnce({ saveCard: false, clientSecret: null });
+    confirmSetup.mockResolvedValue({ setupIntent: { id: "seti_1", status: "succeeded" } });
+    await openCardForm();
+    expect(text()).toContain("Then $50.00 every month until you cancel. Nothing is charged today.");
+    expect(text()).not.toContain("for agents");
+    fireEvent.click(screen.getByText(l.subscribe));
+    await screen.findByText(l.freeStartConfirming);
+    expect(api.createSubscriptionCheckout.mock.calls[1][0]).toEqual({ cartToken: "tok", email: "a@example.com", setupIntentId: "seti_1" });
+    expect(confirmPayment).not.toHaveBeenCalled();
+    expect(text()).not.toContain(l.subscriptionConfirming);
+  });
+
+  it("never claims it started when it did not, and does not ask for the card again", async () => {
+    api.createSubscriptionCheckout.mockResolvedValueOnce(asked).mockRejectedValueOnce(new Error("No answer")).mockResolvedValueOnce({ saveCard: false });
+    confirmSetup.mockResolvedValue({ setupIntent: { id: "seti_1", status: "succeeded" } });
+    await openCardForm();
+    fireEvent.click(screen.getByText(l.subscribe));
+    await screen.findByText("No answer");
+    expect(text()).not.toContain(l.subscriptionStarted);
+    expect(api.clearCartToken).not.toHaveBeenCalled();
+    // Nothing was taken, so they may still go back and change the cart.
+    expect((screen.getByText(l.changeCart) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByText(l.subscribe));
+    await screen.findByText(l.subscriptionStarted);
+    expect(confirmSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the price instead of a card form when it is not free after all", async () => {
+    api.getCart.mockResolvedValue(free);
+    api.createCheckoutSession.mockRejectedValue(
+      new ApiClientError(409, "CONFLICT", "renews", { useEndpoint: "/_sites/demo/api/checkout/subscription" }),
+    );
+    api.createSubscriptionCheckout.mockResolvedValue({ ...asked, saveCard: false, clientSecret: "pi_1_secret" });
+    show();
+    fireEvent.click(await screen.findByText(l.continueToPayment));
+    await screen.findByText(l.totalChanged);
+    expect(text()).not.toContain("card form");
   });
 });
 

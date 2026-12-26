@@ -1,12 +1,13 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { badRequest, notFound, pagination } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
+import { orderIdsOf } from "@/lib/commerce/guest-customers";
 import { customers, db, orders } from "@/lib/db";
 import { serializeOrders } from "@/lib/queries";
 import { siteScope } from "@/lib/tenancy";
 
-/** `GET /api/customers/:id/orders` (§18.3). */
+/** `GET /api/customers/:id/orders` (§18.3), those placed as a guest under the same address included (D113). */
 export const GET = orgHandler(
   async (req, { params, orgId }) => {
     const { id } = await params;
@@ -26,8 +27,8 @@ export const GET = orgHandler(
     const rows = await db
       .select()
       .from(orders)
-      .where(eq(orders.customerId, customer.id))
-      .orderBy(desc(orders.createdAt))
+      .where(inArray(orders.id, orderIdsOf(customer.id)))
+      .orderBy(desc(orders.createdAt), desc(orders.id))
       .limit(limit)
       .offset(offset);
 

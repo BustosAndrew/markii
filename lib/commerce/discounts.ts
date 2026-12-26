@@ -186,6 +186,16 @@ export async function limitedPerCustomer(siteId: number, ids?: number[]): Promis
   return row !== undefined;
 }
 
+/** Whether a store has a discount that could make a membership's first payment free, which one person gets once. */
+export async function mayStartFree(siteId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: discounts.id })
+    .from(discounts)
+    .where(and(eq(discounts.siteId, siteId), eq(discounts.enabled, true), eq(discounts.renewingMemberships, "first")))
+    .limit(1);
+  return row !== undefined;
+}
+
 /** Counts for a batch of discounts, so a list route is one query rather than N. */
 export async function usedCounts(discountIds: number[]): Promise<Map<number, number>> {
   if (discountIds.length === 0) return new Map();
@@ -472,22 +482,13 @@ export async function evaluateDiscounts(input: {
     }
 
     const amountMinor = amountOf(discount, verdict.baseMinor);
-    /**
-     * Something must be left to pay. Stripe starts a free subscription at once,
-     * without the shopper confirming or leaving a card for the renewals.
-     */
-    const taken = applied.reduce((s, a) => s + a.amountMinor, 0);
-    if (amountMinor > 0 && input.lines.some((l) => l.renews) && taken + amountMinor >= input.subtotalMinor) {
-      if (discount.code) {
-        rejected.push({
-          code: entered,
-          reason: {
-            code: "renewing_not_free",
-            message: "This code would make the membership free, so it cannot be used on one that renews.",
-          },
-        });
+    if (amountMinor > 0 && input.lines.some((l) => l.renews)) {
+      const all = [...applied, { discountId: discount.id, amountMinor, renewingMemberships: discount.renewingMemberships }];
+      const reason = await freeMembershipRefusal(all, input);
+      if (reason) {
+        if (discount.code) rejected.push({ code: entered, reason });
+        continue;
       }
-      continue;
     }
 
     spread.push({ amountMinor, applies: verdict.applies });
@@ -511,6 +512,34 @@ export async function evaluateDiscounts(input: {
     lineDiscountsMinor: spreadDiscounts(spread, input.lines.map((l) => l.lineTotalMinor)),
     freeShipping: applied.some((a) => a.freeShipping),
   };
+}
+
+/**
+ * What stops a renewing membership from being free with these discounts, or null.
+ *
+ * A free **first** payment is allowed (D114): the shopper's card is saved before
+ * the membership starts. Two things are not. Every payment free, which is no
+ * renewing membership at all. And the same person starting free with one discount
+ * twice, or cancelling and joining again each month would never cost anything. That
+ * holds whatever the discount's own limits say; another discount can win them back.
+ */
+async function freeMembershipRefusal(
+  all: Pick<AppliedDiscount, "discountId" | "amountMinor" | "renewingMemberships">[],
+  cart: { siteId: number; subtotalMinor: number; customerId: number | null; email?: string | null },
+): Promise<DiscountRejection | null> {
+  const first = all.filter((d) => d.renewingMemberships === "first" && d.amountMinor > 0);
+  const sum = (of: typeof all) => of.reduce((s, d) => s + d.amountMinor, 0);
+  if (sum(all.filter((d) => d.renewingMemberships === "every")) >= cart.subtotalMinor) {
+    return { code: "renewing_not_free", message: "This code would make every payment free, so it cannot be used on a membership that renews." };
+  }
+  if (sum(all) < cart.subtotalMinor) return null;
+  const who = { customerId: cart.customerId, email: cart.email ?? null };
+  for (const d of first) {
+    if ((await usesBy(db, { id: d.discountId, siteId: cart.siteId }, who)) > 0) {
+      return { code: "customer_limit_reached", message: "You have already used this code the maximum number of times." };
+    }
+  }
+  return null;
 }
 
 /**

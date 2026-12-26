@@ -86,6 +86,8 @@ const EN = {
   membershipUnpriced: "A membership must have a price before it can be sold as a subscription.",
   addressNeeded: "An address is needed before this membership can be bought.",
   noPaymentConfirmation: "Stripe did not return a way to confirm this payment.",
+  cardNotSaved: "Your card was not saved, so the membership has not started. Nothing was charged.",
+  freeStartChanged: "The price of this membership has changed, so it has not started. Nothing was charged. Go back to the cart to see the new price.",
 
   signInMemberships: "Sign in to see your memberships",
   signInManageMembership: "Sign in to manage your membership",
@@ -180,7 +182,7 @@ const EN = {
   discountNoMatch: "This code does not apply to anything in your cart.",
   discountNoCombine: "This code cannot be combined with the discount already on your cart.",
   discountNotOnRenewing: "This code cannot be used on a membership that renews.",
-  discountRenewingNotFree: "This code would make the membership free, so it cannot be used on one that renews.",
+  discountRenewingNotFree: "This code would make every payment free, so it cannot be used on a membership that renews.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Something went wrong.",
@@ -266,6 +268,8 @@ const ES: ErrorStrings = {
   membershipUnpriced: "Una membresía debe tener precio antes de venderse como suscripción.",
   addressNeeded: "Se necesita una dirección antes de poder comprar esta membresía.",
   noPaymentConfirmation: "Stripe no devolvió ninguna forma de confirmar este pago.",
+  cardNotSaved: "Tu tarjeta no se guardó, así que la membresía no ha comenzado. No se cobró nada.",
+  freeStartChanged: "El precio de esta membresía ha cambiado, así que no ha comenzado. No se cobró nada. Vuelve al carrito para ver el nuevo precio.",
 
   signInMemberships: "Inicia sesión para ver tus membresías",
   signInManageMembership: "Inicia sesión para gestionar tu membresía",
@@ -360,7 +364,7 @@ const ES: ErrorStrings = {
   discountNoMatch: "Este código no se aplica a nada de tu carrito.",
   discountNoCombine: "Este código no se puede combinar con el descuento que ya tiene tu carrito.",
   discountNotOnRenewing: "Este código no se puede usar en una membresía que se renueva.",
-  discountRenewingNotFree: "Este código dejaría la membresía gratis, así que no se puede usar en una que se renueva.",
+  discountRenewingNotFree: "Este código dejaría gratis todos los pagos, así que no se puede usar en una membresía que se renueva.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Algo salió mal.",
@@ -449,6 +453,8 @@ const FR: ErrorStrings = {
   membershipUnpriced: "Une adhésion doit avoir un prix avant d’être vendue comme abonnement.",
   addressNeeded: "Une adresse est nécessaire avant de pouvoir acheter cette adhésion.",
   noPaymentConfirmation: "Stripe n’a renvoyé aucun moyen de confirmer ce paiement.",
+  cardNotSaved: "Votre carte n’a pas été enregistrée : l’adhésion n’a pas commencé. Rien n’a été débité.",
+  freeStartChanged: "Le prix de cette adhésion a changé : elle n’a pas commencé. Rien n’a été débité. Revenez au panier pour voir le nouveau prix.",
 
   signInMemberships: "Connectez-vous pour voir vos adhésions",
   signInManageMembership: "Connectez-vous pour gérer votre adhésion",
@@ -543,7 +549,7 @@ const FR: ErrorStrings = {
   discountNoMatch: "Ce code ne s’applique à aucun article de votre panier.",
   discountNoCombine: "Ce code ne peut pas être cumulé avec la remise déjà appliquée à votre panier.",
   discountNotOnRenewing: "Ce code ne peut pas être utilisé pour une adhésion renouvelable.",
-  discountRenewingNotFree: "Ce code rendrait l’adhésion gratuite : il ne peut pas être utilisé pour une adhésion renouvelable.",
+  discountRenewingNotFree: "Ce code rendrait tous les paiements gratuits : il ne peut pas être utilisé pour une adhésion renouvelable.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Une erreur s’est produite.",
@@ -629,6 +635,8 @@ const DE: ErrorStrings = {
   membershipUnpriced: "Eine Mitgliedschaft braucht einen Preis, bevor sie als Abo verkauft werden kann.",
   addressNeeded: "Bevor diese Mitgliedschaft gekauft werden kann, wird eine Adresse benötigt.",
   noPaymentConfirmation: "Stripe hat keine Möglichkeit zurückgegeben, diese Zahlung zu bestätigen.",
+  cardNotSaved: "Deine Karte wurde nicht gespeichert, daher hat die Mitgliedschaft nicht begonnen. Es wurde nichts abgebucht.",
+  freeStartChanged: "Der Preis dieser Mitgliedschaft hat sich geändert, daher hat sie nicht begonnen. Es wurde nichts abgebucht. Den neuen Preis siehst du im Warenkorb.",
 
   signInMemberships: "Melde dich an, um deine Mitgliedschaften zu sehen",
   signInManageMembership: "Melde dich an, um deine Mitgliedschaft zu verwalten",
@@ -723,7 +731,7 @@ const DE: ErrorStrings = {
   discountNoMatch: "Dieser Code gilt für nichts in deinem Warenkorb.",
   discountNoCombine: "Dieser Code lässt sich nicht mit dem Rabatt in deinem Warenkorb kombinieren.",
   discountNotOnRenewing: "Dieser Code gilt nicht für Mitgliedschaften, die sich verlängern.",
-  discountRenewingNotFree: "Mit diesem Code wäre die Mitgliedschaft kostenlos. Er gilt daher nicht für eine, die sich verlängert.",
+  discountRenewingNotFree: "Mit diesem Code wären alle Zahlungen kostenlos. Er gilt daher nicht für eine Mitgliedschaft, die sich verlängert.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Etwas ist schiefgelaufen.",
@@ -807,6 +815,8 @@ const IT: ErrorStrings = {
   membershipUnpriced: "Un’iscrizione deve avere un prezzo prima di poter essere venduta come abbonamento.",
   addressNeeded: "Serve un indirizzo prima di poter acquistare questa iscrizione.",
   noPaymentConfirmation: "Stripe non ha restituito un modo per confermare questo pagamento.",
+  cardNotSaved: "La tua carta non è stata salvata, quindi l’iscrizione non è iniziata. Non è stato addebitato nulla.",
+  freeStartChanged: "Il prezzo di questa iscrizione è cambiato, quindi non è iniziata. Non è stato addebitato nulla. Torna al carrello per vedere il nuovo prezzo.",
 
   signInMemberships: "Accedi per vedere le tue iscrizioni",
   signInManageMembership: "Accedi per gestire la tua iscrizione",
@@ -901,7 +911,7 @@ const IT: ErrorStrings = {
   discountNoMatch: "Questo codice non si applica a nessun articolo del tuo carrello.",
   discountNoCombine: "Questo codice non è cumulabile con lo sconto già presente nel tuo carrello.",
   discountNotOnRenewing: "Questo codice non può essere usato per un’iscrizione che si rinnova.",
-  discountRenewingNotFree: "Questo codice renderebbe l’iscrizione gratuita, quindi non può essere usato per una che si rinnova.",
+  discountRenewingNotFree: "Questo codice renderebbe gratuiti tutti i pagamenti, quindi non può essere usato per un’iscrizione che si rinnova.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Qualcosa è andato storto.",
@@ -986,6 +996,8 @@ const PT: ErrorStrings = {
   membershipUnpriced: "Uma assinatura precisa ter preço antes de ser vendida como recorrente.",
   addressNeeded: "É preciso um endereço antes de comprar esta assinatura.",
   noPaymentConfirmation: "O Stripe não retornou uma forma de confirmar este pagamento.",
+  cardNotSaved: "Seu cartão não foi salvo, então a assinatura não começou. Nada foi cobrado.",
+  freeStartChanged: "O preço desta assinatura mudou, então ela não começou. Nada foi cobrado. Volte ao carrinho para ver o novo preço.",
 
   signInMemberships: "Entre para ver suas assinaturas",
   signInManageMembership: "Entre para gerenciar sua assinatura",
@@ -1080,7 +1092,7 @@ const PT: ErrorStrings = {
   discountNoMatch: "Este código não se aplica a nada no seu carrinho.",
   discountNoCombine: "Este código não pode ser combinado com o desconto que já está no seu carrinho.",
   discountNotOnRenewing: "Este código não pode ser usado em uma assinatura que se renova.",
-  discountRenewingNotFree: "Este código deixaria a assinatura gratuita, por isso não pode ser usado em uma que se renova.",
+  discountRenewingNotFree: "Este código deixaria todos os pagamentos gratuitos, por isso não pode ser usado em uma assinatura que se renova.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Algo deu errado.",
@@ -1162,6 +1174,8 @@ const JA: ErrorStrings = {
   membershipUnpriced: "会員資格をサブスクリプションとして販売するには価格の設定が必要です。",
   addressNeeded: "この会員資格を購入するには住所が必要です。",
   noPaymentConfirmation: "Stripe から支払いを確認する手段が返されませんでした。",
+  cardNotSaved: "カードが保存されなかったため、会員資格は始まっていません。料金は発生していません。",
+  freeStartChanged: "この会員資格の価格が変わったため、まだ始まっていません。料金は発生していません。カートに戻って新しい価格をご確認ください。",
 
   signInMemberships: "会員資格を確認するにはログインしてください",
   signInManageMembership: "会員資格を管理するにはログインしてください",
@@ -1255,7 +1269,7 @@ const JA: ErrorStrings = {
   discountNoMatch: "このコードはカート内のどの商品にも適用されません。",
   discountNoCombine: "このコードはカートに適用済みの割引と併用できません。",
   discountNotOnRenewing: "このコードは自動更新の会員資格には使えません。",
-  discountRenewingNotFree: "このコードを使うと会員資格が無料になるため、自動更新のものには使えません。",
+  discountRenewingNotFree: "このコードを使うとすべてのお支払いが無料になるため、自動更新の会員資格には使えません。",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "問題が発生しました。",

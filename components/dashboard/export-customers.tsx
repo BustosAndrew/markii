@@ -51,7 +51,7 @@ export function ExportCustomers({ filters, total }: { filters: CustomerExportFil
       <ConfirmDialog
         open={open}
         title={`Export ${total.toLocaleString("en-US")} ${total === 1 ? "customer" : "customers"}?`}
-        description="The file holds names, emails and phone numbers, so keep it somewhere safe. Only email people marketing if accepts_marketing says true. Guest buyers are not on this list; their emails are in the orders export."
+        description="The file holds names, emails and phone numbers, so keep it somewhere safe. Only email people marketing if accepts_marketing says true."
         confirmLabel="Export"
         busy={busy}
         onClose={() => setOpen(false)}

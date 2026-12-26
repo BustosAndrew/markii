@@ -7,16 +7,20 @@ import { currentCustomerId } from "@/lib/auth/shopper";
 import { feePercent, saleFeeFor, totalFee } from "@/lib/billing/sale-fee";
 import { assertPurchasable, identifyShopper, loadCart, loadStore } from "@/lib/commerce/cart";
 import {
+  askForCard,
   createMembershipSubscription,
   discountsNote,
   endMembershipSubscription,
   ensureShopperCustomer,
   recurringPrice,
+  savedCard,
+  shopperSubscriptions,
   type MembershipBillingFailure,
 } from "@/lib/commerce/membership-billing";
 import { prepareSubscription } from "@/lib/commerce/membership-checkout";
 import { recurringMembershipInCart } from "@/lib/commerce/memberships";
 import { callOffOtherUses } from "@/lib/commerce/discount-holds";
+import { recordMembershipRedemptions } from "@/lib/commerce/discounts";
 import type { PricedCart } from "@/lib/commerce/pricing";
 import { lockReplaced, releaseReplaced } from "@/lib/commerce/replaced-checkouts";
 import { taxSettingsFor } from "@/lib/commerce/tax";
@@ -44,6 +48,12 @@ import { matchedPublishableKey } from "@/lib/stripe-mode";
  * hand out access before the card was charged — the free-goods bug, in a
  * recurring costume that keeps giving.
  *
+ * **When the first payment is free this is called twice** (D114). The first answer
+ * has `saveCard: true` and a secret to save a card with, and nothing exists yet. The
+ * second call names the saved card, everything is checked again, and only then is
+ * the subscription made. Stripe reports its first invoice, for nothing, as paid,
+ * so the membership is granted the same way as any other.
+ *
  * That is also why no membership row is written here. There is no honest state
  * for "exists but not yet paid": `revoked` means the merchant took it away and
  * a far-future `startsAt` is a fiction. The subscription carries the customer
@@ -53,6 +63,8 @@ import { matchedPublishableKey } from "@/lib/stripe-mode";
 const bodySchema = z.object({
   cartToken: z.string().min(1).max(200),
   email: z.email().max(255).optional(),
+  /** Sent the second time, when the first payment is free: the card has been saved with this. */
+  setupIntentId: z.string().regex(/^seti_\w+$/).max(255).optional(),
 });
 
 /** Stripe's refusal, in the storefront's own error shape. */
@@ -308,6 +320,54 @@ export const POST = handler(async (req, { params }) => {
       every: d.renewingMemberships === "every",
     }));
   const firstPaymentMinor = amountMinor - priced.discount.amountMinor;
+  const free = firstPaymentMinor === 0;
+
+  const answer = {
+    publishableKey,
+    /** Direct on the merchant's account — Elements needs it to confirm there. */
+    stripeAccount: accountId,
+    tier: { id: recurring.tierId, productId: recurring.productId, name: recurring.name },
+    interval: recurring.interval,
+    /** The first payment, before any tax added to it. */
+    amountMinor: firstPaymentMinor,
+    /** Each payment after it, likewise. */
+    renewalAmountMinor: priced.renewal?.amountMinor ?? amountMinor,
+    currency: priced.currency,
+    /**
+     * Stated so no storefront can imply access has started. The membership is
+     * granted by the `invoice.paid` webhook once the shopper confirms, not by
+     * this response.
+     */
+    membershipGranted: false,
+  };
+  const started = (subscription: { id: string; status: string }) =>
+    NextResponse.json(
+      {
+        subscriptionId: subscription.id,
+        status: subscription.status,
+        saveCard: false,
+        clientSecret: null,
+        ...answer,
+        /** Whatever the cart would cost now: this membership started free. */
+        amountMinor: 0,
+        note: "The membership has started and nothing was charged. Access begins once Stripe reports it.",
+      },
+      { status: 201 },
+    );
+
+  if (input.setupIntentId) {
+    /**
+     * Asked again because the answer was lost on the way. It has started, whatever
+     * the cart says now: its discount may read as used, by this very membership.
+     */
+    if (customer.stripeCustomerId) {
+      const listed = await shopperSubscriptions(accountId, customer.stripeCustomerId);
+      if (!listed.ok) return refuse(listed, site);
+      const mine = listed.subscriptions.find((s) => s.setupIntentId === input.setupIntentId);
+      if (mine && (mine.status === "active" || mine.status === "trialing")) return started(mine);
+    }
+    if (!free) throw shopperConflict("freeStartChanged", {}, { reason: "free_start_changed" });
+  }
 
   /** Priced for what this cart shows now: this option, amount and tax setting. */
   const price = await recurringPrice(accountId, recurring.name, {
@@ -376,6 +436,64 @@ export const POST = handler(async (req, { params }) => {
     });
   }
 
+  if (free) {
+    const terms = [priceId, automaticTax ? "tax" : "notax", discountsNote(discounts)].join(" ");
+    if (!input.setupIntentId) {
+      const asked = await askForCard({ accountId, stripeCustomerId: shopper.stripeCustomerId, terms });
+      if (!asked.ok) return refuse(asked, site);
+      return NextResponse.json(
+        {
+          subscriptionId: null,
+          status: "card_needed",
+          saveCard: true,
+          clientSecret: asked.clientSecret,
+          ...answer,
+          note:
+            "The first payment is free. Save a card with this secret, then send the same request again with " +
+            "setupIntentId to start the membership. Nothing has started and nothing is charged until then.",
+        },
+        { status: 201 },
+      );
+    }
+
+    const saved = await savedCard({
+      accountId,
+      stripeCustomerId: shopper.stripeCustomerId,
+      setupIntentId: input.setupIntentId,
+      terms,
+    });
+    if (!saved.ok) return refuse(saved, site);
+    if (!saved.card) throw shopperConflict("cardNotSaved");
+    if (!saved.sameTerms) throw shopperConflict("freeStartChanged", {}, { reason: "free_start_changed" });
+
+    const made = await createMembershipSubscription({
+      accountId,
+      stripeCustomerId: shopper.stripeCustomerId,
+      priceId,
+      customerId: customer.id,
+      productId: recurring.productId,
+      automaticTax,
+      after: prepared.after,
+      salesFeePercent: 0,
+      currency: priced.currency,
+      discounts,
+      card: saved.card,
+    });
+    if (!made.ok) return refuse(made, site);
+    /**
+     * Counted now, not when Stripe reports the invoice: nobody waits for a payment
+     * here, so the next person would find the discount's last use still free. The
+     * webhook records the same use, once between them.
+     */
+    await recordMembershipRedemptions(db, {
+      siteId: site.id,
+      customerId: customer.id,
+      subscriptionId: made.subscription.subscriptionId,
+      applied: discounts,
+    }).catch((e) => console.error(`[membership] free start ${made.subscription.subscriptionId}: use not recorded yet`, e));
+    return started({ id: made.subscription.subscriptionId, status: made.subscription.status });
+  }
+
   const subscription = prepared.reuse
     ? { ok: true as const, subscription: { ...prepared.reuse, subscriptionId: prepared.reuse.id } }
     : await createMembershipSubscription({
@@ -418,24 +536,10 @@ export const POST = handler(async (req, { params }) => {
     {
       subscriptionId: subscription.subscription.subscriptionId,
       status: subscription.subscription.status,
+      saveCard: false,
       /** Confirmed in Stripe-hosted Elements. Card data never reaches Markii. */
       clientSecret: subscription.subscription.clientSecret,
-      publishableKey,
-      /** Direct on the merchant's account — Elements needs it to confirm there. */
-      stripeAccount: accountId,
-      tier: { id: recurring.tierId, productId: recurring.productId, name: recurring.name },
-      interval: recurring.interval,
-      /** The first payment, before any tax added to it. */
-      amountMinor: firstPaymentMinor,
-      /** Each payment after it, likewise. */
-      renewalAmountMinor: priced.renewal?.amountMinor ?? amountMinor,
-      currency: priced.currency,
-      /**
-       * Stated so no storefront can imply access has started. The membership is
-       * granted by the `invoice.paid` webhook once the shopper confirms, not by
-       * this response.
-       */
-      membershipGranted: false,
+      ...answer,
       note:
         "Confirm the payment to start the membership. Access begins once Stripe reports the " +
         "first invoice paid.",

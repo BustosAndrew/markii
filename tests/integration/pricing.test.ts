@@ -575,8 +575,9 @@ describe("pricing", () => {
         ["CLUBNO", 1000, "none", "not_on_renewing", 3800, 3800],
         ["CLUBONCE", 1000, "first", null, 3420, 3800],
         ["CLUBEVER", 1000, "every", null, 3420, 3420],
-        // Nothing left to pay would start it without a card.
-        ["CLUBFREE", 10000, "first", "renewing_not_free", 3800, 3800],
+        // A free start is a sale (D114); never paying at all is not.
+        ["CLUBFREE", 10000, "first", null, 0, 3800],
+        ["CLUBNEVER", 10000, "every", "renewing_not_free", 3800, 3800],
       ] as const;
       try {
         for (const [code, bps, choice, refusal, first, later] of codes) {

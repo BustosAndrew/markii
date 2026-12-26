@@ -26,6 +26,7 @@ import { ownOrAllocated } from "./allocation";
 import { deliverableItems, issueDelivery } from "./delivery";
 import { recordRedemptions, usesBy } from "./discounts";
 import { linesShip } from "./fulfillment";
+import { recordGuest } from "./guest-customers";
 import { grantMembershipsForOrder } from "./memberships";
 import { netSalesByClass, type ProductClass } from "./product-class";
 import { recordedAddOns, takeCountedStock } from "./add-ons";
@@ -391,6 +392,8 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
         fulfillmentStatus: ships.some((s) => s) || ships.length === 0 ? ("unfulfilled" as const) : ("not_required" as const),
       })
       .returning();
+
+    if (current.customerId === null) await recordGuest(tx, site.id, current.email);
 
     await writeOrderLines(tx, order.id, current, ships);
 

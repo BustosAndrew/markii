@@ -103,7 +103,7 @@ export const createDiscount = defineAction({
     "Create a discount. Omit `code` for an automatic discount applied without the shopper " +
     "typing anything. Stacking is off by default — set the combinesWith flags deliberately. " +
     "`renewingMemberships` says what it does to a membership that renews: \"none\" (the default), " +
-    "\"first\" payment only, or \"every\" payment for as long as the member stays, which cannot be " +
+    "\"first\" payment only (100% off it is a free first period, once per person, with a card saved for the rest), or \"every\" payment for as long as the member stays, which cannot be " +
     "taken back from those who joined with it.",
   input: z.object({ siteId: z.number().int().positive(), ...shape }),
   permission: "commerce.write",

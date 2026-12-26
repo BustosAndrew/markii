@@ -28,6 +28,7 @@ import {
 import { revokeDownloads } from "../../commerce/delivery";
 import { owedForOrder, planKeyTakeBack, takeBackKeys } from "../../commerce/licence-keys";
 import { fulfillmentStatusOf, unitsToShip } from "../../commerce/fulfillment";
+import { forgetMistypedGuest, recordGuest } from "../../commerce/guest-customers";
 import { moveHeldMemberships, takeBackMembershipsForOrder, type HeldMembershipMove } from "../../commerce/memberships";
 import { allocate } from "../../commerce/allocation";
 import { reversalParts } from "../../commerce/tax-lines";
@@ -1477,6 +1478,10 @@ export const updateOrderContact = defineAction({
           from: order.email.trim().toLowerCase(),
           to: email,
         });
+        await recordGuest(ctx.db, order.siteId, email, order.createdAt);
+        await forgetMistypedGuest(ctx.db, { orderId: order.id, siteId: order.siteId, email: order.email });
+      } else if (order.customerId === null && order.siteId !== null) {
+        await recordGuest(ctx.db, order.siteId, email, order.createdAt);
       }
       await logEvent(ctx, {
         orderId: order.id,
