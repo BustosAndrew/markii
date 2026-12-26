@@ -268,6 +268,8 @@ If a renewal payment fails, the member is emailed a link to pay with the same ca
 
 Only what ships needs fulfilling. An order of downloads, licence keys or memberships reads No shipping, and so does one refunded before anything was sent.
 
+Each shipment on an order can be corrected with Edit: tracking number, carrier, tracking link, note, or marking it delivered. You choose whether to email the customer the new details. If a shipment was entered by mistake or never went out, use Cancel shipment: its items go back to waiting to be shipped, and the customer is not emailed. To change which items went out, cancel it and record it again.
+
 An order shows the delivery address and the delivery option the shopper chose. Both are in the new-order email and the orders export too. The option is not known for orders placed before this was added.
 
 An order with nothing to pay, because a code covered the whole price or the items are free, is placed without a card, and works before card payments are set up. The customer has to give an email address. There is nothing to refund on one; cancel it instead, which takes back any downloads, licence keys and membership it gave and returns items not yet sent to stock.

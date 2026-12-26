@@ -124,6 +124,22 @@ describe("orderConfirmation", () => {
 });
 
 describe("shippingNotice", () => {
+  it("does not announce a second parcel when it only corrects the first (D98)", () => {
+    const mail = shippingNotice({
+      order: base,
+      carrier: "UPS",
+      trackingNumber: "RIGHT1",
+      trackingUrl: null,
+      shipped: [{ title: "Pencil", quantity: 1 }],
+      partial: false,
+      correction: true,
+    });
+    expect(mail.subject).toBe("Delivery details for order #1042 — Acme Supply");
+    expect(mail.text).toContain("RIGHT1");
+    expect(mail.text).toContain("instead of any we sent before");
+    expect(mail.text).not.toContain("has shipped");
+  });
+
   it("says only part of the order shipped when that is true", () => {
     const mail = shippingNotice({
       order: base,

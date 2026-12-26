@@ -4,6 +4,7 @@ import { FetchError } from "@/components/dashboard/fetch-error";
 import { OrderActions } from "@/components/dashboard/order-actions";
 import { OrderDownloads } from "@/components/dashboard/order-downloads";
 import { OrderLicenceKeys } from "@/components/dashboard/order-licence-keys";
+import { OrderShipments } from "@/components/dashboard/order-shipments";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -17,7 +18,6 @@ import type {
   OrderDetail,
   OrderDispute,
   OrderEvent,
-  OrderFulfillment,
   OrderRefund,
 } from "@/lib/api/orders";
 import { getMe, getOrder } from "@/lib/api/server";
@@ -333,56 +333,6 @@ function Disputes({ disputes }: { disputes: OrderDispute[] }) {
   );
 }
 
-function Fulfillments({ fulfillments }: { fulfillments: OrderFulfillment[] }) {
-  return (
-    <div className="space-y-3">
-      {fulfillments.map((f) => (
-        <Card key={f.id}>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <Badge variant={f.status === "delivered" ? "success" : "info"}>{f.status}</Badge>
-            <span className="text-xs text-muted">{new Date(f.createdAt).toLocaleString()}</span>
-          </div>
-          <dl className="mt-2 space-y-1 text-sm">
-            <div className="flex gap-2">
-              <dt className="text-muted">Carrier</dt>
-              <dd className="text-foreground">{f.carrier ?? "—"}</dd>
-            </div>
-            <div className="flex gap-2">
-              <dt className="text-muted">Tracking</dt>
-              <dd className="text-foreground">
-                {f.trackingUrl && f.trackingNumber ? (
-                  <a
-                    href={f.trackingUrl}
-                    rel="noreferrer noopener"
-                    target="_blank"
-                    className="text-brand hover:underline"
-                  >
-                    {f.trackingNumber}
-                  </a>
-                ) : (
-                  (f.trackingNumber ?? "—")
-                )}
-              </dd>
-            </div>
-            <div className="flex gap-2">
-              <dt className="text-muted">Customer notified</dt>
-              {/* False is a real state, not a failure — say which it is. */}
-              <dd className="text-foreground">{f.notifiedCustomer ? "Yes" : "No"}</dd>
-            </div>
-          </dl>
-          {f.note ? <p className="mt-2 text-sm text-muted">{f.note}</p> : null}
-          {!f.trackingVerified ? (
-            <p className="mt-2 text-xs text-muted">
-              Entered by you. Markii does no carrier integration, so this tracking number is not
-              verified with {f.carrier ?? "the carrier"}.
-            </p>
-          ) : null}
-        </Card>
-      ))}
-    </div>
-  );
-}
-
 function refundNotes(e: OrderEvent): string[] {
   if (e.type !== "refunded" || !e.data || typeof e.data !== "object") return [];
   const notes: string[] = [];
@@ -513,7 +463,7 @@ export default async function OrderDetailPage({
 
           {o.fulfillments.length > 0 ? (
             <Section title="Shipments">
-              <Fulfillments fulfillments={o.fulfillments} />
+              <OrderShipments order={o} canEdit={canEdit} />
             </Section>
           ) : null}
 

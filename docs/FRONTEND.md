@@ -547,6 +547,14 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — shipments can be corrected or cancelled (D98, §18.7) — screens built
+
+- `updateShipment` and `cancelShipment` in `lib/api/orders.ts`. No response shape changed and there is no migration.
+- `components/dashboard/order-shipments.tsx` draws each shipment, with its items, and holds both controls. A cancelled one
+  has neither, and one on a cancelled order can be edited but not cancelled.
+- Emailing the customer is off until the merchant ticks it. Cancelling asks first and never emails.
+- `orders.fulfill` now refuses `status: "pending"` and `"cancelled"`. The Mark shipped form gained a tracking link.
+
 ### 🟢 New 2026-12-26 — licence keys taken back, resold and owed (D97, §18.8) — screens built
 
 - **Migration 0078 must be applied before this code runs.** Every completed order and order page reads the new table.

@@ -1634,7 +1634,8 @@ stream that hits the function timeout also arrives looking finished.
 `GET /api/finances/sites/:idOrSlug/export` stays ✅ LIVE and covers a single site's transactions.
 
 Operational mutations are **settled, and they are not routes**: `orders.refund`, `orders.cancel`,
-`orders.fulfill`, `orders.addNote`, and `orders.resendConfirmation` are registry actions invoked
+`orders.fulfill`, `orders.updateShipment`, `orders.cancelShipment`, `orders.addNote`, and
+`orders.resendConfirmation` are registry actions invoked
 via `POST /api/actions/:id` (§18.7, §22 rule 1). The routes in this section stay read-only.
 
 ---
@@ -3163,7 +3164,9 @@ Extends §13. Reads are REST; **every mutation is an action** (§22 rule 1), so 
 |---|---|---|
 | `orders.refund` | high | Partial or full, by line (+ optional shipping) or by amount on un-itemised orders. `method: "processor"` issues it on the card rail; `"manual"` records one the merchant issued. Takes back licence keys (`licenceKeyIds`), downloads and membership for the units refunded: `licenceKeyIdsTakenBack`, `licenceKeysNoLongerOwed` |
 | `orders.cancel` | high | Unpaid orders, and free ones (`provider: "free"`, D96), which have nothing to refund. Returns stock not yet sent out, and takes back downloads, licence keys and membership |
-| `orders.fulfill` | medium | **Manual only**: status, tracking number, carrier, notify |
+| `orders.fulfill` | medium | **Manual only**: tracking number, carrier, tracking link, note, notify. `status` is `shipped` (default) or `delivered`: what is recorded counts as sent, so anything else is refused (D98) |
+| `orders.updateShipment` | medium | `{ fulfillmentId, status?, trackingNumber?, carrier?, trackingUrl?, note?, notifyCustomer? }` (D98). Fields left out stay, `null` clears. `notifyCustomer` emails the details as they now stand, worded as a correction. Undoable |
+| `orders.cancelShipment` | medium | `{ fulfillmentId, reason? }` (D98). Its units go back to waiting to be shipped and the row stays, marked `cancelled`. No stock, money or email. Refused once the order is cancelled. Not undoable: record the shipment again |
 | `orders.addNote` | low | Append-only timeline entry, `internal` or `customer` |
 | `orders.resendConfirmation` | low | Reports whether a provider accepted the message |
 

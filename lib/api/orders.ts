@@ -1,11 +1,13 @@
+import { invokeAction } from "./actions";
 import { apiGet, buildQuery } from "./client";
 import type { DisputeState } from "../payments/dispute-state";
 import type { Order } from "./types";
 
 /**
  * Orders service (§13). Reads only — every order mutation is a registry action
- * (`orders.refund`, `orders.cancel`, `orders.fulfill`, `orders.addNote`,
- * `orders.resendConfirmation`) invoked through `lib/api/actions.ts`.
+ * (`orders.refund`, `orders.cancel`, `orders.fulfill`, `orders.updateShipment`,
+ * `orders.cancelShipment`, `orders.addNote`, `orders.resendConfirmation`) invoked
+ * through `lib/api/actions.ts`.
  */
 
 export type OrderListItem = Order & {
@@ -151,6 +153,29 @@ export type OrderFulfillment = {
   createdAt: string;
   updatedAt: string;
 };
+
+export type ShipmentUpdate = {
+  fulfillmentId: number;
+  status?: "shipped" | "delivered";
+  /** Null clears one of these. */
+  trackingNumber?: string | null;
+  carrier?: string | null;
+  /** `http` or `https` only. */
+  trackingUrl?: string | null;
+  note?: string | null;
+  /** Emails the customer the details as they now stand. */
+  notifyCustomer?: boolean;
+};
+
+/** Corrects a shipment's details. Undoable. Which units went out changes only by cancelling it (D98). */
+export function updateShipment(body: ShipmentUpdate, init?: RequestInit) {
+  return invokeAction("orders.updateShipment", body, init);
+}
+
+/** Its units go back to waiting to be shipped. The customer is not told. */
+export function cancelShipment(body: { fulfillmentId: number; reason?: string }, init?: RequestInit) {
+  return invokeAction("orders.cancelShipment", body, init);
+}
 
 export type OrderEvent = {
   id: number;

@@ -46,6 +46,7 @@ import { stripeConfigured } from "../../payments";
 import { createStripeRefund, refundIdempotencyKey } from "../../payments/stripe-refunds";
 import { createTaxReversal, filedSale } from "../../payments/stripe-tax";
 import { siteScope } from "../../tenancy";
+import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
 
@@ -958,6 +959,9 @@ export const cancelOrder = defineAction({
 // Fulfillment — manual only
 // ---------------------------------------------------------------------------
 
+/** Shown to the shopper as a link, so only an address a browser opens as a page. */
+const trackingLink = z.url({ protocol: /^https?$/ }).max(2000);
+
 export const fulfillOrder = defineAction({
   id: "orders.fulfill",
   description:
@@ -977,10 +981,11 @@ export const fulfillOrder = defineAction({
         )
         .max(200)
         .optional(),
-      status: z.enum(["pending", "shipped", "delivered", "cancelled"]).default("shipped"),
+      /** What is recorded here counts as sent, so it can only be on its way or there (D98). */
+      status: z.enum(["shipped", "delivered"]).default("shipped"),
       trackingNumber: z.string().max(200).nullish(),
       carrier: z.string().max(120).nullish(),
-      trackingUrl: z.url().max(2000).nullish(),
+      trackingUrl: trackingLink.nullish(),
       note: z.string().max(2000).nullish(),
       notifyCustomer: z.boolean().default(false),
     })
@@ -1126,12 +1131,7 @@ export const fulfillOrder = defineAction({
            */
           partial: fulfillmentStatus !== "fulfilled",
         }),
-        onSent: async () => {
-          await ctx.db
-            .update(fulfillments)
-            .set({ notifiedCustomer: true, updatedAt: new Date() })
-            .where(eq(fulfillments.id, fulfillment.id));
-        },
+        onSent: () => markNotified(fulfillment.id),
       });
     }
 
@@ -1144,6 +1144,141 @@ export const fulfillOrder = defineAction({
       customerNotified: false,
       lines: requested,
     };
+  },
+});
+
+/** Runs once the email has gone, when the action's own transaction is over: the root handle, not `ctx.db`. */
+async function markNotified(fulfillmentId: number): Promise<void> {
+  await db.update(fulfillments).set({ notifiedCustomer: true }).where(eq(fulfillments.id, fulfillmentId));
+}
+
+/** The shipment and its order, both locked, order first as everywhere else. */
+async function ownedShipment(ctx: ActionContext, fulfillmentId: number) {
+  const [found] = await ctx.db.select({ orderId: fulfillments.orderId }).from(fulfillments).where(eq(fulfillments.id, fulfillmentId)).limit(1);
+  if (!found) throw notFound("Shipment");
+  const order = await ownedOrder(ctx, found.orderId).catch((e: unknown) => {
+    // Another merchant's shipment answers as one that does not exist.
+    throw e instanceof ApiError && e.status === 404 ? notFound("Shipment") : e;
+  });
+  const [shipment] = await ctx.db.select().from(fulfillments).where(eq(fulfillments.id, fulfillmentId)).for("update");
+  if (!shipment) throw notFound("Shipment");
+  if (shipment.status === "cancelled") throw conflict("This shipment was cancelled. Record a new one instead");
+  const units = await ctx.db.select().from(fulfillmentLines).where(eq(fulfillmentLines.fulfillmentId, shipment.id)).orderBy(asc(fulfillmentLines.id));
+  return { order, shipment, units };
+}
+
+export const updateShipment = defineAction({
+  id: "orders.updateShipment",
+  description:
+    "Correct a recorded shipment: its tracking number, carrier, tracking link, note, or whether it has been delivered. " +
+    "Fields left out stay as they are; null clears one. notifyCustomer emails the customer the shipment's details as they " +
+    "now stand. To change which units went out, cancel the shipment and record it again.",
+  input: z
+    .object({
+      fulfillmentId: z.number().int().positive(),
+      status: z.enum(["shipped", "delivered"]).optional(),
+      trackingNumber: z.string().max(200).nullable().optional(),
+      carrier: z.string().max(120).nullable().optional(),
+      trackingUrl: trackingLink.nullable().optional(),
+      note: z.string().max(2000).nullable().optional(),
+      notifyCustomer: z.boolean().default(false),
+    })
+    .strict(),
+  permission: "commerce.write",
+  riskTier: "medium",
+  undoable: true,
+  inverse: patchInverse({ actionId: "orders.updateShipment", idField: "fulfillmentId" }),
+  async run({ fulfillmentId, notifyCustomer, ...fields }, ctx) {
+    const { order, shipment, units } = await ownedShipment(ctx, fulfillmentId);
+    if (Object.values(fields).every((v) => v === undefined) && !notifyCustomer) throw badRequest("No changes supplied");
+
+    const labels = { status: "status", trackingNumber: "tracking number", carrier: "carrier", trackingUrl: "tracking link", note: "note" };
+    const changed = (Object.keys(labels) as (keyof typeof labels)[]).filter((k) => fields[k] !== undefined && fields[k] !== shipment[k]);
+    let after = shipment;
+    if (changed.length > 0) {
+      [after] = await ctx.db
+        .update(fulfillments)
+        .set({ ...Object.fromEntries(changed.map((k) => [k, fields[k]])), updatedAt: new Date() })
+        .where(eq(fulfillments.id, shipment.id))
+        .returning();
+      for (const k of changed) {
+        ctx.recordDiff({ entity: "fulfillment", entityId: String(shipment.id), path: k, before: shipment[k], after: after[k] });
+      }
+      await logEvent(ctx, {
+        orderId: order.id,
+        type: "fulfillment_updated",
+        // The note is the merchant's own, and stays off the timeline.
+        message: `Changed a shipment: ${changed
+          .map((k) => (k === "note" ? "note" : `${labels[k]} ${shipment[k] ?? "none"} → ${after[k] ?? "none"}`))
+          .join(", ")}.`,
+        data: { fulfillmentId: shipment.id, changed },
+      });
+    }
+
+    if (notifyCustomer) {
+      const lines = await linesOf(ctx, order.id);
+      const { storeName, supportEmail, storeLanguage } = await storeIdentity(order.siteId, ctx.db);
+      const mailLines = await localizedOrderLines(order, lines);
+      queueOrderMail(ctx, {
+        orgId: order.orgId,
+        orderId: order.id,
+        to: order.email,
+        template: "shipping_notice",
+        email: shippingNotice({
+          order: orderMailContext({ order, lines: mailLines, storeName, supportEmail, storeLanguage }),
+          carrier: after.carrier,
+          trackingNumber: after.trackingNumber,
+          trackingUrl: after.trackingUrl,
+          shipped: units.map((u) => ({ title: mailLines.find((l) => l.id === u.orderLineId)?.title ?? "Item", quantity: u.quantity })),
+          partial: false,
+          correction: true,
+        }),
+        onSent: () => markNotified(shipment.id),
+      });
+    }
+    return { fulfillmentId: shipment.id, orderId: order.id, status: after.status, changed, emailQueued: notifyCustomer && order.email != null };
+  },
+});
+
+export const cancelShipment = defineAction({
+  id: "orders.cancelShipment",
+  description:
+    "Cancel a shipment that was recorded by mistake or never went out. Its units go back to waiting to be shipped, and it " +
+    "stays on the order marked cancelled. Stock and money do not change, and the customer is not emailed.",
+  input: z.object({ fulfillmentId: z.number().int().positive(), reason: z.string().max(2000).optional() }).strict(),
+  permission: "commerce.write",
+  riskTier: "medium",
+  /** The units may have been shipped again since. Recording the shipment again is the way back. */
+  undoable: false,
+  async run(input, ctx) {
+    const { order, shipment, units } = await ownedShipment(ctx, input.fulfillmentId);
+    // Cancelling the order put back what had not been sent, and counted on this shipment for the rest.
+    if (order.cancelledAt != null) throw conflict("This order was cancelled, so its shipments can no longer change");
+
+    await ctx.db.update(fulfillments).set({ status: "cancelled", updatedAt: new Date() }).where(eq(fulfillments.id, shipment.id));
+    for (const u of units) {
+      await ctx.db
+        .update(orderLines)
+        .set({ quantityFulfilled: sql`greatest(${orderLines.quantityFulfilled} - ${u.quantity}, 0)` })
+        .where(eq(orderLines.id, u.orderLineId));
+    }
+    const fulfillmentStatus = fulfillmentStatusOf(await linesOf(ctx, order.id));
+    await ctx.db.update(orders).set({ fulfillmentStatus }).where(eq(orders.id, order.id));
+
+    await logEvent(ctx, {
+      orderId: order.id,
+      type: "fulfillment_updated",
+      message:
+        `Cancelled a shipment of ${units.reduce((n, u) => n + u.quantity, 0)} unit(s)` +
+        (shipment.trackingNumber ? ` (tracking ${shipment.trackingNumber})` : "") +
+        `.${input.reason?.trim() ? ` Reason: ${input.reason.trim()}` : ""}`,
+      data: { fulfillmentId: shipment.id, status: "cancelled", lines: units.map((u) => ({ orderLineId: u.orderLineId, quantity: u.quantity })) },
+    });
+    ctx.recordDiff({ entity: "fulfillment", entityId: String(shipment.id), path: "status", before: shipment.status, after: "cancelled" });
+    if (fulfillmentStatus !== order.fulfillmentStatus) {
+      ctx.recordDiff({ entity: "order", entityId: String(order.id), path: "fulfillmentStatus", before: order.fulfillmentStatus, after: fulfillmentStatus });
+    }
+    return { fulfillmentId: shipment.id, orderId: order.id, status: "cancelled" as const, fulfillmentStatus };
   },
 });
 

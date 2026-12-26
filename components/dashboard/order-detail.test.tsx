@@ -238,6 +238,53 @@ describe("OrderDetailPage", () => {
     });
   });
 
+  describe("shipments (D98)", () => {
+    const shipment = (over = {}) => ({
+      id: 5, orderId: 42, status: "shipped" as const, trackingNumber: "WRONG1", carrier: "UPS", trackingUrl: null,
+      notifiedCustomer: true, note: null, lines: [{ id: 1, fulfillmentId: 5, orderLineId: 101, quantity: 1 }],
+      trackingVerified: false, createdAt: "2026-12-24T12:00:00.000Z", updatedAt: "2026-12-24T12:00:00.000Z", ...over,
+    });
+    async function show(over = {}, role = "owner") {
+      server.getMe.mockResolvedValue({ role, standing: { state: "active" } });
+      server.getOrder.mockResolvedValue(sampleOrder({ fulfillments: [shipment(over)] }));
+      api.invokeAction.mockResolvedValue({ ok: true });
+      render(await OrderDetailPage({ params: Promise.resolve({ id: "42" }) }));
+    }
+
+    it("corrects a wrong tracking number, and emails nobody unless asked", async () => {
+      await show();
+      expect(screen.getByText("1 × Workshop Pass")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(document.getElementById("shipment-5-tracking")!, { target: { value: " RIGHT1 " } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(api.invokeAction).toHaveBeenCalled());
+      expect(api.invokeAction.mock.calls[0].slice(0, 2)).toEqual([
+        "orders.updateShipment",
+        { fulfillmentId: 5, status: "shipped", carrier: "UPS", trackingNumber: "RIGHT1", trackingUrl: null, note: null, notifyCustomer: false },
+      ]);
+    });
+
+    it("cancels a shipment only after asking", async () => {
+      await show();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel shipment" }));
+      expect(api.invokeAction).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
+      await waitFor(() => expect(api.invokeAction).toHaveBeenCalled());
+      expect(api.invokeAction.mock.calls[0].slice(0, 2)).toEqual(["orders.cancelShipment", { fulfillmentId: 5 }]);
+    });
+
+    it("offers nothing on a cancelled one, or to a viewer", async () => {
+      await show({ status: "cancelled" });
+      expect(screen.getByText("Cancelled")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+      cleanup();
+      await show({}, "viewer");
+      expect(screen.getByText("Shipped")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Cancel shipment" })).toBeNull();
+    });
+  });
+
   it("shows a dispute with its deadline, and where to reply", async () => {
     await show({});
     expect(screen.getByText("Reply by 9 January 2027, 23:59 UTC")).toBeTruthy();

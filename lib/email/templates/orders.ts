@@ -201,14 +201,16 @@ export type ShippingNoticeInput = {
   shipped: { title: string; quantity: number }[];
   /** True when some of the order is still to come. */
   partial: boolean;
+  /** Its details changed after it was sent (D98), so it must not read as a second parcel. */
+  correction?: boolean;
 };
 
 export function shippingNotice(input: ShippingNoticeInput): RenderedEmail {
   const { order } = input;
   const t = mailStrings(order.lang);
   const ids = { id: order.orderId, store: order.storeName };
-  const what = input.partial ? t.shipHeadingPart : t.shipHeadingAll;
-  const body = fillMail(input.partial ? t.shipBodyPart : t.shipBodyAll, ids);
+  const what = input.correction ? t.shipUpdateHeading : input.partial ? t.shipHeadingPart : t.shipHeadingAll;
+  const body = fillMail(input.correction ? t.shipUpdateBody : input.partial ? t.shipBodyPart : t.shipBodyAll, ids);
 
   const trackingBits = [
     input.carrier ? fillMail(t.carrier, { carrier: input.carrier }) : null,
@@ -216,7 +218,7 @@ export function shippingNotice(input: ShippingNoticeInput): RenderedEmail {
   ].filter(Boolean) as string[];
 
   return {
-    subject: fillMail(t.shipSubject, ids),
+    subject: fillMail(input.correction ? t.shipUpdateSubject : t.shipSubject, ids),
     html: renderHtml({
       storeName: order.storeName,
       heading: what,

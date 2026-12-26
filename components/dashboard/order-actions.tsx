@@ -94,6 +94,7 @@ export function OrderActions({ order }: { order: OrderDetail }) {
   );
   const [trackingNumber, setTrackingNumber] = useState("");
   const [carrier, setCarrier] = useState("");
+  const [trackingUrl, setTrackingUrl] = useState("");
   const [fulfillNotify, setFulfillNotify] = useState(true);
 
   // Cancel state
@@ -194,6 +195,7 @@ export function OrderActions({ order }: { order: OrderDetail }) {
         lines,
         trackingNumber: trackingNumber.trim() || null,
         carrier: carrier.trim() || null,
+        trackingUrl: trackingUrl.trim() || null,
         notifyCustomer: fulfillNotify,
       });
       if (!outcome.ok) {
@@ -490,6 +492,16 @@ export function OrderActions({ order }: { order: OrderDetail }) {
                   placeholder="USPS, UPS, …"
                 />
               </div>
+            </div>
+            <div>
+              <Label htmlFor="tracking-url">Tracking link</Label>
+              <Input
+                id="tracking-url"
+                type="url"
+                placeholder="https://…"
+                value={trackingUrl}
+                onChange={(e) => setTrackingUrl(e.target.value)}
+              />
             </div>
 
             <div className="rounded-[var(--radius-card)] border border-border bg-surface px-5">
