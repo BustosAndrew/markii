@@ -255,6 +255,16 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     unitPriceMinor: a.priceMinor,
     mandatory: a.mandatory,
   }));
+  // Nobody is signed in here and no address is asked for, so a membership would have no one to belong to (D89).
+  const membership = [product, ...addOns.map((a) => data.prods.find((p) => p.id === a.productId))].find(
+    (p) => p?.grantsTierId != null,
+  );
+  if (membership) {
+    return NextResponse.json(
+      { error: `"${membership.name}" is a membership, which belongs to an email address — buy it through /api/cart with one instead` },
+      { status: 409 },
+    );
+  }
   const perUnitMinor = unitPriceMinor + addOns.reduce((s, a) => s + a.unitPriceMinor, 0);
 
   const amountCents = perUnitMinor * quantity;

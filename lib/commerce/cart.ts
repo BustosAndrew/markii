@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { normalizeAddress } from "../address";
 import { shopperBadRequest, shopperConflict, shopperNotFound } from "../api";
 import { currentCustomerId } from "../auth/shopper";
@@ -142,16 +142,29 @@ export async function addLine(
     if (claimed) cart = claimed;
   }
 
-  let variant = null;
-  if (input.variantId != null) {
-    const [v] = await db
-      .select()
-      .from(variants)
-      .where(and(eq(variants.id, input.variantId), eq(variants.productId, product.id)))
-      .limit(1);
-    if (!v) throw shopperNotFound("variantNotFound");
-    variant = v;
+  /**
+   * Which option is being bought. Left out, the only one there is; between
+   * several it is refused, because a line without one is priced and stocked as
+   * the product itself, which is neither.
+   */
+  const options = await db
+    .select()
+    .from(variants)
+    .where(eq(variants.productId, product.id))
+    .orderBy(asc(variants.position), asc(variants.id));
+  const variant =
+    input.variantId != null
+      ? options.find((v) => v.id === input.variantId)
+      : options.length === 1
+        ? options[0]
+        : null;
+  if (variant === undefined) throw shopperNotFound("variantNotFound");
+  if (variant === null && options.length > 1) {
+    throw shopperConflict("chooseVariant", { product: product.name }, {
+      variants: options.map((v) => ({ id: v.id, title: v.title })),
+    });
   }
+  const variantId = variant?.id ?? null;
 
   const existingLines = await db.select().from(cartLines).where(eq(cartLines.cartId, cart.id));
   if (existingLines.length === 0 && cart.currency !== product.currency) {
@@ -174,7 +187,7 @@ export async function addLine(
   const match = existingLines.find(
     (l) =>
       l.productId === product.id &&
-      l.variantId === (input.variantId ?? null) &&
+      l.variantId === variantId &&
       sameChoices(normalizeChoices(product.addOns, l.addOnIds), addOnIds),
   );
 
@@ -187,7 +200,7 @@ export async function addLine(
     await db.insert(cartLines).values({
       cartId: cart.id,
       productId: product.id,
-      variantId: input.variantId ?? null,
+      variantId,
       quantity: input.quantity,
       addOnIds,
       unitPriceMinorAtAdd,

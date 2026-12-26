@@ -79,6 +79,8 @@ export type CartLine = {
   optionalAddOns?: { productId: number; name: string; unitPriceMinor: number; variants?: CartAddOnOption[] }[];
   lineTotalMinor: number;
   requiresShipping?: boolean;
+  /** It, or an add-on on it, gives a one-time membership. Bought signed out, it goes to the email given (D89). */
+  grantsMembership?: boolean;
   imageUrl?: string | null;
   /** What the shopper must be told about this line (see `CartIssue`). */
   issues?: CartIssue[];
@@ -93,7 +95,7 @@ export type CartAddOnOption = { id: number; title: string; priceMinor: number; s
  */
 export type CartIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
-  | { code: "unavailable"; reason: string; cause?: "removed" | "not_for_sale" | "option_gone" }
+  | { code: "unavailable"; reason: string; cause?: "removed" | "not_for_sale" | "option_gone" | "option_needed" }
   /** `addOnId` is the add-on that ran out, when it is not the item itself: name that one. */
   | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }
   /** An add-on that comes in several options, with none picked: checkout is refused until one is. */
@@ -147,6 +149,8 @@ export type CheckoutSession = {
   currency: string;
   totalMinor: number;
   amountsAreFinal: boolean;
+  /** The address a guest's membership waits for (D89). Null when signed in, or when there is none. */
+  membershipHeldFor?: string | null;
   payment: {
     paymentIntentId?: string;
     clientSecret?: string;

@@ -2,6 +2,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { badRequest, notFound } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
+import { unitsToShip } from "@/lib/commerce/fulfillment";
 import { siteScope } from "@/lib/tenancy";
 import {
   customers,
@@ -155,7 +156,7 @@ export const GET = orgHandler(
         ...l,
         /** What is still refundable and still to ship, so the UI need not derive it. */
         quantityRefundable: l.quantity - l.quantityRefunded,
-        quantityUnfulfilled: Math.max(l.quantity - l.quantityFulfilled - l.quantityRefunded, 0),
+        quantityUnfulfilled: unitsToShip(l),
         createdAt: l.createdAt.toISOString(),
       })),
       /**

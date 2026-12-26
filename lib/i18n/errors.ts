@@ -33,6 +33,7 @@ const EN = {
   productNotFound: "Product not found",
   productNotForSale: '"{product}" is not for sale',
   variantNotFound: "Variant not found",
+  chooseVariant: 'Choose an option for "{product}" first',
   currencyMismatch:
     'This cart is in {cartCurrency}; "{product}" is priced in {productCurrency}. ' +
     "Start a separate cart — Markii will not convert between currencies at checkout.",
@@ -56,6 +57,7 @@ const EN = {
   useSubscriptionCheckout: '"{product}" renews automatically, so it is bought as a subscription.',
   cartHasIssues: "This cart cannot be checked out yet — some items are unavailable or out of stock.",
   deliveryAddressNeeded: "Add the name, street address and city this order should be delivered to.",
+  membershipNeedsEmail: "This cart includes a membership. Add your email address, so the membership has an account to go to.",
   shippingNotConfigured:
     "This cart contains items that require shipping, and this store has not configured shipping rates yet.",
   checkoutNotFound: "Checkout session not found",
@@ -205,6 +207,7 @@ const ES: ErrorStrings = {
   productNotFound: "No se encontró el producto",
   productNotForSale: '"{product}" no está a la venta',
   variantNotFound: "No se encontró la variante",
+  chooseVariant: 'Elige primero una opción de "{product}"',
   currencyMismatch:
     'Este carrito está en {cartCurrency}; "{product}" tiene su precio en {productCurrency}. ' +
     "Empieza otro carrito: Markii no convierte entre monedas al pagar.",
@@ -228,6 +231,7 @@ const ES: ErrorStrings = {
   useSubscriptionCheckout: '"{product}" se renueva automáticamente, así que se compra como suscripción.',
   cartHasIssues: "Todavía no se puede pagar este carrito: algunos artículos no están disponibles o están agotados.",
   deliveryAddressNeeded: "Añade el nombre, la dirección y la ciudad de entrega de este pedido.",
+  membershipNeedsEmail: "Este carrito incluye una membresía. Añade tu correo electrónico para que la membresía se asocie a tu cuenta.",
   shippingNotConfigured:
     "Este carrito contiene artículos que requieren envío y esta tienda aún no ha configurado tarifas de envío.",
   checkoutNotFound: "No se encontró la sesión de pago",
@@ -379,6 +383,7 @@ const FR: ErrorStrings = {
   productNotFound: "Produit introuvable",
   productNotForSale: "« {product} » n’est pas en vente",
   variantNotFound: "Variante introuvable",
+  chooseVariant: "Choisissez d’abord une option pour « {product} »",
   currencyMismatch:
     "Ce panier est en {cartCurrency}, mais « {product} » est vendu en {productCurrency}. " +
     "Commencez un autre panier — Markii ne convertit pas les devises au moment du paiement.",
@@ -402,6 +407,7 @@ const FR: ErrorStrings = {
   useSubscriptionCheckout: "« {product} » se renouvelle automatiquement, il s’achète donc comme un abonnement.",
   cartHasIssues: "Ce panier ne peut pas encore être réglé — certains articles sont indisponibles ou en rupture de stock.",
   deliveryAddressNeeded: "Indiquez le nom, l’adresse et la ville de livraison de cette commande.",
+  membershipNeedsEmail: "Ce panier comprend une adhésion. Indiquez votre adresse e-mail pour que l’adhésion soit rattachée à votre compte.",
   shippingNotConfigured:
     "Ce panier contient des articles à expédier, et cette boutique n’a pas encore configuré de tarifs d’expédition.",
   checkoutNotFound: "Session de paiement introuvable",
@@ -549,6 +555,7 @@ const DE: ErrorStrings = {
   productNotFound: "Produkt nicht gefunden",
   productNotForSale: "„{product}“ ist nicht erhältlich",
   variantNotFound: "Variante nicht gefunden",
+  chooseVariant: "Wähle zuerst eine Option für „{product}“",
   currencyMismatch:
     "Dieser Warenkorb ist in {cartCurrency}; „{product}“ hat einen Preis in {productCurrency}. " +
     "Beginne einen separaten Warenkorb – Markii rechnet beim Bezahlen nicht zwischen Währungen um.",
@@ -574,6 +581,7 @@ const DE: ErrorStrings = {
   useSubscriptionCheckout: "„{product}“ verlängert sich automatisch und wird daher als Abo gekauft.",
   cartHasIssues: "Dieser Warenkorb kann noch nicht bezahlt werden – einige Artikel sind nicht verfügbar oder ausverkauft.",
   deliveryAddressNeeded: "Gib Name, Straße und Stadt für die Lieferung dieser Bestellung an.",
+  membershipNeedsEmail: "Dieser Warenkorb enthält eine Mitgliedschaft. Gib deine E-Mail-Adresse an, damit sie deinem Konto zugeordnet werden kann.",
   shippingNotConfigured:
     "Dieser Warenkorb enthält Artikel, die versendet werden müssen, und dieser Shop hat noch keine Versandkosten eingerichtet.",
   checkoutNotFound: "Bezahlvorgang nicht gefunden",
@@ -721,6 +729,7 @@ const IT: ErrorStrings = {
   productNotFound: "Prodotto non trovato",
   productNotForSale: "“{product}” non è in vendita",
   variantNotFound: "Variante non trovata",
+  chooseVariant: "Scegli prima un’opzione per “{product}”",
   currencyMismatch:
     "Questo carrello è in {cartCurrency}; “{product}” ha un prezzo in {productCurrency}. " +
     "Inizia un carrello separato: Markii non converte tra valute al pagamento.",
@@ -744,6 +753,7 @@ const IT: ErrorStrings = {
   useSubscriptionCheckout: "“{product}” si rinnova automaticamente, quindi si acquista come abbonamento.",
   cartHasIssues: "Questo carrello non può ancora essere pagato: alcuni articoli non sono disponibili o sono esauriti.",
   deliveryAddressNeeded: "Inserisci il nome, l’indirizzo e la città di consegna di questo ordine.",
+  membershipNeedsEmail: "Questo carrello include un’iscrizione. Inserisci il tuo indirizzo email, così l’iscrizione può essere associata al tuo account.",
   shippingNotConfigured:
     "Questo carrello contiene articoli da spedire e questo negozio non ha ancora configurato le tariffe di spedizione.",
   checkoutNotFound: "Sessione di pagamento non trovata",
@@ -892,6 +902,7 @@ const PT: ErrorStrings = {
   productNotFound: "Produto não encontrado",
   productNotForSale: "“{product}” não está à venda",
   variantNotFound: "Variante não encontrada",
+  chooseVariant: "Escolha primeiro uma opção para “{product}”",
   currencyMismatch:
     "Este carrinho está em {cartCurrency}; “{product}” tem preço em {productCurrency}. " +
     "Comece um carrinho separado — a Markii não converte moedas no pagamento.",
@@ -915,6 +926,7 @@ const PT: ErrorStrings = {
   useSubscriptionCheckout: "“{product}” renova automaticamente, por isso é comprado como assinatura recorrente.",
   cartHasIssues: "Este carrinho ainda não pode ser finalizado — alguns itens estão indisponíveis ou esgotados.",
   deliveryAddressNeeded: "Informe o nome, o endereço e a cidade de entrega deste pedido.",
+  membershipNeedsEmail: "Este carrinho inclui uma assinatura. Informe seu e-mail para que a assinatura seja vinculada à sua conta.",
   shippingNotConfigured:
     "Este carrinho contém itens que precisam de envio, e esta loja ainda não configurou tarifas de envio.",
   checkoutNotFound: "Sessão de pagamento não encontrada",
@@ -1062,6 +1074,7 @@ const JA: ErrorStrings = {
   productNotFound: "商品が見つかりません",
   productNotForSale: "「{product}」は販売されていません",
   variantNotFound: "バリエーションが見つかりません",
+  chooseVariant: "先に「{product}」のオプションを選択してください",
   currencyMismatch:
     "このカートは{cartCurrency}建てですが、「{product}」は{productCurrency}建てです。" +
     "別のカートでご購入ください。Markii は決済時に通貨を換算しません。",
@@ -1085,6 +1098,7 @@ const JA: ErrorStrings = {
   useSubscriptionCheckout: "「{product}」は自動更新のため、サブスクリプションとしてご購入いただきます。",
   cartHasIssues: "このカートはまだ決済できません。購入できない商品や在庫切れの商品があります。",
   deliveryAddressNeeded: "この注文のお届け先のお名前、住所、市区町村を入力してください。",
+  membershipNeedsEmail: "このカートには会員資格が含まれています。アカウントに紐付けるため、メールアドレスを入力してください。",
   shippingNotConfigured: "このカートには配送が必要な商品が含まれていますが、このストアはまだ送料を設定していません。",
   checkoutNotFound: "決済セッションが見つかりません",
   checkoutExpired: "この決済は期限切れとなり、確保していた在庫は解放されました",

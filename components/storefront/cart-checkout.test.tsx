@@ -28,11 +28,12 @@ import { labelsFor } from "@markii/renderer/i18n";
  * put `"not_applicable"` into `MoneyComponent["state"]` for months.
  */
 
-const { getCart, createCheckoutSession, createSubscriptionCheckout, patchCart, quoteShippingRates } = vi.hoisted(() => ({
+const { getCart, createCheckoutSession, completeCheckoutSession, createSubscriptionCheckout, patchCart, quoteShippingRates } = vi.hoisted(() => ({
   quoteShippingRates: vi.fn(),
   getCart: vi.fn(),
   createCheckoutSession: vi.fn(),
   createSubscriptionCheckout: vi.fn(),
+  completeCheckoutSession: vi.fn(),
   patchCart: vi.fn<(token: string, body: unknown) => Promise<unknown>>(async () => undefined),
 }));
 
@@ -46,6 +47,7 @@ vi.mock("@/lib/api/storefront-cart", async (importOriginal) => ({
   getCart,
   createCheckoutSession,
   createSubscriptionCheckout,
+  completeCheckoutSession,
   quoteShippingRates,
   ensureCart: vi.fn(async () => undefined),
   patchCart,
@@ -385,6 +387,42 @@ describe("storefront cart while payment is open", () => {
   });
 });
 
+/** A guest's membership goes to an address, so the page has to say which one (D89). */
+describe("storefront cart with a membership", () => {
+  const NOTE = labelsFor("en").cart.membershipNote;
+  const club = (customerId: number | null) => {
+    const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800);
+    cart.customerId = customerId;
+    cart.lines = [{ ...cart.lines[0], grantsMembership: true }];
+    return cart;
+  };
+
+  it("tells a shopper who is not signed in where it goes, and not one who is", async () => {
+    await renderCart(club(null));
+    expect(document.body.textContent).toContain(NOTE);
+    cleanup();
+    await renderCart(club(7));
+    expect(document.body.textContent).not.toContain(NOTE);
+  });
+
+  it("names the address on the thank-you page", async () => {
+    createCheckoutSession.mockResolvedValue({
+      id: "s1", rail: "x402", currency: "USD", totalMinor: 10800, payment: { payTo: "0xabc" },
+      membershipHeldFor: "a@example.com",
+    });
+    completeCheckoutSession.mockResolvedValue({ orderId: 12 });
+    await renderCart(club(null));
+    fireEvent.change(document.querySelector('input[type="email"]')!, { target: { value: "a@example.com" } });
+    fireEvent.click(screen.getByText("Continue to payment"));
+    await waitFor(() => expect(screen.getByText("Confirm payment")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText(labelsFor("en").cart.txHash), { target: { value: "0x1" } });
+    fireEvent.click(screen.getByText("Confirm payment"));
+    await waitFor(() => expect(document.body.textContent).toContain("Order #12 is confirmed."));
+    expect(document.body.textContent).toContain("Your membership is waiting for a@example.com.");
+    expect(screen.getByText("Sign in or create an account").getAttribute("href")).toBe("/account");
+  });
+});
+
 describe("storefront cart rails", () => {
   const eurCart = () => {
     const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10800);
@@ -504,6 +542,11 @@ describe("storefront cart issues", () => {
     expect(issueMessages(withIssues([{ code: "unavailable", reason: "no longer for sale", cause: "not_for_sale" }]), l)[0]).toContain("Chemise en lin");
     expect(issueMessages(withIssues([{ code: "unavailable", reason: "removed", cause: "removed" }]), l)).toEqual([l.issueRemoved]);
     expect(issueMessages(withIssues([{ code: "unavailable", reason: "this option is no longer offered", cause: "option_gone" }]), l)[0]).not.toContain("option is no longer offered");
+  });
+
+  it("asks for an option when the item now comes in several", () => {
+    const issue = { code: "unavailable", reason: "it comes in options and none is chosen", cause: "option_needed" } as const;
+    expect(issueMessages(withIssues([issue], "Shirt"), labelsFor("en").cart)).toEqual(["Choose an option for “Shirt”."]);
   });
 
   it("never shows a price change as a blocker", () => {

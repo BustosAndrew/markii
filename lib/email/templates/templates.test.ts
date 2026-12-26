@@ -47,6 +47,17 @@ describe("orderConfirmation", () => {
     expect(mail.text).not.toMatch(/\b3250\b/);
   });
 
+  it("tells a guest which address their membership is waiting for, and nobody else", () => {
+    const membership = { tiers: ["Gold", "Club"], email: "ada@example.com", accountUrl: "https://acme.test/account" };
+    const mail = orderConfirmation({ ...base, membership });
+    for (const body of [mail.html, mail.text]) {
+      expect(body).toContain("Gold, Club");
+      expect(body).toContain("sign in to Acme Supply with ada@example.com");
+      expect(body).toContain("https://acme.test/account");
+    }
+    expect(orderConfirmation(base).text).not.toContain("membership");
+  });
+
   it("uses the currency's own exponent for a zero-decimal currency", () => {
     // JPY has no minor units. A hardcoded /100 renders ¥3,250 as ¥32.50 — the
     // customer is quoted 1/100th of the price (D31).

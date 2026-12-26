@@ -1,8 +1,18 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { addressLines } from "../address";
-import { db, orderLines, sites, type DbHandle, type Order, type OrderLine, type Site } from "../db";
+import {
+  customerMemberships,
+  db,
+  membershipTiers,
+  orderLines,
+  sites,
+  type DbHandle,
+  type Order,
+  type OrderLine,
+  type Site,
+} from "../db";
 import { translateOrderLines } from "../i18n/cart";
 import { storefrontUrl } from "../queries";
 import type { OrderMailContext } from "./templates";
@@ -49,6 +59,7 @@ export function orderMailContext(input: {
   storeName: string;
   supportEmail?: string | null;
   orderUrl?: string | null;
+  membership?: OrderMailContext["membership"];
   /** The store's own language — what an order placed at its plain address is written in. */
   storeLanguage?: string | null;
 }): OrderMailContext {
@@ -71,6 +82,7 @@ export function orderMailContext(input: {
     shippingMinor: order.shippingMinor,
     totalMinor: order.amountCents,
     orderUrl: input.orderUrl ?? null,
+    membership: input.membership ?? null,
     supportEmail: input.supportEmail ?? null,
     address: order.shippingAddress ? addressLines(order.shippingAddress, lang ?? "en") : [],
     shippingMethod: order.shippingMethod,
@@ -94,11 +106,39 @@ export function localizedOrderLines<L extends OrderLine>(order: Pick<Order, "sit
  */
 export function accountOrderUrl(
   order: Pick<Order, "id" | "customerId" | "language">,
-  site: Pick<Site, "slug" | "customDomain" | "domainStatus" | "languages">,
+  site: StoreAddress,
 ): string | null {
   if (order.customerId === null) return null;
+  return `${accountUrl(order, site)}/orders/${order.id}`;
+}
+
+type StoreAddress = Pick<Site, "slug" | "customDomain" | "domainStatus" | "languages">;
+
+function accountUrl(order: Pick<Order, "language">, site: StoreAddress): string {
   const prefix = order.language && (site.languages ?? []).includes(order.language) ? `/${order.language}` : "";
-  return `${storefrontUrl(site)}${prefix}/account/orders/${order.id}`;
+  return `${storefrontUrl(site)}${prefix}/account`;
+}
+
+/**
+ * The memberships a guest's order gave, for a receipt that says how to reach
+ * them (D89). Null when the buyer was signed in, or nothing is left of them.
+ *
+ * Names the order's own address, since a receipt can be sent on to another one.
+ */
+export async function guestMembership(
+  order: Pick<Order, "id" | "customerId" | "email" | "language">,
+  site: StoreAddress,
+  handle: DbHandle = db,
+): Promise<OrderMailContext["membership"]> {
+  if (order.customerId !== null || !order.email) return null;
+  const rows = await handle
+    .select({ name: membershipTiers.name })
+    .from(customerMemberships)
+    .innerJoin(membershipTiers, eq(membershipTiers.id, customerMemberships.tierId))
+    .where(and(eq(customerMemberships.orderId, order.id), isNull(customerMemberships.revokedAt)))
+    .orderBy(asc(membershipTiers.name));
+  if (rows.length === 0) return null;
+  return { tiers: rows.map((r) => r.name), email: order.email, accountUrl: accountUrl(order, site) };
 }
 
 /** Lines for an order, ordered stably so a receipt reads the same way twice. */

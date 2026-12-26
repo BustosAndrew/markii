@@ -24,13 +24,14 @@ import {
   type ComputedRefundLine,
 } from "../../commerce/refunds";
 import { revokeDeliveryForOrder } from "../../commerce/delivery";
+import { fulfillmentStatusOf, unitsToShip } from "../../commerce/fulfillment";
 import { takeBackMembershipsForOrder } from "../../commerce/memberships";
 import { allocate } from "../../commerce/allocation";
 import { reversalParts } from "../../commerce/tax-lines";
 import { recordUsage } from "../../commerce/orders";
 import { netSalesByClass, type ProductClass } from "../../commerce/product-class";
 import { sendMerchantMail } from "../../email";
-import { accountOrderUrl, localizedOrderLines, orderMailContext, storeIdentity } from "../../email/context";
+import { accountOrderUrl, guestMembership, localizedOrderLines, orderMailContext, storeIdentity } from "../../email/context";
 import {
   cancellationNotice,
   orderConfirmation,
@@ -437,11 +438,23 @@ export const refundOrder = defineAction({
     }
 
     const refundedMinor = order.refundedMinor + computed.amountMinor;
+    /**
+     * Refunding what was still to send leaves nothing to send, so the order must
+     * stop asking for a parcel. One with no lines says so only once it is all
+     * given back.
+     */
+    const fulfillmentStatus =
+      lines.length > 0
+        ? fulfillmentStatusOf(await linesOf(ctx, order.id))
+        : refundedMinor >= order.amountCents && order.fulfillmentStatus === "unfulfilled"
+          ? ("not_required" as const)
+          : order.fulfillmentStatus;
     await ctx.db
       .update(orders)
       .set({
         refundedMinor,
         financialStatus: financialStatusAfter(order.amountCents, refundedMinor),
+        fulfillmentStatus,
       })
       .where(eq(orders.id, order.id));
 
@@ -636,6 +649,15 @@ export const refundOrder = defineAction({
       before: order.refundedMinor,
       after: refundedMinor,
     });
+    if (fulfillmentStatus !== order.fulfillmentStatus) {
+      ctx.recordDiff({
+        entity: "order",
+        entityId: String(order.id),
+        path: "fulfillmentStatus",
+        before: order.fulfillmentStatus,
+        after: fulfillmentStatus,
+      });
+    }
 
     /**
      * Reverse the tax on the merchant's Stripe Tax reports (§18.6), so they do
@@ -729,12 +751,8 @@ export const refundOrder = defineAction({
             title: mailLines.find((ol) => ol.id === l.orderLineId)?.title ?? "Item",
             quantity: l.quantity,
           })),
-          /**
-           * Always false today. Every refund this action writes is `manual` —
-           * the merchant reporting money they sent themselves — so the customer
-           * is told that, not that their card was credited.
-           */
-          settled: false,
+          /** Stripe took the refund, or the merchant says they sent it themselves. Two different emails. */
+          settled: executed?.refundId != null,
           rail,
         }),
       });
@@ -747,6 +765,7 @@ export const refundOrder = defineAction({
       currency: order.currency,
       refundedMinor,
       financialStatus: financialStatusAfter(order.amountCents, refundedMinor),
+      fulfillmentStatus,
       restockedLineIds: restocked,
       /** Lines whose product no longer exists — nothing to return stock to. */
       unrestockableLineIds: unrestockable,
@@ -902,7 +921,7 @@ export const fulfillOrder = defineAction({
   input: z
     .object({
       orderId: z.number().int().positive(),
-      /** Omit to fulfill everything still outstanding. */
+      /** Omit to fulfill everything still to ship. */
       lines: z
         .array(
           z.object({
@@ -936,9 +955,7 @@ export const fulfillOrder = defineAction({
       );
     }
 
-    const outstanding = new Map(
-      lines.map((l) => [l.id, l.quantity - l.quantityFulfilled - l.quantityRefunded]),
-    );
+    const outstanding = new Map(lines.map((l) => [l.id, unitsToShip(l)]));
 
     const requested =
       input.lines ??
@@ -947,12 +964,20 @@ export const fulfillOrder = defineAction({
         .map((l) => ({ orderLineId: l.id, quantity: outstanding.get(l.id) as number }));
 
     if (requested.length === 0) {
-      throw conflict("Every line on this order is already fulfilled or refunded");
+      throw conflict(
+        lines.every((l) => l.requiresShipping === false)
+          ? "Nothing on this order needs shipping"
+          : "Everything on this order that needs shipping is already fulfilled or refunded",
+      );
     }
 
     for (const req of requested) {
       const left = outstanding.get(req.orderLineId);
       if (left == null) throw badRequest(`Order line ${req.orderLineId} is not on this order`);
+      const line = lines.find((l) => l.id === req.orderLineId);
+      if (line?.requiresShipping === false) {
+        throw conflict(`"${line.title}" has nothing to ship, so it cannot be marked as shipped`);
+      }
       if (req.quantity > left) {
         throw conflict(
           `Order line ${req.orderLineId} has ${left} unit(s) left to fulfill; ` +
@@ -999,16 +1024,7 @@ export const fulfillOrder = defineAction({
      * `partially_fulfilled` sends a merchant looking for a parcel to send.
      */
     const after = await linesOf(ctx, order.id);
-    const outstandingAfter = after.reduce(
-      (s, l) => s + Math.max(l.quantity - l.quantityFulfilled - l.quantityRefunded, 0),
-      0,
-    );
-    const anyFulfilled = after.some((l) => l.quantityFulfilled > 0);
-    const fulfillmentStatus = outstandingAfter === 0
-      ? ("fulfilled" as const)
-      : anyFulfilled
-        ? ("partially_fulfilled" as const)
-        : ("unfulfilled" as const);
+    const fulfillmentStatus = fulfillmentStatusOf(after);
 
     await ctx.db.update(orders).set({ fulfillmentStatus }).where(eq(orders.id, order.id));
 
@@ -1167,6 +1183,7 @@ export const resendOrderConfirmation = defineAction({
           supportEmail,
           storeLanguage,
           orderUrl: site ? accountOrderUrl(order, site) : null,
+          membership: site ? await guestMembership(order, site, ctx.db) : null,
         }),
       ),
     });

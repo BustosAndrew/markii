@@ -14,6 +14,7 @@ describe("pricing", () => {
   let site: any;
   let p1: any;
   let p2: any;
+  let p3: any;
   let shipVariant: any;
   let locationId: number;
 
@@ -45,7 +46,8 @@ describe("pricing", () => {
     const store = await createTestStore(cleanup, "pricing");
     slug = store.slug;
     site = store.site;
-    [p1, p2] = store.products;
+    // p1 gets an option below, so what buys a plain product uses p3.
+    [p1, p2, p3] = store.products;
 
     const [loc] = await sql`insert into locations (site_id, name, is_default)
       values (${site.id}, 'Pricing Location', true) returning *`;
@@ -386,9 +388,9 @@ describe("pricing", () => {
       await mkDiscount({
         code: "PCT15", title: "15% off", type: "percentage", percentage_bps: 1500,
       });
-      const c = await client.post(cart(), { productId: p1.id, quantity: 2 });
+      const c = await client.post(cart(), { productId: p3.id, quantity: 2 });
       await trackCart(cleanup, c.json.token);
-      const sub = p1.price_cents * 2;
+      const sub = p3.price_cents * 2;
 
       const r = await client.post(cart(`/${c.json.token}/discount`), { code: "pct15" });
       expect(r.json.codeResult.applied).toBe(true);
@@ -398,11 +400,11 @@ describe("pricing", () => {
 
     it("caps a fixed discount at the cart total and never goes negative", async () => {
       await mkDiscount({ code: "HUGE", title: "Huge", type: "fixed", value_minor: 500_00 });
-      const c = await client.post(cart(), { productId: p1.id, quantity: 1 });
+      const c = await client.post(cart(), { productId: p3.id, quantity: 1 });
       await trackCart(cleanup, c.json.token);
 
       const r = await client.post(cart(`/${c.json.token}/discount`), { code: "HUGE" });
-      expect(r.json.discount.amountMinor).toBe(p1.price_cents);
+      expect(r.json.discount.amountMinor).toBe(p3.price_cents);
       expect(r.json.totalMinor).toBe(0);
     });
 
@@ -415,7 +417,7 @@ describe("pricing", () => {
         enabled: false }],
     ])("rejects a code with the specific reason %s", async (reason, row) => {
       await mkDiscount(row as Record<string, unknown>);
-      const c = await client.post(cart(), { productId: p1.id, quantity: 1 });
+      const c = await client.post(cart(), { productId: p3.id, quantity: 1 });
       await trackCart(cleanup, c.json.token);
 
       const r = await client.post(cart(`/${c.json.token}/discount`), {
@@ -428,19 +430,19 @@ describe("pricing", () => {
     });
 
     it("keeps a below-minimum code, since the shopper can fix it", async () => {
-      const min = p1.price_cents + 10_000;
+      const min = p3.price_cents + 10_000;
       await mkDiscount({
         code: "BIGSPEND", title: "Min spend", type: "fixed", value_minor: 500,
         minimum_subtotal_minor: min,
       });
-      const c = await client.post(cart(), { productId: p1.id, quantity: 1 });
+      const c = await client.post(cart(), { productId: p3.id, quantity: 1 });
       await trackCart(cleanup, c.json.token);
 
       const r = await client.post(cart(`/${c.json.token}/discount`), { code: "BIGSPEND" });
       expect(r.json.codeResult.reason.code).toBe("below_minimum");
       // Tells them how far off they are, not just that something is wrong.
       expect(r.json.codeResult.reason.minimumSubtotalMinor).toBe(min);
-      expect(r.json.codeResult.reason.subtotalMinor).toBe(p1.price_cents);
+      expect(r.json.codeResult.reason.subtotalMinor).toBe(p3.price_cents);
       expect(r.json.discountCodes).toContain("BIGSPEND");
     });
 
@@ -450,7 +452,7 @@ describe("pricing", () => {
       });
       const b = await mkDiscount({ code: "STACKB", title: "B", type: "fixed", value_minor: 100 });
 
-      const c = await client.post(cart(), { productId: p1.id, quantity: 2 });
+      const c = await client.post(cart(), { productId: p3.id, quantity: 2 });
       await trackCart(cleanup, c.json.token);
       await client.post(cart(`/${c.json.token}/discount`), { code: "STACKA" });
 
@@ -471,14 +473,14 @@ describe("pricing", () => {
     it("applies a product-scoped discount only to its own lines", async () => {
       await mkDiscount({
         code: "P1ONLY", title: "P1 only", type: "percentage", percentage_bps: 2000,
-        applies_to_scope: "products", applies_to_ids: sql.json([p1.id]) as any,
+        applies_to_scope: "products", applies_to_ids: sql.json([p3.id]) as any,
       });
-      const c = await client.post(cart(), { productId: p1.id, quantity: 1 });
+      const c = await client.post(cart(), { productId: p3.id, quantity: 1 });
       await trackCart(cleanup, c.json.token);
       await client.patch(cart(`/${c.json.token}`), { add: { productId: p2.id, quantity: 1 } });
 
       const r = await client.post(cart(`/${c.json.token}/discount`), { code: "P1ONLY" });
-      expect(r.json.discount.amountMinor).toBe(Math.floor((p1.price_cents * 2000 + 5000) / 10000));
+      expect(r.json.discount.amountMinor).toBe(Math.floor((p3.price_cents * 2000 + 5000) / 10000));
     });
 
     it("applies an automatic discount with nothing typed", async () => {
@@ -486,7 +488,7 @@ describe("pricing", () => {
         code: null, title: "Auto sale", type: "percentage", percentage_bps: 500,
       });
       try {
-        const c = await client.post(cart(), { productId: p1.id, quantity: 1 });
+        const c = await client.post(cart(), { productId: p3.id, quantity: 1 });
         await trackCart(cleanup, c.json.token);
 
         const g = await client.get(cart(`/${c.json.token}`));
@@ -552,7 +554,7 @@ describe("pricing", () => {
       const d = await mkDiscount({
         code: "ONCE5", title: "5% off", type: "percentage", percentage_bps: 500,
       });
-      const c = await client.post(cart(), { productId: p1.id, quantity: 1 });
+      const c = await client.post(cart(), { productId: p3.id, quantity: 1 });
       await trackCart(cleanup, c.json.token);
       await client.post(cart(`/${c.json.token}/discount`), { code: "ONCE5" });
 

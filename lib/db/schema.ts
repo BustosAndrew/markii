@@ -2216,6 +2216,12 @@ export const orderLines = pgTable(
     quantityRefunded: integer("quantity_refunded").notNull().default(0),
     quantityFulfilled: integer("quantity_fulfilled").notNull().default(0),
     /**
+     * Whether it, or an add-on on it, is something to send, as it was when sold
+     * (`lib/commerce/fulfillment.ts`, D92, migration 0076). Null: not recorded,
+     * and treated as something to send.
+     */
+    requiresShipping: boolean("requires_shipping"),
+    /**
      * Where the stock left from, so a restock puts it back in the same place.
      * Null for variant-less products, which have no ledger to return it to.
      */

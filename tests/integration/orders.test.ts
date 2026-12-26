@@ -50,18 +50,23 @@ describe("order operations", () => {
       values (${site.id}, 'Test Location', true) returning *`;
     locationId = loc.id;
     cleanup.locationIds.push(loc.id);
+
+    const [zone] = await sql`insert into shipping_zones (site_id, name, countries)
+      values (${site.id}, 'US', '["US"]'::jsonb) returning id`;
+    cleanup.shippingZoneIds.push(zone.id);
+    await sql`insert into shipping_rates (zone_id, name, type, price_minor) values (${zone.id}, 'Post', 'flat', 0)`;
   });
 
   afterAll(async () => {
     await cleanup.run();
   });
 
-  /** A variant with a known ledger balance, so stock movement is observable. */
-  async function makeVariant(label: string, units: number, priceMinor = 2000) {
+  /** A variant with a known ledger balance, so stock movement is observable. Nothing to ship unless `ships`. */
+  async function makeVariant(label: string, units: number, priceMinor = 2000, ships = false) {
     const [v] = await sql`insert into variants (product_id, title, option_values, price_minor,
       weight_grams, requires_shipping, inventory_policy)
       values (${p1.id}, ${label}, ${sql.json({ Test: label })}, ${priceMinor}, 100,
-              false, 'deny') returning *`;
+              ${ships}, 'deny') returning *`;
     cleanup.variantIds.push(v.id);
     await sql`insert into inventory_ledger (variant_id, location_id, available_delta, reason, actor_type)
       values (${v.id}, ${locationId}, ${units}, 'test seed', 'system')`;
@@ -72,6 +77,11 @@ describe("order operations", () => {
   async function buy(variantId: number, quantity: number) {
     const c = await shopper.post(cart(), { productId: p1.id, variantId, quantity });
     await trackCart(cleanup, c.json.token);
+    if (c.json.shippingState !== "not_required") {
+      const address = { name: "Ada Lovelace", line1: "1 Test St", city: "Denver", province: "CO", country: "US" };
+      const { json } = await shopper.post(cart(`/${c.json.token}/shipping-rates`), { address, save: true });
+      await shopper.patch(cart(`/${c.json.token}`), { shippingRateId: json.rates[0].id });
+    }
 
     const session = await shopper.post(checkout("/session"), {
       cartToken: c.json.token,
@@ -126,7 +136,8 @@ describe("order operations", () => {
     expect(detail.json.totals.refundableMinor).toBe(detail.json.totals.totalMinor);
 
     expect(detail.json.financialStatus).toBe("paid");
-    expect(detail.json.fulfillmentStatus).toBe("unfulfilled");
+    // This one has nothing to ship (D92); the fulfilment tests below buy one that does.
+    expect(detail.json.fulfillmentStatus).toBe("not_required");
     expect(detail.json.timeline.some((e: any) => e.type === "placed")).toBe(true);
   });
 
@@ -189,6 +200,7 @@ describe("order operations", () => {
     const session = await shopper.post(checkout("/session"), {
       cartToken: c.json.token,
       rail: "x402",
+      email: "digital@example.com",
     });
     cleanup.checkoutSessionIds.push(session.json.id);
     const paid = await shopper.post(checkout(`/session/${session.json.id}/complete`), {
@@ -235,7 +247,7 @@ describe("order operations", () => {
     const priced = await shopper.post(cart(`/${c.json.token}/discount`), { code });
     expect(priced.json.totalMinor, JSON.stringify(priced.json)).toBe(4000);
 
-    const session = await shopper.post(checkout("/session"), { cartToken: c.json.token, rail: "x402" });
+    const session = await shopper.post(checkout("/session"), { cartToken: c.json.token, rail: "x402", email: "club@example.com" });
     expect(session.status, JSON.stringify(session.json)).toBe(201);
     cleanup.checkoutSessionIds.push(session.json.id);
     const paid = await shopper.post(checkout(`/session/${session.json.id}/complete`), {
@@ -456,7 +468,7 @@ describe("order operations", () => {
   });
 
   it("records a manual fulfillment and marks the order fulfilled", async () => {
-    const v = await makeVariant("fulfil", 5);
+    const v = await makeVariant("fulfil", 5, 2000, true);
     const orderId = await buy(v.id, 2);
     const detail = await merchant.get(`/api/orders/${orderId}`);
 
@@ -479,7 +491,7 @@ describe("order operations", () => {
   });
 
   it("treats refunded units as no longer needing shipping", async () => {
-    const v = await makeVariant("partialfulfil", 5);
+    const v = await makeVariant("partialfulfil", 5, 2000, true);
     const orderId = await buy(v.id, 3);
     const detail = await merchant.get(`/api/orders/${orderId}`);
     const lineId = detail.json.lines[0].id;
@@ -666,7 +678,8 @@ describe("order operations", () => {
     const rows = csv.text.trim().split("\r\n");
     expect(rows[0]).toBe(
       "id,created_at,site,status,financial_status,fulfillment_status,payment_rail,currency," +
-        "subtotal,discount,tax,shipping,total,refunded,email,product,quantity,tx_hash,agent",
+        "subtotal,discount,tax,shipping,total,refunded,email,shipping_method,ship_to_name,ship_to_line1,ship_to_line2," +
+        "ship_to_city,ship_to_region,ship_to_postal_code,ship_to_country,ship_to_phone,product,quantity,tx_hash,agent",
     );
 
     // Header plus exactly the rows the list reported — no truncation, no extras.
@@ -682,7 +695,8 @@ describe("order operations", () => {
 
     const cells = rows[1].split(",");
     // The rail is named as such, not flattened into "payment method".
-    expect(cells[6]).toBe("x402");
+    // The newest order is the one the list test above moved to card.
+    expect(cells[6]).toBe("stripe");
     // Money is a plain decimal in the row's own currency: no symbol (not a
     // digit) and no grouping separator (a column break in a CSV).
     for (const i of [8, 9, 10, 11, 12, 13]) {

@@ -137,6 +137,10 @@ export const POST = handler(async (req, { params }) => {
     throw shopperConflict("cartHasIssues");
   }
 
+  /** A guest's membership is held for their address (D89), so there has to be one. */
+  const guestMembership = cart.customerId === null && priced.lines.some((l) => l.grantsMembership);
+  if (guestMembership && !cart.email) throw shopperConflict("membershipNeedsEmail");
+
   /**
    * The honest refusal. `provisional` means a component of the total could not
    * be calculated, and charging a total that is missing tax or shipping bills
@@ -299,6 +303,8 @@ export const POST = handler(async (req, { params }) => {
       totalMinor: session.totalMinor,
       /** The frozen quote. These are the numbers the shopper agreed to. */
       amountsAreFinal: true,
+      /** The address a guest's membership will wait for (D89). Null when signed in, or when there is none. */
+      membershipHeldFor: guestMembership ? cart.email : null,
       payment: payment.instructions,
       expiresAt: session.expiresAt.toISOString(),
     },

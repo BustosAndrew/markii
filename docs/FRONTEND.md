@@ -547,6 +547,16 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — guest memberships, options and fulfilment (D89–D92, §13, §18.4, §18.7, §18.9) — screens built
+
+- **Migration 0076 must be applied before this code runs.** Without it every order read and every sale fails.
+- `CartLine.grantsMembership` and `CheckoutSession.membershipHeldFor` are new. The cart page uses them to tell a guest which address
+  their membership goes to.
+- **Adding a product with several options and no `variantId` is refused** (`409`, `details.variants`). A line can have the new cause
+  `option_needed`, worded with the same label as an add-on's.
+- `OrderDetail.lines[].requiresShipping` is new. `quantityUnfulfilled` is already `0` for a line that does not ship, so keep reading that.
+- `fulfillmentStatus` can now be `not_required` from the start, and `orders.refund` returns it, since a refund can change it.
+
 ### 🟢 New 2026-12-25 — delivery addresses and shipping (D88, §4, §13, §18.6) — screens built
 
 - **Migration 0075 must be applied before this code runs.** Without it every product and order read fails.

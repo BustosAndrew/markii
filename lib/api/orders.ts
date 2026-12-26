@@ -96,6 +96,8 @@ export type OrderLine = {
   addOns: { productId: number; variantId?: number | null; name: string; unitPriceMinor: number }[];
   quantityRefunded: number;
   quantityFulfilled: number;
+  /** False: a download, licence key or membership, never shipped (D92). Null on lines from before it was recorded. */
+  requiresShipping: boolean | null;
   /** Pre-derived by the API so a screen cannot compute them differently. */
   quantityRefundable: number;
   quantityUnfulfilled: number;

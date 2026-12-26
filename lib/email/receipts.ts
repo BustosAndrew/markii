@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { tenantBaseUrl } from "../api";
 import { deliveryForOrder } from "../commerce/delivery";
 import { db, orderEvents, orders, sites } from "../db";
-import { accountOrderUrl, localizedOrderLines, orderLinesFor, orderMailContext } from "./context";
+import { accountOrderUrl, guestMembership, localizedOrderLines, orderLinesFor, orderMailContext } from "./context";
 import { sendDeliveryMail } from "./deliver";
 import { sendMerchantMail } from "./index";
 import { orderConfirmation } from "./templates";
@@ -97,6 +97,7 @@ export async function sendCompletionTemplate(
         storeName: row.name,
         storeLanguage: row.defaultLanguage,
         orderUrl: accountOrderUrl(order, row),
+        membership: await guestMembership(order, row),
       }),
     );
     subject = confirmation.subject;

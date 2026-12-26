@@ -245,7 +245,7 @@ Licence keys are loaded on the product's page, under Licence keys, one per line.
       id: "memberships",
       title: "Memberships",
       summary: "Gating products, blog posts and pages behind tiers, and recurring memberships.",
-      body: `Membership tiers gate products, blog posts and website pages. Buying a product that grants a tier gives the shopper that membership, for as many periods as they buy; a refund takes back the unused time that order added, and ends the membership if nothing else is left. Revoking a membership, or deleting its tier, customer or store, also cancels a recurring one so the shopper is not charged again; payments already made are not refunded automatically.
+      body: `Membership tiers gate products, blog posts and website pages. Buying a product that grants a tier gives the shopper that membership, for as many periods as they buy; a refund takes back the unused time that order added, and ends the membership if nothing else is left. A shopper who buys one without signing in gets it too: it waits for the email address they paid with, and works once they sign in to your store with that address or create an account with it. Its time runs from the purchase, and the receipt explains this. Revoking a membership, or deleting its tier, customer or store, also cancels a recurring one so the shopper is not charged again; payments already made are not refunded automatically.
 
 A members-only post or page shows everyone else its title, cover and your excerpt, with links to the products that grant the tier — never its content. Give a members-only post an excerpt, because it is all non-members see. A page's access is set under Who can read this on the Pages tab of the design editor and goes live when you publish; a post's is set on the post under Who can read this and is live when saved. A tier that still gates a post or page cannot be deleted.
 
@@ -262,11 +262,13 @@ If a renewal payment fails, the member is emailed a link to pay with the same ca
       summary: "Fulfilling, cancelling and refunding orders, per payment method, and exporting orders and customers.",
       body: `Orders are where you fulfil, cancel, add notes, resend the confirmation, and refund.
 
+Only what ships needs fulfilling. An order of downloads, licence keys or memberships reads No shipping, and so does one refunded before anything was sent.
+
 An order shows the delivery address and the delivery option the shopper chose. Both are in the new-order email and the orders export too. The option is not known for orders placed before this was added.
 
 Refunding an item returns what was paid for it, with its own discount and tax: a code for one product comes off that product only.
 
-Card refunds are made by Stripe, out of your own Stripe balance. Old x402 (USDC) orders cannot be refunded through Markii.
+Card refunds are made by Stripe, out of your own Stripe balance. If you tick the box to email the customer, the email says whether the money went back to their card or came from you directly. Old x402 (USDC) orders cannot be refunded through Markii.
 
 If a customer disputes a card payment with their bank, the order shows it with the reason and the date to reply by, and Markii emails your billing address. You reply in Stripe, or on the Payments page if you use Markii Payments. Not replying in time loses the money, and you can only reply once. You cannot refund an order while a chargeback on it is open. A disputed membership payment is emailed to you but has no order to show it on.
 
@@ -276,7 +278,7 @@ Refunds and other actions that move money ask for a fresh MFA code.
 
 Sales totals are shown per currency, after refunds. Old x402 orders are left out, because they were paid on a test network and no real money arrived. Membership renewals are not orders, so they are not in them either.
 
-Orders and customers can each be exported as a CSV from their pages, with the filters on screen, up to 10,000 at a time. The customer list can be exported by owners and administrators only and asks for a fresh MFA code. It has no private notes or addresses, and no guest buyers: their emails are in the orders export.`,
+Orders and customers can each be exported as a CSV from their pages, with the filters on screen, up to 10,000 at a time. The customer list can be exported by owners and administrators only and asks for a fresh MFA code. It has no private notes or addresses, and no guest buyers unless they bought a membership: their emails are in the orders export.`,
       links: [
         { label: "Orders", href: "/dashboard/orders" },
         { label: "Customers", href: "/dashboard/customers" },

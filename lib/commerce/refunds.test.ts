@@ -28,6 +28,7 @@ const line = (over: Partial<OrderLine> & { id: number }): OrderLine => ({
   addOns: [],
   quantityRefunded: 0,
   quantityFulfilled: 0,
+  requiresShipping: true,
   locationId: null,
   createdAt: new Date(),
   ...over,

@@ -22,6 +22,7 @@ import { createTaxTransaction } from "../payments/stripe-tax";
 import { ownOrAllocated } from "./allocation";
 import { deliverableItems, issueDelivery } from "./delivery";
 import { recordRedemptions } from "./discounts";
+import { linesShip } from "./fulfillment";
 import { grantMembershipsForOrder } from "./memberships";
 import { netSalesByClass, type ProductClass } from "./product-class";
 import { recordedAddOns, takeCountedStock } from "./add-ons";
@@ -187,7 +188,7 @@ export async function recordUsage(
  * exactly to the order's own totals. A snapshot without them has them allocated
  * by price (`ownOrAllocated`).
  */
-async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession): Promise<void> {
+async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession, ships: boolean[]): Promise<void> {
   const snapshot = session.lineSnapshot;
   if (snapshot.length === 0) return;
 
@@ -226,6 +227,7 @@ async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession
       totalMinor: line.subtotalMinor - discounts[i] + taxes[i],
       addOns: recordedAddOns(line.addOns, locationByVariant),
       locationId: line.variantId != null ? (locationByVariant.get(line.variantId) ?? null) : null,
+      requiresShipping: ships[i],
     })),
   );
 }
@@ -337,6 +339,8 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       .where(eq(carts.id, current.cartId))
       .limit(1);
 
+    const ships = await linesShip(tx, current.lineSnapshot);
+
     /**
      * `orders` keeps its v1 shape — `productId`, `quantity`, `amountCents` — so
      * every §1–8 route and serializer that reads it goes on working. What §18.7
@@ -376,16 +380,12 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
         email: current.email,
         language: cartRow?.language ?? null,
         financialStatus: "paid" as const,
-        /**
-         * Digital goods and delivery are §18.7's last item and do not exist
-         * yet, so every order starts shippable. Claiming `not_required` here
-         * would tell a merchant a physical order needs no action.
-         */
-        fulfillmentStatus: "unfulfilled" as const,
+        /** `not_required` only when every line says so. With no lines there is nothing to say it. */
+        fulfillmentStatus: ships.some((s) => s) || ships.length === 0 ? ("unfulfilled" as const) : ("not_required" as const),
       })
       .returning();
 
-    await writeOrderLines(tx, order.id, current);
+    await writeOrderLines(tx, order.id, current, ships);
 
     // Variant-backed stock leaves here; variant-less products and add-ons still
     // decrement their own counter until the catalog finishes migrating to variants.
@@ -557,15 +557,14 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
      * without the access it was sold. Granting afterwards means a crash in
      * between leaves a buyer charged for a membership they do not hold.
      *
-     * **Silently skipped for a guest checkout**, which is a real gap rather than
-     * an oversight — a membership is held by a `customers` row, and a shopper
-     * who never created an account has none to attach it to. The order timeline
-     * records that, so the merchant can grant it by hand.
+     * A guest's waits for the account that confirms their address (D89). The
+     * order keeps no `customerId`: it is still a guest's order.
      */
     const memberships = await grantMembershipsForOrder(tx, {
       orderId: order.id,
       siteId: site.id,
       customerId: current.customerId,
+      email: current.email,
       lines: items,
     });
 
@@ -581,14 +580,27 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       });
     }
 
+    if (memberships.heldFor) {
+      await tx.insert(orderEvents).values({
+        orderId: order.id,
+        type: "note",
+        message:
+          `Bought without signing in. The membership belongs to ${memberships.heldFor} and can be used ` +
+          "once someone signs in to the store with that address. Its time runs from the purchase.",
+        data: { membershipHeldFor: memberships.heldFor },
+        visibility: "internal",
+        actorType: "system",
+      });
+    }
+
     if (memberships.unclaimed.length > 0) {
       await tx.insert(orderEvents).values({
         orderId: order.id,
         type: "placed",
         message:
           `This order includes ${memberships.unclaimed.length} membership(s) that could not be ` +
-          "granted because the buyer checked out as a guest. Grant them manually once they " +
-          "create an account.",
+          "granted because the buyer gave no email address and was not signed in. Grant them " +
+          "manually once they create an account.",
         data: { tiers: memberships.unclaimed },
         visibility: "internal",
         actorType: "system",

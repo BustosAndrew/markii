@@ -35,6 +35,8 @@ const EN = {
   confirmBody: "Order #{id} is confirmed. Here is what you bought.",
   confirmBodyText: "Order #{id} is confirmed.",
   viewOrder: "View your order",
+  membershipHeld: "This order includes a membership: {tiers}. To use it, sign in to {store} with {email}, or create an account with that address.",
+  membershipHeldCta: "Go to your account",
 
   shipSubject: "Order #{id} has shipped — {store}",
   shipHeadingAll: "Your order is on its way",
@@ -152,6 +154,8 @@ const ES: MailStrings = {
   confirmBody: "El pedido n.º {id} está confirmado. Esto es lo que has comprado.",
   confirmBodyText: "El pedido n.º {id} está confirmado.",
   viewOrder: "Ver tu pedido",
+  membershipHeld: "Este pedido incluye una membresía: {tiers}. Para usarla, inicia sesión en {store} con {email} o crea una cuenta con esa dirección.",
+  membershipHeldCta: "Ir a tu cuenta",
 
   shipSubject: "El pedido n.º {id} ha sido enviado — {store}",
   shipHeadingAll: "Tu pedido está en camino",
@@ -268,6 +272,8 @@ const FR: MailStrings = {
   confirmBody: "La commande n° {id} est confirmée. Voici ce que vous avez acheté.",
   confirmBodyText: "La commande n° {id} est confirmée.",
   viewOrder: "Voir votre commande",
+  membershipHeld: "Cette commande comprend une adhésion : {tiers}. Pour en profiter, connectez-vous à {store} avec {email}, ou créez un compte avec cette adresse.",
+  membershipHeldCta: "Accéder à votre compte",
 
   shipSubject: "La commande n° {id} a été expédiée — {store}",
   shipHeadingAll: "Votre commande est en route",
@@ -385,6 +391,8 @@ const DE: MailStrings = {
   confirmBody: "Bestellung Nr. {id} ist bestätigt. Das hast du gekauft.",
   confirmBodyText: "Bestellung Nr. {id} ist bestätigt.",
   viewOrder: "Bestellung ansehen",
+  membershipHeld: "Diese Bestellung enthält eine Mitgliedschaft: {tiers}. Um sie zu nutzen, melde dich bei {store} mit {email} an oder erstelle ein Konto mit dieser Adresse.",
+  membershipHeldCta: "Zu deinem Konto",
 
   shipSubject: "Bestellung Nr. {id} wurde versendet — {store}",
   shipHeadingAll: "Deine Bestellung ist unterwegs",
@@ -502,6 +510,8 @@ const IT: MailStrings = {
   confirmBody: "L'ordine n. {id} è confermato. Ecco cosa hai acquistato.",
   confirmBodyText: "L'ordine n. {id} è confermato.",
   viewOrder: "Vedi il tuo ordine",
+  membershipHeld: "Questo ordine include un’iscrizione: {tiers}. Per usarla, accedi a {store} con {email} o crea un account con questo indirizzo.",
+  membershipHeldCta: "Vai al tuo account",
 
   shipSubject: "L'ordine n. {id} è stato spedito — {store}",
   shipHeadingAll: "Il tuo ordine è in arrivo",
@@ -619,6 +629,8 @@ const PT: MailStrings = {
   confirmBody: "O pedido nº {id} está confirmado. Veja o que você comprou.",
   confirmBodyText: "O pedido nº {id} está confirmado.",
   viewOrder: "Ver seu pedido",
+  membershipHeld: "Este pedido inclui uma assinatura: {tiers}. Para usá-la, entre na {store} com {email} ou crie uma conta com esse endereço.",
+  membershipHeldCta: "Ir para sua conta",
 
   shipSubject: "O pedido nº {id} foi enviado — {store}",
   shipHeadingAll: "Seu pedido está a caminho",
@@ -736,6 +748,8 @@ const JA: MailStrings = {
   confirmBody: "ご注文 #{id} を承りました。ご購入内容は以下のとおりです。",
   confirmBodyText: "ご注文 #{id} を承りました。",
   viewOrder: "ご注文を確認する",
+  membershipHeld: "この注文には会員資格（{tiers}）が含まれています。ご利用には、{store} に {email} でログインするか、このアドレスでアカウントを作成してください。",
+  membershipHeldCta: "アカウントへ",
 
   shipSubject: "ご注文 #{id} を発送しました — {store}",
   shipHeadingAll: "ご注文の商品を発送しました",

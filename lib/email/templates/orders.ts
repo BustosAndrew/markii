@@ -48,6 +48,8 @@ export type OrderMailContext = {
   shippingMethod?: string | null;
   /** Where the shopper can look the order up, when the store has such a page. */
   orderUrl?: string | null;
+  /** Memberships a guest bought, waiting for the account with `email` (D89). */
+  membership?: { tiers: string[]; email: string; accountUrl: string } | null;
   supportEmail?: string | null;
   /**
    * The storefront language the shopper bought in (`orders.language`, D55), or
@@ -144,6 +146,14 @@ const signoff = (ctx: OrderMailContext) => fillMail(mailStrings(ctx.lang).signof
 export function orderConfirmation(ctx: OrderMailContext): RenderedEmail {
   const t = mailStrings(ctx.lang);
   const ids = { id: ctx.orderId, store: ctx.storeName };
+  const held = ctx.membership && {
+    text: fillMail(t.membershipHeld, {
+      tiers: ctx.membership.tiers.join(", "),
+      store: ctx.storeName,
+      email: ctx.membership.email,
+    }),
+    url: ctx.membership.accountUrl,
+  };
   return {
     subject: fillMail(t.confirmSubject, ids),
     html: renderHtml({
@@ -155,6 +165,7 @@ export function orderConfirmation(ctx: OrderMailContext): RenderedEmail {
         htmlTotals(ctx),
         ...htmlAddress(ctx),
         ...(ctx.orderUrl ? [button(t.viewOrder, ctx.orderUrl)] : []),
+        ...(held ? [paragraph(held.text), button(t.membershipHeldCta, held.url)] : []),
       ],
       footer: footer(ctx),
       lang: ctx.lang,
@@ -170,6 +181,7 @@ export function orderConfirmation(ctx: OrderMailContext): RenderedEmail {
       ...textAddress(ctx),
       ctx.orderUrl ? `` : null,
       ctx.orderUrl ? `${t.viewOrder}: ${ctx.orderUrl}` : null,
+      ...(held ? [``, held.text, `${t.membershipHeldCta}: ${held.url}`] : []),
       ``,
       signoff(ctx),
     ]),
@@ -238,13 +250,10 @@ export type RefundNoticeInput = {
   /** What was returned. Empty for an order-level refund with no line detail. */
   lines: { title: string; quantity: number }[];
   /**
-   * True only when a payment processor confirmed the reversal.
+   * True only when Stripe took the refund. False for one the merchant sent
+   * themselves and recorded, by whatever means.
    *
-   * **Load-bearing wording, not a flag for styling.** Markii never holds
-   * merchant funds and the card rail is not wired, so today's refunds are
-   * `manual` — the merchant asserting they sent the money back themselves, by
-   * whatever means. On x402/USDC there is no reversal at all, only a new
-   * transfer. Promising a shopper "it will appear on your original payment
+   * **Load-bearing wording, not a flag for styling.** Promising a shopper "it will appear on your original payment
    * method" in that case is a claim about a mechanism that was never invoked,
    * and it is the shopper who waits for something that is not coming.
    */

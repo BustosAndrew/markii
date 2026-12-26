@@ -69,6 +69,7 @@ function issueMessage(issue: CartIssue, item: string, l: CartLabels): string | n
       return fill(l.issueAddOnOption, { item });
     case "unavailable":
       if (issue.cause === "removed" || !item) return l.issueRemoved;
+      if (issue.cause === "option_needed") return fill(l.issueAddOnOption, { item });
       if (issue.cause === "option_gone") return fill(l.issueOptionGone, { item });
       return fill(l.issueNotForSale, { item });
   }
@@ -248,6 +249,7 @@ export function CartCheckout({
   } | null>(null);
   const [txHash, setTxHash] = useState("");
   const [orderId, setOrderId] = useState<number | null>(null);
+  const [membershipHeldFor, setMembershipHeldFor] = useState<string | null>(null);
   const [subscriptionStarted, setSubscriptionStarted] = useState(false);
 
   useEffect(() => {
@@ -338,6 +340,12 @@ export function CartCheckout({
       <div className="sf-cart-island">
         <h1 className="sf-title">{l.thankYou}</h1>
         <p>{fill(l.orderConfirmed, { id: orderId })}</p>
+        {membershipHeldFor ? (
+          <p>
+            {fill(l.membershipHeld, { email: membershipHeldFor })}{" "}
+            <a href={accountHref}>{words.members.signInOrCreate}</a>
+          </p>
+        ) : null}
         <a className="sf-btn" href={homeHref}>
           {l.backToStore}
         </a>
@@ -602,6 +610,9 @@ export function CartCheckout({
             required
           />
         </label>
+        {cart.customerId === null && cart.lines.some((line) => line.grantsMembership) ? (
+          <p className="sf-muted">{l.membershipNote}</p>
+        ) : null}
 
         <fieldset className="sf-fieldset" disabled={paymentOpen}>
           <legend>{l.shippingAddress}</legend>
@@ -773,6 +784,7 @@ export function CartCheckout({
                     throw err;
                   }
 
+                  setMembershipHeldFor(session.membershipHeldFor ?? null);
                   if (rail === "stripe") {
                     if (
                       !session.payment.clientSecret ||

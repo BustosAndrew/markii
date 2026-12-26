@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
 import {
   checkoutSessions,
   inventoryReservations,
@@ -83,7 +83,7 @@ export type LineIssue =
    * `reason` is English and stays for API callers; `cause` is what a storefront
    * words from its own labels in the shopper's language (D55).
    */
-  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" }
+  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" | "option_needed" }
   /** `addOnId`: the line itself is in stock and this add-on on it is not. */
   | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }
   /** An add-on that comes in several options, with none chosen. Its options are on the line. */
@@ -120,6 +120,8 @@ export type PricedLine = {
   /** `(unit + add-ons) × quantity`. */
   lineTotalMinor: number;
   currency: string;
+  /** It, or an add-on on it, gives a one-time membership. A renewing one is sold by the subscription checkout. */
+  grantsMembership: boolean;
   issues: LineIssue[];
 };
 
@@ -256,8 +258,13 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     );
   }
   const variantIds = rows.map((l) => l.variantId).filter((v): v is number => v != null);
-  const vars = variantIds.length
-    ? await db.select().from(variants).where(inArray(variants.id, variantIds))
+  // A line with no option picked needs its product's options, in case it has gained some since.
+  const unpicked = rows.filter((l) => l.variantId == null).map((l) => l.productId);
+  const vars = rows.length
+    ? await db
+        .select()
+        .from(variants)
+        .where(or(inArray(variants.id, variantIds), inArray(variants.productId, unpicked)))
     : [];
 
   const byProduct = new Map(prods.map((p) => [p.id, p]));
@@ -267,7 +274,9 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
   const priced: PricedLine[] = [];
   for (const line of rows) {
     const product = byProduct.get(line.productId);
-    const variant = line.variantId != null ? byVariant.get(line.variantId) : null;
+    const options = line.variantId == null ? vars.filter((v) => v.productId === line.productId) : [];
+    // The only one there is needs no picking. Between several, nothing here guesses.
+    const variant = line.variantId != null ? byVariant.get(line.variantId) : options.length === 1 ? options[0] : null;
     const issues: LineIssue[] = [];
 
     if (!product || !product.enabled) {
@@ -286,6 +295,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
         optionalAddOns: [],
         lineTotalMinor: 0,
         currency: cart.currency,
+        grantsMembership: false,
         issues: [
           product
             ? { code: "unavailable", reason: "no longer for sale", cause: "not_for_sale" }
@@ -294,7 +304,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       });
       continue;
     }
-    if (line.variantId != null && !variant) {
+    if (!variant && (line.variantId != null || options.length > 1)) {
       priced.push({
         id: line.id,
         productId: line.productId,
@@ -308,7 +318,12 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
         optionalAddOns: [],
         lineTotalMinor: 0,
         currency: cart.currency,
-        issues: [{ code: "unavailable", reason: "this option is no longer offered", cause: "option_gone" }],
+        grantsMembership: false,
+        issues: [
+          line.variantId != null
+            ? { code: "unavailable", reason: "this option is no longer offered", cause: "option_gone" }
+            : { code: "unavailable", reason: "it comes in options and none is chosen", cause: "option_needed" },
+        ],
       });
       continue;
     }
@@ -388,7 +403,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     priced.push({
       id: line.id,
       productId: line.productId,
-      variantId: line.variantId,
+      variantId: variant?.id ?? null,
       title: variant ? `${product.name} — ${variant.title}` : product.name,
       variantTitle: variant?.title ?? null,
       sku: variant?.sku ?? product.sku,
@@ -398,6 +413,9 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       optionalAddOns,
       lineTotalMinor: perUnit * line.quantity,
       currency: product.currency,
+      grantsMembership: [product, ...addOns.map((a) => byProduct.get(a.productId))].some(
+        (p) => p?.grantsTierId != null && !renews(p),
+      ),
       issues,
     });
   }

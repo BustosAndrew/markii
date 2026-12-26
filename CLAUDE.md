@@ -433,6 +433,12 @@ this code deploys**, and `pnpm build` fails without it). `sites.lowStockEmailAt`
 `products.requiresShipping` is null until the merchant says, and **null sells as before: no delivery charge, no address**. With variants,
 each one's own counts. Read, compare and print addresses through `lib/address.ts`, which knows a state by code or name.
 
+**A guest's one-time membership is held for their email address** (D89, 2026-12-25), on the `customers` row whoever confirms that address
+is given; the order stays a guest's (`customerId` null). **A product with several options is never sold without one** (D90): refuse, never guess.
+
+**Whether an order line ships is stored when it is sold** (`order_lines.requires_shipping`, D92; **migration 0076 must be applied
+first**). Work out `fulfillmentStatus` only with `fulfillmentStatusOf` and what is left with `unitsToShip` (`lib/commerce/fulfillment.ts`).
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

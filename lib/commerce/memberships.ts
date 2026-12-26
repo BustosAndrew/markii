@@ -550,6 +550,17 @@ export async function grantSubscriptionMembership(
   };
 }
 
+/** The store's customer record for an address, made if there is none. */
+async function customerByEmail(handle: DbHandle, siteId: number, email: string): Promise<number> {
+  const [row] = await handle
+    .insert(customers)
+    .values({ siteId, email })
+    // Touched rather than skipped: `do nothing` returns no row to grant to.
+    .onConflictDoUpdate({ target: [customers.siteId, customers.email], set: { updatedAt: new Date() } })
+    .returning({ id: customers.id });
+  return row.id;
+}
+
 /**
  * Confer every membership this order's lines grant.
  *
@@ -567,16 +578,21 @@ export async function grantMembershipsForOrder(
     orderId: number;
     siteId: number;
     customerId: number | null;
+    /** The checkout's address: whose membership it is when nobody was signed in. */
+    email: string | null;
     /** From `order_lines`, the frozen record of what was sold (§18.7). */
     lines: { orderLineId: number; productId: number; quantity: number }[];
   },
   now: Date = new Date(),
 ): Promise<{
   granted: MembershipGrant[];
+  /** Set when a guest bought them: the address whose account they wait for. */
+  heldFor: string | null;
+  /** No account and no address, so nobody to give them to. */
   unclaimed: { tierId: number; tierName: string }[];
 }> {
   const ids = [...new Set(input.lines.map((l) => l.productId))];
-  if (ids.length === 0) return { granted: [], unclaimed: [] };
+  if (ids.length === 0) return { granted: [], heldFor: null, unclaimed: [] };
 
   const granting = await handle
     .select({
@@ -595,18 +611,24 @@ export async function grantMembershipsForOrder(
       ),
     );
 
-  if (granting.length === 0) return { granted: [], unclaimed: [] };
+  if (granting.length === 0) return { granted: [], heldFor: null, unclaimed: [] };
 
-  // A guest has no customer record to hold the entitlement. Reported, not
-  // dropped — the caller writes it to the order timeline.
-  if (input.customerId === null) {
+  /**
+   * A guest's membership is held by the store's record for the address they
+   * bought with (D89). `ensureCustomerForShopper` hands that record to whoever
+   * signs in having **confirmed** the address, so typing someone else's gives
+   * them a membership and nobody else access to it.
+   */
+  const heldFor = input.customerId === null ? (input.email?.trim().toLowerCase() || null) : null;
+  const customerId = input.customerId ?? (heldFor && (await customerByEmail(handle, input.siteId, heldFor)));
+  if (!customerId) {
     return {
       granted: [],
+      heldFor: null,
       unclaimed: granting.map((g) => ({ tierId: g.tierId as number, tierName: g.tierName })),
     };
   }
 
-  const customerId = input.customerId;
   const granted: MembershipGrant[] = [];
 
   for (const line of input.lines) {
@@ -691,7 +713,7 @@ export async function grantMembershipsForOrder(
     });
   }
 
-  return { granted, unclaimed: [] };
+  return { granted, heldFor, unclaimed: [] };
 }
 
 /**

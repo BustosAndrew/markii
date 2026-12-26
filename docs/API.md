@@ -1540,7 +1540,7 @@ rail lives in `provider` (`x402 | stripe`).
   environment: "test" | "production",
   paymentRail: "x402" | "card" | "stripe" | "paypal" | "external",
   paymentStatus: "pending" | "authorized" | "captured" | "failed" | "refunded" | "partially_refunded",
-  fulfillmentStatus: "unfulfilled" | "processing" | "shipped" | "delivered" | "blocked" | "cancelled",
+  fulfillmentStatus: "unfulfilled" | "partially_fulfilled" | "fulfilled" | "not_required",   // live, §18.7
   exception: {                     // null when healthy (FR-OR-05)
     code: "authorization_failed" | "inventory_changed" | "payment_pending" | "fulfillment_blocked",
     message: string,
@@ -2707,7 +2707,7 @@ says who and how many; it never holds the file or the search text. Open on a bil
 
 Columns: `id, created_at, store, email, first_name, last_name, phone, accepts_marketing, marketing_consent_at, tags,
 orders, total_spent, currency`. A customer who paid in two currencies has both, in the same order: `1500; 12.50` and
-`JPY; USD`. Private notes and addresses are left out, and guest buyers have no customer record: their emails are in the orders export.
+`JPY; USD`. Private notes and addresses are left out. Guest buyers have no customer record unless they bought a membership (D89): their emails are in the orders export.
 
 `400` when nothing matches, over 10,000 customers, or over about 3.5 MB (Vercel refuses a response over 4.5 MB). In
 every Markii CSV, text that a spreadsheet would run as a formula gets an apostrophe in front (`lib/csv.ts`).
@@ -2746,10 +2746,14 @@ type MoneyComponent = {
 
 type LineIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
-  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" }   // `reason` is English; word from `cause`
+  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" | "option_needed" }   // `reason` is English; word from `cause`
   | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }   // `addOnId`: that add-on ran out, not the item
   | { code: "add_on_option"; addOnId: number };   // comes in several options, none picked
 ```
+
+**A product that comes in options needs one** (D90). Adding it without `variantId` answers `409` with `details.variants[{ id,
+title }]`, unless there is only one, which is chosen. A line from before its product had options blocks checkout with
+`cause: "option_needed"`. Each line also says **`grantsMembership`**: it, or an add-on on it, gives a one-time membership.
 
 **Required add-ons are on every line, chosen or not (fixed 2026-12-14).** A product's `mandatory`
 add-ons are priced onto each of its lines at the add-on product's stored price, and `lineTotalMinor`
@@ -2837,6 +2841,9 @@ a cart can never be created against a different store than the one being browsed
 
 **A cart with something to deliver needs a name, street, city and country before `checkout/session` opens** (D88): without
 them it answers `409`. A rate is still quoted from less.
+
+**A cart with a one-time membership needs an email address or a signed-in shopper** (D89), or `checkout/session` answers `409`.
+Its response carries `membershipHeldFor`: the address a guest's membership will wait for, else `null`.
 
 Money is **always recomputed server-side**; no request body has a price, total, or discount field to
 supply one in. Cart tokens are 256-bit CSPRNG values — the token is the shopper's only credential,
@@ -3204,7 +3211,13 @@ rather than being silently skipped.
 **Fulfillment is manual and unverified.** Markii does no fulfillment logistics (`docs/PLAN.md` §3),
 so `carrier`, `trackingNumber`, and `trackingUrl` are merchant-entered text. Responses carry
 `trackingVerified: false`; no surface may present them as confirmed by a carrier.
-`fulfillmentStatus` is recomputed from the lines and treats refunded units as no longer outstanding.
+
+**`fulfillmentStatus` is worked out from the lines** (`lib/commerce/fulfillment.ts`, D92) at the sale, on every shipment and on
+every refund. Each line's `requiresShipping` is stored when it is sold: `false` for a download, licence key or membership,
+`null` on lines from before it was recorded, which count as shipping. A line that does not ship has `quantityUnfulfilled: 0`
+and `orders.fulfill` refuses it. With nothing left to send, the status is `fulfilled` if anything was sent, else `not_required`.
+
+**The refund email says who sent the money** (D91): back to the card for a refund Stripe took, from the store for one the merchant recorded.
 
 **Cancellation is for unpaid orders only.** A paid order is refunded — cancelling one would leave
 the shopper's money with the merchant and no record of what is owed.
@@ -3354,7 +3367,7 @@ the merchant's reputation. Three properties are load-bearing:
   session's AMR. The page asks for it with a form that posts to `sign-in` with `order`, a number only.
 - **A merchant's account cannot be reset or changed here**, and gets no mail if someone tries.
 - The order confirmation carries a **View order** button when the order belongs to an account. A
-  guest's does not.
+  guest's does not, but one with a membership says which address to sign in with (D89).
 
 The routes accept a form-encoded body and answer `303`, so the account page needs **no client
 JavaScript** — `CLAUDE.md` sanctions only three storefront islands and an account page is not one.
@@ -3420,7 +3433,7 @@ finite one by a later purchase.
 |---|---|
 | `POST /_sites/:site/api/cart` | Refused, naming the tier — a refusal with no next step is unactionable |
 | `POST /_sites/:site/api/checkout/session` | Re-checked **before payment starts**, since a membership can lapse between filling a cart and paying |
-| `/_sites/:site/api/checkout` (x402) | **Refused** (`409`) before the challenge, for any gated product and any recurring membership — an agent has no shopper session. Until 2026-12-13 it sold both, and the product page showed its "Buy via agent" block to a member viewing a gated product |
+| `/_sites/:site/api/checkout` (x402) | **Refused** (`409`) before the challenge, for any gated product and any membership, recurring or not (D89) — an agent has no shopper session. Until 2026-12-13 it sold both, and the product page showed its "Buy via agent" block to a member viewing a gated product |
 | Product page | Renders "Members only" and **omits the buy instructions**, rather than advertising a purchase that will be refused |
 | Order completion | Grants conferred tiers **inside the order transaction** |
 | `orders.refund` | **Revokes** them, mirroring §18.8's download revocation — closing the fraud pattern for files while leaving it open for memberships would only move the hole |
@@ -3429,9 +3442,10 @@ Checkout completion deliberately does **not** re-check. On the x402 rail settlem
 so refusing there would take a shopper's money and decline the goods — the same reasoning that
 leaves the §18.5 discount race documented rather than closed by a post-payment refusal.
 
-**Guest checkout cannot receive a membership**, and this is stated rather than silently dropped: a
-membership is held by a `customers` row and a guest has none. The order timeline records it for the
-merchant to grant by hand.
+**A guest's membership waits for their email address** (D89). It is held by the store's `customers` row for the address given
+at checkout, made if there is none, and `ensureCustomerForShopper` hands that row to whoever signs in having **confirmed** the
+address. Its time runs from the purchase. The order keeps `customerId: null`. Until 2026-12-25 a guest got no membership at
+all, and the order's timeline asked the merchant to grant it by hand.
 
 ### Routes
 
