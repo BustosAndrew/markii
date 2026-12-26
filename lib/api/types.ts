@@ -154,6 +154,13 @@ export type Product = {
    * `catalog.updateProduct` refuses to change this one. 2026-12-23.
    */
   taxable: boolean;
+  /**
+   * Whether it is delivered (D88). **Null is not "no"**: nobody has said, so it sells
+   * with no delivery charge and no address asked for. Like `taxable`, this and
+   * `weightGrams` count only while `stockTrackedBy` is `"product"`. 2026-12-25.
+   */
+  requiresShipping: boolean | null;
+  weightGrams: number | null;
   suggestedProductIds: number[];
   /**
    * Other products sold with this one. `mandatory` ones are charged with every

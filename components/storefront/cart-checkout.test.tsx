@@ -28,7 +28,8 @@ import { labelsFor } from "@markii/renderer/i18n";
  * put `"not_applicable"` into `MoneyComponent["state"]` for months.
  */
 
-const { getCart, createCheckoutSession, createSubscriptionCheckout, patchCart } = vi.hoisted(() => ({
+const { getCart, createCheckoutSession, createSubscriptionCheckout, patchCart, quoteShippingRates } = vi.hoisted(() => ({
+  quoteShippingRates: vi.fn(),
   getCart: vi.fn(),
   createCheckoutSession: vi.fn(),
   createSubscriptionCheckout: vi.fn(),
@@ -45,6 +46,7 @@ vi.mock("@/lib/api/storefront-cart", async (importOriginal) => ({
   getCart,
   createCheckoutSession,
   createSubscriptionCheckout,
+  quoteShippingRates,
   ensureCart: vi.fn(async () => undefined),
   patchCart,
   readCartToken: () => "test-cart-token",
@@ -72,8 +74,8 @@ function cartWith(tax: StorefrontCart["tax"], totalMinor: number): StorefrontCar
     customerId: null,
     email: null,
     discountCodes: [],
-    shippingAddress: { country: "US", line1: "1 Test St", city: "Denver", province: "CO" },
-    shippingRateId: 1,
+    shippingAddress: { name: "Ada Lovelace", country: "US", line1: "1 Test St", city: "Denver", province: "CO", postalCode: "80202" },
+    shippingRateId: "1",
     currency: "USD",
     lines: [
       {
@@ -91,7 +93,7 @@ function cartWith(tax: StorefrontCart["tax"], totalMinor: number): StorefrontCar
     discount: { amountMinor: 0, state: "none" },
     tax,
     shipping: { amountMinor: 800, state: "calculated", note: "Standard (US)" },
-    shippingRates: [{ id: 1, name: "Standard", priceMinor: 800 }],
+    shippingRates: [{ id: "1", name: "Standard", priceMinor: 800 }],
     shippingState: "quoted",
     discounts: [],
     rejectedCodes: [],
@@ -511,5 +513,83 @@ describe("storefront cart issues", () => {
   it("renders the worded issue in the island", async () => {
     await renderCart(withIssues([{ code: "insufficient_stock", available: 1, requested: 3 }], "Linen shirt"));
     expect(document.body.textContent).toContain("Only 1 of “Linen shirt” left — you have 3 in your cart.");
+  });
+});
+
+/** The address and the delivery option decide where a parcel goes and what it cost (D88). */
+describe("storefront cart delivery", () => {
+  const NO_TAX: StorefrontCart["tax"] = { amountMinor: 0, state: "not_applicable", note: null, breakdown: [] } as never;
+  const twoRates = (over: Partial<StorefrontCart> = {}) =>
+    ({
+      ...cartWith(NO_TAX, 10800),
+      email: "ada@example.com",
+      shippingRates: [
+        { id: "1", name: "Standard", priceMinor: 800 },
+        { id: "2", name: "Express", priceMinor: 2000 },
+      ],
+      ...over,
+    }) as StorefrontCart;
+  const pay = () => screen.queryByRole<HTMLButtonElement>("button", { name: "Continue to payment" });
+  const blocked = () => screen.queryByRole<HTMLButtonElement>("button", { name: "Complete shipping to continue" });
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+
+  beforeEach(() => {
+    patchCart.mockReset();
+    quoteShippingRates.mockReset();
+  });
+
+  it("sends the delivery option picked as the text id the server takes", async () => {
+    await renderCart(twoRates());
+    patchCart.mockResolvedValue(twoRates({ shippingRateId: "2" }));
+    fireEvent.change(field("Shipping rate"), { target: { value: "2" } });
+    await waitFor(() => expect(patchCart).toHaveBeenCalledWith("test-cart-token", { shippingRateId: "2" }));
+  });
+
+  it("opens with the saved address, and will not pay for one typed but not saved", async () => {
+    await renderCart(twoRates());
+    expect(field("Address").value).toBe("1 Test St");
+    expect(field("State / province").value).toBe("CO");
+    expect(pay()!.disabled).toBe(false);
+    fireEvent.change(field("Address"), { target: { value: "2 Other St" } });
+    expect(pay()).toBeNull();
+    expect(blocked()!.disabled).toBe(true);
+  });
+
+  it("asks for a name on something delivered, and not on something that is not", async () => {
+    const saved = { line1: "1 Test St", city: "Denver", province: "CO", postalCode: "80202", country: "US" };
+    await renderCart(twoRates({ shippingAddress: saved }));
+    expect(blocked()!.disabled).toBe(true);
+    cleanup();
+    await renderCart(twoRates({ shippingAddress: null, shippingState: "not_required", shippingRates: [], shippingRateId: null }));
+    expect(pay()!.disabled).toBe(false);
+  });
+
+  it("saves the whole address, and drops an option the new address does not have", async () => {
+    await renderCart(twoRates());
+    fireEvent.change(field("Country"), { target: { value: "FR" } });
+    fireEvent.change(field("Full name"), { target: { value: "Ada L" } });
+    fireEvent.change(field("City"), { target: { value: "Paris" } });
+    fireEvent.change(field("Postal code"), { target: { value: "75001" } });
+    const next = twoRates({ shippingRates: [{ id: "9", name: "Europe", priceMinor: 1500 }], shippingRateId: "9" });
+    quoteShippingRates.mockResolvedValue({ rates: next.shippingRates, selectedRateId: "1" });
+    patchCart.mockResolvedValue(next);
+    fireEvent.click(screen.getByRole("button", { name: "Update shipping" }));
+    await waitFor(() => expect(patchCart).toHaveBeenCalledWith("test-cart-token", { shippingRateId: "9" }));
+    expect(quoteShippingRates.mock.calls[0][1]).toMatchObject({
+      save: true,
+      address: { name: "Ada L", line1: "1 Test St", city: "Paris", province: "", postalCode: "75001", country: "FR" },
+    });
+  });
+
+  it("asks no postal code where there is none", async () => {
+    await renderCart(twoRates());
+    fireEvent.change(field("Country"), { target: { value: "HK" } });
+    expect(screen.queryByLabelText("Postal code")).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Update shipping" }).disabled).toBe(false);
+  });
+
+  it("shows no option as chosen when the saved one is no longer offered", async () => {
+    await renderCart(twoRates({ shippingRateId: "77" }));
+    expect(field("Shipping rate").value).toBe("");
   });
 });

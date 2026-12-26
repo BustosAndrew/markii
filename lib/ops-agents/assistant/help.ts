@@ -123,7 +123,9 @@ To take one store offline and keep everything, pause it on the Websites page ins
 - A zone lists countries, optionally narrowed to provinces or states. A zone with no countries is the catch-all for everywhere else. The most specific matching zone wins.
 - A zone with no rates refuses checkout to its destinations — it looks configured but quotes nothing.
 - If you sell goods that ship and have no zones, checkout is refused rather than quoting zero postage, which would leave you paying for it.
-- Digital products never need shipping.
+- Each product says whether it is shipped to the customer or there is nothing to ship, under Delivery on its page, with its weight. With variants, each one has its own Shipped box and weight.
+- For anything shipped, the shopper gives a name and address and picks a rate, and cannot pay without them. A product where nobody has chosen sells with no delivery charge, and the Health page lists it.
+- States can be written as a code or a name: CA and California are the same.
 
 Markii does not buy labels or handle fulfillment logistics; you mark orders fulfilled yourself.`,
       links: [{ label: "Shipping settings", href: "/dashboard/settings/shipping" }],
@@ -259,6 +261,8 @@ If a renewal payment fails, the member is emailed a link to pay with the same ca
       title: "Orders, fulfillment and refunds",
       summary: "Fulfilling, cancelling and refunding orders, per payment method, and exporting orders and customers.",
       body: `Orders are where you fulfil, cancel, add notes, resend the confirmation, and refund.
+
+An order shows the delivery address and the delivery option the shopper chose. Both are in the new-order email and the orders export too. The option is not known for orders placed before this was added.
 
 Refunding an item returns what was paid for it, with its own discount and tax: a code for one product comes off that product only.
 

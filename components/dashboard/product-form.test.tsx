@@ -50,7 +50,7 @@ it("saves a product as not taxable", async () => {
 it("leaves tax to the variants once there are any, and does not send it", async () => {
   const save = show({ stockTrackedBy: "variants" });
   expect(screen.queryByRole("checkbox", { name: "Charge tax on this product" })).toBeNull();
-  expect(screen.getByText(/Tax is set per variant/)).toBeTruthy();
+  expect(screen.getByText(/Tax, delivery and weight are set per variant/)).toBeTruthy();
   save();
   await vi.waitFor(() => expect(update).toHaveBeenCalled());
   expect(update.mock.calls[0][1].taxable).toBeUndefined();
@@ -99,4 +99,35 @@ it("keeps counting a membership that has a number of places", () => {
   show({ trackStock: true, showStock: true, stock: 20 });
   fireEvent.change(screen.getByLabelText("Grants tier"), { target: { value: "9" } });
   expect(count().checked).toBe(true);
+});
+
+const delivery = () => screen.queryByRole<HTMLSelectElement>("combobox", { name: "Delivery" });
+
+it("says how a product is delivered, and leaves one that never said alone (D88)", async () => {
+  const save = show({ requiresShipping: null, weightGrams: null });
+  expect(delivery()!.value).toBe("");
+  save();
+  await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  expect(update.mock.calls[0][1]).not.toHaveProperty("requiresShipping");
+
+  await vi.waitFor(() => expect(delivery()!.disabled).toBe(false));
+  fireEvent.change(delivery()!, { target: { value: "ships" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Weight in grams (optional)" }), { target: { value: "1.5" } });
+  save();
+  expect(screen.getByText(/whole grams/)).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: "Weight in grams (optional)" }), { target: { value: "450" } });
+  save();
+  await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  expect(update.mock.calls[1][1]).toMatchObject({ requiresShipping: true, weightGrams: 450 });
+});
+
+it("clears the weight of something with nothing to ship, and leaves variants to themselves", async () => {
+  const save = show({ requiresShipping: true, weightGrams: 450 });
+  fireEvent.change(delivery()!, { target: { value: "none" } });
+  save();
+  await vi.waitFor(() => expect(update).toHaveBeenCalled());
+  expect(update.mock.calls[0][1]).toMatchObject({ requiresShipping: false, weightGrams: null });
+  cleanup();
+  show({ stockTrackedBy: "variants" });
+  expect(delivery()).toBeNull();
 });

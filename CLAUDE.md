@@ -429,6 +429,10 @@ variants. The open checkout is that product's hold, so insert the session before
 **Low stock is emailed to the merchant** (D81, 2026-12-25, `lib/email/low-stock.ts`, hourly; **migration 0074 must be applied before
 this code deploys**, and `pnpm build` fails without it). `sites.lowStockEmailAt`: 0 is "only when sold out", null is off. `stock_alerts` is what was told, never stock.
 
+**An order carries its delivery address and option** (D88, 2026-12-25; **migration 0075 must be applied first**).
+`products.requiresShipping` is null until the merchant says, and **null sells as before: no delivery charge, no address**. With variants,
+each one's own counts. Read, compare and print addresses through `lib/address.ts`, which knows a state by code or name.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

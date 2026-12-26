@@ -45,7 +45,7 @@ export const setProductOptions = defineAction({
     "Replace a product's option axes (e.g. Size, Color) and regenerate its variant matrix. " +
     "Existing variants that still match a valid combination keep their price, SKU, and stock. " +
     "Combinations that no longer exist are reported as orphaned and are NOT deleted. " +
-    "`initialValues` sets price, compare-at price and SKU on variants this call creates; it " +
+    "`initialValues` sets price, compare-at price, SKU, weight and whether it ships on variants this call creates; it " +
     "never touches a variant that already existed.",
   input: z.object({
     productId: z.number().int().positive(),
@@ -68,6 +68,8 @@ export const setProductOptions = defineAction({
           priceMinor: z.number().int().nonnegative().optional(),
           compareAtMinor: z.number().int().nonnegative().nullish(),
           sku: z.string().max(120).nullish(),
+          requiresShipping: z.boolean().nullish(),
+          weightGrams: z.number().int().nonnegative().nullish(),
         }),
       )
       .max(250)
@@ -142,6 +144,8 @@ export const setProductOptions = defineAction({
                 position: c.position,
                 // An untaxed product stays untaxed when it gains options.
                 taxable: product.taxable,
+                requiresShipping: init?.requiresShipping ?? product.requiresShipping ?? true,
+                weightGrams: init?.weightGrams ?? product.weightGrams,
               };
             }),
           )
@@ -186,7 +190,7 @@ export const setProductOptions = defineAction({
 export const updateVariant = defineAction({
   id: "catalog.updateVariant",
   description:
-    "Update one variant's price, SKU, barcode, weight, tax settings, or inventory policy. " +
+    "Update one variant's price, SKU, barcode, weight, whether it is shipped, tax settings, or inventory policy. " +
     "Money is in minor units of the store's currency.",
   input: z.object({
     variantId: z.number().int().positive(),
@@ -257,7 +261,8 @@ export const updateProduct = defineAction({
     "currency), SKU, stock (only for a product without variants — theirs is adjusted with inventory.adjust), " +
     "trackStock (false: no stock is counted, variants included, so it is always available — usual for " +
     "downloads and memberships), showStock (false: shoppers are not told how many are left), " +
-    "images, category, slug, enabled, suggested products, add-ons, and " +
+    "requiresShipping (true: shoppers must give an address one of the store's shipping zones covers, and pay its " +
+    "rate) and weightGrams (both only without variants), images, category, slug, enabled, suggested products, add-ons, and " +
     "membership tiers. Only the fields supplied change. Passing siteId moves the product to " +
     "another of the organization's stores, which clears its category unless one on the target " +
     "store is given. A slug change leaves a redirect from the old /p/ address unless " +
@@ -294,17 +299,22 @@ export const updateProduct = defineAction({
      * product's own counter is read by nothing — so changing it would "save" a
      * number no shopper, checkout or listing ever sees. Refused rather than
      * accepted; the same value is let through, because a form that saves every
-     * field sends it back unchanged. Tax works the same way: each variant has its own.
+     * field sends it back unchanged. Tax and delivery work the same way: each variant has its own.
      */
     const changesStock = input.stock !== undefined && input.stock !== product.stock;
     const changesTax = input.taxable !== undefined && input.taxable !== product.taxable;
-    if (changesStock || changesTax) {
+    const changesDelivery =
+      (input.requiresShipping !== undefined && input.requiresShipping !== product.requiresShipping) ||
+      (input.weightGrams !== undefined && input.weightGrams !== product.weightGrams);
+    if (changesStock || changesTax || changesDelivery) {
       const [hasVariant] = await ctx.db.select({ id: variants.id }).from(variants).where(eq(variants.productId, product.id)).limit(1);
       if (hasVariant) {
         throw conflict(
           changesStock
             ? "This product's stock is tracked per variant. Adjust each variant's stock with inventory.adjust instead."
-            : "Tax is set on each of this product's variants. Change it with catalog.updateVariant instead.",
+            : changesDelivery
+              ? "Delivery and weight are set on each of this product's variants. Change them with catalog.updateVariant instead."
+              : "Tax is set on each of this product's variants. Change it with catalog.updateVariant instead.",
         );
       }
     }
@@ -450,7 +460,8 @@ export const createProduct = defineAction({
   id: "catalog.createProduct",
   description:
     "Add a product to a store. priceCents is in minor units of its currency. Without a slug, one is made from " +
-    "the name. Give it options and variants afterwards with catalog.setProductOptions.",
+    "the name. Set requiresShipping: true for something delivered, false for a download, service or membership. " +
+    "Give it options and variants afterwards with catalog.setProductOptions.",
   input: productCreateSchema,
   permission: "catalog.write",
   riskTier: "low",
@@ -558,6 +569,8 @@ function copiedFields(product: Product) {
     images: product.images,
     enabled: product.enabled,
     taxable: product.taxable,
+    requiresShipping: product.requiresShipping,
+    weightGrams: product.weightGrams,
     trackStock: product.trackStock,
     showStock: product.showStock,
   };

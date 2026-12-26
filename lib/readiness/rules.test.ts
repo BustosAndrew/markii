@@ -22,6 +22,8 @@ const product = (over: Partial<ProductFacts> = {}): ProductFacts => ({
   images: ["https://example.test/tee.jpg"],
   enabled: true,
   variants: [{ id: 10, sku: "TEE-BLUE-M", barcode: "5012345678900", weightGrams: 180, requiresShipping: true }],
+  requiresShipping: null,
+  weightGrams: null,
   stock: 0,
   variantStock: 12,
   continueSelling: false,
@@ -42,6 +44,7 @@ const store = (over: Partial<StoreFacts> = {}): StoreFacts => ({
   domainStatus: "verified",
   enabledProductCount: 4,
   sellsShippable: true,
+  deliveryNotSetCount: 0,
   shippingZoneCount: 1,
   emptyShippingZoneCount: 0,
   taxProvider: "none",
@@ -131,6 +134,28 @@ describe("productFindings", () => {
       ),
     );
     expect(found).toContain("MISSING_SKU");
+  });
+
+  describe("a product without variants (D88)", () => {
+    const plain = (over: Partial<ProductFacts>) =>
+      codes(productFindings(product({ variants: [], variantStock: null, stock: 5, sku: "ABC", ...over })));
+
+    it("asks whether it is delivered while nobody has said, and nothing about weight", () => {
+      const found = plain({ requiresShipping: null });
+      expect(found).toContain("DELIVERY_NOT_SET");
+      expect(found).not.toContain("MISSING_WEIGHT");
+    });
+
+    it("asks a shipped one for its weight, and one with nothing to ship for neither", () => {
+      const asked = (over: Partial<ProductFacts>) => plain(over).filter((c) => ["MISSING_WEIGHT", "DELIVERY_NOT_SET"].includes(c));
+      expect(asked({ requiresShipping: true })).toEqual(["MISSING_WEIGHT"]);
+      expect(asked({ requiresShipping: true, weightGrams: 300 })).toEqual([]);
+      expect(asked({ requiresShipping: false })).toEqual([]);
+    });
+
+    it("leaves a product with variants to its variants", () => {
+      expect(codes(productFindings(product({ requiresShipping: null })))).not.toContain("DELIVERY_NOT_SET");
+    });
   });
 
   it("does not ask a digital product for a shipping weight", () => {

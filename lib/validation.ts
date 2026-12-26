@@ -195,6 +195,9 @@ export const productCreateSchema = z.object({
   enabled: z.boolean().optional(),
   /** For a product without variants. One with them is set per variant, with `catalog.updateVariant`. */
   taxable: z.boolean().optional(),
+  /** Whether it is delivered, for a product without variants. Null: not said, so no delivery is charged or asked about. */
+  requiresShipping: z.boolean().nullish(),
+  weightGrams: z.number().int().nonnegative().max(10_000_000).nullish(),
   /** False: no stock is counted, variants included, so it never sells out (D61). */
   trackStock: z.boolean().optional(),
   /** False: shoppers are not told how many are left. */
@@ -262,6 +265,9 @@ export const importItemSchema = z.object({
   description: z.string().nullish(),
   images: z.array(z.string()).max(20).default([]),
   categoryName: z.string().nullish(),
+  /** Whether it is delivered, and what it weighs, when the source says (Shopify). */
+  requiresShipping: z.boolean().nullish(),
+  weightGrams: z.number().int().nonnegative().max(10_000_000).nullish(),
   /** Option axes and variants (Shopify imports). Built through `catalog.setProductOptions`. */
   options: z
     .array(z.object({ name: z.string().min(1).max(60), values: z.array(z.string().min(1).max(120)).min(1).max(100) }))
@@ -275,6 +281,8 @@ export const importItemSchema = z.object({
         priceCents: z.number().int().nonnegative(),
         compareAtCents: z.number().int().nonnegative().nullish(),
         sku: z.string().max(120).nullish(),
+        requiresShipping: z.boolean().nullish(),
+        weightGrams: z.number().int().nonnegative().nullish(),
       }),
     )
     .max(250)

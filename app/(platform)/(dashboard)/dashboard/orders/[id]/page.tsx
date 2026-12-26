@@ -8,6 +8,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Timeline } from "@/components/ui/timeline";
+import { addressLines } from "@/lib/address";
 import { loadOrError } from "@/lib/api/load";
 import { STORE_LANGUAGES } from "@markii/renderer/languages";
 import { formatMinor } from "@markii/renderer/money";
@@ -613,6 +614,23 @@ export default async function OrderDetailPage({
                   No buyer identity — this order was placed by an agent.
                 </div>
               )}
+            </Card>
+          </Section>
+
+          <Section title="Delivery">
+            <Card>
+              {o.shippingAddress ? (
+                <address className="text-sm not-italic text-foreground">
+                  {addressLines(o.shippingAddress).map((line, i) => (
+                    <div key={i}>{line}</div>
+                  ))}
+                </address>
+              ) : (
+                <p className="text-sm text-muted">The customer gave no delivery address.</p>
+              )}
+              {o.shippingMethod ? (
+                <p className="mt-2 text-sm text-muted">Delivery option: {o.shippingMethod}</p>
+              ) : null}
             </Card>
           </Section>
 

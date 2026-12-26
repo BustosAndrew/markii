@@ -99,6 +99,18 @@ export type CartIssue =
   /** An add-on that comes in several options, with none picked: checkout is refused until one is. */
   | { code: "add_on_option"; addOnId: number };
 
+/** Send all of it: saving replaces the whole address. `province` is a code where there is one ("CA"). */
+export type CartAddress = {
+  name?: string | null;
+  line1: string;
+  line2?: string | null;
+  city: string;
+  province?: string | null;
+  postalCode?: string | null;
+  country: string;
+  phone?: string | null;
+};
+
 export type StorefrontCart = {
   token: string;
   storeId: number;
@@ -106,16 +118,18 @@ export type StorefrontCart = {
   customerId: number | null;
   email: string | null;
   discountCodes: string[];
-  shippingAddress: Record<string, string> | null;
-  shippingRateId: number | null;
+  shippingAddress: CartAddress | null;
+  /** A string, as every rate id is: the server refuses a number. */
+  shippingRateId: string | null;
   currency: string;
   lines: CartLine[];
   subtotalMinor: number;
   discount: MoneyComponent;
   tax: TaxComponent;
   shipping: MoneyComponent;
-  shippingRates: { id: number; name: string; priceMinor: number }[];
-  shippingState: string;
+  shippingRates: { id: string; name: string; priceMinor: number }[];
+  /** `not_required`: nothing in the cart is delivered. */
+  shippingState: "not_required" | "no_zone" | "no_address" | "not_configured" | "quoted";
   discounts: unknown[];
   rejectedCodes: unknown[];
   totalMinor: number;
@@ -245,8 +259,8 @@ export function patchCart(
     /** The line's whole new choice of add-ons and their options; `[]` removes every optional one. */
     setAddOns?: { lineId: number; addOnIds: number[]; addOnVariantIds?: number[] };
     email?: string;
-    shippingAddress?: Record<string, string>;
-    shippingRateId?: number | null;
+    shippingAddress?: CartAddress;
+    shippingRateId?: string | null;
   },
 ) {
   return sfFetch<StorefrontCart>(`/api/cart/${encodeURIComponent(token)}`, {
@@ -271,12 +285,12 @@ export function removeDiscount(token: string, code: string) {
 
 export function quoteShippingRates(
   token: string,
-  body?: { address?: Record<string, string>; save?: boolean },
+  body?: { address?: CartAddress; save?: boolean },
 ) {
   return sfFetch<{
     state: string;
-    rates: { id: number; name: string; priceMinor: number }[];
-    selectedRateId: number | null;
+    rates: { id: string; name: string; priceMinor: number }[];
+    selectedRateId: string | null;
     reason?: string;
   }>(`/api/cart/${encodeURIComponent(token)}/shipping-rates`, {
     method: "POST",

@@ -4,6 +4,7 @@ import {
   lineTable,
   money,
   paragraph,
+  paragraphLines,
   renderHtml,
   renderText,
   totalRow,
@@ -42,6 +43,9 @@ export type OrderMailContext = {
   shippingMinor: number;
   /** What was actually charged. Rendered, never recomputed. */
   totalMinor: number;
+  /** Where it goes, a string per line of the address, and the delivery option by name (D88). */
+  address?: string[];
+  shippingMethod?: string | null;
   /** Where the shopper can look the order up, when the store has such a page. */
   orderUrl?: string | null;
   supportEmail?: string | null;
@@ -109,6 +113,25 @@ export function textTotals(ctx: OrderMailContext): string[] {
   return out;
 }
 
+/** The address and delivery option, or nothing. "Address", not "deliver to": a download's was given for its tax. */
+function addressBlock(ctx: OrderMailContext): string[] {
+  const t = mailStrings(ctx.lang);
+  return [
+    ...(ctx.address?.length ? [`${t.address}:`, ...ctx.address] : []),
+    ...(ctx.shippingMethod ? [fillMail(t.deliveryOption, { option: ctx.shippingMethod })] : []),
+  ];
+}
+
+export function htmlAddress(ctx: OrderMailContext): string[] {
+  const lines = addressBlock(ctx);
+  return lines.length > 0 ? [paragraphLines(lines)] : [];
+}
+
+export function textAddress(ctx: OrderMailContext): string[] {
+  const lines = addressBlock(ctx);
+  return lines.length > 0 ? ["", ...lines.map((l) => `  ${l}`)] : [];
+}
+
 function footer(ctx: OrderMailContext): string[] {
   const t = mailStrings(ctx.lang);
   return ctx.supportEmail
@@ -130,6 +153,7 @@ export function orderConfirmation(ctx: OrderMailContext): RenderedEmail {
         paragraph(fillMail(t.confirmBody, ids)),
         htmlLines(ctx),
         htmlTotals(ctx),
+        ...htmlAddress(ctx),
         ...(ctx.orderUrl ? [button(t.viewOrder, ctx.orderUrl)] : []),
       ],
       footer: footer(ctx),
@@ -143,6 +167,7 @@ export function orderConfirmation(ctx: OrderMailContext): RenderedEmail {
       ...textLines(ctx),
       ``,
       ...textTotals(ctx),
+      ...textAddress(ctx),
       ctx.orderUrl ? `` : null,
       ctx.orderUrl ? `${t.viewOrder}: ${ctx.orderUrl}` : null,
       ``,

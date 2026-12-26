@@ -106,6 +106,7 @@ describeMaybe("Stripe Tax against real Stripe", () => {
 
   /** Colorado: a real destination-based sales-tax state, and it taxes delivery. */
   const ADDRESS = {
+    name: "Ada Lovelace",
     line1: "1 Test St",
     city: "Denver",
     province: "CO",

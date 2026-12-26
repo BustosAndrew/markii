@@ -255,7 +255,9 @@ function storeSteps(facts: SetupFacts, s: SetupFacts["stores"][number]): SetupSt
         title: "Set up shipping",
         required: true,
         status: "not_needed",
-        detail: hasProducts
+        detail: s.deliveryNotSetCount > 0
+          ? `${plural(s.deliveryNotSetCount, "product")} did not say whether ${s.deliveryNotSetCount === 1 ? "it is" : "they are"} delivered. Choose under Delivery on each product.`
+          : hasProducts
           ? "Nothing on this store needs shipping."
           : "Needed once you sell something that ships.",
         href: "/dashboard/settings/shipping",

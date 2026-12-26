@@ -55,6 +55,7 @@ const EN = {
   railNotAccepted: "This store does not accept {rail} payments",
   useSubscriptionCheckout: '"{product}" renews automatically, so it is bought as a subscription.',
   cartHasIssues: "This cart cannot be checked out yet — some items are unavailable or out of stock.",
+  deliveryAddressNeeded: "Add the name, street address and city this order should be delivered to.",
   shippingNotConfigured:
     "This cart contains items that require shipping, and this store has not configured shipping rates yet.",
   checkoutNotFound: "Checkout session not found",
@@ -226,6 +227,7 @@ const ES: ErrorStrings = {
   railNotAccepted: "Esta tienda no acepta pagos con {rail}",
   useSubscriptionCheckout: '"{product}" se renueva automáticamente, así que se compra como suscripción.',
   cartHasIssues: "Todavía no se puede pagar este carrito: algunos artículos no están disponibles o están agotados.",
+  deliveryAddressNeeded: "Añade el nombre, la dirección y la ciudad de entrega de este pedido.",
   shippingNotConfigured:
     "Este carrito contiene artículos que requieren envío y esta tienda aún no ha configurado tarifas de envío.",
   checkoutNotFound: "No se encontró la sesión de pago",
@@ -399,6 +401,7 @@ const FR: ErrorStrings = {
   railNotAccepted: "Cette boutique n’accepte pas les paiements {rail}",
   useSubscriptionCheckout: "« {product} » se renouvelle automatiquement, il s’achète donc comme un abonnement.",
   cartHasIssues: "Ce panier ne peut pas encore être réglé — certains articles sont indisponibles ou en rupture de stock.",
+  deliveryAddressNeeded: "Indiquez le nom, l’adresse et la ville de livraison de cette commande.",
   shippingNotConfigured:
     "Ce panier contient des articles à expédier, et cette boutique n’a pas encore configuré de tarifs d’expédition.",
   checkoutNotFound: "Session de paiement introuvable",
@@ -570,6 +573,7 @@ const DE: ErrorStrings = {
   railNotAccepted: "Dieser Shop akzeptiert keine Zahlungen über {rail}",
   useSubscriptionCheckout: "„{product}“ verlängert sich automatisch und wird daher als Abo gekauft.",
   cartHasIssues: "Dieser Warenkorb kann noch nicht bezahlt werden – einige Artikel sind nicht verfügbar oder ausverkauft.",
+  deliveryAddressNeeded: "Gib Name, Straße und Stadt für die Lieferung dieser Bestellung an.",
   shippingNotConfigured:
     "Dieser Warenkorb enthält Artikel, die versendet werden müssen, und dieser Shop hat noch keine Versandkosten eingerichtet.",
   checkoutNotFound: "Bezahlvorgang nicht gefunden",
@@ -739,6 +743,7 @@ const IT: ErrorStrings = {
   railNotAccepted: "Questo negozio non accetta pagamenti {rail}",
   useSubscriptionCheckout: "“{product}” si rinnova automaticamente, quindi si acquista come abbonamento.",
   cartHasIssues: "Questo carrello non può ancora essere pagato: alcuni articoli non sono disponibili o sono esauriti.",
+  deliveryAddressNeeded: "Inserisci il nome, l’indirizzo e la città di consegna di questo ordine.",
   shippingNotConfigured:
     "Questo carrello contiene articoli da spedire e questo negozio non ha ancora configurato le tariffe di spedizione.",
   checkoutNotFound: "Sessione di pagamento non trovata",
@@ -909,6 +914,7 @@ const PT: ErrorStrings = {
   railNotAccepted: "Esta loja não aceita pagamentos via {rail}",
   useSubscriptionCheckout: "“{product}” renova automaticamente, por isso é comprado como assinatura recorrente.",
   cartHasIssues: "Este carrinho ainda não pode ser finalizado — alguns itens estão indisponíveis ou esgotados.",
+  deliveryAddressNeeded: "Informe o nome, o endereço e a cidade de entrega deste pedido.",
   shippingNotConfigured:
     "Este carrinho contém itens que precisam de envio, e esta loja ainda não configurou tarifas de envio.",
   checkoutNotFound: "Sessão de pagamento não encontrada",
@@ -1078,6 +1084,7 @@ const JA: ErrorStrings = {
   railNotAccepted: "このストアでは {rail} での支払いを受け付けていません",
   useSubscriptionCheckout: "「{product}」は自動更新のため、サブスクリプションとしてご購入いただきます。",
   cartHasIssues: "このカートはまだ決済できません。購入できない商品や在庫切れの商品があります。",
+  deliveryAddressNeeded: "この注文のお届け先のお名前、住所、市区町村を入力してください。",
   shippingNotConfigured: "このカートには配送が必要な商品が含まれていますが、このストアはまだ送料を設定していません。",
   checkoutNotFound: "決済セッションが見つかりません",
   checkoutExpired: "この決済は期限切れとなり、確保していた在庫は解放されました",

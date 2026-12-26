@@ -25,6 +25,7 @@ function store(overrides: Partial<Store> = {}): Store {
     domainStatus: "none",
     enabledProductCount: 3,
     sellsShippable: false,
+    deliveryNotSetCount: 0,
     shippingZoneCount: 0,
     emptyShippingZoneCount: 0,
     taxProvider: "none",
@@ -122,6 +123,10 @@ describe("payments", () => {
 });
 
 describe("shipping", () => {
+  it("does not claim nothing ships while products have not said", () => {
+    expect(stepOf(facts({ stores: [store({ deliveryNotSetCount: 2 })] }), "shipping").detail).toMatch(/2 products did not say/);
+  });
+
   it("is not needed for a store that ships nothing", () => {
     expect(stepOf(facts(), "shipping").status).toBe("not_needed");
   });

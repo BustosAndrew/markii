@@ -547,6 +547,16 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — delivery addresses and shipping (D88, §4, §13, §18.6) — screens built
+
+- **Migration 0075 must be applied before this code runs.** Without it every product and order read fails.
+- `Product.requiresShipping` (`true`, `false`, or `null` for "not said") and `Product.weightGrams` are new. They count only
+  without variants; with them, use each variant's. `ProductForm` and `VariantEditor` have both.
+- `OrderDetail.shippingAddress` and `shippingMethod` are new. Write an address out with `addressLines` (`lib/address.ts`).
+- **Shipping rate ids are strings** (`StorefrontCart`, `quoteShippingRates`). The type said `number`, and a number is refused.
+- The cart's address form is `components/storefront/address-fields.tsx`. Send the whole address: saving replaces it.
+- Health has a new code, `DELIVERY_NOT_SET`, for a product with no answer.
+
 ### 🟢 New 2026-12-25 — x402 is on hold (D87, §8) — screens built
 
 Do not offer x402 anywhere. `RailStatus.onHold` says so on Payments, where it shows only to someone with a wallet to disconnect. The store

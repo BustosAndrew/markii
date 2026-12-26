@@ -303,6 +303,15 @@ export const products = pgTable(
      */
     taxable: boolean("taxable").notNull().default(true),
     /**
+     * Whether it is delivered, **while it has no variants**: each variant has its
+     * own, and new ones start from this (migration 0075, D88). Null means nobody
+     * has said. It then sells as every such product did before the question
+     * existed, with no delivery charge and no address asked for.
+     */
+    requiresShipping: boolean("requires_shipping"),
+    /** For weight-based rates. A product with variants has one on each. */
+    weightGrams: integer("weight_grams"),
+    /**
      * Whether stock is counted, variants included (migration 0064, D61). False:
      * always available, nothing to run out of — what a download or a membership
      * starts as. Read it through `lib/commerce/live-stock.ts`.
@@ -486,6 +495,13 @@ export const orders = pgTable(
     discountMinor: integer("discount_minor").notNull().default(0),
     taxMinor: integer("tax_minor").notNull().default(0),
     shippingMinor: integer("shipping_minor").notNull().default(0),
+    /**
+     * Where it goes and the delivery option chosen, by name (D88), copied from the
+     * checkout so the merchant can send it. An order of downloads can carry an
+     * address too, given to work out the tax.
+     */
+    shippingAddress: jsonb("shipping_address").$type<CartAddress | null>(),
+    shippingMethod: text("shipping_method"),
     /**
      * The Stripe Tax transaction backing this order's tax (§18.6), on the
      * merchant's own account.
@@ -1752,6 +1768,8 @@ export const checkoutSessions = pgTable(
     totalMinor: integer("total_minor").notNull(),
     currency: text("currency").notNull(),
     shippingAddress: jsonb("shipping_address").$type<CartAddress | null>(),
+    /** The name of the shipping rate this quote charged, frozen like the amounts. */
+    shippingMethod: text("shipping_method"),
     /**
      * Which discounts made up `discountMinor`, frozen with the quote (§18.5).
      *

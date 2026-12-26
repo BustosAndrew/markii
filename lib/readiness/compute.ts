@@ -23,7 +23,7 @@ import { resolveSender } from "../email/identity";
 import { ownSites } from "../tenancy";
 import { expiredHolds } from "../commerce/held-stock";
 import { liveStockByProduct } from "../commerce/live-stock";
-import { issueId, productFindings, storeFindings, type ProductFacts, type RuleFinding, type StoreFacts } from "./rules";
+import { issueId, productFindings, shippedItems, storeFindings, type ProductFacts, type RuleFinding, type StoreFacts } from "./rules";
 import { buildReport, compareIssues } from "./score";
 import type { AgentReadinessReport, ReadinessIssue } from "./types";
 import { withoutHeldRails } from "../x402-hold";
@@ -154,9 +154,12 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
         sku: v.sku,
         barcode: v.barcode,
         weightGrams: v.weightGrams,
-        // A digital product never needs postage, whatever the variant says.
-        requiresShipping: digital ? false : v.requiresShipping,
+        // What checkout goes by, files attached or not: a book can come with its PDF.
+        requiresShipping: v.requiresShipping,
       })),
+      // Files, licence keys or a membership answer it for a product nobody was asked about.
+      requiresShipping: p.requiresShipping ?? (digital || p.grantsTierId != null ? false : null),
+      weightGrams: p.weightGrams,
       stock: p.stock,
       // The storefront's own rule (`lib/commerce/live-stock.ts`): an oversold
       // variant does not cancel another's stock, and selling past zero is buyable.
@@ -224,7 +227,8 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
       customDomain: s.customDomain,
       domainStatus: s.domainStatus,
       enabledProductCount: mine.filter((p) => p.enabled).length,
-      sellsShippable: mine.some((p) => p.enabled && p.variants.some((v) => v.requiresShipping)),
+      sellsShippable: mine.some((p) => p.enabled && shippedItems(p).length > 0),
+      deliveryNotSetCount: mine.filter((p) => p.enabled && p.variants.length === 0 && p.requiresShipping === null).length,
       shippingZoneCount: myZones.length,
       emptyShippingZoneCount: myZones.filter((z) => !zonesWithRates.has(z.id)).length,
       taxProvider: tax?.provider ?? "none",
@@ -495,7 +499,8 @@ export function completenessFor(p: ProductFacts): {
       p.variants.length > 0 && p.variants.some((v) => Boolean(v.barcode)),
     ],
     shipping: (() => {
-      const shippable = p.variants.filter((v) => v.requiresShipping);
+      if (p.variants.length === 0 && p.requiresShipping === null) return [p.weightGrams != null, false];
+      const shippable = shippedItems(p);
       // A product that ships nothing is complete on shipping, not empty — it has
       // nothing left to fill in.
       if (shippable.length === 0) return [true, true];

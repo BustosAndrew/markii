@@ -24,7 +24,10 @@ export type StagedVariant = {
   priceCents: number;
   compareAtCents: number | null;
   sku: string | null;
-};
+} & StagedDelivery;
+
+/** Whether it is delivered and what it weighs. Absent when the source does not say. */
+type StagedDelivery = { requiresShipping?: boolean; weightGrams?: number };
 
 export type StagedProduct = {
   tempId: string;
@@ -57,7 +60,7 @@ export type StagedProduct = {
   source: ImportResult["source"];
   sourceId: string | null;
   sourceUrl: string | null;
-};
+} & StagedDelivery;
 
 export type ImportWarningCode =
   | "STOCK_UNKNOWN"
@@ -509,6 +512,14 @@ async function shopifyCurrency(origin: string): Promise<string | null> {
   return null;
 }
 
+/** Shopify states both on every variant. A weight of 0 is one nobody entered. */
+function shopifyDelivery(v: any): StagedDelivery {
+  return {
+    ...(typeof v?.requires_shipping === "boolean" ? { requiresShipping: v.requires_shipping } : {}),
+    ...(Number.isInteger(v?.grams) && v.grams > 0 ? { weightGrams: v.grams } : {}),
+  };
+}
+
 /** One `/products.json` page → staged products, in a known currency. */
 export function fromShopify(
   data: any,
@@ -570,6 +581,7 @@ export function fromShopify(
           priceCents: vPrice,
           compareAtCents: parsePriceToMinor(v?.compare_at_price, exponent),
           sku: v?.sku ? String(v.sku) : null,
+          ...shopifyDelivery(v),
         });
       }
       if (variants.length) staged = { options, variants };
@@ -582,6 +594,7 @@ export function fromShopify(
       priceCents,
       currency,
       sku: staged.variants ? null : first?.sku || null,
+      ...shopifyDelivery(first),
       stock,
       stockKnown,
       description: htmlToText(p.body_html),

@@ -136,9 +136,13 @@ export class Client {
    * truncates an unparseable body to 500 characters and drops the headers, so a
    * test could not tell an attachment from a rendered page.
    */
-  async getRaw(path: string): Promise<{ status: number; headers: Headers; text: string }> {
+  async getRaw(
+    path: string,
+    headers: Record<string, string> = {},
+  ): Promise<{ status: number; headers: Headers; text: string }> {
     const res = await fetch(`${BASE_URL}${path}`, {
       headers: {
+        ...headers,
         "x-forwarded-for": this.address,
         ...(this.cookie ? { cookie: this.cookie } : {}),
       },

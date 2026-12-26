@@ -656,6 +656,9 @@ zero, else `stock`), **`continueSelling`** (some variant sold past zero) and **`
 `"variants"`** — it would save a number no shopper or checkout sees; the unchanged value is accepted,
 so a form that saves every field keeps working. Variant stock moves with `inventory.adjust`.
 **`taxable`** follows the same rule (2026-12-23, §18.6): the product's own until it has variants, then theirs.
+**So do `requiresShipping` and `weightGrams`** (2026-12-25, D88, migration 0075). `requiresShipping` is `true`, `false`, or
+**`null`: the merchant has not said**, which sells with no delivery charge and no address asked for. New variants copy both;
+once there are any, `PATCH` refuses a change with `409`. An import takes them from Shopify's `requires_shipping` and `grams`.
 
 **Counting stock is optional, and so is showing the count (2026-12-24, D61, migration 0064).** `POST` and
 `PATCH` take two booleans, both on every Product:
@@ -1525,7 +1528,9 @@ back it.
 `exception`, `payment`, `fulfillment`, and `buyerAuthorization` were sketched against a schema
 that was never built. What the live routes return is the v1 **Order** plus §18.7's
 `financialStatus`, `fulfillmentStatus`, the money split (`subtotalMinor`, `discountMinor`,
-`taxMinor`, `shippingMinor`, `refundedMinor`), `email`, and `cancelledAt` / `cancelReason`. The
+`taxMinor`, `shippingMinor`, `refundedMinor`), `email`, and `cancelledAt` / `cancelReason`.
+`GET /api/orders/:id` adds **`shippingAddress`** (the cart's `Address`, §18.4, or `null`) and **`shippingMethod`** (the
+delivery option by the name it was sold under, or `null`; unknown before 2026-12-25) (D88). The
 rail lives in `provider` (`x402 | stripe`).
 
 ```ts
@@ -1614,7 +1619,8 @@ screen it was launched from is the copy that reaches an accountant. → `text/cs
 
 Columns: `id, created_at, site, status, financial_status, fulfillment_status, payment_rail,
 currency, subtotal, discount, tax, shipping, total, refunded, email, product, quantity, tx_hash,
-agent`.
+agent, shipping_method, ship_to_name, ship_to_line1, ship_to_line2, ship_to_city, ship_to_region,
+ship_to_postal_code, ship_to_country, ship_to_phone`.
 
 Money is written **per row against its own currency's exponent** (D31, `decimalMinor`), as a plain
 decimal with no symbol and no grouping separator — `$1,523.00` is two columns in a
@@ -2724,11 +2730,13 @@ interface Cart {
   totalMinor: number;
   totalState: "final" | "provisional";
   currency: string;
-  shippingAddress: Address | null; shippingRateId: string | null;
+  shippingAddress: Address | null; shippingRateId: string | null;   // a rate id is a string; a number is refused
   status: "open" | "abandoned" | "converted";
   issues: LineIssue[];          // blocking; a cart with any of these cannot check out
   expiresAt: string;
 }
+
+type Address = { name?, line1, line2?, city, province?, postalCode?, country, phone? };   // saving one replaces it whole
 
 type MoneyComponent = {
   amountMinor: number;
@@ -2826,6 +2834,9 @@ a cart can never be created against a different store than the one being browsed
 | `POST` | `/api/checkout/session/:id/complete` | Verify payment → Order → redemptions → **UsageRecord (§17)** |
 | `GET`/`POST` | `/api/checkout` | The x402 one-shot (402 challenge → pay → present hash). **USD prices only** (2026-10-29): USDC is dollar-pegged and there is no FX source, so a product priced in any other currency answers `409` before a challenge is issued — it used to quote €19.99 as 19.99 USDC. `checkout/session` refuses the `x402` rail the same way (`409`, rail `unavailable`), and the product page's "Buy via agent" block and the cart's x402 option are hidden for such prices. **Variants (2026-12-13):** body/query takes `variantId`, required when the product has more than one variant — without it the answer is `409` listing each variant's `id`, `title` and `priceMinor`, and an unknown or foreign id is `404`. It charges **the variant's own price**, as `priceCart` does; it used to buy the first variant at the product's price. The product page's JSON-LD offers a variant product per variant (`AggregateOffer` → an `Offer` per variant, `identifier` = variant id; one variant is a single `Offer` at its price), on Markii and in the Next.js export alike. **Members-only products and recurring memberships are refused** (`409`) before the challenge — there is no signed-in shopper to check or renew; it used to sell both. **Required add-ons (2026-12-13)** are charged with every unit, priced and filtered exactly as `priceCart` does (the add-on product's stored price; a gone or disabled one is dropped), and recorded on the order line's `addOns` — this rail used to leave them out, so an agent paid less than a shopper. The `402` body carries a `quote { currency, quantity, unitPriceMinor, addOns[{ productId, name, unitPriceMinor, required }], totalMinor }` beside the x402 challenge, and the success response echoes `order.addOns`. **Optional add-ons (2026-12-17):** `addOnIds` in the body buys them; an id the product does not offer answers `409` with `addOns[{ productId, name, priceMinor, required }]` before any challenge |
 | `GET` | `/api/search?q=…&limit=…` | **Catalogue search (G6, ✅ LIVE 2026-09-13).** Postgres full-text over name, SKU and description with a substring fallback, best match first; enabled products only, gated ones flagged `membersOnly`. Advertised in `agent.md` and `llms.txt` so a buyer agent retrieves instead of crawling. `q` required (400 when empty — an empty list would read as an answer about the catalogue); `limit` clamped to 1–50. Money as `priceMinor` + `currency`. Same query, same filters as the `/search` page |
+
+**A cart with something to deliver needs a name, street, city and country before `checkout/session` opens** (D88): without
+them it answers `409`. A rate is still quoted from less.
 
 Money is **always recomputed server-side**; no request body has a price, total, or discount field to
 supply one in. Cart tokens are 256-bit CSPRNG values — the token is the shopper's only credential,
@@ -2975,9 +2986,10 @@ Mutations are actions (§22): `shipping.createZone` · `updateZone` · `deleteZo
 
 **Zones resolve most-specific-first** — a zone naming provinces beats one naming only the country,
 which beats a zone with no countries at all (the merchant's catch-all). Two matching rules whose
-winner depends on row order is regional pricing that silently stops applying.
+winner depends on row order is regional pricing that silently stops applying. **A state matches by its code or its
+name** (`regionCode`, `lib/address.ts`, D88), here and in manual tax rates.
 
-**Rate types:** `flat`, `weight_based` (grams, from variant weights), `price_based` (subtotal
+**Rate types:** `flat`, `weight_based` (grams, from variant weights, or the product's without variants), `price_based` (subtotal
 bounds), and `free_over_threshold`. Bounds are **inclusive at both ends** — a merchant writing
 "0–1000g £3, 1000–5000g £6" means a 1000g parcel costs £3. `free_over_threshold` treats
 `minSubtotalMinor` as an ordinary eligibility bound: it is **not offered at all** below the

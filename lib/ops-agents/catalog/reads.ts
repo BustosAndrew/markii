@@ -186,7 +186,9 @@ export async function getProduct(scope: ReadScope, productId: number) {
     ...stockFacts(p, await liveStockFor([p.id])),
     enabled: p.enabled,
     /** With variants, each has its own and this one cannot be changed. */
-    ...(variantRows.length === 0 ? { taxable: p.taxable } : {}),
+    ...(variantRows.length === 0
+      ? { taxable: p.taxable, requiresShipping: p.requiresShipping, weightGrams: p.weightGrams }
+      : {}),
     images: p.images,
     category: category ?? null,
     suggestedProductIds: p.suggestedProductIds,
@@ -199,6 +201,8 @@ export async function getProduct(scope: ReadScope, productId: number) {
       priceMinor: v.priceMinor,
       compareAtMinor: v.compareAtMinor,
       taxable: v.taxable,
+      requiresShipping: v.requiresShipping,
+      weightGrams: v.weightGrams,
       inventory: levels
         .filter((l) => l.variantId === v.id)
         .map((l) => ({ locationId: l.locationId, available: Number(l.available) })),

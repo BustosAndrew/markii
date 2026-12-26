@@ -90,6 +90,11 @@ export function ProductForm({
   const [imageUrl, setImageUrl] = useState("");
   const [enabled, setEnabled] = useState(product?.enabled ?? true);
   const [taxable, setTaxable] = useState(product?.taxable ?? true);
+  /** "" while nobody has said (D88): required on a new product, and left alone on one already selling. */
+  const [deliveryChoice, setDeliveryChoice] = useState<"" | "ships" | "none">(
+    product?.requiresShipping == null ? "" : product.requiresShipping ? "ships" : "none",
+  );
+  const [weight, setWeight] = useState(product?.weightGrams != null ? String(product.weightGrams) : "");
   const [requiresTierId, setRequiresTierId] = useState(
     product?.requiresTierId != null ? String(product.requiresTierId) : "",
   );
@@ -143,6 +148,8 @@ export function ProductForm({
   const trackStock =
     trackStockChoice ??
     (becomesMembership && !stockByVariant && !(Number(stock) > 0) ? false : (product?.trackStock ?? true));
+  /** A membership has nothing to send, unless the merchant says it does. */
+  const delivery = deliveryChoice || (becomesMembership ? "none" : "");
   const [showStock, setShowStock] = useState(product?.showStock ?? true);
   const effectiveRenewalInterval = effectiveGrantsTierId
     ? grantsRenewalInterval
@@ -216,6 +223,12 @@ export function ProductForm({
       return;
     }
 
+    const weightGrams = weight.trim() ? Number(weight.trim()) : null;
+    if (delivery === "ships" && weightGrams != null && (!Number.isInteger(weightGrams) || weightGrams < 0)) {
+      setError("Enter the weight in whole grams, or leave it empty.");
+      return;
+    }
+
     setBusy(true);
     try {
       const body = {
@@ -233,6 +246,9 @@ export function ProductForm({
         images,
         enabled,
         taxable: stockByVariant ? undefined : taxable,
+        ...(stockByVariant || !delivery
+          ? {}
+          : { requiresShipping: delivery === "ships", weightGrams: delivery === "ships" ? weightGrams : null }),
         requiresTierId: effectiveRequiresTierId
           ? Number(effectiveRequiresTierId)
           : null,
@@ -430,7 +446,7 @@ export function ProductForm({
         </div>
 
         {stockByVariant ? (
-          <p className="text-xs leading-5 text-muted">Tax is set per variant, with each one&apos;s Taxable box below.</p>
+          <p className="text-xs leading-5 text-muted">Tax, delivery and weight are set per variant, below.</p>
         ) : (
           <div>
             <label className="flex items-center gap-2 text-sm text-foreground">
@@ -445,6 +461,40 @@ export function ProductForm({
             </label>
             <p className="mt-1.5 text-xs leading-5 text-muted">
               Untick it and no tax is charged, with your own rates or Stripe Tax. Options you add later start from this.
+            </p>
+          </div>
+        )}
+
+        {stockByVariant ? null : (
+          <div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="delivery">Delivery</Label>
+                <Select
+                  id="delivery"
+                  value={delivery}
+                  disabled={busy}
+                  required={mode === "create"}
+                  onChange={(e) => setDeliveryChoice(e.target.value as typeof deliveryChoice)}
+                >
+                  {delivery === "" ? <option value="">{mode === "create" ? "Choose…" : "Not chosen yet"}</option> : null}
+                  <option value="ships">Shipped to the customer</option>
+                  <option value="none">Nothing to ship</option>
+                </Select>
+              </div>
+              {delivery === "ships" ? (
+                <div>
+                  <Label htmlFor="weight">Weight in grams (optional)</Label>
+                  <Input id="weight" inputMode="numeric" value={weight} disabled={busy} onChange={(e) => setWeight(e.target.value)} />
+                </div>
+              ) : null}
+            </div>
+            <p className="mt-1.5 text-xs leading-5 text-muted">
+              {delivery === "ships"
+                ? "Customers give an address and pay a rate from your shipping settings. They cannot buy it where you have no rate."
+                : delivery === "none"
+                  ? "For a download, service or membership. Customers pay no delivery."
+                  : "Until you choose, it sells with no delivery charge and an address is optional."}
             </p>
           </div>
         )}

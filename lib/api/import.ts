@@ -9,6 +9,8 @@ export type ImportedVariant = {
   priceCents: number;
   compareAtCents: number | null;
   sku: string | null;
+  requiresShipping?: boolean;
+  weightGrams?: number;
 };
 
 /**
@@ -34,6 +36,9 @@ export type ImportedItem = {
   categoryName?: string | null;
   options?: { name: string; values: string[] }[];
   variants?: ImportedVariant[];
+  /** Whether it is delivered and its weight, when the source says (Shopify). 2026-12-25. */
+  requiresShipping?: boolean;
+  weightGrams?: number;
   /** Provenance — pass through untouched. Stored on the product as `importSource` etc. */
   source?: "csv" | "shopify" | "woocommerce" | "scrape";
   sourceId?: string | null;

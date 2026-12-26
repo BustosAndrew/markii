@@ -308,13 +308,13 @@ export function addOnName(product: { name: string }, picked: Pick<PickedAddOn, "
 // Selling
 // ---------------------------------------------------------------------------
 
-/** Every variant a set of lines sells, the lines' own and their add-ons', with units. Null: sold without one. */
+/** Everything a set of lines sells, the lines' own and their add-ons', with units. `variantId` null: sold without one. */
 export function soldVariants(
-  lines: (LineWithAddOns & { variantId: number | null })[],
-): { variantId: number | null; quantity: number }[] {
+  lines: (LineWithAddOns & { productId: number; variantId: number | null })[],
+): { productId: number; variantId: number | null; quantity: number }[] {
   return lines.flatMap((l) => [
-    { variantId: l.variantId, quantity: l.quantity },
-    ...(l.addOns ?? []).map((a) => ({ variantId: a.variantId ?? null, quantity: l.quantity })),
+    { productId: l.productId, variantId: l.variantId, quantity: l.quantity },
+    ...(l.addOns ?? []).map((a) => ({ productId: a.productId, variantId: a.variantId ?? null, quantity: l.quantity })),
   ]);
 }
 

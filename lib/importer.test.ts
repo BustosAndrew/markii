@@ -170,6 +170,15 @@ describe("Shopify", () => {
     expect(items[0].options).toBeUndefined();
   });
 
+  it("carries over whether it ships and its weight, and invents neither (D88)", () => {
+    const one = (v: object) =>
+      fromShopify({ products: [shopifyProduct({ variants: [{ title: "Default Title", price: "25.00", sku: "TEE", ...v }] })] }, "USD").items[0];
+    expect(one({ requires_shipping: true, grams: 180 })).toMatchObject({ requiresShipping: true, weightGrams: 180 });
+    expect(one({ requires_shipping: false, grams: 0 })).toMatchObject({ requiresShipping: false });
+    expect(one({ grams: 0 })).not.toHaveProperty("weightGrams");
+    expect(one({})).not.toHaveProperty("requiresShipping");
+  });
+
   /** It used to keep the first variant and drop the rest. */
   it("keeps every variant with its own price, compare-at price and SKU", () => {
     const { items } = fromShopify(

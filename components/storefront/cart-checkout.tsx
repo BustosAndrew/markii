@@ -33,7 +33,9 @@ import {
   type StorefrontCart,
   setCartLanguage,
 } from "@/lib/api/storefront-cart";
+import { canDeliverTo } from "@/lib/address";
 import { AddOnOptionSelect, firstOption } from "./add-on-option";
+import { AddressFields, addressDraft, draftComplete, draftSaved, type AddressDraft } from "./address-fields";
 import "./cart-island.css";
 
 /**
@@ -226,10 +228,7 @@ export function CartCheckout({
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [country, setCountry] = useState("US");
-  const [line1, setLine1] = useState("");
-  const [city, setCity] = useState("");
-  const [postal, setPostal] = useState("");
+  const [address, setAddress] = useState<AddressDraft>(() => addressDraft(null));
   const [rail, setRail] = useState<"stripe" | "x402">(
     rails.stripe ? "stripe" : "x402",
   );
@@ -288,6 +287,7 @@ export function CartCheckout({
         if (!cancelled) {
           setCart(next);
           if (next.email) setEmail(next.email);
+          setAddress(addressDraft(next.shippingAddress));
         }
       } catch {
         if (!cancelled) {
@@ -356,6 +356,16 @@ export function CartCheckout({
       </div>
     );
   }
+
+  const delivered = cart.shippingState !== "not_required";
+  /**
+   * Paying sends the parcel to the address the cart holds, so one that was typed
+   * and not saved, or saved without a name, stops here rather than going to the
+   * wrong place.
+   */
+  const addressReady =
+    !delivered || (canDeliverTo(cart.shippingAddress) && draftComplete(address, true) && draftSaved(address, cart.shippingAddress));
+  const rateChosen = cart.shippingRates.some((r) => r.id === cart.shippingRateId);
 
   /**
    * What the shopper is actually waiting on when the total is provisional.
@@ -595,50 +605,25 @@ export function CartCheckout({
 
         <fieldset className="sf-fieldset" disabled={paymentOpen}>
           <legend>{l.shippingAddress}</legend>
-          <label className="sf-field">
-            {l.country}
-            <input
-              value={country}
-              maxLength={2}
-              onChange={(e) => setCountry(e.target.value.toUpperCase())}
-            />
-          </label>
-          <label className="sf-field">
-            {l.address}
-            <input value={line1} onChange={(e) => setLine1(e.target.value)} />
-          </label>
-          <label className="sf-field">
-            {l.city}
-            <input value={city} onChange={(e) => setCity(e.target.value)} />
-          </label>
-          <label className="sf-field">
-            {l.postalCode}
-            <input value={postal} onChange={(e) => setPostal(e.target.value)} />
-          </label>
+          <AddressFields
+            value={address}
+            onChange={setAddress}
+            labels={l}
+            chooseLabel={words.forms.choose}
+            locale={locale}
+          />
           <button
             type="button"
             className="sf-btn"
-            disabled={busy || !line1 || !city || !postal}
+            disabled={busy || !draftComplete(address, delivered)}
             onClick={() =>
               void run(async () => {
-                const address = {
-                  country,
-                  line1,
-                  city,
-                  postalCode: postal,
-                };
-                await patchCart(cart.token, {
-                  email: email || undefined,
-                  shippingAddress: address,
-                });
-                const quoted = await quoteShippingRates(cart.token, {
-                  address,
-                  save: true,
-                });
-                if (quoted.rates[0] && quoted.selectedRateId == null) {
-                  return patchCart(cart.token, {
-                    shippingRateId: quoted.rates[0].id,
-                  });
+                if (email) await patchCart(cart.token, { email });
+                const quoted = await quoteShippingRates(cart.token, { address, save: true });
+                // The rate picked for the old address may not be offered at the new one.
+                const still = quoted.rates.some((r) => r.id === quoted.selectedRateId);
+                if (quoted.rates[0] && !still) {
+                  return patchCart(cart.token, { shippingRateId: quoted.rates[0].id });
                 }
                 return getCart(cart.token);
               })
@@ -652,16 +637,17 @@ export function CartCheckout({
           <label className="sf-field">
             {l.shippingRate}
             <select
-              value={cart.shippingRateId ?? ""}
+              value={rateChosen ? (cart.shippingRateId ?? "") : ""}
               disabled={locked}
               onChange={(e) =>
                 void run(() =>
                   patchCart(cart.token, {
-                    shippingRateId: Number(e.target.value),
+                    shippingRateId: e.target.value,
                   }),
                 )
               }
             >
+              {rateChosen ? null : <option value="">{words.forms.choose}</option>}
               {cart.shippingRates.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name} — {formatMinor(r.priceMinor, cart.currency)}
@@ -730,6 +716,7 @@ export function CartCheckout({
               busy ||
               !email ||
               cart.totalState !== "final" ||
+              !addressReady ||
               cart.issues.length > 0 ||
               availableRails.length === 0
             }
@@ -818,7 +805,7 @@ export function CartCheckout({
               })()
             }
           >
-            {cart.totalState !== "final" ? blockedLabel : l.continueToPayment}
+            {cart.totalState !== "final" || !addressReady ? blockedLabel : l.continueToPayment}
           </button>
         ) : null}
 

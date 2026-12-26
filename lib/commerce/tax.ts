@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { regionCode } from "../address";
 import {
   carts,
   db,
@@ -84,11 +85,11 @@ export async function taxSettingsFor(siteId: number): Promise<TaxSettings> {
 export function rateFor(rates: ManualTaxRate[], address: CartAddress | null): ManualTaxRate | null {
   const country = address?.country?.toUpperCase();
   if (!country) return null;
-  const province = address?.province?.toUpperCase() ?? null;
+  const province = regionCode(country, address?.province);
 
   const inCountry = rates.filter((r) => r.country.toUpperCase() === country);
   if (province) {
-    const exact = inCountry.find((r) => r.province?.toUpperCase() === province);
+    const exact = inCountry.find((r) => regionCode(country, r.province) === province);
     if (exact) return exact;
   }
   return inCountry.find((r) => !r.province) ?? null;

@@ -177,6 +177,20 @@ describe("OrderDetailPage", () => {
     render(await OrderDetailPage({ params: Promise.resolve({ id: "42" }) }));
   };
 
+  it("shows where to send it and the delivery option bought (D88)", async () => {
+    server.getMe.mockResolvedValue({ org: { id: "o1" }, permissions: ["commerce.read"], stepUp: null });
+    server.getOrder.mockResolvedValue(
+      sampleOrder({
+        shippingAddress: { name: "Ada Lovelace", line1: "1 Test St", line2: "Flat 2", city: "Denver", province: "CO", postalCode: "80202", country: "US", phone: "+1 303 555 0100" },
+        shippingMethod: "Express",
+      }),
+    );
+    render(await OrderDetailPage({ params: Promise.resolve({ id: "42" }) }));
+    for (const text of ["Ada Lovelace", "Flat 2", "Denver, CO 80202", "United States", "Express"]) {
+      expect(document.body.textContent).toContain(text);
+    }
+  });
+
   it("shows a dispute with its deadline, and where to reply", async () => {
     await show({});
     expect(screen.getByText("Reply by 9 January 2027, 23:59 UTC")).toBeTruthy();

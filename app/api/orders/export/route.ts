@@ -22,6 +22,15 @@ const COLUMNS = [
   "total",
   "refunded",
   "email",
+  "shipping_method",
+  "ship_to_name",
+  "ship_to_line1",
+  "ship_to_line2",
+  "ship_to_city",
+  "ship_to_region",
+  "ship_to_postal_code",
+  "ship_to_country",
+  "ship_to_phone",
   "product",
   "quantity",
   "tx_hash",
@@ -62,7 +71,8 @@ export const GET = orgHandler(
       .limit(MAX_EXPORT_ROWS);
     const items = await serializeOrders(rows.map((r) => r.order));
 
-    const lines = items.map((o) => {
+    const lines = items.map((o, i) => {
+      const { shippingAddress: to, shippingMethod } = rows[i].order;
       const money = (minor: number) => decimalMinor(minor, o.currency);
       return [
         o.id,
@@ -81,6 +91,15 @@ export const GET = orgHandler(
         money(o.amountCents),
         money(o.refundedMinor),
         o.email ?? "",
+        shippingMethod ?? "",
+        to?.name ?? "",
+        to?.line1 ?? "",
+        to?.line2 ?? "",
+        to?.city ?? "",
+        to?.province ?? "",
+        to?.postalCode ?? "",
+        to?.country ?? "",
+        to?.phone ?? "",
         o.product?.name ?? "",
         o.quantity,
         o.txHash ?? "",

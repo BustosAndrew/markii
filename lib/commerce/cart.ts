@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
+import { normalizeAddress } from "../address";
 import { shopperBadRequest, shopperConflict, shopperNotFound } from "../api";
 import { currentCustomerId } from "../auth/shopper";
 import { storefrontHeld } from "../billing/standing";
@@ -291,7 +292,9 @@ export async function setCartContact(
 ): Promise<Cart> {
   const patch: Partial<typeof carts.$inferInsert> = { updatedAt: new Date() };
   if (input.email !== undefined) patch.email = input.email?.toLowerCase() ?? null;
-  if (input.shippingAddress !== undefined) patch.shippingAddress = input.shippingAddress;
+  if (input.shippingAddress !== undefined) {
+    patch.shippingAddress = input.shippingAddress && normalizeAddress(input.shippingAddress);
+  }
   if (input.shippingRateId !== undefined) patch.shippingRateId = input.shippingRateId;
 
   const [row] = await db.update(carts).set(patch).where(eq(carts.id, cart.id)).returning();

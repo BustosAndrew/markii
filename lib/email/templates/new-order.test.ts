@@ -35,6 +35,21 @@ describe("the new-order email", () => {
     expect(mail.html).not.toContain("<b>A5</b>");
   });
 
+  it("says where it goes and how, and escapes what the buyer typed (D88)", () => {
+    const c = ctx();
+    const mail = newOrder({
+      ...c,
+      order: { ...c.order, address: ["Ada <i>L</i>", "1 Test St", "Denver, CO 80202", "United States"], shippingMethod: "Express" },
+    });
+    for (const part of [mail.html, mail.text]) {
+      expect(part).toContain("Denver, CO 80202");
+      expect(part).toContain("Express");
+    }
+    expect(mail.html).not.toContain("<i>L</i>");
+    // Nothing to say about an order that gave none.
+    expect(newOrder(c).text).not.toContain("Address");
+  });
+
   it("never lets a test-network payment read as money received", () => {
     const mail = newOrder(ctx({ provider: "x402" }));
     expect(mail.text).toContain("no real money was received");

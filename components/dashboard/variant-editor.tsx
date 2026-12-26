@@ -28,6 +28,8 @@ type VariantDraft = {
   inventoryPolicy: Variant["inventoryPolicy"];
   taxable: boolean;
   taxCode: string;
+  ships: boolean;
+  weight: string;
   adjustDelta: string;
   adjustLocationId: string;
 };
@@ -74,6 +76,8 @@ function variantDraftFromRow(v: Variant, currency: string): VariantDraft {
     inventoryPolicy: v.inventoryPolicy,
     taxable: v.taxable,
     taxCode: v.taxCode ?? "",
+    ships: v.requiresShipping,
+    weight: v.weightGrams != null ? String(v.weightGrams) : "",
     adjustDelta: "",
     adjustLocationId: "",
   };
@@ -328,6 +332,8 @@ export function VariantEditor({
                   <th className="py-2 pr-4 font-medium">Policy</th>
                   <th className="py-2 pr-4 font-medium">Taxable</th>
                   <th className="py-2 pr-4 font-medium">Tax code</th>
+                  <th className="py-2 pr-4 font-medium">Delivery</th>
+                  <th className="py-2 pr-4 font-medium">Weight (g)</th>
                   {canEdit && locations.length > 0 ? (
                     <th className="py-2 pr-4 font-medium">Adjust stock</th>
                   ) : null}
@@ -414,6 +420,29 @@ export function VariantEditor({
                           aria-label={`Tax code for ${v.title}`}
                         />
                       </td>
+                      <td className="py-3 pr-4">
+                        <label className="flex items-center gap-2 text-sm text-foreground">
+                          <input
+                            type="checkbox"
+                            checked={draft.ships}
+                            disabled={busy !== null}
+                            onChange={(e) => updateVariantDraft(v.id, { ships: e.target.checked })}
+                            className="size-4 rounded border-border accent-[var(--brand)]"
+                            aria-label={`Shipped for ${v.title}`}
+                          />
+                          Shipped
+                        </label>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <Input
+                          value={draft.weight}
+                          inputMode="numeric"
+                          disabled={busy !== null || !draft.ships}
+                          onChange={(e) => updateVariantDraft(v.id, { weight: e.target.value })}
+                          className="w-24 tabular-nums"
+                          aria-label={`Weight in grams for ${v.title}`}
+                        />
+                      </td>
                       {canEdit && locations.length > 0 ? (
                         <td className="py-3 pr-4">
                           <div className="flex flex-wrap items-center gap-2">
@@ -490,8 +519,18 @@ export function VariantEditor({
                                     `Enter a valid price for ${v.title}.`,
                                   );
                                 }
+                                const weightGrams = draft.weight.trim() ? Number(draft.weight.trim()) : null;
+                                if (weightGrams !== null && (!Number.isInteger(weightGrams) || weightGrams < 0)) {
+                                  throw new ApiClientError(
+                                    400,
+                                    "VALIDATION_ERROR",
+                                    `Enter the weight of ${v.title} in whole grams, or leave it empty.`,
+                                  );
+                                }
                                 await updateVariant({
                                   variantId: v.id,
+                                  requiresShipping: draft.ships,
+                                  weightGrams,
                                   priceMinor,
                                   sku: draft.sku.trim() || null,
                                   inventoryPolicy: draft.inventoryPolicy,
@@ -516,7 +555,7 @@ export function VariantEditor({
 
         <p className="mt-3 text-xs leading-5 text-muted">
           Untick Taxable and no tax is charged on that variant, with your own rates or Stripe Tax. Tax codes are used
-          by Stripe Tax only.
+          by Stripe Tax only. Untick Shipped for a download or service, so customers pay no delivery on it.
         </p>
 
         {error ? <FieldError>{error}</FieldError> : null}

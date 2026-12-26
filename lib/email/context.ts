@@ -1,6 +1,7 @@
 import "server-only";
 
 import { eq } from "drizzle-orm";
+import { addressLines } from "../address";
 import { db, orderLines, sites, type DbHandle, type Order, type OrderLine, type Site } from "../db";
 import { translateOrderLines } from "../i18n/cart";
 import { storefrontUrl } from "../queries";
@@ -52,6 +53,7 @@ export function orderMailContext(input: {
   storeLanguage?: string | null;
 }): OrderMailContext {
   const { order } = input;
+  const lang = order.language ?? input.storeLanguage ?? null;
   return {
     storeName: input.storeName,
     orderId: order.id,
@@ -70,7 +72,9 @@ export function orderMailContext(input: {
     totalMinor: order.amountCents,
     orderUrl: input.orderUrl ?? null,
     supportEmail: input.supportEmail ?? null,
-    lang: order.language ?? input.storeLanguage ?? null,
+    address: order.shippingAddress ? addressLines(order.shippingAddress, lang ?? "en") : [],
+    shippingMethod: order.shippingMethod,
+    lang,
   };
 }
 

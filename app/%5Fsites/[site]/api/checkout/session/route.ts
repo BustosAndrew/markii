@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { canDeliverTo } from "@/lib/address";
 import { handler, shopperBadRequest, shopperConflict } from "@/lib/api";
 import { shopperWords } from "@/lib/i18n/error-language";
 import { saleFeeFor, splitSale, totalFee, withoutFee } from "@/lib/billing/sale-fee";
@@ -162,6 +163,14 @@ export const POST = handler(async (req, { params }) => {
   }
 
   /**
+   * A rate is quoted from as little as a country, so a total can be final with
+   * nowhere to send the parcel (D88). Asked for before anything is charged.
+   */
+  if (priced.shippingState !== "not_required" && !canDeliverTo(cart.shippingAddress)) {
+    throw shopperConflict("deliveryAddressNeeded");
+  }
+
+  /**
    * A cart has one open checkout. Any earlier one is called off here — after
    * every refusal above, so a request that was never going to open a checkout
    * does not cost the shopper the one they have.
@@ -243,6 +252,7 @@ export const POST = handler(async (req, { params }) => {
       totalMinor: priced.totalMinor,
       currency: priced.currency,
       shippingAddress: cart.shippingAddress ?? null,
+      shippingMethod: priced.shippingMethod,
       appliedDiscounts: priced.discounts.map((d) => ({
         discountId: d.discountId,
         code: d.code,

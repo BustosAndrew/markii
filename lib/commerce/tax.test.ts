@@ -61,6 +61,10 @@ describe("rateFor", () => {
     expect(rateFor(rates, addr("US", "TX"))?.name).toBe("US federal-ish");
   });
 
+  it("knows a state by its name as well as its code (D88)", () => {
+    expect(rateFor(rates, addr("US", "Colorado"))?.name).toBe("Colorado");
+  });
+
   it("matches case-insensitively", () => {
     expect(rateFor(rates, addr("us", "co"))?.name).toBe("Colorado");
     expect(rateFor(rates, addr("gb"))?.name).toBe("UK VAT");

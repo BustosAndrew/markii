@@ -55,6 +55,12 @@ describe("zoneFor", () => {
     expect(zoneFor([us, co, rest], addr("US", "TX"))?.name).toBe("United States");
   });
 
+  it("knows a state by its name as well as its code (D88)", () => {
+    const named = zone({ id: 4, name: "By name", countries: ["US"], provinces: ["California"] });
+    expect(zoneFor([us, co, rest], addr("US", "Colorado"))?.name).toBe("Colorado");
+    expect(zoneFor([us, named], addr("US", "CA"))?.name).toBe("By name");
+  });
+
   it("uses the catch-all for an unlisted country", () => {
     expect(zoneFor([us, co, rest], addr("JP"))?.name).toBe("Rest of world");
   });

@@ -1,7 +1,9 @@
 import { asc, eq, inArray } from "drizzle-orm";
+import { regionCode } from "../address";
 import type { ShopperWording } from "../i18n/errors";
 import {
   db,
+  products,
   shippingRates,
   shippingZones,
   variants,
@@ -44,14 +46,14 @@ export type QuotedRate = {
  */
 export function zoneFor(zones: ShippingZone[], address: CartAddress): ShippingZone | null {
   const country = address.country?.toUpperCase();
-  const province = address.province?.toUpperCase() ?? null;
   if (!country) return null;
+  const province = regionCode(country, address.province);
 
   const byCountry = zones.filter((z) => z.countries.map((c) => c.toUpperCase()).includes(country));
 
   if (province) {
     const provincial = byCountry.find((z) =>
-      z.provinces.length > 0 && z.provinces.map((p) => p.toUpperCase()).includes(province),
+      z.provinces.some((p) => regionCode(country, p) === province),
     );
     if (provincial) return provincial;
   }
@@ -113,7 +115,7 @@ export function priceOf(rate: ShippingRate): number {
 
 type ShippedLines = Parameters<typeof soldVariants>[0];
 
-/** Weights and shipping requirements of what the lines sell, add-ons included, from the variants. */
+/** Weights and shipping requirements of what the lines sell, add-ons included: the variant's, or the product's when it has none. */
 export async function shippableLines(lines: ShippedLines) {
   const rows = soldVariants(lines);
 
@@ -128,16 +130,23 @@ export async function shippableLines(lines: ShippedLines) {
         .from(variants)
         .where(inArray(variants.id, ids))
     : [];
+  const productIds = [...new Set(rows.filter((r) => r.variantId == null).map((r) => r.productId))];
+  const prods = productIds.length
+    ? await db
+        .select({ id: products.id, weightGrams: products.weightGrams, requiresShipping: products.requiresShipping })
+        .from(products)
+        .where(inArray(products.id, productIds))
+    : [];
   const byId = new Map(vars.map((v) => [v.id, v]));
+  const byProduct = new Map(prods.map((p) => [p.id, p]));
 
   return rows.map((r) => {
-    const v = r.variantId != null ? byId.get(r.variantId) : undefined;
+    const sold = r.variantId != null ? byId.get(r.variantId) : byProduct.get(r.productId);
     return {
       quantity: r.quantity,
-      weightGrams: v?.weightGrams ?? null,
-      // A product with no variant has no shipping attributes at all and has been
-      // sold without a shipping charge since v1 (D33). Same rule as pricing.
-      requiresShipping: v?.requiresShipping ?? false,
+      weightGrams: sold?.weightGrams ?? null,
+      // Null: the merchant has not said, so it sells without a delivery charge as it always has (D88).
+      requiresShipping: sold?.requiresShipping ?? false,
     };
   });
 }

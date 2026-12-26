@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
+import { addressLines } from "@/lib/address";
 import { currentCustomer, getShopperUser } from "@/lib/auth/shopper";
 import { shopperTypedPasswordRecently } from "@/lib/auth/shopper-password";
 import { deliveryForOrder } from "@/lib/commerce/delivery";
@@ -114,6 +115,21 @@ export default async function OrderPage({ params, searchParams }: Props) {
             </li>
           ) : null}
         </ul>
+
+        {order.shippingAddress && order.shippingMethod ? (
+          <>
+            <h2>{c.shippingAddress}</h2>
+            <p>
+              {addressLines(order.shippingAddress, locale).map((line, i) => (
+                <span key={i}>
+                  {line}
+                  <br />
+                </span>
+              ))}
+              <span className="sf-muted">{order.shippingMethod}</span>
+            </p>
+          </>
+        ) : null}
 
         {shipments.length > 0 ? (
           <>

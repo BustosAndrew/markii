@@ -149,6 +149,8 @@ export const GET = orgHandler(
             name: [customer.firstName, customer.lastName].filter(Boolean).join(" ") || null,
           }
         : null,
+      shippingAddress: order.shippingAddress,
+      shippingMethod: order.shippingMethod,
       lines: lines.map((l) => ({
         ...l,
         /** What is still refundable and still to ship, so the UI need not derive it. */

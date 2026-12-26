@@ -1,5 +1,5 @@
 import { button, money, paragraph, renderHtml, renderText, type RenderedEmail } from "./layout";
-import { htmlLines, htmlTotals, textLines, textTotals, type OrderMailContext } from "./orders";
+import { htmlAddress, htmlLines, htmlTotals, textAddress, textLines, textTotals, type OrderMailContext } from "./orders";
 
 /**
  * "You have a new order" (§24, D66) — to the merchant, not the shopper.
@@ -47,6 +47,7 @@ export function newOrder(ctx: NewOrderContext): RenderedEmail {
         paragraph(paid),
         htmlLines(order),
         htmlTotals(order),
+        ...htmlAddress(order),
         button("View order", ctx.url),
         ...(reply ? [paragraph(reply)] : []),
         paragraph(off),
@@ -61,6 +62,7 @@ export function newOrder(ctx: NewOrderContext): RenderedEmail {
       ...textLines(order),
       "",
       ...textTotals(order),
+      ...textAddress(order),
       "",
       `View order: ${ctx.url}`,
       ...(reply ? ["", reply] : []),

@@ -133,6 +133,8 @@ export type PricedCart = {
   /** Rates the shopper may pick from, so the cart and the rate list never disagree. */
   shippingRates: QuotedRate[];
   shippingState: ShippingQuote["state"];
+  /** The name of the rate chosen, for the order. Null when none applies. */
+  shippingMethod: string | null;
   /** What applied and, crucially, what did not and why (§18.5). */
   discounts: DiscountEvaluation["applied"];
   rejectedCodes: DiscountEvaluation["rejected"];
@@ -580,6 +582,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     shipping,
     shippingRates: quote.state === "quoted" ? quote.rates : [],
     shippingState: quote.state,
+    shippingMethod: rate?.name ?? null,
     discounts: evaluation.applied,
     rejectedCodes: evaluation.rejected,
     totalMinor:

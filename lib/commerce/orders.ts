@@ -371,6 +371,8 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
         discountMinor: current.discountMinor,
         taxMinor: current.taxMinor,
         shippingMinor: current.shippingMinor,
+        shippingAddress: current.shippingAddress,
+        shippingMethod: current.shippingMethod,
         email: current.email,
         language: cartRow?.language ?? null,
         financialStatus: "paid" as const,

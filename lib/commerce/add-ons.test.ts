@@ -110,8 +110,8 @@ describe("an add-on whose stock is not counted", () => {
 
 describe("what a sale moves", () => {
   const lines = [
-    { variantId: 5, quantity: 2, addOns: [{ productId: 7 }, { productId: 8, variantId: 81 }] },
-    { variantId: null, quantity: 3, addOns: [{ productId: 7, variantId: null }] },
+    { productId: 1, variantId: 5, quantity: 2, addOns: [{ productId: 7 }, { productId: 8, variantId: 81 }] },
+    { productId: 2, variantId: null, quantity: 3, addOns: [{ productId: 7, variantId: null }] },
   ];
 
   it("counts add-ons without a variant per unit of their line", () => {
@@ -120,8 +120,8 @@ describe("what a sale moves", () => {
 
   it("lists the variants to hold and ship, the add-ons' beside the line's own", () => {
     expect(soldVariants(lines).filter((v) => v.variantId !== null)).toEqual([
-      { variantId: 5, quantity: 2 },
-      { variantId: 81, quantity: 2 },
+      { productId: 1, variantId: 5, quantity: 2 },
+      { productId: 8, variantId: 81, quantity: 2 },
     ]);
   });
 });

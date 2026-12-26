@@ -63,6 +63,9 @@ export type ProductFacts = {
   enabled: boolean;
   /** Variants, when the product has migrated to them. */
   variants: { id: number; sku: string | null; barcode: string | null; weightGrams: number | null; requiresShipping: boolean }[];
+  /** Without variants, whether it is delivered. Null: the merchant has not said. */
+  requiresShipping: boolean | null;
+  weightGrams: number | null;
   /** Legacy per-product counter, used only when there are no variants. */
   stock: number;
   /** Available-to-sell across variants, when there are any — each variant's, none below zero, summed. */
@@ -70,6 +73,14 @@ export type ProductFacts = {
   /** Its stock is not counted, or some variant is sold past zero: buyable at any stock. */
   continueSelling: boolean;
 };
+
+/** What the product sends in the post: the variants that ship, or itself when it has none. */
+export function shippedItems(
+  p: Pick<ProductFacts, "variants" | "requiresShipping" | "weightGrams">,
+): { weightGrams: number | null }[] {
+  if (p.variants.length > 0) return p.variants.filter((v) => v.requiresShipping);
+  return p.requiresShipping ? [p] : [];
+}
 
 /** How short a description has to be before an agent has little to retrieve on. */
 export const SHORT_DESCRIPTION_CHARS = 120;
@@ -184,7 +195,22 @@ export function productFindings(p: ProductFacts): RuleFinding[] {
 
   // Weight is what a shipping quote is built from. Only flag it where it would
   // actually be used — a download has no weight, and asking for one is noise.
-  const shippable = p.variants.filter((v) => v.requiresShipping);
+  if (p.variants.length === 0 && p.requiresShipping === null) {
+    findings.push({
+      code: "DELIVERY_NOT_SET",
+      severity: "warning",
+      component: "product_data",
+      title: `"${p.name}" does not say whether it is delivered`,
+      affectedFields: ["requiresShipping"],
+      evidence: [{ field: "requiresShipping", current: null, expected: "shipped, or nothing to ship" }],
+      recommendation: "Open the product and choose under Delivery whether it is shipped to the customer.",
+      expectedImpact:
+        "Until then it sells with no delivery charge, and a customer can pay without giving an address to send it to.",
+      scope,
+    });
+  }
+
+  const shippable = shippedItems(p);
   if (shippable.length > 0 && shippable.every((v) => v.weightGrams == null)) {
     findings.push({
       code: "MISSING_WEIGHT",
@@ -193,7 +219,7 @@ export function productFindings(p: ProductFacts): RuleFinding[] {
       title: `"${p.name}" has no shipping weight`,
       affectedFields: ["weightGrams"],
       evidence: [{ field: "weightGrams", current: null, expected: "weight in grams" }],
-      recommendation: "Set a weight on each variant that ships.",
+      recommendation: "Set a weight on the product, or on each variant that ships.",
       expectedImpact:
         "Weight-based shipping rates cannot apply to this product, so it may be quoted the wrong " +
         "postage or none at all.",
@@ -265,6 +291,8 @@ export type StoreFacts = {
   enabledProductCount: number;
   /** True when anything on the store needs shipping — the trigger for rate rules. */
   sellsShippable: boolean;
+  /** Products on sale that do not say whether they are delivered (`DELIVERY_NOT_SET`). */
+  deliveryNotSetCount: number;
   shippingZoneCount: number;
   /** Zones that exist but quote nothing, which silently refuses checkout. */
   emptyShippingZoneCount: number;

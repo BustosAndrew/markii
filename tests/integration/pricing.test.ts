@@ -83,7 +83,7 @@ describe("pricing", () => {
     });
     await trackCart(cleanup, c.json.token);
     const rates = await client.post(cart(`/${c.json.token}/shipping-rates`), {
-      address: { country: "US", line1: "1 Test St", city: "Denver", province: "CO" },
+      address: { name: "Ada Lovelace", country: "US", line1: "1 Test St", city: "Denver", province: "CO" },
     });
     return { token: c.json.token as string, rates: rates.json };
   }
@@ -147,7 +147,7 @@ describe("pricing", () => {
     it("does not ship to an unserved country", async () => {
       const { token } = await shippableCart(1);
       const r = await client.post(cart(`/${token}/shipping-rates`), {
-        address: { country: "JP", line1: "1 Test St", city: "Tokyo" },
+        address: { name: "Ada Lovelace", country: "JP", line1: "1 Test St", city: "Tokyo" },
       });
       expect(r.json.state).toBe("no_zone");
       expect(r.json.rates).toHaveLength(0);
@@ -194,7 +194,7 @@ describe("pricing", () => {
     it("blocks checkout for a destination the merchant has no rate for", async () => {
       const { token } = await shippableCart(1);
       await client.patch(cart(`/${token}`), {
-        shippingAddress: { country: "JP", line1: "1 Test St", city: "Tokyo" },
+        shippingAddress: { name: "Ada Lovelace", country: "JP", line1: "1 Test St", city: "Tokyo" },
       });
 
       const g = await client.get(cart(`/${token}`));
@@ -271,7 +271,7 @@ describe("pricing", () => {
         values (${site.id}, 'manual', false, ${sql.json(rate)})
         on conflict (site_id) do update set provider = 'manual', prices_include_tax = false,
           manual_rates = ${sql.json(rate)}`;
-      const address = { country: "US", line1: "1 Test St", city: "Denver", province: "CO" };
+      const address = { name: "Ada Lovelace", country: "US", line1: "1 Test St", city: "Denver", province: "CO" };
       const [plain] = await sql`insert into products (site_id, name, slug, price_cents, stock, taxable)
         values (${site.id}, 'Plain untaxed', ${`plain-untaxed-${Date.now()}`}, 1000, 50, false) returning *`;
 

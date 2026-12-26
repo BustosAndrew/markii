@@ -212,11 +212,30 @@ export type OrderLicenceKey = {
   revokedAt: string | null;
 };
 
+/** Write it out with `addressLines` (`lib/address.ts`). */
+export type OrderAddress = {
+  name?: string | null;
+  line1: string;
+  line2?: string | null;
+  city: string;
+  province?: string | null;
+  postalCode?: string | null;
+  country: string;
+  phone?: string | null;
+};
+
 /** What `GET /api/orders/:id` returns: the whole order in one response. */
 export type OrderDetail = Order & {
   customerId: number | null;
   /** Null for guest and agent-placed orders — `email` still carries the buyer. */
   customer: { id: number; email: string; name: string | null } | null;
+  /**
+   * Where it goes (D88). Null when the shopper gave none. A download's order can
+   * have one too, given to work out the tax.
+   */
+  shippingAddress: OrderAddress | null;
+  /** The delivery option chosen, by the name it had then. Null when no rate applied. */
+  shippingMethod: string | null;
   lines: OrderLine[];
   /**
    * `false` for orders placed before §18.7 and the earliest x402 orders. They
