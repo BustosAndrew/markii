@@ -55,14 +55,13 @@ Recommended after that: fill catalog gaps (the Catalog agent can propose fixes),
     {
       id: "payments",
       title: "Payments",
-      summary: "Card via your own Stripe account or Markii Payments, x402/USDC, what Markii takes, and connecting a rail.",
-      body: `Payment methods are peers — pick any combination per store.
+      summary: "Card via your own Stripe account or Markii Payments, what Markii takes, and what is not available yet.",
+      body: `Stores take card payments, through either kind of Stripe account.
 
 - Card, with your own Stripe account. You connect it; charges are made on it, payouts go straight to you, and your rates and dashboard are Stripe's.
 - Card, with Markii Payments, if you have no Stripe account or do not want to use it. Markii opens a Stripe account for you: you verify your details and manage payouts, disputes and tax registrations on the Payments page. Stripe charges its standard fee. You can move to your own account later; earlier orders are still refunded on the account they were paid on.
 - Either way, payments settle to your own Stripe account and Markii never holds your funds. Markii's own fee is the same for both: it starts only above your plan's sales threshold and comes out of each card payment, so you receive the rest. Shoppers pay your normal price. Stripe's processing fee is Stripe's. Stripe may ask for verification documents before it enables charges — until it does, card payments are not offered at checkout.
-- x402 (USDC), off for new stores until you switch it on. **This currently runs on a test network (Base Sepolia), so it does not move real money yet** — do not ship goods against an x402 order. Payment goes to a wallet address you set, on the store or as your organization's default. USDC is tied to the US dollar, so x402 is only offered for products priced in USD; for other currencies shoppers pay by card. Members-only products and recurring memberships are not sold over x402 — a buying agent has no shopper account to check or renew. For a product with variants, the agent chooses one and pays that variant's own price.
-- PayPal is not available yet.
+- x402 (USDC) and PayPal are not available yet. x402 is on hold and cannot be switched on; there is no date for it.
 
 Markii charges no extra fee for using your own Stripe account, on any plan.
 
@@ -82,11 +81,11 @@ Markii's own fee applies only to sales above your plan's threshold:
 - Physical goods and digital goods (downloads and memberships) are counted separately, against separate thresholds, at different rates.
 - Charged only on the slice above the threshold, not on everything.
 - Taken out of each card payment, so your payout arrives with it already off. The shopper pays your normal price. The order's timeline shows the fee and how it was worked out, and refunding an order, or losing a customer's dispute, returns the same share of the fee.
-- x402 orders carry no fee, and neither do sales in a currency other than your account's.
+- Sales in a currency other than your account's carry no fee.
 
 Enterprise is a plan by agreement: price, threshold, rates and number of stores are set for one merchant, and it is billed monthly. Enterprise merchants can choose to pay the sales fee on their monthly Markii invoice instead of from each sale. There is no published price — contact Markii to arrange it. Once terms are agreed it appears on the Billing page to confirm.
 
-The fee is the same whether you use your own Stripe account, Markii Payments or x402, and nothing is added for bringing your own. Processor fees (Stripe's) are separate and never marked up.`,
+The fee is the same whether you use your own Stripe account or Markii Payments, and nothing is added for bringing your own. Processor fees (Stripe's) are separate and never marked up.`,
       links: [{ label: "Billing", href: "/dashboard/billing" }],
     },
     {
@@ -176,6 +175,8 @@ Each store's products go in that store's own language and currency, one listing 
       summary: "Order emails, low stock emails, sending from your own domain, sending limits, abandoned carts.",
       body: `Order confirmations, shipping and refund notices, and digital deliveries are sent automatically.
 
+If a receipt or download email cannot be sent, Markii tries again for three days, and emails your billing address if it is still not sent after four hours.
+
 Until you verify a domain of your own, they go from your store's own address (accounts@${storeAddress}), under your store's name. Verifying your domain — publishing the DNS records shown in email settings — makes them come from you.
 
 New accounts have a daily sending limit while they build a track record: 100 a day during the free month, 1,000 a day for a paying account's first 30 days.
@@ -261,11 +262,15 @@ If a renewal payment fails, the member is emailed a link to pay with the same ca
 
 Refunding an item returns what was paid for it, with its own discount and tax: a code for one product comes off that product only.
 
-Card refunds are made by Stripe, out of your own Stripe balance. x402 (USDC) payments cannot be refunded through Markii — a refund has to be sent from your wallet yourself.
+Card refunds are made by Stripe, out of your own Stripe balance. Old x402 (USDC) orders cannot be refunded through Markii.
 
 If a customer disputes a card payment with their bank, the order shows it with the reason and the date to reply by, and Markii emails your billing address. You reply in Stripe, or on the Payments page if you use Markii Payments. Not replying in time loses the money, and you can only reply once. You cannot refund an order while a chargeback on it is open. A disputed membership payment is emailed to you but has no order to show it on.
 
+If you refund a card payment in Stripe instead of here, Markii emails your billing address and notes it on the order. Record it on the order as a manual refund, which sends no more money: until then your sales totals, stock and the customer's downloads stay as they were. Markii also emails you if a refund does not reach the customer.
+
 Refunds and other actions that move money ask for a fresh MFA code.
+
+Sales totals are shown per currency, after refunds. Old x402 orders are left out, because they were paid on a test network and no real money arrived. Membership renewals are not orders, so they are not in them either.
 
 Orders and customers can each be exported as a CSV from their pages, with the filters on screen, up to 10,000 at a time. The customer list can be exported by owners and administrators only and asks for a fresh MFA code. It has no private notes or addresses, and no guest buyers: their emails are in the orders export.`,
       links: [

@@ -349,8 +349,9 @@ product page. \`q\` accepts quoted phrases and \`-excluded\` words. Answers JSON
 \`priceMinor\` is in the currency's minor unit (cents for USD) — for a product with variants, the
 cheapest variant's, with \`priceMaxMinor\` the dearest when they differ (null otherwise). Prices
 in this document and \`llms.txt\` follow the same rule, shown as a range. \`membersOnly\` products need a
-signed-in member of the store and cannot be bought through the x402 checkout, and neither can a
-recurring membership; your customer can buy both on the store itself. A product with variants is priced per variant — read its product page's
+signed-in member of the store, and a recurring membership needs a signed-in customer; ${
+    x402On ? "neither can be bought through the x402 checkout, and " : ""
+  }your customer can buy both on the store itself. A product with variants is priced per variant — read its product page's
 JSON-LD, where each variant is an \`Offer\` at its own price. \`inStock\` says whether a product can be bought;
 \`stock\` is null when the store keeps no count of it or does not publish one.
 

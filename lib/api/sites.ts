@@ -1,6 +1,6 @@
 import { dryRunAction } from "./actions";
 import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
-import type { Paginated, Site, SiteStatus } from "./types";
+import type { Paginated, SalesTotal, Site, SiteStatus } from "./types";
 
 export type SitesQuery = {
   q?: string;
@@ -115,8 +115,10 @@ export type SiteSummary = {
     last7d: number;
     byDay: { date: string; count: number }[];
   };
+  /** Completed orders, x402 test ones left out. */
   purchases: { count: number; last7d: number };
-  balance: { totalCents: number; x402Cents: number; fiatCents: number };
+  sales: SalesTotal[];
+  testOrderCount: number;
 };
 
 export function getSiteSummary(idOrSlug: string, init?: RequestInit) {

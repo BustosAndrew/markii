@@ -3,6 +3,7 @@ import { orgHandler } from "@/lib/auth/handler";
 import { db, sites } from "@/lib/db";
 import { getIntegration, integrationStatus, PAYMENT_RAILS } from "@/lib/integrations";
 import { eq } from "drizzle-orm";
+import { x402Available } from "@/lib/x402-hold";
 
 /**
  * `GET /api/payments` (§8) — the rails this organization can take money on.
@@ -46,7 +47,9 @@ export const GET = orgHandler(
           canAcceptPayments:
             rail === "stripe"
               ? status.status === "connected" && status.chargesEnabled === true
-              : status.status === "connected" && Boolean(status.walletAddress),
+              : x402Available() && status.status === "connected" && Boolean(status.walletAddress),
+          /** Nobody can use it for now, whatever is connected (D87). */
+          ...(rail === "x402" && !x402Available() ? { onHold: true } : {}),
         };
       }),
     );
@@ -85,7 +88,7 @@ export const GET = orgHandler(
       balances: null,
       balancesNote:
         "Markii never holds your funds. Card balances, payouts, and processor fees live in your " +
-        "Stripe account; x402 settles on-chain directly to your wallet.",
+        "Stripe account.",
     });
   },
   { permission: "billing.read" },

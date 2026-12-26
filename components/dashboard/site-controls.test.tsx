@@ -38,6 +38,11 @@ it("does not offer the choice while the store takes no cards", () => {
   expect(screen.queryByText("AI agents can pay by card")).toBeNull();
 });
 
+it("does not offer x402 while it is on hold, whatever the store had chosen", () => {
+  render(<SiteControls site={site({ x402: true, stripe: true })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
+  expect(screen.queryByText(/x402|USDC/)).toBeNull();
+});
+
 const nothing = {
   products: 0,
   customers: 0,

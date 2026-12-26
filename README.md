@@ -53,7 +53,7 @@ legend at the top of [docs/API.md](docs/API.md) before calling any endpoint.
 - **Supabase** — Postgres, auth · **Vercel Blob** — file storage · **Drizzle ORM** · zod · schema-dts for JSON-LD
 - **AWS SES** — merchant-facing email · **Resend** — Markii's own platform mail *(planned)*
 - **Stripe** — subscriptions, and card payments through Connect: the merchant's own account or Markii Payments
-- **@x402/core + viem** — agent payments on Base Sepolia
+- **@x402/core + viem** — agent payments on Base Sepolia, a test network (on hold, `lib/x402-hold.ts`)
 - **cheerio** — catalog import fallback · **@vercel/sdk** — custom domains
 - **googleapis** — Google Merchant Center
 

@@ -31,6 +31,7 @@ import { isReservedSiteSlug, siteCreateSchema, siteUpdateSchema } from "../../va
 import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
+import { X402_ON_HOLD_MESSAGE, x402Available } from "../../x402-hold";
 
 /**
  * Storefronts: opening, editing, publishing and deleting one (§2, D65).
@@ -160,6 +161,7 @@ export const createSite = defineAction({
     if (isReservedSiteSlug(slug)) throw conflict(`site slug "${slug}" is reserved; choose another`);
     await assertSlugFree(ctx, slug);
     if (input.abandonedCartDays !== undefined) await assertCartDaysAllowed(ctx, input.abandonedCartDays);
+    if (input.paymentProviders?.x402 && !x402Available()) throw conflict(X402_ON_HOLD_MESSAGE);
 
     const [row] = await ctx.db
       .insert(sites)
@@ -225,6 +227,8 @@ export const updateSite = defineAction({
     // The column is replaced whole, so a client that sends only the rails must
     // not switch agent checkout back on for a merchant who refused it (D57).
     let paymentProviders = input.paymentProviders;
+    // One already on may stay: it offers nothing, and a form sends every rail back.
+    if (paymentProviders?.x402 && !site.paymentProviders.x402 && !x402Available()) throw conflict(X402_ON_HOLD_MESSAGE);
     if (paymentProviders && paymentProviders.agentCheckout === undefined) {
       const { agentCheckout } = site.paymentProviders;
       if (agentCheckout !== undefined) paymentProviders = { ...paymentProviders, agentCheckout };

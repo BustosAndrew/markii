@@ -55,6 +55,10 @@ describe("agent documents", () => {
     expect(generateLlmsTxt(bundle("JPY", 1500), "https://tea.test")).toContain("1500 JPY");
   });
 
+  it("say nothing of x402 to an agent when the store does not take it", () => {
+    expect(generateAgentMd(bundle("USD", 1999), "https://tea.test", { rails: { x402: false, stripe: true } })).not.toMatch(/x402|USDC/i);
+  });
+
   it("tell an agent that x402 takes USD prices only", () => {
     const md = generateAgentMd(bundle("USD", 1999), "https://tea.test", { rails: { x402: true } });
     expect(md).toContain("USD prices only");

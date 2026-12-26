@@ -13,7 +13,7 @@ import { storefrontAddress } from "@/lib/api/sites";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Sparkline } from "@/components/ui/charts";
-import { MoneyText } from "@/components/ui/money-text";
+import { SalesText, testOrdersNote } from "@/components/ui/sales-text";
 import { PageHeader } from "@/components/ui/page-header";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { SiteControls } from "@/components/dashboard/site-controls";
@@ -23,6 +23,7 @@ import { StoreExportPanel } from "@/components/dashboard/store-export-panel";
 import { StorefrontKeysPanel } from "@/components/dashboard/storefront-keys-panel";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
 import { PAGE_VIEW_MONTHS } from "@/lib/retention";
+import { x402Available } from "@/lib/x402-hold";
 
 export default async function WebsiteDetailPage({
   params,
@@ -113,24 +114,9 @@ export default async function WebsiteDetailPage({
           href={`/dashboard/orders/settlements/${site.slug}`}
         />
         <SummaryCard
-          label="Balance"
-          value={
-            summary ? (
-              <MoneyText cents={summary.balance.totalCents} />
-            ) : (
-              "—"
-            )
-          }
-          detail={
-            summary ? (
-              <>
-                <MoneyText cents={summary.balance.x402Cents} currency="USDC" />{" "}
-                x402
-              </>
-            ) : (
-              "Unavailable"
-            )
-          }
+          label="Sales"
+          value={summary ? <SalesText sales={summary.sales} /> : "—"}
+          detail={summary ? (testOrdersNote(summary.testOrderCount) ?? "After refunds") : "Unavailable"}
           href={`/dashboard/orders/settlements/${site.slug}`}
         />
       </div>
@@ -156,6 +142,7 @@ export default async function WebsiteDetailPage({
         site={site}
         canEdit={canEdit}
         orderEmail={me.data?.org.billingEmail ?? null}
+        offerX402={x402Available()}
         maxCartDays={me.data?.entitlements.abandonedCartMaxDays ?? null}
         canChangeOrderEmail={canWriteOrg(me.data?.role) && reachesAllStores(me.data?.storeIds)}
       />

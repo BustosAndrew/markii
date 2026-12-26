@@ -27,6 +27,7 @@ import { applyCollection, applyDocument, applyProduct } from "@/lib/i18n/content
 import { translationsFor } from "@/lib/i18n/queries";
 import { withLiveStock, type StorefrontProduct } from "@/lib/commerce/live-stock";
 import { requestedLanguage, requestedPath } from "@/lib/i18n/request";
+import { withoutHeldRails } from "./x402-hold";
 
 export type SiteData = {
   site: Site;
@@ -126,8 +127,9 @@ export function storefrontHalted(data: SiteData): boolean {
 
 /** Everything a storefront page/route needs, from the [site] slug segment. */
 export async function loadSite(siteSlug: string): Promise<SiteData | null> {
-  const [site] = await db.select().from(sites).where(eq(sites.slug, siteSlug)).limit(1);
-  if (!site) return null;
+  const [stored] = await db.select().from(sites).where(eq(sites.slug, siteSlug)).limit(1);
+  if (!stored) return null;
+  const site = { ...stored, paymentProviders: withoutHeldRails(stored.paymentProviders) };
 
   const [org] = await db
     .select({

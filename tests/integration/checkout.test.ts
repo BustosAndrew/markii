@@ -88,8 +88,8 @@ describe("checkout", () => {
     const usage = await sql`select * from usage_records where order_id = ${done.json.orderId}`;
     expect(usage).toHaveLength(1);
     expect(usage[0].type).toBe("sale");
-    // The test store is live and the payment verified, so this is a real sale.
-    expect(usage[0].environment).toBe("production");
+    // Recorded, and never counted toward the fee: x402 is test money, even on a live store (D86).
+    expect(usage[0].environment).toBe("test");
 
     const [cartRow] = await sql`select status from carts where token = ${c.json.token}`;
     expect(cartRow.status).toBe("converted");
@@ -302,11 +302,10 @@ describe("checkout", () => {
     // from the order rather than guessing their ids.
     await trackOrderCascade(cleanup, paid.order.id);
 
-    // The whole point: the agent rail writes the same metering event as the
-    // human one, or the threshold meter is blind to half the sales.
+    // The agent rail writes the same event as the human one, labelled test (D86).
     const usage = await sql`select * from usage_records where order_id = ${paid.order.id}`;
     expect(usage).toHaveLength(1);
-    expect(usage[0].type).toBe("sale");
+    expect(usage[0]).toMatchObject({ type: "sale", environment: "test" });
 
     const replay = await client.get(
       `/_sites/${slug}/api/checkout?productId=${target.id}&quantity=1`,

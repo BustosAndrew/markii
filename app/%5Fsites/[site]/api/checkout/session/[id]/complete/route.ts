@@ -12,6 +12,7 @@ import { retrievePaymentIntent } from "@/lib/payments/stripe-charges";
 import { checkoutSessions, db, orders } from "@/lib/db";
 import { defaultWallet } from "@/lib/integrations";
 import { verifyOnChain } from "@/lib/x402";
+import { x402Available } from "@/lib/x402-hold";
 
 /**
  * `POST /api/checkout/session/:id/complete` (§18.4) — confirm payment.
@@ -109,6 +110,9 @@ export const POST = handler(async (req, { params }) => {
       delivery: await deliveryForOrder(db, done.orderId, tenantBaseUrl(slug)),
     });
   }
+
+  // One opened before the hold: nothing can be paid on it now.
+  if (!x402Available()) throw shopperConflict("railNotAccepted", { rail: "x402" });
 
   /**
    * Replay protection, before any verification work: a transaction hash settles

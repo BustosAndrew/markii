@@ -14,6 +14,7 @@ import { translateCartLines } from "@/lib/i18n/cart";
 import { shopperErrorText, type ShopperErrorId } from "@/lib/i18n/errors";
 import type { DiscountRejection } from "./discounts";
 import type { MoneyComponent } from "./pricing";
+import { withoutHeldRails } from "../x402-hold";
 
 /**
  * Cart service (§18.4).
@@ -40,7 +41,7 @@ function newCartToken(): string {
 export async function loadStore(slug: string): Promise<Site> {
   const [site] = await db.select().from(sites).where(eq(sites.slug, slug)).limit(1);
   if (!site) throw shopperNotFound("storeNotFound");
-  return site;
+  return { ...site, paymentProviders: withoutHeldRails(site.paymentProviders) };
 }
 
 /**

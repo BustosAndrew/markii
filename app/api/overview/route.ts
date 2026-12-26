@@ -4,7 +4,8 @@ import { daysAgo } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { ownSites } from "@/lib/tenancy";
 import { db, sites } from "@/lib/db";
-import { balanceStats, trafficStats } from "@/lib/queries";
+import { salesOf } from "@/lib/commerce/sales";
+import { salesStats, trafficStats } from "@/lib/queries";
 
 export const GET = orgHandler(async (_req, { orgId }) => {
   const siteRows = await db
@@ -21,21 +22,13 @@ export const GET = orgHandler(async (_req, { orgId }) => {
 
   const traffic = await trafficStats({ orgId });
   const recent = await trafficStats({ orgId, from: daysAgo(14) });
-  const balances = await balanceStats({ orgId });
+  const { bySite: sold, ...sales } = await salesStats({ orgId });
 
   const allSites = await db
     .select({ id: sites.id, name: sites.name, slug: sites.slug })
     .from(sites)
     .where(ownSites(orgId));
-  const bySite = allSites.map((s) => {
-    const b = balances.bySite.get(s.id);
-    return {
-      siteId: s.id,
-      siteName: s.name,
-      siteSlug: s.slug,
-      balanceCents: (b?.x402Cents ?? 0) + (b?.fiatCents ?? 0),
-    };
-  });
+  const bySite = allSites.map((s) => ({ siteId: s.id, siteName: s.name, siteSlug: s.slug, ...salesOf(sold, s.id) }));
 
   return NextResponse.json({
     sites: siteCounts,
@@ -45,12 +38,6 @@ export const GET = orgHandler(async (_req, { orgId }) => {
       byDay: recent.byDay,
       topAgents: traffic.byAgent.slice(0, 5),
     },
-    finances: {
-      totalBalanceCents: balances.totalCents,
-      x402BalanceCents: balances.x402Cents,
-      fiatBalanceCents: balances.fiatCents,
-      orderCount: balances.orderCount,
-      bySite,
-    },
+    finances: { ...sales, bySite },
   });
 });

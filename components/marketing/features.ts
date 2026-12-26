@@ -95,7 +95,6 @@ export const features = [
       ["Structured data", "Product pages publish each variant’s price and availability. Stores can also publish llms.txt and agent.md."],
       ["API and MCP", "Connect your tools with a scoped token. Changes land in the audit log, and supported edits can be undone."],
       ["Custom code", "Add CSS, HTML or scripts, or export a Next.js storefront and host it yourself."],
-      ["x402 payments (test network)", "Let an agent pay in USDC for products priced in USD. No real money moves yet."],
     ],
   },
 ] as const;

@@ -19,6 +19,7 @@ import { fetchAccount } from "../../payments/connect";
 import { createManagedAccount, createManagedSession } from "../../payments/managed";
 import { matchedPublishableKey } from "../../stripe-mode";
 import { defineAction } from "../registry";
+import { X402_ON_HOLD_MESSAGE, x402Available } from "../../x402-hold";
 
 /**
  * Payment rails — **where a merchant's money is paid** (§8, §18.4).
@@ -57,8 +58,8 @@ export const connectRail = defineAction({
   id: "payments.connectRail",
   orgWide: true,
   description:
-    "Set or update where a store's payments are received. For x402 this is the wallet address " +
-    "revenue is paid to. Stripe is not configured here — the merchant connects their own account or sets up Markii Payments, and Markii " +
+    "Set or update where a store's payments are received. x402 is not available yet, so this refuses for " +
+    "now; it sets the wallet address x402 revenue is paid to. Stripe is not configured here — the merchant connects their own account or sets up Markii Payments, and Markii " +
     "never accepts a merchant's secret key.",
   input: z
     .object({
@@ -86,6 +87,8 @@ export const connectRail = defineAction({
           "Connect your own Stripe account, or set up Markii Payments, from the Payments settings.",
       );
     }
+
+    if (!x402Available()) throw conflict(X402_ON_HOLD_MESSAGE);
 
     const config = railConfigSchemas[input.rail].parse(input.config);
     const existing = await getIntegration(orgId, input.rail, ctx.db);

@@ -97,65 +97,72 @@ export function PaymentsPanel({
         </p>
       </section>
 
-      <RailCard
-        title="x402 / USDC"
-        description="Receiving wallet for agent checkout. Changing this redirects where USDC settles."
-        icon={Wallet}
-        rail={x402}
-      >
-        {x402.status === "connected" && x402.walletAddress ? (
-          <p className="mb-3 break-all font-mono text-xs text-muted">{x402.walletAddress}</p>
-        ) : null}
-        <p className="mb-3 text-sm text-muted">
-          {x402.canAcceptPayments
-            ? "This rail can accept payments."
-            : "Connect a wallet before storefronts can take x402 payments."}
-        </p>
-        {canEdit ? (
-          <>
-            <X402Form
-              busy={busy}
-              onSave={async (walletAddress) => {
-                setBusy(true);
-                setError(null);
-                try {
-                  const next = await connectRail("x402", { walletAddress });
-                  setRails((prev) =>
-                    prev.map((r) =>
-                      r.rail === "x402"
-                        ? {
-                            rail: "x402",
-                            status: next.status,
-                            canAcceptPayments:
-                              next.status === "connected" && Boolean(next.walletAddress),
-                            walletAddress: next.walletAddress ?? walletAddress,
-                            message: next.message,
-                          }
-                        : r,
-                    ),
-                  );
-                  await refresh();
-                } catch (err) {
-                  setError(publicErrorMessage(err, "Could not save wallet."));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            />
-            {x402.status === "connected" ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className="mt-3 text-error-text"
-                disabled={busy}
-                onClick={() => setDisconnectTarget("x402")}
-              >
-                Disconnect
-              </Button>
-            ) : null}
-          </>
-        ) : null}
-      </RailCard>
+      {/* On hold, it is only shown to someone with a wallet to remove. */}
+      {x402.onHold && x402.status !== "connected" ? null : (
+        <RailCard
+          title="x402 / USDC"
+          description="Receiving wallet for agent checkout. Changing this redirects where USDC settles."
+          icon={Wallet}
+          rail={x402}
+        >
+          {x402.status === "connected" && x402.walletAddress ? (
+            <p className="mb-3 break-all font-mono text-xs text-muted">{x402.walletAddress}</p>
+          ) : null}
+          <p className="mb-3 text-sm text-muted">
+            {x402.onHold
+              ? "x402 is not available yet, so no store offers it. Your wallet is kept for when it is."
+              : x402.canAcceptPayments
+                ? "This rail can accept payments."
+                : "Connect a wallet before storefronts can take x402 payments."}
+          </p>
+          {canEdit ? (
+            <>
+              {x402.onHold ? null : (
+                <X402Form
+                  busy={busy}
+                  onSave={async (walletAddress) => {
+                    setBusy(true);
+                    setError(null);
+                    try {
+                      const next = await connectRail("x402", { walletAddress });
+                      setRails((prev) =>
+                        prev.map((r) =>
+                          r.rail === "x402"
+                            ? {
+                                rail: "x402",
+                                status: next.status,
+                                canAcceptPayments:
+                                  next.status === "connected" && Boolean(next.walletAddress),
+                                walletAddress: next.walletAddress ?? walletAddress,
+                                message: next.message,
+                              }
+                            : r,
+                        ),
+                      );
+                      await refresh();
+                    } catch (err) {
+                      setError(publicErrorMessage(err, "Could not save wallet."));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+              )}
+              {x402.status === "connected" ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="mt-3 text-error-text"
+                  disabled={busy}
+                  onClick={() => setDisconnectTarget("x402")}
+                >
+                  Disconnect
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+        </RailCard>
+      )}
 
       <RailCard
         title="Stripe"
@@ -255,7 +262,7 @@ export function PaymentsPanel({
                   </Link>
                   <p className="mt-0.5 text-xs text-muted">
                     {[
-                      store.enabled.x402 ? "x402 on" : "x402 off",
+                      x402.onHold ? null : store.enabled.x402 ? "x402 on" : "x402 off",
                       store.enabled.stripe ? "Stripe on" : "Stripe off",
                       store.walletAddressOverride ? "custom wallet" : null,
                     ]
@@ -264,11 +271,13 @@ export function PaymentsPanel({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Badge
-                    variant={store.enabled.x402 && x402.canAcceptPayments ? "success" : "neutral"}
-                  >
-                    x402
-                  </Badge>
+                  {x402.onHold ? null : (
+                    <Badge
+                      variant={store.enabled.x402 && x402.canAcceptPayments ? "success" : "neutral"}
+                    >
+                      x402
+                    </Badge>
+                  )}
                   <Badge
                     variant={
                       store.enabled.stripe && stripe.canAcceptPayments ? "success" : "neutral"

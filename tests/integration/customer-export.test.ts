@@ -41,9 +41,13 @@ beforeAll(async () => {
     returning id`;
   await sql`insert into customers (site_id, email, created_at) values (${siteId}, 'bob@example.com', '2026-05-01T00:00:00Z')`;
   await sql`insert into customers (site_id, email) values (${stranger}, 'stranger@example.com')`;
-  for (const [amount, currency, status] of [[1050, "USD", "success"], [200, "USD", "success"], [1500, "JPY", "success"], [9999, "USD", "failed"]] as const) {
-    await sql`insert into orders (site_id, customer_id, amount_cents, currency, status)
-      values (${siteId}, ${ann.id}, ${amount}, ${currency}, ${status})`;
+  // The last is a test payment: an order she made, and no money.
+  for (const [amount, currency, status, provider, refunded] of [
+    [1050, "USD", "success", "stripe", 0], [500, "USD", "success", "stripe", 300], [1500, "JPY", "success", "stripe", 0],
+    [9999, "USD", "failed", "stripe", 0], [7777, "USD", "success", "x402", 0],
+  ] as const) {
+    await sql`insert into orders (site_id, customer_id, amount_cents, currency, status, provider, refunded_minor)
+      values (${siteId}, ${ann.id}, ${amount}, ${currency}, ${status}, ${provider}, ${refunded})`;
   }
 });
 afterAll(() => cleanup.run());
@@ -56,7 +60,7 @@ describe("the customer export", () => {
     expect(fileName).toMatch(/^markii-customers-\d{4}-\d\d-\d\d\.csv$/);
     expect(header).toBe("id,created_at,store,email,first_name,last_name,phone,accepts_marketing,marketing_consent_at,tags,orders,total_spent,currency");
     expect(bob).toMatch(/bob@example\.com,,,,false,,,0,,$/);
-    expect(ann).toMatch(/ann@example\.com,'=1\+1,,\+1 555 0100,true,,"vip, early",3,1500; 12\.50,JPY; USD$/);
+    expect(ann).toMatch(/ann@example\.com,'=1\+1,,\+1 555 0100,true,,"vip, early",4,1500; 12\.50,JPY; USD$/);
     expect(end).toBe("");
     expect(csv).not.toContain("private note");
     expect(csv).not.toContain("stranger@example.com");
@@ -75,7 +79,7 @@ describe("the customer export", () => {
 
   it("reports spend per currency on the list too", async () => {
     const { json } = await call(token, "/api/customers?q=ann");
-    expect(json.items[0]).toMatchObject({ ordersCount: 3, spent: [{ currency: "JPY", minor: 1500 }, { currency: "USD", minor: 1250 }] });
+    expect(json.items[0]).toMatchObject({ ordersCount: 4, spent: [{ currency: "JPY", minor: 1500 }, { currency: "USD", minor: 1250 }] });
   });
 
   it("gives a token a count and never the file, and a viewer neither", async () => {

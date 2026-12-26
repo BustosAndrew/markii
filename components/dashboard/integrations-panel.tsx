@@ -91,7 +91,7 @@ export function IntegrationsPanel({
   return (
     <div className="space-y-6">
       <p className="text-sm leading-6 text-muted">
-        Catalog and product feeds. Payment rails (Stripe, x402) are under{" "}
+        Catalog and product feeds. Card payments (Stripe) are under{" "}
         <Link href="/dashboard/payments" className="font-medium text-brand hover:text-brand-hover">
           Payments
         </Link>

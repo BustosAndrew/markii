@@ -28,7 +28,7 @@ Success means a merchant can build a store, sell to humans and agents, and under
 
 ## Positioning
 
-A commerce platform, not an AI product and not a crypto storefront builder. The AI-legibility layer is the differentiator, not the identity; x402/USDC is one optional payment rail beside card, Stripe, and PayPal. Calm, premium, technical, honest about cost.
+A commerce platform, not an AI product and not a crypto storefront builder. The AI-legibility layer is the differentiator, not the identity; x402/USDC is an optional payment rail that is on hold and not offered (D87). Calm, premium, technical, honest about cost.
 
 **Not** competing on: fulfillment logistics, POS/in-person retail, or a third-party app marketplace — see `docs/PLAN.md` §3.
 

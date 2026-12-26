@@ -68,7 +68,7 @@ beforeEach(() => {
     problem: null, records: [], pointsToMarkii: false, platform: null, expectedTarget: "x",
   });
   server.getFinancesOverview.mockResolvedValue({
-    totalBalanceCents: 0, x402BalanceCents: 0, fiatBalanceCents: 0, orderCount: 0, sites: [],
+    sales: [], orderCount: 0, testOrderCount: 0, sites: [],
   });
   server.getIntegrations.mockResolvedValue({
     google: { status: "connected", merchantId: "123", lastSyncAt: null },

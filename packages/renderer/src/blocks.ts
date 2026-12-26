@@ -691,7 +691,7 @@ const DEFINITIONS: BlockDefinition[] = [
     description:
       "The product's purchase controls: option and variant pickers, quantity and Add to cart, the " +
       "members-only notice for gated products, and the agent checkout instructions when the store " +
-      "takes x402.",
+      "takes x402, which is not available yet.",
     usageHints: [
       "Product template only. Every product template needs exactly one, or shoppers cannot buy.",
       "Show the price and stock beside it with text blocks bound to product.price and product.stockStatus.",
@@ -700,7 +700,7 @@ const DEFINITIONS: BlockDefinition[] = [
     defaults: { props: { showAgentCheckout: true } },
     children: "none",
     insertable: true,
-    editorPanel: [{ name: "showAgentCheckout", label: "Show agent checkout instructions (x402 stores)", kind: "boolean" }],
+    editorPanel: [{ name: "showAgentCheckout", label: "Show agent checkout instructions (x402, not available yet)", kind: "boolean" }],
     semantics: { element: "form (island)" },
     requiresScope: "product",
   }),

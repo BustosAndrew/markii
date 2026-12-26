@@ -32,6 +32,7 @@ export function SiteControls({
   canEdit,
   orderEmail,
   canChangeOrderEmail = false,
+  offerX402 = false,
   maxCartDays,
 }: {
   site: Site;
@@ -41,6 +42,8 @@ export function SiteControls({
   orderEmail: string | null;
   /** Owner or administrator with every store: the ones Billing shows the field to. */
   canChangeOrderEmail?: boolean;
+  /** False while x402 is on hold (D87), which is every real deployment. */
+  offerX402?: boolean;
   /** The longest the plan lets abandoned carts be kept. Null when it could not be read. */
   maxCartDays: number | null;
 }) {
@@ -179,19 +182,21 @@ export function SiteControls({
             />
           </div>
         ) : null}
-        <div className="border-t border-border">
-          <Toggle
-            label="x402 payments"
-            description="Offer USDC checkout when a wallet is connected in Payments. It runs on a test network for now, so no real money is paid."
-            checked={current.paymentProviders.x402}
-            disabled={busy}
-            onChange={(x402) =>
-              patch({
-                paymentProviders: { ...current.paymentProviders, x402 },
-              })
-            }
-          />
-        </div>
+        {offerX402 ? (
+          <div className="border-t border-border">
+            <Toggle
+              label="x402 payments"
+              description="Offer USDC checkout when a wallet is connected in Payments. It runs on a test network for now, so no real money is paid."
+              checked={current.paymentProviders.x402}
+              disabled={busy}
+              onChange={(x402) =>
+                patch({
+                  paymentProviders: { ...current.paymentProviders, x402 },
+                })
+              }
+            />
+          </div>
+        ) : null}
         <div className="border-t border-border">
           <Toggle
             label="New order emails"

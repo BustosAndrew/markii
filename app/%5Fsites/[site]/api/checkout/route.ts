@@ -23,6 +23,7 @@ import {
   X402_CURRENCY_MESSAGE,
   x402SettlesCurrency,
 } from "@/lib/x402";
+import { X402_ON_HOLD_MESSAGE, x402Available } from "@/lib/x402-hold";
 import { checkoutSchema } from "@/lib/validation";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { addOnsFor } from "@/lib/storefront/add-ons";
@@ -61,6 +62,9 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
 
   if (storefrontHalted(data)) {
     return NextResponse.json({ error: "store is paused" }, { status: 403 });
+  }
+  if (!x402Available()) {
+    return NextResponse.json({ error: `${X402_ON_HOLD_MESSAGE} Buy by card through the store's cart: ${baseUrl}/cart` }, { status: 403 });
   }
   if (!site.purchasesEnabled || !site.paymentProviders.x402) {
     return NextResponse.json({ error: "purchases are disabled on this store" }, { status: 403 });

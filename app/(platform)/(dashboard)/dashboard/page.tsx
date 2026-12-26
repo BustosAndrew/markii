@@ -15,7 +15,7 @@ import { siteStatus, storefrontsOffline } from "@/components/dashboard/site-stat
 import { ButtonLink } from "@/components/ui/button";
 import { BarChart, DaySparkBars, Sparkline } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
-import { MoneyText } from "@/components/ui/money-text";
+import { SalesText, testOrdersNote } from "@/components/ui/sales-text";
 import { PageHeader } from "@/components/ui/page-header";
 import { PAGE_VIEW_MONTHS } from "@/lib/retention";
 import { OverviewError } from "./overview-error";
@@ -69,10 +69,10 @@ export default async function DashboardOverviewPage() {
     }
   }
 
-  const sitesWithBalance =
-    data?.finances.bySite.filter((s) => s.balanceCents > 0) ?? [];
-  const topBalanceSites = [...sitesWithBalance]
-    .sort((a, b) => b.balanceCents - a.balanceCents)
+  // By orders, because amounts in different currencies cannot be ranked.
+  const topSites = (data?.finances.bySite ?? [])
+    .filter((s) => s.orderCount > 0)
+    .sort((a, b) => b.orderCount - a.orderCount)
     .slice(0, 5);
 
   return (
@@ -81,8 +81,8 @@ export default async function DashboardOverviewPage() {
         title="Overview"
         description={
           reachesAllStores(me.data?.storeIds)
-            ? "Sites, agent traffic, and balances across your Markii stores."
-            : "Sites, agent traffic, and balances for the stores you can access."
+            ? "Sites, agent traffic, and sales across your Markii stores."
+            : "Sites, agent traffic, and sales for the stores you can access."
         }
         actions={
           canCreate && data && data.sites.total !== 0 ? (
@@ -126,11 +126,14 @@ export default async function DashboardOverviewPage() {
               trend={<Sparkline data={data.traffic.byDay} />}
             />
             <StatTile
-              label="Total balance"
-              value={<MoneyText cents={data.finances.totalBalanceCents} />}
-              detail={`${data.finances.orderCount} settled ${
-                data.finances.orderCount === 1 ? "order" : "orders"
-              }`}
+              label="Total sales, after refunds"
+              value={<SalesText sales={data.finances.sales} />}
+              detail={[
+                `${data.finances.orderCount.toLocaleString("en-US")} paid ${data.finances.orderCount === 1 ? "order" : "orders"}`,
+                testOrdersNote(data.finances.testOrderCount),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
               href="/dashboard/orders/settlements"
             />
             {canCreate ? <CreateSiteCard /> : null}
@@ -175,7 +178,7 @@ export default async function DashboardOverviewPage() {
           <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
             <div className="mb-4 flex items-baseline justify-between gap-3">
               <h2 className="text-sm font-medium text-foreground">
-                Balance by site
+                Sales by site
               </h2>
               <Link
                 href="/dashboard/orders/settlements"
@@ -184,14 +187,13 @@ export default async function DashboardOverviewPage() {
                 All settlements →
               </Link>
             </div>
-            {topBalanceSites.length === 0 ? (
+            {topSites.length === 0 ? (
               <p className="text-sm text-muted">
-                No settled orders yet. Balances appear here once an agent
-                completes an x402 checkout.
+                No paid orders yet.
               </p>
             ) : (
               <ul className="divide-y divide-border">
-                {topBalanceSites.map((site) => (
+                {topSites.map((site) => (
                   <li key={site.siteId}>
                     <Link
                       href={`/dashboard/orders/settlements/${site.siteSlug}`}
@@ -201,7 +203,7 @@ export default async function DashboardOverviewPage() {
                         {site.siteName}
                       </span>
                       <span className="shrink-0 text-sm tabular-nums text-foreground">
-                        <MoneyText cents={site.balanceCents} />
+                        <SalesText sales={site.sales} />
                       </span>
                     </Link>
                   </li>

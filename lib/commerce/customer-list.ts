@@ -1,6 +1,7 @@
-import { and, count, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
 import { customers, db, orders, type DbHandle } from "../db";
 import { siteScope } from "../tenancy";
+import { saleSums } from "./sales";
 
 /** What the customer list and its export share (§18.3), so the file holds what the screen shows. */
 
@@ -30,8 +31,8 @@ export function customerListFilters(orgId: string, f: CustomerFilters): SQL {
 export type CustomerOrders = { ordersCount: number; spent: { currency: string; minor: number }[] };
 
 /**
- * Each customer's completed orders, per currency: amounts in two currencies have no
- * sum. Pending and failed ones are not money. Before refunds.
+ * Each customer's completed orders, and what they spent, after refunds, in each
+ * currency. An x402 order counts as an order and not as money (`./sales`).
  */
 export async function ordersByCustomer(ids: number[], handle: DbHandle = db): Promise<Map<number, CustomerOrders>> {
   const out = new Map<number, CustomerOrders>();
@@ -41,7 +42,7 @@ export async function ordersByCustomer(ids: number[], handle: DbHandle = db): Pr
       customerId: orders.customerId,
       currency: orders.currency,
       c: count(),
-      total: sql<string>`coalesce(sum(${orders.amountCents}), 0)`,
+      ...saleSums,
     })
     .from(orders)
     .where(and(inArray(orders.customerId, ids), eq(orders.status, "success")))
@@ -50,7 +51,7 @@ export async function ordersByCustomer(ids: number[], handle: DbHandle = db): Pr
   for (const r of rows) {
     const cur = out.get(r.customerId!) ?? { ordersCount: 0, spent: [] };
     cur.ordersCount += Number(r.c);
-    cur.spent.push({ currency: r.currency, minor: Number(r.total) });
+    if (Number(r.saleCount) > 0) cur.spent.push({ currency: r.currency, minor: Number(r.grossMinor) - Number(r.refundedMinor) });
     out.set(r.customerId!, cur);
   }
   return out;

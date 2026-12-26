@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { pagination } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { customers, db, disputes, orderLines, orders, products } from "@/lib/db";
+import { isTestOrder, saleSums } from "@/lib/commerce/sales";
 import { disputeState, type DisputeState } from "@/lib/payments/dispute-state";
 import { orderListFilters, serializeOrders } from "@/lib/queries";
 import { siteScope } from "@/lib/tenancy";
@@ -47,16 +48,16 @@ export const GET = orgHandler(
      * requests, not receipts, and folding them into a revenue figure is exactly
      * the fabricated metric the house rules forbid — `orderCount` still reports
      * every matched row, so a status filter never looks like an empty result.
+     *
+     * x402 orders are counted in `testOrderCount` and in no currency's figures:
+     * it settles on a test network (D83).
      */
     const totalsRows = await db
       .select({
         currency: orders.currency,
-        orderCount: count(),
-        paidOrderCount: sql<string>`count(*) filter (where ${orders.status} = 'success')`,
-        grossMinor: sql<string>`coalesce(sum(${orders.amountCents})
-          filter (where ${orders.status} = 'success'), 0)`,
-        refundedMinor: sql<string>`coalesce(sum(${orders.refundedMinor})
-          filter (where ${orders.status} = 'success'), 0)`,
+        matched: count(),
+        testCount: sql<string>`count(*) filter (where ${isTestOrder})`,
+        ...saleSums,
       })
       .from(orders)
       .leftJoin(products, eq(orders.productId, products.id))
@@ -69,15 +70,17 @@ export const GET = orgHandler(
         const refundedMinor = Number(r.refundedMinor);
         return {
           currency: r.currency,
-          orderCount: Number(r.orderCount),
-          paidOrderCount: Number(r.paidOrderCount),
+          orderCount: Number(r.matched) - Number(r.testCount),
+          paidOrderCount: Number(r.saleCount),
           grossMinor,
           refundedMinor,
           netMinor: grossMinor - refundedMinor,
         };
       })
+      .filter((c) => c.orderCount > 0)
       .sort((a, b) => b.grossMinor - a.grossMinor || a.currency.localeCompare(b.currency));
-    const total = byCurrency.reduce((n, c) => n + c.orderCount, 0);
+    const total = totalsRows.reduce((n, r) => n + Number(r.matched), 0);
+    const testOrderCount = totalsRows.reduce((n, r) => n + Number(r.testCount), 0);
 
     const rows = await db
       .select({ order: orders })
@@ -167,7 +170,7 @@ export const GET = orgHandler(
       total,
       page,
       limit,
-      totals: { orderCount: total, byCurrency },
+      totals: { orderCount: total, testOrderCount, byCurrency },
     });
   },
   { permission: "commerce.read" },

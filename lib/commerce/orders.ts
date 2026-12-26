@@ -60,14 +60,17 @@ export type CompletionInput = {
  *
  * Test never counts (§17), and the no-fabrication rule makes this stricter than
  * it looks: a store that is not `live` is not making production sales, and a
- * payment accepted with verification disabled is not a payment. Either one makes
- * the record `test`, so demo traffic and the seed can never inflate a real
+ * payment accepted with verification disabled is not a payment, and neither is
+ * x402's test-network USDC. Any of them makes the record `test`, so demo traffic and the seed can never inflate a real
  * merchant's threshold meter.
  */
 export function environmentFor(opts: {
+  provider: "x402" | "stripe";
   siteStatus: string;
   paymentVerified: boolean;
 }): "test" | "production" {
+  // It settles on a test network, so nobody was paid (D86).
+  if (opts.provider === "x402") return "test";
   if (opts.siteStatus !== "live") return "test";
   if (!opts.paymentVerified) return "test";
   return "production";
@@ -482,7 +485,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
           ? settled.physical + settled.digital
           : settled[cls];
 
-    const environment = environmentFor({ siteStatus: site.status, paymentVerified: true });
+    const environment = environmentFor({ provider: current.provider, siteStatus: site.status, paymentVerified: true });
     for (const cls of metered) {
       await recordUsage(tx, {
         orgId: site.orgId,

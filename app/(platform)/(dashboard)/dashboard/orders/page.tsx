@@ -3,6 +3,7 @@ import { ExportCsv } from "@/components/dashboard/export-csv";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { OrdersSubnav } from "@/components/dashboard/orders-subnav";
 import { Badge } from "@/components/ui/badge";
+import { testOrdersNote } from "@/components/ui/sales-text";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListFilters } from "@/components/ui/list-filters";
 import { PageHeader } from "@/components/ui/page-header";
@@ -73,35 +74,41 @@ const STATUS_FILTER = [
  * produces a number that is not money in either (D31).
  */
 function Totals({ totals }: { totals: OrderTotals }) {
-  if (totals.byCurrency.length === 0) return null;
+  const testOrders = testOrdersNote(totals.testOrderCount);
+  if (totals.byCurrency.length === 0) {
+    return testOrders ? <p className="mb-6 text-xs text-muted">Sales totals: {testOrders}</p> : null;
+  }
   return (
-    <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {totals.byCurrency.map((c) => (
-        <div
-          key={c.currency}
-          className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-sm)]"
-        >
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wide text-muted">
-              {c.currency}
-            </span>
-            <span className="text-xs text-muted">
-              {c.paidOrderCount} of {c.orderCount} paid
-            </span>
+    <div className="mb-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {totals.byCurrency.map((c) => (
+          <div
+            key={c.currency}
+            className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-sm)]"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs font-medium uppercase tracking-wide text-muted">
+                {c.currency}
+              </span>
+              <span className="text-xs text-muted">
+                {c.paidOrderCount} of {c.orderCount} paid
+              </span>
+            </div>
+            <div className="mt-2 text-xl font-semibold tabular-nums text-foreground">
+              {formatMinor(c.netMinor, c.currency)}
+            </div>
+            <div className="mt-1 text-xs text-muted">
+              {/*
+                Gross counts completed orders only — a pending or failed payment is
+                a request, not a receipt, and folding it in would inflate revenue.
+              */}
+              {formatMinor(c.grossMinor, c.currency)} gross ·{" "}
+              {formatMinor(c.refundedMinor, c.currency)} refunded
+            </div>
           </div>
-          <div className="mt-2 text-xl font-semibold tabular-nums text-foreground">
-            {formatMinor(c.netMinor, c.currency)}
-          </div>
-          <div className="mt-1 text-xs text-muted">
-            {/*
-              Gross counts completed orders only — a pending or failed payment is
-              a request, not a receipt, and folding it in would inflate revenue.
-            */}
-            {formatMinor(c.grossMinor, c.currency)} gross ·{" "}
-            {formatMinor(c.refundedMinor, c.currency)} refunded
-          </div>
-        </div>
-      ))}
+        ))}
+      </div>
+      {testOrders && <p className="mt-2 text-xs text-muted">{testOrders}</p>}
     </div>
   );
 }

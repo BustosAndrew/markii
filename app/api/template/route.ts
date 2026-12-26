@@ -11,7 +11,7 @@ export const GET = orgHandler(async () => {
       name: "Aurora Supply Co.",
       slug: "aurora-supply",
       description:
-        "Everyday carry and desk gear, built to last. Agent-friendly checkout via x402.",
+        "Everyday carry and desk gear, built to last.",
       indexed: true,
     },
     categories: [

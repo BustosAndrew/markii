@@ -267,12 +267,12 @@ time: older page views are deleted (D77, §25).
     "topAgents": [{ "agentName": "Claude", "count": 210 }, ...]
   },
   "finances": {
-    "totalBalanceCents": 152300,
-    "x402BalanceCents": 140000,
-    "fiatBalanceCents": 12300,
+    "sales": [SalesTotal, ...],      // §7
     "orderCount": 87,
+    "testOrderCount": 4,
     "bySite": [
-      { "siteId": 1, "siteName": "Demo Store", "siteSlug": "demo-store", "balanceCents": 90000 }
+      { "siteId": 1, "siteName": "Demo Store", "siteSlug": "demo-store",
+        "sales": [SalesTotal, ...], "orderCount": 40, "testOrderCount": 4 }
     ]
   }
 }
@@ -496,8 +496,9 @@ Cards for the website slug page. `traffic.total` and `byDay` cover the last 13 m
 ```json
 {
   "traffic": { "total": 400, "last7d": 120, "byDay": [ ... ] },
-  "purchases": { "count": 12, "last7d": 5 },
-  "balance": { "totalCents": 90000, "x402Cents": 90000, "fiatCents": 0 }
+  "purchases": { "count": 12, "last7d": 5 },   // completed orders, without x402's
+  "sales": [SalesTotal, ...],                  // §7
+  "testOrderCount": 4
 }
 ```
 
@@ -935,19 +936,33 @@ Query: `q` (product name filter), `from`, `to`, `page`, `limit` (paginates `prod
 
 ## 7. Finances
 
+**What a merchant has sold is one shape everywhere** (D83, 2026-12-25, `lib/commerce/sales.ts`), on Overview (§1), a store's
+summary (§2) and both endpoints below:
+
+```json
+{ "sales": [ { "currency": "USD", "orderCount": 11, "grossMinor": 23500, "refundedMinor": 4000, "netMinor": 19500 } ],
+  "orderCount": 11, "testOrderCount": 41 }
+```
+
+- **One amount per currency.** Never add them: two currencies have no sum.
+- **`netMinor` is after refunds**, and is the figure to show.
+- **`testOrderCount` is completed x402 orders, and their amounts are nowhere.** x402 settles on a test network, so nobody
+  received that money. Say how many were left out (`testOrdersNote`).
+- **Not in these figures**: membership renewals, which make no order, and lost disputes, which are not taken off. Refunds made
+  in Stripe are taken off once the merchant records them (§18.7).
+
+This replaced `totalBalanceCents`, `x402BalanceCents`, `fiatBalanceCents` and `balance`, which added every currency together and
+counted test money and refunded money as earned.
+
 ### `GET /api/finances/overview`
 Query: `q` (site name), `from`, `to`.
 
 ```json
 {
-  "totalBalanceCents": 152300,
-  "x402BalanceCents": 140000,
-  "fiatBalanceCents": 12300,
-  "orderCount": 87,
+  "sales": [SalesTotal, ...], "orderCount": 87, "testOrderCount": 4,
   "sites": [
     { "siteId": 1, "siteName": "Demo Store", "siteSlug": "demo-store",
-      "balanceCents": 90000, "x402Cents": 90000, "fiatCents": 0,
-      "orderCount": 40, "pendingCount": 2 }
+      "sales": [SalesTotal, ...], "orderCount": 40, "testOrderCount": 4, "pendingCount": 2 }
   ]
 }
 ```
@@ -959,7 +974,7 @@ Query: `status` (`pending|success|cancel|failed`), `q` (product name / tx hash),
 ```json
 {
   "site": { "id": 1, "name": "Demo Store", "slug": "demo-store" },
-  "balance": { "totalCents": 90000, "x402Cents": 90000, "fiatCents": 0 },
+  "sales": [SalesTotal, ...], "orderCount": 40, "testOrderCount": 4,   // follow from and to, not status or q
   "transactions": { "items": [ Order, ... ], "total": 40, "page": 1, "limit": 20 }
 }
 ```
@@ -998,6 +1013,11 @@ Columns: `id,date,product,quantity,amount,currency,provider,status,tx_hash,agent
 > existing callers are unaffected — but the authority applied now differs by what the provider can
 > cost. Step-up matters only while it stays rare: a prompt that fires on routine catalog work is one
 > people learn to click through, and that habit carries to the prompt guarding a payout address.
+>
+> **x402 is on hold** (D87, 2026-12-25). Its rail carries `onHold: true` and `canAcceptPayments: false`; `payments.connectRail` and switching
+> `paymentProviders.x402` on answer `409`; `POST /_sites/{slug}/api/checkout` answers `403`, and a checkout session on that rail `409`.
+> `agent.md`, the cart and the read API leave it out. Disconnecting a wallet still works. What is written about x402 elsewhere in this
+> file describes how it works when it is on, which is only in tests.
 >
 > **`GET /api/payments` reports no balance or payout figures, deliberately.** Markii never holds
 > merchant funds (D4): they sit in the merchant's Stripe account, their own or the one Markii opened
@@ -1558,13 +1578,14 @@ filter it cannot honour — an ignored filter returns the whole list, which read
 `null`), `itemised`, `lineCount`, `unitCount`, and `refundableMinor`, plus:
 
 ```json
-{ "totals": { "orderCount": 87, "byCurrency": [
-  { "currency": "USDC", "orderCount": 61, "paidOrderCount": 58,
+{ "totals": { "orderCount": 65, "testOrderCount": 4, "byCurrency": [
+  { "currency": "USD", "orderCount": 61, "paidOrderCount": 58,
     "grossMinor": 152300, "refundedMinor": 4200, "netMinor": 148100 } ] } }
 ```
 
-**Totals are grouped by currency and never summed across it** — a store selling in USDC and USD
-has two totals, and one merged number is not money in either (D31). `grossMinor` counts
+**Totals are grouped by currency and never summed across it** — a store selling in EUR and USD
+has two totals, and one merged number is not money in either (D31). x402 orders are in no currency's figures and are
+counted in `testOrderCount` (D83, §7). `grossMinor` counts
 `status: "success"` only: pending and failed orders are requests, not receipts. `orderCount`
 still covers every matched row, so a status filter never looks like an empty result.
 
@@ -2356,10 +2377,10 @@ money, on the platform account):
 | `account.application.deauthorized` | Turns the card rail off the moment a merchant revokes access from their own dashboard |
 | `payment_intent.succeeded` | **The authoritative completion signal** — completes the checkout idempotently, whether or not the shopper's browser ever came back. Re-checks the amount against the frozen quote |
 | `payment_intent.payment_failed` · `payment_intent.canceled` | Releases the stock reservation. The expiry sweep is a backstop, not the mechanism |
-| `charge.refunded` | Detects a charge refunded **outside** Markii (from the merchant's own dashboard) and flags the gap on the order timeline. Deliberately writes no refund row — see §18.7. A **membership payment** has no order to flag, so its share comes straight off net sales (2026-12-22) |
+| `charge.refunded` | Detects a charge refunded **outside** Markii (from the merchant's own dashboard) and flags the gap on the order timeline and by email (D84). Deliberately writes no refund row — see §18.7. A **membership payment** has no order to flag, so its share comes straight off net sales (2026-12-22) |
 | `charge.dispute.created` · `charge.dispute.updated` | **2026-12-25, D76.** Copies the dispute to `disputes`, notes it on the order's timeline, and emails the merchant when a reply is due (§20) |
 | `charge.dispute.closed` | Records how it ended, as above. **2026-12-22:** moves money only on a dispute that was **lost**: returns Markii's sales fee, takes the sale off net sales (`chargeback_lost`), and adds an internal `note` to the order timeline with `data: { disputeId, lostMinor, netSalesReversedMinor }`. Won, withdrawn and inquiry-only disputes change nothing, and neither does one still open. Stock, downloads and memberships are left for the merchant. **The live Connect endpoint must be subscribed to it** — `pnpm stripe:webhooks` reports it if not |
-| `charge.refund.updated` | A previously `pending` refund that failed. Flags it on the timeline; never silently reverses the refund record |
+| `charge.refund.updated` | A previously `pending` refund that failed. Flags it on the timeline and by email (D84); never silently reverses the refund record |
 | `customer.subscription.created` · `.updated` | **The authoritative signal for what a merchant is entitled to.** Mirrors Stripe onto the org through `mirrorSubscription` |
 | `customer.subscription.deleted` | Drops the org to the floor plan and clears the subscription id. **The only place a merchant loses access** — never when they click cancel |
 
@@ -2658,7 +2679,8 @@ are merchandising.** Do not merge them; do document the distinction in the UI.
 `Customer { id, storeId, email, firstName, lastName, phone, addresses[], defaultAddressId,
 acceptsMarketing, marketingConsentAt, tags[], note, ordersCount, spent[], totalSpentMinor, createdAt }`
 
-`spent` is `{ currency, minor }[]`: completed orders before refunds, one amount per currency. **Show it, not
+`spent` is `{ currency, minor }[]`: what they paid, after refunds and without x402's test orders (D83), one amount per currency.
+`ordersCount` still counts every completed order. **Show it, not
 `totalSpentMinor`**, which adds currencies together and is right only when there is one.
 
 The list filters by `siteId`, `q` (email or name), `acceptsMarketing`, and `from`/`to` on `createdAt`.
@@ -3152,11 +3174,12 @@ some settle asynchronously, and refusing those would leave money moving at Strip
 recorded here. The status is on the timeline entry and in `processorStatus`. If it later fails,
 `charge.refund.updated` (§17) writes that onto the order timeline — it does **not** silently reverse
 the refund record, because un-refunding means re-taking stock and reinstating revoked downloads,
-which is a judgement about a real customer.
+which is a judgement about a real customer. **The merchant is emailed** (D84): the customer does not have the money.
 
 **Refunds issued outside Markii are flagged, not invented.** Under Connect Standard a merchant may
 refund from their own Stripe dashboard at any time. `charge.refunded` (§17) detects that the charge
-is more refunded than Markii knows and writes an order-timeline note naming the gap. It does not
+is more refunded than Markii knows, writes an order-timeline note naming the gap, and emails the merchant (D84,
+`lib/payments/refund-alerts.ts`), once per amount. They record it as a **manual** refund, which sends no money. It does not
 create a refund row: a Stripe charge does not say which lines came back, whether to restock them, or
 how much of the money was tax and shipping, and guessing there meters revenue that never existed
 (D36).
@@ -4304,6 +4327,16 @@ is stateless, holds no connection to push down, and would never send the notific
 promises.
 
 ---
+
+### `GET /api/cron/receipts` — ✅ LIVE (D85, §24)
+
+Hourly at `10 * * * *`. Sends again the order confirmations and download links that never left (`lib/email/receipt-retries.ts`):
+the provider refused, the store was over its daily limit, or checkout stopped before sending. Tried about 1, 2, 4, 8, 16, 32
+and 64 hours after the order, then dropped. Mail that was accepted, bounced or suppressed is never tried again, and neither is
+an order that was cancelled or refunded in full, or a suspended or closed account's.
+
+After four hours the merchant is emailed, one email per store listing its orders, and each order is told about once.
+Only a success is added to the order's timeline. Mints no actor. Answers `{ due, sent, failed, told, problems[] }`.
 
 ### `GET /api/cron/low-stock` — ✅ LIVE (D81, §24, migration 0074)
 

@@ -145,6 +145,8 @@ describe("billing", () => {
     const before = await merchant.get("/api/billing/usage");
     const v = await makeVariant("refundmeter", 10, 40_00);
     const orderId = await buy(v.id, 1);
+    // Bought by x402, which is test money and not metered (D86). Counted here as a card sale is.
+    await sql`update usage_records set environment = 'production' where order_id = ${orderId}`;
 
     const afterSale = await merchant.get("/api/billing/usage");
     expect(afterSale.json.trailing12NetSalesMinor).toBe(

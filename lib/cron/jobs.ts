@@ -12,6 +12,7 @@ export const JOBS = {
   "job-report": { title: "This report", everyHours: 24 },
   "low-stock": { title: "Low stock emails", everyHours: 1 },
   payments: { title: "Looking for payments with no order", everyHours: 1 },
+  receipts: { title: "Sending order emails that failed", everyHours: 1 },
   "storage-cleanup": { title: "Deleting unused files", everyHours: 24 },
   "t12-rollup": { title: "Nightly sales totals", everyHours: 24 },
   "trial-reminders": { title: "Trial and overdue bill emails", everyHours: 24 },

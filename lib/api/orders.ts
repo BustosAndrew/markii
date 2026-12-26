@@ -35,6 +35,8 @@ export type OrderListItem = Order & {
  */
 export type OrderTotals = {
   orderCount: number;
+  /** Matched x402 orders. A test network, so they are in no currency's figures (D83). */
+  testOrderCount: number;
   byCurrency: {
     currency: string;
     orderCount: number;

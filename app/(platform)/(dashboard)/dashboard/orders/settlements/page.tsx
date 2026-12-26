@@ -7,7 +7,7 @@ import { OrdersSubnav } from "@/components/dashboard/orders-subnav";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { DateRangeFilters } from "@/components/ui/date-range-filters";
 import { EmptyState } from "@/components/ui/empty-state";
-import { MoneyText } from "@/components/ui/money-text";
+import { RefundedText, SalesText, testOrdersNote } from "@/components/ui/sales-text";
 import { PageHeader } from "@/components/ui/page-header";
 import { ButtonLink } from "@/components/ui/button";
 
@@ -30,7 +30,7 @@ export default async function SettlementsPage({
     <div>
       <PageHeader
         title="Settlements"
-        description="Sales volume across sites and payment rails. Card balances and payouts are in your Stripe account."
+        description="What each site has sold. Card balances and payouts are in your Stripe account."
       />
       <OrdersSubnav />
 
@@ -42,15 +42,16 @@ export default async function SettlementsPage({
 
       {!error && data ? (
         <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Total sales" value={<MoneyText cents={data.totalBalanceCents} />} />
-            <Stat
-              label="x402"
-              value={<MoneyText cents={data.x402BalanceCents} currency="USDC" />}
-            />
-            <Stat label="Card / fiat" value={<MoneyText cents={data.fiatBalanceCents} />} />
-            <Stat label="Orders" value={String(data.orderCount)} />
+          <div className="mb-6 grid gap-4 sm:grid-cols-3">
+            <Stat label="Sales, after refunds" value={<SalesText sales={data.sales} />} />
+            <Stat label="Refunded" value={<RefundedText sales={data.sales} />} />
+            <Stat label="Paid orders" value={String(data.orderCount)} />
           </div>
+          {data.testOrderCount > 0 ? (
+            <p className="-mt-2 mb-6 text-sm text-muted">
+              {testOrdersNote(data.testOrderCount)}. x402 runs on a test network, so no real money was received.
+            </p>
+          ) : null}
 
           {data.sites.length === 0 ? (
             <EmptyState
@@ -68,10 +69,9 @@ export default async function SettlementsPage({
                 <thead className="bg-surface-elevated text-muted">
                   <tr>
                     <th className="px-4 py-3 font-medium">Site</th>
-                    <th className="px-4 py-3 font-medium">Sales</th>
-                    <th className="px-4 py-3 font-medium">x402</th>
-                    <th className="px-4 py-3 font-medium">Card / fiat</th>
-                    <th className="px-4 py-3 font-medium">Orders</th>
+                    <th className="px-4 py-3 font-medium">Sales, after refunds</th>
+                    <th className="px-4 py-3 font-medium">Refunded</th>
+                    <th className="px-4 py-3 font-medium">Paid orders</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -94,13 +94,10 @@ export default async function SettlementsPage({
                         ) : null}
                       </td>
                       <td className="px-4 py-3 tabular-nums">
-                        <MoneyText cents={site.balanceCents} />
+                        <SalesText sales={site.sales} />
                       </td>
                       <td className="px-4 py-3 tabular-nums text-muted">
-                        <MoneyText cents={site.x402Cents} currency="USDC" />
-                      </td>
-                      <td className="px-4 py-3 tabular-nums text-muted">
-                        <MoneyText cents={site.fiatCents} />
+                        <RefundedText sales={site.sales} />
                       </td>
                       <td className="px-4 py-3 tabular-nums">{site.orderCount}</td>
                     </tr>

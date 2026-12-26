@@ -231,8 +231,9 @@ excludes: taxes, shipping charges, gift-card purchases (counted on redemption),
 
 - **Currency:** normalize to the org's billing currency at the settlement-date rate; store both the
   original amount and the converted amount with the rate used.
-- **All rails count** — the merchant's own Stripe account, Markii Payments, PayPal, x402/USDC. The threshold is about merchant size, not
-  which rail they chose. Charging differently by rail would contradict rail neutrality.
+- **All rails that move real money count** — the merchant's own Stripe account, Markii Payments, and PayPal when it exists. The threshold is
+  about merchant size, not which rail they chose. **x402/USDC does not count** (D86): it settled on a test network, so its sales are
+  recorded as `test`. It counts like the rest once it moves real money. Charging differently by rail would contradict rail neutrality.
 - **Test/sandbox orders never count.** Enforced at write time, not filtered at read time.
 
 ### 4.2 Basis — trailing 12 months (recommended)

@@ -26,6 +26,7 @@ import { liveStockByProduct } from "../commerce/live-stock";
 import { issueId, productFindings, storeFindings, type ProductFacts, type RuleFinding, type StoreFacts } from "./rules";
 import { buildReport, compareIssues } from "./score";
 import type { AgentReadinessReport, ReadinessIssue } from "./types";
+import { withoutHeldRails } from "../x402-hold";
 
 /**
  * Readiness computation (§9) — reads the real catalog, applies the rules,
@@ -217,7 +218,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
       indexed: s.indexed,
       agentDiscovery: s.agentDiscovery,
       purchasesEnabled: s.purchasesEnabled,
-      paymentProviders: s.paymentProviders,
+      paymentProviders: withoutHeldRails(s.paymentProviders),
       walletAddress: s.walletAddress,
       orgWalletAddress: orgWallet,
       customDomain: s.customDomain,

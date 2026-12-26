@@ -8,8 +8,8 @@ separately against separate thresholds at different rates** (D39 — `docs/PRICI
 
 Everything Shopify does **except fulfillment logistics**, plus a drag-and-drop site builder with
 custom code, and a chat-driven ops agent sold as an add-on. Multi-tenant storefronts (HTML +
-JSON-LD, `llms.txt`, `agent.md`) are one distribution channel; **x402/USDC is one optional payment
-rail** alongside card, Stripe, and PayPal — not the product identity.
+JSON-LD, `llms.txt`, `agent.md`) are one distribution channel; **x402/USDC is an optional payment
+rail, on hold (D87),** alongside card, Stripe, and PayPal — not the product identity.
 
 Started as a 4-hour hackathon (v1, shipped). Now a platform build — read `docs/PLAN.md` (v3) first.
 
@@ -428,6 +428,18 @@ variants. The open checkout is that product's hold, so insert the session before
 
 **Low stock is emailed to the merchant** (D81, 2026-12-25, `lib/email/low-stock.ts`, hourly; **migration 0074 must be applied before
 this code deploys**, and `pnpm build` fails without it). `sites.lowStockEmailAt`: 0 is "only when sold out", null is off. `stock_alerts` is what was told, never stock.
+
+**x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
+lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
+file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.
+
+**Every total of what a merchant sold comes from `lib/commerce/sales.ts`** (D83, 2026-12-25): per currency, after refunds, never x402, which
+settles on a test network. Show `Sales` with `SalesText` and `testOrdersNote`. Before x402 moves to a real network, store the network on
+each order, or old test orders become sales.
+
+**A refund made in Stripe, or one that did not reach the customer, is noted and emailed** (D84, `lib/payments/refund-alerts.ts`); it is never
+recorded for the merchant. **Order emails that never left are retried hourly for three days** (D85, `lib/email/receipt-retries.ts`): what
+checkout sends is named in `COMPLETION_TEMPLATES`, and a new one needs its own "is it owed?" rule there.
 
 **The customer list exports through `customers.export`** (D82), an owner/administrator action with step-up, never a `GET`. The list and
 the file share `customerListFilters`. Show a customer's `spent` (per currency), never `totalSpentMinor`. Build every CSV with `lib/csv.ts`, which makes formulas inert.
@@ -1161,7 +1173,7 @@ beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
   wrap every external fetch in try/catch.
 - **Payment rails are neutral.** x402/USDC, card, Stripe, and PayPal are peer options — label the
   rail explicitly wherever a payment appears. **Card is the default for a new
-  store (D58)**; x402 is opt-in while it settles on a test network. Offer a rail to a shopper or an
+  store (D58)**; x402 is on hold (D87). Offer a rail to a shopper or an
   agent only through `usableRails` (`lib/payments`): card is switched on before Stripe is connected.
 - **Never imply something happened when it didn't.** No fabricated metrics, no success toast for
   an unwired action, no test/sandbox data summed into production totals. Unbacked surfaces show

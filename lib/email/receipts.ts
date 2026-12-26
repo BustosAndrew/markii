@@ -10,6 +10,12 @@ import { sendMerchantMail } from "./index";
 import { orderConfirmation } from "./templates";
 import type { SendResult } from "./types";
 
+/** What a completed checkout sends. `lib/email/receipt-retries.ts` looks for these by name. */
+export const COMPLETION_TEMPLATES = ["order_confirmation", "digital_delivery"] as const;
+export type CompletionTemplate = (typeof COMPLETION_TEMPLATES)[number];
+
+type Mailer = typeof sendMerchantMail;
+
 /**
  * The mail a completed checkout sends on its own (§24): the order confirmation,
  * and — for digital goods — the delivery email with the download links.
@@ -27,33 +33,62 @@ import type { SendResult } from "./types";
  *
  * **Never throws.** The shopper has paid and the order exists; a mail problem
  * must not turn that into an error response. Each outcome lands on the order's
- * timeline, which is where a merchant checks whether a receipt went out.
+ * timeline, which is where a merchant checks whether a receipt went out. One that
+ * did not go is tried again by an hourly job (D85).
  *
  * An order with no email address — an agent's x402 purchase, usually — sends
  * nothing and records nothing: the agent received its order and links in the
  * checkout response, so there was never anyone to mail.
  */
 export async function sendCompletionMail(orderId: number): Promise<void> {
-  try {
-    const [row] = await db
-      .select({
-        order: orders,
-        slug: sites.slug,
-        name: sites.name,
-        orgId: sites.orgId,
-        defaultLanguage: sites.defaultLanguage,
-        customDomain: sites.customDomain,
-        domainStatus: sites.domainStatus,
-        languages: sites.languages,
-      })
-      .from(orders)
-      .innerJoin(sites, eq(sites.id, orders.siteId))
-      .where(eq(orders.id, orderId))
-      .limit(1);
-    if (!row?.order.email || !row.orgId) return;
-    const { order } = row;
-    const to = order.email!;
+  for (const template of COMPLETION_TEMPLATES) {
+    try {
+      await sendCompletionTemplate(orderId, template);
+    } catch (e) {
+      // One email's problem must not cost the shopper the other.
+      console.error("[email] completion mail failed", {
+        orderId,
+        template,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+}
 
+/**
+ * Sends one of them. Null when there is nothing to send: no address, or no digital goods.
+ *
+ * A retry puts only its success on the timeline. The first failure is there already,
+ * and a line for every attempt would bury the order's history.
+ */
+export async function sendCompletionTemplate(
+  orderId: number,
+  template: CompletionTemplate,
+  opts: { retry?: boolean; send?: Mailer } = {},
+): Promise<SendResult | null> {
+  const send = opts.send ?? sendMerchantMail;
+  const [row] = await db
+    .select({
+      order: orders,
+      slug: sites.slug,
+      name: sites.name,
+      orgId: sites.orgId,
+      defaultLanguage: sites.defaultLanguage,
+      customDomain: sites.customDomain,
+      domainStatus: sites.domainStatus,
+      languages: sites.languages,
+    })
+    .from(orders)
+    .innerJoin(sites, eq(sites.id, orders.siteId))
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  if (!row?.order.email || !row.orgId) return null;
+  const { order } = row;
+  const to = order.email!;
+
+  let subject = "digital delivery";
+  let result: SendResult | null;
+  if (template === "order_confirmation") {
     const lines = await localizedOrderLines(order, await orderLinesFor(order.id));
     const confirmation = orderConfirmation(
       orderMailContext({
@@ -64,35 +99,33 @@ export async function sendCompletionMail(orderId: number): Promise<void> {
         orderUrl: accountOrderUrl(order, row),
       }),
     );
-    const sent = await sendMerchantMail(row.orgId, {
+    subject = confirmation.subject;
+    result = await send(row.orgId, {
       to,
       subject: confirmation.subject,
       html: confirmation.html,
       text: confirmation.text,
-      template: "order_confirmation",
+      template,
       orderId: order.id,
     });
-    await recordOutcome(order.id, confirmation.subject, to, "order_confirmation", sent);
-
-    const delivery = await deliveryForOrder(db, order.id, tenantBaseUrl(row.slug));
-    const delivered = await sendDeliveryMail({
-      orgId: row.orgId,
-      orderId: order.id,
-      to,
-      storeName: row.name,
-      delivery,
-      totalMinor: order.amountCents,
-      currency: order.currency,
-      siteId: order.siteId,
-      lang: order.language ?? row.defaultLanguage,
-    });
-    if (delivered) await recordOutcome(order.id, "digital delivery", to, "digital_delivery", delivered);
-  } catch (e) {
-    console.error("[email] completion mail failed", {
-      orderId,
-      error: e instanceof Error ? e.message : String(e),
-    });
+  } else {
+    result = await sendDeliveryMail(
+      {
+        orgId: row.orgId,
+        orderId: order.id,
+        to,
+        storeName: row.name,
+        delivery: await deliveryForOrder(db, order.id, tenantBaseUrl(row.slug)),
+        totalMinor: order.amountCents,
+        currency: order.currency,
+        siteId: order.siteId,
+        lang: order.language ?? row.defaultLanguage,
+      },
+      send,
+    );
   }
+  if (result && (result.sent || !opts.retry)) await recordOutcome(order.id, subject, to, template, result);
+  return result;
 }
 
 /** The same timeline entries `orders.resendConfirmation` writes, attributed to Markii rather than a person. */

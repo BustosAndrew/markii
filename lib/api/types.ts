@@ -258,6 +258,23 @@ export type Order = {
   createdAt: string;
 };
 
+/** Completed orders in one currency (D83). `netMinor` is after refunds, and the figure to show. */
+export type SalesTotal = {
+  currency: string;
+  orderCount: number;
+  grossMinor: number;
+  refundedMinor: number;
+  netMinor: number;
+};
+
+/** **Never add `sales` together**: each is its own currency. Show them with `SalesText`. */
+export type Sales = {
+  sales: SalesTotal[];
+  orderCount: number;
+  /** Completed x402 orders. A test network, so they are in none of the figures above. */
+  testOrderCount: number;
+};
+
 export type OverviewResponse = {
   sites: {
     total: number;
@@ -271,17 +288,8 @@ export type OverviewResponse = {
     byDay: { date: string; count: number }[];
     topAgents: { agentName: string; count: number }[];
   };
-  finances: {
-    totalBalanceCents: number;
-    x402BalanceCents: number;
-    fiatBalanceCents: number;
-    orderCount: number;
-    bySite: {
-      siteId: number;
-      siteName: string;
-      siteSlug: string;
-      balanceCents: number;
-    }[];
+  finances: Sales & {
+    bySite: (Sales & { siteId: number; siteName: string; siteSlug: string })[];
   };
 };
 

@@ -96,7 +96,7 @@ export async function sendDeliveryMail(input: {
   siteId?: number | null;
   /** The language the order was placed in, or the store's own (D55). */
   lang?: string | null;
-}): Promise<SendResult | null> {
+}, send: typeof sendMerchantMail = sendMerchantMail): Promise<SendResult | null> {
   if (input.delivery.downloads.length === 0 && input.delivery.licenceKeys.length === 0) {
     return null;
   }
@@ -136,7 +136,7 @@ export async function sendDeliveryMail(input: {
       lang,
     });
 
-    return await sendMerchantMail(input.orgId, {
+    return await send(input.orgId, {
       to: input.to,
       subject: email.subject,
       html: email.html,

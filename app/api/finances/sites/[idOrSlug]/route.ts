@@ -1,11 +1,11 @@
 import { count, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { pagination } from "@/lib/api";
+import { dateRange, pagination } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { db, orders, products } from "@/lib/db";
 import {
-  balanceStats,
   resolveSite,
+  salesStats,
   serializeOrders,
   siteRef,
   transactionFilters,
@@ -32,15 +32,14 @@ export const GET = orgHandler(async (req, { params, orgId }) => {
     .limit(limit)
     .offset(offset);
 
-  const balances = await balanceStats({ orgId, siteId: site.id });
+  // The dates on screen, like the list below them.
+  const { sales, orderCount, testOrderCount } = await salesStats({ orgId, siteId: site.id, ...dateRange(sp) });
 
   return NextResponse.json({
     site: siteRef(site),
-    balance: {
-      totalCents: balances.totalCents,
-      x402Cents: balances.x402Cents,
-      fiatCents: balances.fiatCents,
-    },
+    sales,
+    orderCount,
+    testOrderCount,
     transactions: {
       items: await serializeOrders(rows.map((r) => r.order)),
       total: Number(totalRow?.c ?? 0),

@@ -3,14 +3,15 @@ import { defaultWallet, getIntegration, isManaged } from "../integrations";
 import { describeRequirements } from "./requirements";
 import { createPaymentIntent } from "./stripe-charges";
 import { X402_CURRENCY_MESSAGE, x402SettlesCurrency } from "../x402";
+import { X402_ON_HOLD_MESSAGE, x402Available } from "../x402-hold";
 
 /**
  * Payment rails (§18.4).
  *
  * **Rails are peers** (`CLAUDE.md`): x402/USDC, card, Stripe, and PayPal are
  * options, not a hierarchy, and each is labelled explicitly wherever a payment
- * appears. x402 is the one that works end-to-end today, which makes it the
- * default demo path and nothing more.
+ * appears. Card is the only one a store can offer today: x402 is on hold
+ * (`lib/x402-hold.ts`) and PayPal is not built.
  *
  * The point of this module is the seam. `startPayment` returns either
  * instructions a shopper can act on or an explicit *configuration required* —
@@ -182,6 +183,9 @@ async function startX402(
   siteWallet: string | null,
   charge?: { currency: string },
 ): Promise<PaymentStart> {
+  if (!x402Available()) {
+    return { ok: false, rail: "x402", code: "unavailable", message: X402_ON_HOLD_MESSAGE };
+  }
   if (charge && !x402SettlesCurrency(charge.currency)) {
     return {
       ok: false,

@@ -1,0 +1,185 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { sendMerchantMail, sendPlatformMail } from "@/lib/email";
+import { retryReceipts } from "@/lib/email/receipt-retries";
+import { Cleanup, createTestStore, sql } from "./helpers";
+import { BASE_URL } from "./setup";
+
+/**
+ * Order emails that never left, sent again (D85). Both kinds of mail are stand-ins,
+ * so nothing is sent, and the sweep is limited to this file's own organization.
+ */
+
+const cleanup = new Cleanup();
+const HOUR = 3_600_000;
+let siteId: number;
+let orgId: string;
+let productId: number;
+let works = true;
+let shopper: { orderId: number; template: string }[] = [];
+let merchant: { subject: string; text: string }[] = [];
+
+/** Writes to the delivery log as the real one does. */
+const send = (async (org: string, m: Parameters<typeof sendMerchantMail>[1]) => {
+  shopper.push({ orderId: m.orderId!, template: m.template });
+  await deliver(m.orderId!, m.template, works ? "sent" : "failed");
+  return works ? { sent: true, provider: "ses", id: "x" } : { sent: false, provider: "ses", reason: "SES is down" };
+}) as typeof sendMerchantMail;
+const tell = (async (m: Parameters<typeof sendPlatformMail>[0]) => {
+  merchant.push({ subject: m.subject, text: m.text! });
+  return { sent: true, provider: "resend", id: "y" };
+}) as typeof sendPlatformMail;
+
+const deliver = (orderId: number, template: string, status: string, hoursAgo = 0) =>
+  sql`insert into email_deliveries (org_id, template, to_email, subject, provider, status, reason, provider_message_id, order_id, created_at)
+    values (${orgId}, ${template}, 'buyer@example.com', 's', 'ses', ${status}, ${status === "sent" ? null : "SES is down"}, ${randomUUID()}, ${orderId},
+      ${new Date(Date.now() - hoursAgo * HOUR)})`;
+async function order(hoursAgo: number, over: { email?: string | null; status?: string; financial?: string } = {}) {
+  const [row] = await sql`insert into orders (site_id, status, amount_cents, currency, provider, financial_status, email, created_at)
+    values (${siteId}, ${over.status ?? "success"}, 1400, 'USD', 'stripe', ${over.financial ?? "paid"},
+      ${over.email === undefined ? "buyer@example.com" : over.email}, ${new Date(Date.now() - hoursAgo * HOUR)}) returning id`;
+  return row.id as number;
+}
+/** `later` moves the clock on, past the claim an earlier run took. */
+const run = (later = 0) => retryReceipts(new Date(Date.now() + later * HOUR), { onlyOrgId: orgId, send, tell });
+const notes = (id: number) => sql`select type, message from order_events where order_id = ${id} order by id`;
+
+beforeAll(async () => {
+  const store = await createTestStore(cleanup, "receipt-retries");
+  siteId = store.site.id;
+  orgId = store.orgId;
+  productId = store.products[0].id;
+}, 60_000);
+beforeEach(async () => {
+  [shopper, merchant, works] = [[], [], true];
+  await sql`delete from email_deliveries where org_id = ${orgId}`;
+  await sql`delete from orders where site_id = ${siteId}`;
+  await sql`delete from rate_limit_counters where key like 'receipt-%'`;
+  await sql`update organizations set suspended_at = null where id = ${orgId}`;
+});
+afterAll(async () => {
+  await sql`delete from email_deliveries where org_id = ${orgId}`;
+  await sql`delete from orders where site_id = ${siteId}`;
+  await cleanup.run();
+});
+
+describe("order emails that did not go out", () => {
+  it("sends one that failed and one that was never tried, once", async () => {
+    const [failed, never] = [await order(1), await order(2)];
+    await deliver(failed, "order_confirmation", "failed", 1);
+    expect(await run()).toMatchObject({ due: 2, sent: 2, failed: 0, told: 0, problems: [] });
+    expect(shopper.map((s) => s.orderId).sort()).toEqual([failed, never].sort());
+    expect((await notes(failed)).map((e) => e.type)).toEqual(["email_sent"]);
+    expect((await run(1)).due).toBe(0);
+  });
+
+  it("leaves alone what it must not send", async () => {
+    for (const status of ["sent", "bounced", "complained", "suppressed", "not_configured"]) {
+      await deliver(await order(1), "order_confirmation", status, 1);
+    }
+    const resentByHand = await order(2);
+    await deliver(resentByHand, "order_confirmation", "sent", 2);
+    await deliver(resentByHand, "order_confirmation", "failed", 1);
+    const imported = await order(2);
+    await sql`insert into order_events (order_id, type, message, data, actor_type)
+      values (${imported}, 'email_sent', 'Sent', ${sql.json({ template: "order_confirmation" })}, 'system')`;
+    await order(0.1); // Checkout may still be sending it.
+    await order(80); // Too old.
+    await order(1, { email: null });
+    await order(1, { status: "pending" });
+    await order(1, { financial: "refunded" });
+    expect(await run()).toMatchObject({ due: 0, sent: 0 });
+    expect(shopper).toEqual([]);
+  });
+
+  it("waits longer after each failure, and does not crowd the order's timeline", async () => {
+    works = false;
+    const id = await order(2);
+    await deliver(id, "order_confirmation", "failed", 1.5);
+    // Tried at half an hour old, so due from one hour.
+    expect(await run()).toMatchObject({ due: 1, failed: 1 });
+    // Tried at two hours old, so not due at three, and due at four.
+    expect((await run(1)).due).toBe(0);
+    expect((await run(2.1)).due).toBe(1);
+    expect((await notes(id)).filter((e) => e.type === "email_failed")).toHaveLength(0);
+  });
+
+  it("lets only one of two runs at once send it", async () => {
+    await order(1);
+    // The first is stopped in the middle of sending while the second runs from start to end.
+    let reached!: () => void;
+    let release!: () => void;
+    const sending = new Promise<void>((done) => (reached = done));
+    const held = new Promise<void>((done) => (release = done));
+    const slow = (async (...args: Parameters<typeof sendMerchantMail>) => {
+      reached();
+      await held;
+      return send(...args);
+    }) as typeof sendMerchantMail;
+    const first = retryReceipts(new Date(), { onlyOrgId: orgId, send: slow, tell });
+    await sending;
+    expect(await run()).toMatchObject({ due: 1, sent: 0 });
+    release();
+    expect((await first).sent).toBe(1);
+    expect(shopper).toHaveLength(1);
+  });
+
+  it("sends the download links alone when only they are missing, and never once withdrawn", async () => {
+    const id = await order(1);
+    await deliver(id, "order_confirmation", "sent", 1);
+    const key = `KEY-${randomUUID()}`;
+    await sql`insert into licence_keys (org_id, product_id, key, order_id, assigned_at)
+      values (${orgId}, ${productId}, ${key}, ${id}, ${new Date(Date.now() - HOUR)})`;
+    expect(await run()).toMatchObject({ sent: 1 });
+    expect(shopper).toEqual([{ orderId: id, template: "digital_delivery" }]);
+
+    const addedLater = await order(3);
+    await deliver(addedLater, "order_confirmation", "sent", 3);
+    await sql`update licence_keys set order_id = ${addedLater} where key = ${key}`;
+    expect((await run(1)).due).toBe(0);
+    await sql`delete from licence_keys where key = ${key}`;
+  });
+
+  it("stops when the provider is down, and tells the merchant once after four hours", async () => {
+    works = false;
+    const ids = [];
+    for (let i = 0; i < 7; i++) ids.push(await order(5));
+    const recent = await order(1);
+    const first = await run();
+    expect(first.failed).toBe(5);
+    expect(first.told).toBe(1);
+    expect(first.problems.join()).toMatch(/failed in a row.*7 order emails not sent after 4 hours/s);
+    expect(merchant).toHaveLength(1);
+    expect(merchant[0].subject).toMatch(/^7 customers have not had their order emails: Test Store/);
+    for (const id of ids) expect(merchant[0].text).toContain(`Order #${id}: receipt`);
+    expect(merchant[0].text).not.toContain(`Order #${recent}:`);
+    await run(1);
+    expect(merchant).toHaveLength(1);
+  });
+
+  it("waits while the store is over its daily limit, and says so", async () => {
+    const id = await order(5);
+    await deliver(id, "order_confirmation", "capped", 5);
+    for (let i = 0; i < 100; i++) await deliver(await order(100), "order_confirmation", "sent", 6);
+    expect(await run()).toMatchObject({ due: 1, sent: 0, failed: 0, told: 1 });
+    expect(merchant[0].text).toContain("reached the number of emails it can send in a day");
+    // The day's emails have aged out.
+    expect((await run(20)).sent).toBe(1);
+  });
+
+  it("sends nothing for a suspended account", async () => {
+    await order(5);
+    await sql`update organizations set suspended_at = now() where id = ${orgId}`;
+    expect(await run()).toMatchObject({ due: 0, told: 0 });
+  });
+});
+
+describe("GET /api/cron/receipts", () => {
+  it("needs the cron secret", async () => {
+    expect((await fetch(`${BASE_URL}/api/cron/receipts`)).status).toBe(401);
+    // The search keeps this run out of the job history.
+    const ok = await fetch(`${BASE_URL}/api/cron/receipts?test=1`, { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ failed: 0, problems: [] });
+  });
+});

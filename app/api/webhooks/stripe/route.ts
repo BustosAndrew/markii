@@ -4,10 +4,7 @@ import {
   checkoutSessions,
   db,
   integrations,
-  orderEvents,
-  orders,
   organizations,
-  refunds,
   sites,
   stripeWebhookEvents,
   themeLicenceSites,
@@ -33,6 +30,7 @@ import {
   type ReversedCharge,
 } from "@/lib/payments/reversed-sales";
 import { recordDispute, type StripeDispute } from "@/lib/payments/disputes";
+import { recordFailedRefund, recordOutsideRefund, type RefundedCharge, type RefundUpdate } from "@/lib/payments/refund-alerts";
 import { returnSalesFee } from "@/lib/payments/sales-fee-return";
 import { mirrorCancellation, mirrorSubscription } from "@/lib/billing/mirror";
 import {
@@ -461,13 +459,8 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
    * `paid`, the threshold meter would keep counting a sale that was reversed,
    * and the stock would never come back.
    *
-   * **It flags rather than fabricates.** A refund row needs to know which lines
-   * were returned, whether to restock them, and how much of the money was tax
-   * and shipping — none of which a Stripe charge carries, and all of which
-   * `computeRefund` refuses to guess (D36: guessing there meters revenue that
-   * never existed). So this writes the discrepancy onto the order timeline and
-   * leaves the merchant to record it properly, which is a minute of their work
-   * against a permanently wrong ledger.
+   * It is put on the order's timeline and emailed to the merchant, who records it
+   * (`lib/payments/refund-alerts.ts`, D84).
    */
   "charge.refunded": async (event) => {
     const theme = await themeRefund(event);
@@ -477,7 +470,7 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
      * Before the order below, because a membership payment has no order at all.
      */
     const settled = await settleReversedCharge(event, event.data.object as ReversedCharge);
-    const reconciled = await reconcileRefund(event);
+    const reconciled = await recordOutsideRefund(event.data.object as RefundedCharge, { livemode: event.livemode === true });
     return settled ? { changed: true, detail: `${reconciled.detail} ${settled}` } : reconciled;
   },
 
@@ -515,63 +508,9 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
       : { changed: recorded.changed, detail: `Dispute ${dispute.id} was lost; no Markii sale left to reverse for ${chargeId}.` };
   },
 
-  /**
-   * A refund changed state after it was created — in practice, one that was
-   * `pending` and has now `failed`.
-   *
-   * This is the other half of accepting `pending` when the refund was issued
-   * (`lib/payments/stripe-refunds.ts`). Refusing pending refunds would leave
-   * money moving at Stripe with nothing recorded here; accepting them means
-   * committing to hear about the small number that never land.
-   *
-   * **It does not reverse the refund row.** Un-refunding means re-taking stock
-   * from a shopper, re-metering the sale, and reinstating downloads that were
-   * revoked — a judgement about a real customer, which `orders.refund` already
-   * declines to automate (`undoable: false`). The timeline says what happened
-   * and the merchant decides.
-   */
-  "charge.refund.updated": async (event) => {
-    const refund = event.data.object as {
-      id?: string;
-      status?: string;
-      failure_reason?: string;
-      amount?: number;
-    };
-    if (!refund.id) return { changed: false, detail: "Event carried no refund id." };
-    if (refund.status === "succeeded" || refund.status === "pending") {
-      return { changed: false, detail: `Refund ${refund.id} is "${refund.status}"; nothing wrong.` };
-    }
-
-    const [row] = await db
-      .select({ id: refunds.id, orderId: refunds.orderId, amountMinor: refunds.amountMinor })
-      .from(refunds)
-      .where(eq(refunds.processorReference, refund.id))
-      .limit(1);
-    if (!row) {
-      return { changed: false, detail: `No Markii refund recorded against ${refund.id}.` };
-    }
-
-    await db.insert(orderEvents).values({
-      orderId: row.orderId,
-      type: "note",
-      message:
-        `Stripe refund ${refund.id} is now "${refund.status}"` +
-        (refund.failure_reason ? ` (${refund.failure_reason})` : "") +
-        `. The ${row.amountMinor} recorded as refund ${row.id} did not reach the customer. ` +
-        "The refund is still recorded here — stock was returned and access revoked — so decide " +
-        "whether to reissue it or reverse the record.",
-      data: {
-        source: "stripe_webhook",
-        refundId: row.id,
-        processorRefundId: refund.id,
-        status: refund.status ?? null,
-        failureReason: refund.failure_reason ?? null,
-      },
-      visibility: "internal",
-      actorType: "system",
-    });
-    return { detail: `Flagged failed Stripe refund ${refund.id} on order ${row.orderId}.` };
-  },
+  /** One accepted as `pending` that then failed: the customer never got the money (D84). */
+  "charge.refund.updated": (event) =>
+    recordFailedRefund(event.data.object as RefundUpdate, { livemode: event.livemode === true }),
 
   /**
    * The merchant revoked Markii's access from their own Stripe dashboard.
@@ -645,84 +584,6 @@ async function settleReversedCharge(
   });
   const reversed = await recordReversedSale(charge, { account: event.account, lostMinor, disputeId });
   return [reversed, feeReturned].filter(Boolean).join(" ") || null;
-}
-
-/** Records a refund Markii did not make, against the order it belongs to. */
-async function reconcileRefund(event: StripeEventEnvelope): Promise<HandlerResult> {
-  const charge = event.data.object as {
-    id?: string;
-    payment_intent?: string;
-    amount_refunded?: number;
-    currency?: string;
-  };
-  if (!charge.payment_intent) {
-    return { changed: false, detail: "Charge carries no PaymentIntent; no order to match." };
-  }
-  const refundedAtStripe = charge.amount_refunded ?? 0;
-
-  return db.transaction(async (tx) => {
-    /**
-     * Bounded, because the lock below is held across a network call to Stripe
-     * and Stripe's own webhook delivery times out around 30 seconds. Waiting
-     * indefinitely would burn the delivery attempt; failing fast records the
-     * event as `failed` and lets the retry — which now genuinely reprocesses,
-     * see the claim logic below — arrive when the lock is long gone.
-     */
-    await tx.execute(sql`set local lock_timeout = '8s'`);
-
-    /**
-     * **`for update` is what makes this race-free.** Markii's own refund path
-     * calls Stripe while holding this exact lock and commits straight after,
-     * so the event can easily arrive before the refund row exists. Reading
-     * without the lock would see a stale `refundedMinor` and report the
-     * platform's own refund as one issued behind its back.
-     */
-    const [order] = await tx
-      .select()
-      .from(orders)
-      .where(eq(orders.paymentReference, charge.payment_intent!))
-      .limit(1)
-      .for("update");
-    if (!order) {
-      return { changed: false, detail: `No order for PaymentIntent ${charge.payment_intent}.` };
-    }
-
-    if (refundedAtStripe <= order.refundedMinor) {
-      return {
-        changed: false,
-        detail:
-          `Stripe reports ${refundedAtStripe} refunded on order ${order.id}; Markii already ` +
-          `has ${order.refundedMinor}. Nothing to reconcile.`,
-      };
-    }
-
-    const gap = refundedAtStripe - order.refundedMinor;
-    const currency = (charge.currency ?? order.currency).toUpperCase();
-    await tx.insert(orderEvents).values({
-      orderId: order.id,
-      type: "note",
-      message:
-        `Stripe reports ${refundedAtStripe} ${currency} refunded on this order, but Markii has ` +
-        `only ${order.refundedMinor} recorded — ${gap} ${currency} was refunded outside Markii. ` +
-        "Record it here so the stock, the customer's downloads, and your threshold meter match " +
-        "the money.",
-      data: {
-        source: "stripe_webhook",
-        chargeId: charge.id ?? null,
-        paymentIntentId: charge.payment_intent,
-        amountRefundedAtStripe: refundedAtStripe,
-        amountRefundedInMarkii: order.refundedMinor,
-        unrecordedMinor: gap,
-        currency,
-      },
-      visibility: "internal",
-      actorType: "system",
-    });
-
-    return {
-      detail: `Flagged ${gap} ${currency} refunded outside Markii on order ${order.id}.`,
-    };
-  });
 }
 
 type RenewalInvoice = {

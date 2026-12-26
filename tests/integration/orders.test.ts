@@ -558,6 +558,8 @@ describe("order operations", () => {
   it("lists orders with their itemisation and per-currency totals", async () => {
     const v = await makeVariant("list", 5);
     const orderId = await buy(v.id, 2);
+    // These tests buy by x402, which is test money and in no total (D83).
+    await sql`update orders set provider = 'stripe' where id = ${orderId}`;
 
     const list = await merchant.get(`/api/orders?siteId=${site.id}&limit=100`);
     expect(list.status).toBe(200);
@@ -581,7 +583,7 @@ describe("order operations", () => {
       expect(c.paidOrderCount).toBeLessThanOrEqual(c.orderCount);
     }
     const counted = list.json.totals.byCurrency.reduce((n: number, c: any) => n + c.orderCount, 0);
-    expect(counted).toBe(list.json.total);
+    expect(counted + list.json.totals.testOrderCount).toBe(list.json.total);
 
     // Findable by the order number a merchant would paste from a support email.
     const byId = await merchant.get(`/api/orders?q=${orderId}`);
@@ -597,7 +599,7 @@ describe("order operations", () => {
 
     const [pending] = await sql`insert into orders
       (site_id, product_id, quantity, status, amount_cents, currency, provider)
-      values (${site.id}, ${p1.id}, 1, 'pending', 999900, 'USD', 'x402') returning *`;
+      values (${site.id}, ${p1.id}, 1, 'pending', 999900, 'USD', 'stripe') returning *`;
     cleanup.orderIds.push(pending.id);
 
     const after = await merchant.get(`/api/orders?siteId=${site.id}&limit=100`);

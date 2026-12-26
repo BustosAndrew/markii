@@ -37,6 +37,8 @@ export type RailStatus = {
    * at card entry.
    */
   canAcceptPayments: boolean;
+  /** x402 only: Markii is not offering it yet (D87). Do not offer to connect it; a connected wallet can be removed. */
+  onHold?: boolean;
   walletAddress?: string | null;
   accountId?: string | null;
   chargesEnabled?: boolean;

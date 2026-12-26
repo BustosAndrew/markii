@@ -10,7 +10,7 @@ import { RootHtml, rootViewport } from "../root-html";
 export const metadata: Metadata = {
   title: "Markii — Storefronts for AI buyers",
   description:
-    "Spin up machine-readable storefronts that AI agents can crawl, understand, and buy from — settled in USDC over x402.",
+    "Build an online store that shoppers and AI agents can both browse and buy from, and get paid through Stripe.",
 };
 
 export const viewport: Viewport = rootViewport;

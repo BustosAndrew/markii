@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionContext } from "../types";
 
 const upsert = vi.hoisted(() => vi.fn());
@@ -22,10 +22,22 @@ const ctx = { actor: { type: "user", id: "u", orgId: "org_1" }, db: tx, dryRun: 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("DEMO_SKIP_PAYMENT_VERIFICATION", "1");
   upsert.mockImplementation(async (_o, provider, status, config) => ({ provider, status, config, message: null }));
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("payment rail writes", () => {
+  it("refuse a wallet while x402 is on hold, and still let one be removed", async () => {
+    vi.stubEnv("DEMO_SKIP_PAYMENT_VERIFICATION", "");
+    read.mockResolvedValue(null);
+    await expect(connectRail.run({ rail: "x402", config: { walletAddress: `0x${"a".repeat(40)}` } }, ctx)).rejects.toThrow(/not available yet/);
+    expect(upsert).not.toHaveBeenCalled();
+    await disconnectRail.run({ rail: "x402" }, ctx);
+    expect(upsert).toHaveBeenCalledTimes(1);
+  });
+
   /**
    * A dry run skips step-up and human approval because it is rolled back. A
    * write on any other connection is not rolled back — that let a dry run

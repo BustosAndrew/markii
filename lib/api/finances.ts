@@ -1,26 +1,13 @@
 import { apiGet, buildQuery } from "./client";
-import type { Order, Paginated } from "./types";
+import type { Order, Paginated, Sales } from "./types";
 
-export type FinancesOverview = {
-  totalBalanceCents: number;
-  x402BalanceCents: number;
-  fiatBalanceCents: number;
-  orderCount: number;
-  sites: {
-    siteId: number;
-    siteName: string;
-    siteSlug: string;
-    balanceCents: number;
-    x402Cents: number;
-    fiatCents: number;
-    orderCount: number;
-    pendingCount: number;
-  }[];
+export type FinancesOverview = Sales & {
+  sites: (Sales & { siteId: number; siteName: string; siteSlug: string; pendingCount: number })[];
 };
 
-export type FinancesSiteDetail = {
+/** The totals follow `from` and `to`, and no other filter. */
+export type FinancesSiteDetail = Sales & {
   site: { id: number; name: string; slug: string };
-  balance: { totalCents: number; x402Cents: number; fiatCents: number };
   transactions: Paginated<Order>;
 };
 

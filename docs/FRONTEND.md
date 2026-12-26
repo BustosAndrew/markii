@@ -547,6 +547,23 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — x402 is on hold (D87, §8) — screens built
+
+Do not offer x402 anywhere. `RailStatus.onHold` says so on Payments, where it shows only to someone with a wallet to disconnect. The store
+switch is hidden (`SiteControls` `offerX402`). Order screens still show past x402 orders. Leave it out of new copy.
+
+### 🟢 New 2026-12-25 — sales totals changed shape (D83, §7) — screens built
+
+**Breaking**: `totalBalanceCents`, `x402BalanceCents`, `fiatBalanceCents`, `balanceCents` and `balance` are gone from Overview, the
+store summary and both finance endpoints. Each now sends **`Sales`** (`lib/api/types.ts`): `sales[]` with one total per currency,
+`orderCount`, `testOrderCount`.
+
+- Show it with `SalesText` and `RefundedText` (`components/ui/sales-text.tsx`), and say `testOrdersNote(n)` beside it. Never add currencies.
+- `GET /api/orders` `totals` has `testOrderCount` too, and x402 is in no currency's tile.
+- `Customer.spent` is now after refunds and without x402.
+
+Refund alerts (D84) and receipt retries (D85) need no screen: both write to the order's timeline.
+
 ### 🟢 New 2026-12-25 — customer list export (D82, §18.3) — screens built
 
 - **Export CSV on the Customers page** (`export-customers.tsx`) calls `exportCustomers(filters)` in `lib/api/commerce.ts`. It is an

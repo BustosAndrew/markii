@@ -9,7 +9,7 @@ import { FinancesDetailFilters } from "@/components/dashboard/finances-detail-fi
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { TransactionsTable } from "@/components/dashboard/transactions-table";
 import { EmptyState } from "@/components/ui/empty-state";
-import { MoneyText } from "@/components/ui/money-text";
+import { RefundedText, SalesText, testOrdersNote } from "@/components/ui/sales-text";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 
@@ -56,7 +56,7 @@ export default async function SettlementDetailPage({
     <div>
       <PageHeader
         title={data.site.name}
-        description="Orders, sales volume by rail, and CSV export."
+        description="Orders, sales, and CSV export."
         actions={
           <ExportCsv href={exportHref} total={data.transactions.total} />
         }
@@ -64,13 +64,15 @@ export default async function SettlementDetailPage({
       <OrdersSubnav />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Total sales" value={<MoneyText cents={data.balance.totalCents} />} />
-        <Stat
-          label="x402"
-          value={<MoneyText cents={data.balance.x402Cents} currency="USDC" />}
-        />
-        <Stat label="Card / fiat" value={<MoneyText cents={data.balance.fiatCents} />} />
+        <Stat label="Sales, after refunds" value={<SalesText sales={data.sales} />} />
+        <Stat label="Refunded" value={<RefundedText sales={data.sales} />} />
+        <Stat label="Paid orders" value={String(data.orderCount)} />
       </div>
+      {data.testOrderCount > 0 ? (
+        <p className="-mt-2 mb-6 text-sm text-muted">
+          {testOrdersNote(data.testOrderCount)}. x402 runs on a test network, so no real money was received.
+        </p>
+      ) : null}
 
       <Suspense fallback={null}>
         <FinancesDetailFilters />

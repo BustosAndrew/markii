@@ -103,7 +103,7 @@ export type Customer = {
   tags: string[];
   note: string | null;
   ordersCount: number;
-  /** Completed orders, before refunds, one amount per currency. Empty when they have bought nothing. */
+  /** What they paid for completed orders, after refunds, one amount per currency. x402 test orders are not in it. */
   spent: { currency: string; minor: number }[];
   /** `spent` added together whatever the currency, so only right when there is one. Show `spent`. */
   totalSpentMinor: number;

@@ -19,6 +19,7 @@ import {
 } from "@/lib/db";
 import { ownSites, siteScope, siteScopeForStaff, type OrgId } from "@/lib/tenancy";
 import { liveStockFor } from "@/lib/commerce/live-stock";
+import { salesTotals } from "@/lib/commerce/sales";
 import { pageViewsCountedFrom } from "@/lib/retention";
 
 // ---------- URLs ----------
@@ -390,51 +391,13 @@ export async function trafficStats(opts: RangeOpts) {
   };
 }
 
-function ordersWhere({ orgId, siteId, from, to }: RangeOpts, extra?: SQL): SQL | undefined {
+/** What sold, for an organization or one store, by the date of the order (D83). */
+export function salesStats({ orgId, siteId, from, to }: RangeOpts) {
   const conds: SQL[] = [siteScope(orgId, orders.siteId)];
   if (siteId != null) conds.push(eq(orders.siteId, siteId));
-  if (from) conds.push(sql`${orders.createdAt} >= ${from.toISOString()}`);
-  if (to) conds.push(sql`${orders.createdAt} <= ${to.toISOString()}`);
-  if (extra) conds.push(extra);
-  return conds.length ? and(...conds) : undefined;
-}
-
-/** Successful-order balances, split x402 vs fiat, optionally per site. */
-export async function balanceStats(opts: RangeOpts) {
-  const where = ordersWhere(opts, eq(orders.status, "success"));
-  const rows = await db
-    .select({
-      siteId: orders.siteId,
-      provider: orders.provider,
-      sum: sql<string>`coalesce(sum(${orders.amountCents}), 0)`,
-      count: count(),
-    })
-    .from(orders)
-    .where(where)
-    .groupBy(orders.siteId, orders.provider);
-
-  const bySite = new Map<
-    number,
-    { x402Cents: number; fiatCents: number; orderCount: number }
-  >();
-  let x402Cents = 0;
-  let fiatCents = 0;
-  let orderCount = 0;
-  for (const r of rows) {
-    const amount = Number(r.sum);
-    const n = Number(r.count);
-    orderCount += n;
-    if (r.provider === "x402") x402Cents += amount;
-    else fiatCents += amount;
-    if (r.siteId != null) {
-      const entry = bySite.get(r.siteId) ?? { x402Cents: 0, fiatCents: 0, orderCount: 0 };
-      if (r.provider === "x402") entry.x402Cents += amount;
-      else entry.fiatCents += amount;
-      entry.orderCount += n;
-      bySite.set(r.siteId, entry);
-    }
-  }
-  return { totalCents: x402Cents + fiatCents, x402Cents, fiatCents, orderCount, bySite };
+  if (from) conds.push(gte(orders.createdAt, from));
+  if (to) conds.push(lte(orders.createdAt, to));
+  return salesTotals(and(...conds));
 }
 
 /** Shared filter set for a site's transaction list and its CSV export. */
