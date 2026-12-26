@@ -30,7 +30,7 @@ export const UNSUPPORTED_RULE_FIELDS = ["tag", "vendor", "type"] as const;
 const COLUMN = {
   title: products.name,
   price: products.priceCents,
-  stock: ruleStockSql,
+  stock: ruleStockSql(),
   sku: products.sku,
 } as const;
 
@@ -43,10 +43,10 @@ const NUMERIC_FIELDS = new Set(["price", "stock"]);
  * a number), so the caller can reject it rather than silently dropping it — a
  * dropped rule widens the collection, which is the dangerous direction.
  */
-export function ruleToCondition(rule: CollectionRule): SQL | null {
+export function ruleToCondition(rule: CollectionRule, forCartId?: number): SQL | null {
   const column = COLUMN[rule.field];
   // A column or, for stock, an expression: compared through the one signature both satisfy.
-  const left: SQLWrapper = column;
+  const left: SQLWrapper = rule.field === "stock" ? ruleStockSql(forCartId) : column;
   const isNumeric = NUMERIC_FIELDS.has(rule.field);
 
   if (isNumeric) {
@@ -76,16 +76,20 @@ export function ruleToCondition(rule: CollectionRule): SQL | null {
   }
 }
 
-/** Combines a collection's rules with its `all`/`any` match mode. */
+/**
+ * Combines a collection's rules with its `all`/`any` match mode. With `forCartId`, a
+ * stock rule counts what that cart's own checkout holds as still there.
+ */
 export function rulesToCondition(
   rules: CollectionRule[],
   match: "all" | "any",
+  forCartId?: number,
 ): { condition: SQL | null; invalid: CollectionRule[] } {
   const invalid: CollectionRule[] = [];
   const conditions: SQL[] = [];
 
   for (const rule of rules) {
-    const c = ruleToCondition(rule);
+    const c = ruleToCondition(rule, forCartId);
     if (c) conditions.push(c);
     else invalid.push(rule);
   }

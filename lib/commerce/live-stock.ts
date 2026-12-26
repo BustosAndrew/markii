@@ -1,7 +1,7 @@
 import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import { publicStock } from "@markii/renderer/stock";
 import { db, inventoryLedger, orderLines, products, variants, type DbHandle, type Product } from "../db";
-import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
+import { expiredHolds, heldByCart, unitsInOpenCheckouts } from "./held-stock";
 
 /**
  * A product's stock as the storefront shows it.
@@ -114,21 +114,27 @@ async function variantStock(productIds: number[], holds = true): Promise<Variant
  * With no variants the inner select has no rows, its sum is null, and the
  * legacy counter answers — as `applyLiveStock` does, but without what open
  * checkouts hold: a filter need not move a product for those fifteen minutes.
+ *
+ * What `forCartId`'s own checkout holds still counts as there.
  */
-export const liveStockSql = sql<number>`coalesce((
+const liveStockAs = (forCartId?: number) => sql<number>`coalesce((
   select sum(greatest(0, per_variant.available)) from (
-    select coalesce(sum(${inventoryLedger.availableDelta}), 0) - coalesce(sum(${inventoryLedger.committedDelta}), 0) + ${expiredHolds("variants")} as available
+    select coalesce(sum(${inventoryLedger.availableDelta}), 0) - coalesce(sum(${inventoryLedger.committedDelta}), 0) + ${expiredHolds("variants")}
+      + ${forCartId === undefined ? sql`0` : heldByCart(forCartId)} as available
     from ${variants} left join ${inventoryLedger} on ${inventoryLedger.variantId} = ${variants.id}
     where ${variants.productId} = ${products.id}
     group by ${variants.id}
   ) as per_variant
 ), ${products.stock})::int`;
 
+export const liveStockSql = liveStockAs();
+
 /**
  * Stock as an automated collection's rule compares it. A product with no count
  * has enough of it: "stock more than 0" includes it, "stock less than 5" does not.
  */
-export const ruleStockSql = sql<number>`(case when ${products.trackStock} then ${liveStockSql} else 2147483647 end)`;
+export const ruleStockSql = (forCartId?: number) =>
+  sql<number>`(case when ${products.trackStock} then ${liveStockAs(forCartId)} else 2147483647 end)`;
 
 /** Not counted, or some variant is sold past zero — `continueSelling`, as SQL. */
 export const continueSellingSql = sql<boolean>`(not ${products.trackStock} or exists (

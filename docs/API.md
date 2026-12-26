@@ -2950,6 +2950,11 @@ payment for as long as the member stays (`every`). Before this the cart showed m
 - The cart's `renewal: { interval, amountMinor } | null` is what each later payment is, before any tax added to it.
   Show it wherever the total is shown: the total is the first payment only.
 
+**`appliesToScope: "collections"` covers rule-based collections too** (2026-12-25, D95), by what matches the rules when
+the cart is priced. Until then only hand-picked collections worked, and a code for a rule-based one always answered
+`no_matching_items`. A stock rule counts what the shopper's own open checkout holds as still in stock. Ask "is this
+product in that collection?" through `membersAmong` (`lib/commerce/collection-queries.ts`), never `collection_products`.
+
 **A rejected code says why.** `not_found`, `disabled`, `not_started`, `expired`, `below_minimum`
 (with the minimum *and* the current subtotal), `usage_limit_reached`, `customer_limit_reached`,
 `not_eligible`, `no_matching_items`, `does_not_combine`, `not_on_renewing`, `renewing_not_free`. "Invalid code" for all twelve would leave a

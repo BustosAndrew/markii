@@ -31,6 +31,16 @@ export function expiredHolds(of: number | "variants" | "ledger"): SQL<string> {
   ), 0)`;
 }
 
+/** Units of each variant one cart's own open checkout holds. For a query grouped by `variants`. */
+export function heldByCart(cartId: number): SQL<string> {
+  return sql<string>`coalesce((
+    select sum(mine.quantity) from inventory_reservations mine
+    join checkout_sessions own on own.id = mine.checkout_session_id
+    where own.cart_id = ${cartId} and mine.variant_id = ${VARIANT_ID}
+      and mine.status = 'held' and mine.expires_at > now()
+  ), 0)`;
+}
+
 /**
  * Units of products **sold without a variant** that open checkouts are buying,
  * add-ons included. Read from the checkouts themselves, whose frozen lines

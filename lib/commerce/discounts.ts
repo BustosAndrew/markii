@@ -1,12 +1,13 @@
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import {
-  collectionProducts,
+  collections,
   db,
   discountRedemptions,
   discounts,
   type Discount,
 } from "../db";
 import { spreadDiscounts } from "./allocation";
+import { membersAmong } from "./collection-queries";
 
 /**
  * Discount evaluation (§18.5).
@@ -106,6 +107,7 @@ export type PricedLineLite = {
 async function applicableBase(
   d: Discount,
   lines: PricedLineLite[],
+  cartId?: number,
 ): Promise<{ baseMinor: number; matched: boolean; applies: boolean[] }> {
   let productIds: Set<number>;
   if (d.appliesToScope === "order") {
@@ -114,14 +116,16 @@ async function applicableBase(
     productIds = new Set(d.appliesToIds);
   } else {
     // Collection-scoped: resolve membership now rather than storing product ids,
-    // so adding a product to a collection extends the sale automatically.
-    const rows = d.appliesToIds.length
+    // so adding a product to a collection extends the sale automatically, and so
+    // does one that starts to match a rule-based collection.
+    const list = d.appliesToIds.length
       ? await db
-          .select({ productId: collectionProducts.productId })
-          .from(collectionProducts)
-          .where(inArray(collectionProducts.collectionId, d.appliesToIds))
+          .select()
+          .from(collections)
+          .where(and(eq(collections.siteId, d.siteId), inArray(collections.id, d.appliesToIds)))
       : [];
-    productIds = new Set(rows.map((r) => r.productId));
+    const members = await membersAmong(list, lines.map((l) => l.productId), cartId);
+    productIds = new Set([...members.values()].flatMap((ids) => [...ids]));
   }
 
   const applies = lines.map((l) => productIds.has(l.productId) && (!l.renews || d.renewingMemberships !== "none"));
@@ -161,7 +165,7 @@ export async function automaticFor(siteId: number): Promise<Discount[]> {
 /** Every check that does not depend on what else is already applied. */
 async function eligibility(
   d: Discount,
-  ctx: { subtotalMinor: number; customerId: number | null; lines: PricedLineLite[]; now: Date },
+  ctx: { subtotalMinor: number; customerId: number | null; lines: PricedLineLite[]; now: Date; cartId?: number },
 ): Promise<{ ok: true; baseMinor: number; applies: boolean[] } | { ok: false; reason: DiscountRejection }> {
   const status = statusOf(d, ctx.now);
   if (status === "disabled") {
@@ -228,7 +232,7 @@ async function eligibility(
     }
   }
 
-  const { baseMinor, matched, applies } = await applicableBase(d, ctx.lines);
+  const { baseMinor, matched, applies } = await applicableBase(d, ctx.lines, ctx.cartId);
   if (!matched && d.type !== "free_shipping" && d.renewingMemberships === "none" && ctx.lines.some((l) => l.renews)) {
     return {
       ok: false,
@@ -268,6 +272,8 @@ export async function evaluateDiscounts(input: {
   lines: PricedLineLite[];
   subtotalMinor: number;
   customerId: number | null;
+  /** The cart being priced, if there is one, so its own held stock is not counted against it. */
+  cartId?: number;
   now?: Date;
 }): Promise<DiscountEvaluation> {
   const now = input.now ?? new Date();
@@ -301,6 +307,7 @@ export async function evaluateDiscounts(input: {
       customerId: input.customerId,
       lines: input.lines,
       now,
+      cartId: input.cartId,
     });
     if (!verdict.ok) {
       if (discount.code) rejected.push({ code: entered, reason: verdict.reason });

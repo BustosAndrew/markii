@@ -444,6 +444,9 @@ first**). Work out `fulfillmentStatus` only with `fulfillmentStatusOf` and what 
 be applied first**): `discounts.renewingMemberships` is `none`, `first` payment or `every` payment, sent to Stripe as a coupon for the exact
 amount the cart took off. It never makes one free: Stripe would start it with no card and no confirmation.
 
+**Ask whether a product is in a collection through `membersAmong`** (D95, `lib/commerce/collection-queries.ts`), never `collection_products`,
+which a rule-based collection has no rows in: discounts on those never applied.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

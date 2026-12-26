@@ -483,6 +483,73 @@ describe("pricing", () => {
       expect(r.json.discount.amountMinor).toBe(Math.floor((p3.price_cents * 2000 + 5000) / 10000));
     });
 
+    /** D95: a rule-based collection has no list of products, so its discounts never applied. */
+    it("applies a discount to what a collection holds now, picked by hand or by rules", async () => {
+      const collection = async (handle: string, type: string, rules: unknown[] = []) => {
+        const [c] = await sql`insert into collections (site_id, title, handle, type, rules)
+          values (${site.id}, ${handle}, ${handle}, ${type}, ${sql.json(rules as any)}) returning id`;
+        return c.id as number;
+      };
+      const picked = await collection("picked", "manual");
+      await sql`insert into collection_products (collection_id, product_id, position) values (${picked}, ${p2.id}, 0)`;
+      const dear = await collection("dear", "automated", [{ field: "price", op: "gt", value: "3000" }]);
+      const broken = await collection("broken", "automated", [{ field: "price", op: "contains", value: "x" }]);
+
+      const c = await client.post(cart(), { productId: p3.id, quantity: 1 });
+      await trackCart(cleanup, c.json.token);
+      await client.patch(cart(`/${c.json.token}`), { add: { productId: p2.id, quantity: 1 } });
+      const tenOff = async (code: string, ids: number[]) => {
+        await mkDiscount({
+          code, title: code, type: "percentage", percentage_bps: 1000,
+          applies_to_scope: "collections", applies_to_ids: sql.json(ids) as any,
+        });
+        await sql`update carts set discount_codes = ${sql.json([code])} where token = ${c.json.token}`;
+        return (await client.get(cart(`/${c.json.token}`))).json.discount.amountMinor;
+      };
+      expect(await tenOff("CPICKED", [picked])).toBe(190);
+      expect(await tenOff("CDEAR", [dear])).toBe(380);
+      /** In both, and off each line once. */
+      expect(await tenOff("CBOTH", [picked, dear])).toBe(570);
+      /** Rules nobody can apply hold nothing, never everything. */
+      expect(await tenOff("CBROKEN", [broken])).toBe(0);
+
+      /** It follows the rule: priced below it, the product is out. */
+      await sql`update carts set discount_codes = ${sql.json(["CDEAR"])} where token = ${c.json.token}`;
+      await sql`update products set price_cents = 2900 where id = ${p3.id}`;
+      try {
+        expect((await client.get(cart(`/${c.json.token}`))).json.discount.amountMinor).toBe(0);
+      } finally {
+        await sql`update products set price_cents = ${p3.price_cents} where id = ${p3.id}`;
+      }
+    });
+
+    it("keeps an in-stock discount for the shopper whose own checkout holds the last one", async () => {
+      const [product] = await sql`insert into products (site_id, name, slug, price_cents, currency, stock, enabled)
+        values (${site.id}, 'Last Lamp', 'last-lamp', 4000, 'USD', 0, true) returning id`;
+      const [variant] = await sql`insert into variants (product_id, title, option_values, price_minor, requires_shipping, inventory_policy)
+        values (${product.id}, 'Brass', '{"Finish":"Brass"}'::jsonb, 4000, false, 'deny') returning id`;
+      cleanup.variantIds.push(variant.id);
+      await sql`insert into inventory_ledger (variant_id, location_id, available_delta, reason, actor_type)
+        values (${variant.id}, ${locationId}, 1, 'pricing seed', 'system')`;
+      const [inStock] = await sql`insert into collections (site_id, title, handle, type, rules)
+        values (${site.id}, 'In stock', 'in-stock', 'automated', ${sql.json([{ field: "stock", op: "gt", value: "0" }, { field: "title", op: "eq", value: "Last Lamp" }])}) returning id`;
+      await mkDiscount({
+        code: "LASTONE", title: "Last one", type: "percentage", percentage_bps: 1000,
+        applies_to_scope: "collections", applies_to_ids: sql.json([inStock.id]) as any,
+      });
+      const c = await client.post(cart(), { productId: product.id, variantId: variant.id, quantity: 1 });
+      await trackCart(cleanup, c.json.token);
+      await client.patch(cart(`/${c.json.token}`), { email: `last-${Date.now()}@example.com` });
+      await client.post(cart(`/${c.json.token}/discount`), { code: "LASTONE" });
+
+      for (const attempt of ["first", "again, holding it"]) {
+        const session = await client.post(checkout("/session"), { cartToken: c.json.token, rail: "x402" });
+        expect(session.status, `${attempt}: ${JSON.stringify(session.json)}`).toBe(201);
+        expect(session.json.discountMinor, attempt).toBe(400);
+      }
+      expect((await client.get(cart(`/${c.json.token}`))).json.discount.amountMinor).toBe(400);
+    });
+
     it("applies an automatic discount with nothing typed", async () => {
       const auto = await mkDiscount({
         code: null, title: "Auto sale", type: "percentage", percentage_bps: 500,

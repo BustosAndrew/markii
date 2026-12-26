@@ -3,7 +3,6 @@ import "server-only";
 import { and, asc, count, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
   categories,
-  collectionProducts,
   collections,
   db,
   inventoryLedger,
@@ -15,6 +14,7 @@ import {
 import { notFound } from "../../api";
 import { computeReadiness } from "../../readiness/compute";
 import { ownSitesForStaff, siteScopeForStaff } from "../../tenancy";
+import { membersAmong } from "../../commerce/collection-queries";
 import { liveStockFor, type LiveStock } from "../../commerce/live-stock";
 
 /**
@@ -168,11 +168,12 @@ export async function getProduct(scope: ReadScope, productId: number) {
         .groupBy(inventoryLedger.variantId, inventoryLedger.locationId)
     : [];
 
-  const memberOf = await db
-    .select({ id: collections.id, title: collections.title, type: collections.type })
-    .from(collectionProducts)
-    .innerJoin(collections, eq(collections.id, collectionProducts.collectionId))
-    .where(eq(collectionProducts.productId, p.id));
+  /** Rule-based collections too: those have no list to look the product up in. */
+  const siteCollections = await db.select().from(collections).where(eq(collections.siteId, p.siteId));
+  const members = await membersAmong(siteCollections, [p.id]);
+  const memberOf = siteCollections
+    .filter((c) => members.get(c.id)?.has(p.id))
+    .map((c) => ({ id: c.id, title: c.title, type: c.type }));
 
   return {
     id: p.id,

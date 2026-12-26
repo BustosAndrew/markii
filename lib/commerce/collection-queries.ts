@@ -46,6 +46,45 @@ export async function membersOf(collection: Collection, limit = 100, offset = 0)
     .offset(offset);
 }
 
+/**
+ * Which of `productIds` each collection holds, by collection id. **For any question
+ * of the form "is this product in that collection?"**: `collection_products` alone
+ * answers it for hand-picked collections only, which is how a discount on a
+ * rule-based one never applied (D95).
+ *
+ * With `forCartId`, a cart paying for the last one does not take it out of an "in
+ * stock" collection, and with it the shopper's own discount.
+ */
+export async function membersAmong(
+  list: Collection[],
+  productIds: number[],
+  forCartId?: number,
+): Promise<Map<number, Set<number>>> {
+  const members = new Map(list.map((c) => [c.id, new Set<number>()]));
+  if (list.length === 0 || productIds.length === 0) return members;
+
+  const manual = list.filter((c) => c.type === "manual").map((c) => c.id);
+  if (manual.length > 0) {
+    const rows = await db
+      .select({ collectionId: collectionProducts.collectionId, productId: collectionProducts.productId })
+      .from(collectionProducts)
+      .where(and(inArray(collectionProducts.collectionId, manual), inArray(collectionProducts.productId, productIds)));
+    for (const r of rows) members.get(r.collectionId)?.add(r.productId);
+  }
+
+  for (const c of list.filter((c) => c.type === "automated")) {
+    const { condition } = rulesToCondition(c.rules, c.rulesMatch, forCartId);
+    // As in `membersOf`: no usable rules is an empty collection, never the whole catalog.
+    if (!condition) continue;
+    const rows = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.siteId, c.siteId), inArray(products.id, productIds), condition));
+    for (const r of rows) members.get(c.id)?.add(r.id);
+  }
+  return members;
+}
+
 /** Member counts for a page of collections, in as few queries as the two types allow. */
 export async function countMembers(list: Collection[]): Promise<Map<number, number>> {
   const counts = new Map<number, number>();
