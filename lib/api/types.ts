@@ -231,7 +231,8 @@ export type Order = {
   status: "pending" | "success" | "cancel" | "failed";
   amountCents: number;
   currency: string;
-  provider: "x402" | "stripe";
+  /** `free`: nothing was due, so no payment was taken (D96). */
+  provider: "x402" | "stripe" | "free";
   txHash: string | null;
   /**
    * §18.7. Money and fulfillment are separate axes from `status`, which keeps

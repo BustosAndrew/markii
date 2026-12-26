@@ -454,7 +454,8 @@ export const orders = pgTable(
       .default("pending"),
     amountCents: integer("amount_cents").notNull(),
     currency: text("currency").notNull().default("USDC"),
-    provider: text("provider", { enum: ["x402", "stripe"] }).notNull().default("x402"),
+    /** `free`: nothing was due, so no payment was taken (D96). */
+    provider: text("provider", { enum: ["x402", "stripe", "free"] }).notNull().default("x402"),
     txHash: text("tx_hash"),
     /**
      * The rail's own identifier for the payment: a Stripe PaymentIntent id, or
@@ -1751,8 +1752,9 @@ export const checkoutSessions = pgTable(
     /**
      * Peer payment rails, not a hierarchy. x402 is the one that works
      * end-to-end today; that makes it the default demo path, not the identity.
+     * `free` is a checkout with nothing to pay (D96), completed as it opens.
      */
-    provider: text("provider", { enum: ["stripe", "x402"] }).notNull(),
+    provider: text("provider", { enum: ["stripe", "x402", "free"] }).notNull(),
     status: text("status", {
       enum: ["requires_payment", "processing", "completed", "failed", "expired"],
     })

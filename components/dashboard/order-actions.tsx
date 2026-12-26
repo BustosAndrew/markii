@@ -39,8 +39,9 @@ export function OrderActions({ order }: { order: OrderDetail }) {
     order.status === "success" &&
     order.cancelledAt == null &&
     order.totals.refundableMinor > 0;
+  /** A free order has nothing to refund, so cancelling is how it is undone (D96). */
   const canCancel =
-    order.financialStatus === "pending" && order.cancelledAt == null;
+    (order.financialStatus === "pending" || order.provider === "free") && order.cancelledAt == null;
   const canFulfill =
     order.itemised &&
     order.cancelledAt == null &&
@@ -564,7 +565,10 @@ export function OrderActions({ order }: { order: OrderDetail }) {
       <ConfirmDialog
         open={confirmOpen && action === "cancel"}
         title="Cancel this order?"
-        description="This releases reserved stock and voids the order. It only applies to unpaid orders."
+        description={
+          "This voids the order and takes back any downloads, licence keys and membership it gave." +
+          (cancelRestock ? " Items not yet sent go back into stock." : "")
+        }
         confirmLabel="Cancel order"
         danger
         busy={busy}

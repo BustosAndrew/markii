@@ -53,11 +53,30 @@ export const POST = handler(async (req, { params }) => {
       delivery: await deliveryForOrder(db, session.orderId, tenantBaseUrl(slug)),
     });
   }
-  if (session.status === "expired") throw shopperConflict("checkoutExpired");
-  if (session.status === "failed") throw shopperConflict("checkoutFailed");
-  if (session.expiresAt < new Date()) {
-    await failCheckout(session.id, "expired before completion");
-    throw shopperConflict("checkoutExpired");
+  /**
+   * **A closed checkout is refused only once Stripe says it was not paid** (D96).
+   * Its payment outlives it: a second card after a declined one, or a shopper who
+   * took longer than the hold, has been charged, and must get their order.
+   */
+  const refuseIfClosed = async () => {
+    if (session.status === "expired") throw shopperConflict("checkoutExpired");
+    if (session.status === "failed") throw shopperConflict("checkoutFailed");
+    if (session.expiresAt < new Date()) {
+      await failCheckout(session.id, "expired before completion");
+      throw shopperConflict("checkoutExpired");
+    }
+  };
+  if (session.provider !== "stripe") await refuseIfClosed();
+
+  /** Normally completed as it opened. This is one that was cut off in between. */
+  if (session.provider === "free") {
+    const done = await completeCheckout({ session, paymentReference: null, userAgent: req.headers.get("user-agent") });
+    return NextResponse.json({
+      ok: true,
+      orderId: done.orderId,
+      alreadyCompleted: done.alreadyCompleted,
+      delivery: await deliveryForOrder(db, done.orderId, tenantBaseUrl(slug)),
+    });
   }
 
   const input = schema.parse(JSON.parse((await req.text()) || "{}"));
@@ -86,6 +105,8 @@ export const POST = handler(async (req, { params }) => {
     const intent = await retrievePaymentIntent(accountId, session.paymentReference);
     if (!intent.ok) throw shopperConflict("paymentUnverified", { reason: intent.reason });
     if (!intent.paid) {
+      // A bank debit can take days. It is not refused as expired while the money is on its way.
+      if (intent.status !== "processing") await refuseIfClosed();
       throw shopperConflict("paymentIncomplete", { status: intent.status });
     }
     /**

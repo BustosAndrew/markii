@@ -2382,7 +2382,8 @@ money, on the platform account):
 | `account.updated` | Writes `chargesEnabled`, `payoutsEnabled`, and `requirements.currently_due` onto the merchant's integration row |
 | `account.application.deauthorized` | Turns the card rail off the moment a merchant revokes access from their own dashboard |
 | `payment_intent.succeeded` | **The authoritative completion signal** — completes the checkout idempotently, whether or not the shopper's browser ever came back. Re-checks the amount against the frozen quote |
-| `payment_intent.payment_failed` · `payment_intent.canceled` | Releases the stock reservation. The expiry sweep is a backstop, not the mechanism |
+| `payment_intent.payment_failed` | **Changes nothing (D96)**: one card was declined, and the same payment can still be made with another. The checkout and its stock hold run out by themselves |
+| `payment_intent.canceled` | Releases the stock reservation. The expiry sweep is a backstop, not the mechanism |
 | `charge.refunded` | Detects a charge refunded **outside** Markii (from the merchant's own dashboard) and flags the gap on the order timeline and by email (D84). Deliberately writes no refund row — see §18.7. A **membership payment** has no order to flag, so its share comes straight off net sales (2026-12-22) |
 | `charge.dispute.created` · `charge.dispute.updated` | **2026-12-25, D76.** Copies the dispute to `disputes`, notes it on the order's timeline, and emails the merchant when a reply is due (§20) |
 | `charge.dispute.closed` | Records how it ended, as above. **2026-12-22:** moves money only on a dispute that was **lost**: returns Markii's sales fee, takes the sale off net sales (`chargeback_lost`), and adds an internal `note` to the order timeline with `data: { disputeId, lostMinor, netSalesReversedMinor }`. Won, withdrawn and inquiry-only disputes change nothing, and neither does one still open. Stock, downloads and memberships are left for the merchant. **The live Connect endpoint must be subscribed to it** — `pnpm stripe:webhooks` reports it if not |
@@ -2845,6 +2846,16 @@ them it answers `409`. A rate is still quoted from less.
 **A cart with a one-time membership needs an email address or a signed-in shopper** (D89), or `checkout/session` answers `409`.
 Its response carries `membershipHeldFor`: the address a guest's membership will wait for, else `null`.
 
+**A cart with nothing to pay becomes an order as `checkout/session` opens** (D96): a code for the whole price, or items
+priced at zero. The answer is `201` with `status: "completed"`, `rail: "free"`, `orderId`, an empty `payment` and
+`delivery` (as `/complete` returns it); there is nothing to complete. `orderId` is `null` on every other checkout. It works
+whatever payments the store takes, `rail` is ignored, and it needs an email address (`409`). A code's limits are checked
+again as the order is placed, and a guest is held to "once per customer" by email address. That guest check applies to free
+orders only.
+
+**`/complete` refuses a card checkout that expired or failed only after asking Stripe** (D96). One Stripe says was paid
+becomes an order, however late.
+
 Money is **always recomputed server-side**; no request body has a price, total, or discount field to
 supply one in. Cart tokens are 256-bit CSPRNG values — the token is the shopper's only credential,
 so it protects an email and a shipping address and is never derived from the row id.
@@ -3150,7 +3161,7 @@ Extends §13. Reads are REST; **every mutation is an action** (§22 rule 1), so 
 | Action | Risk | Notes |
 |---|---|---|
 | `orders.refund` | high | Partial or full, by line (+ optional shipping) or by amount on un-itemised orders. `method: "processor"` issues it on the card rail; `"manual"` records one the merchant issued |
-| `orders.cancel` | high | Unpaid orders only; releases stock |
+| `orders.cancel` | high | Unpaid orders, and free ones (`provider: "free"`, D96), which have nothing to refund. Returns stock not yet sent out, and takes back downloads, licence keys and membership |
 | `orders.fulfill` | medium | **Manual only**: status, tracking number, carrier, notify |
 | `orders.addNote` | low | Append-only timeline entry, `internal` or `customer` |
 | `orders.resendConfirmation` | low | Reports whether a provider accepted the message |

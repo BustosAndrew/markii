@@ -519,8 +519,8 @@ them** — an event with `account` is a merchant's, one without is Markii's own.
 `account.application.deauthorized` keep each merchant's Connect connection and card-rail eligibility
 current — `chargesEnabled` is the gate, because connected is not the same as able to take money.
 `payment_intent.succeeded` is the **authoritative** completion signal (a browser can be closed
-mid-redirect, and its word was never evidence anyway); `payment_intent.payment_failed` and
-`.canceled` release the reservation. `charge.refunded` and `charge.refund.updated` reconcile refunds
+mid-redirect, and its word was never evidence anyway); `payment_intent.canceled`
+releases the reservation, and `.payment_failed` leaves it, because another card may follow (D96). `charge.refunded` and `charge.refund.updated` reconcile refunds
 — see below. They resolve the tenant by matching the event's `account` against stored connections,
 so an event for an unknown account resolves to nothing rather than to somebody. Add further handlers
 to the `HANDLERS` map as each capability lands; until then every recognised type is recorded as

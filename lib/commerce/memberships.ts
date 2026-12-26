@@ -850,6 +850,8 @@ export async function takeBackMembershipsForOrder(
     siteId: number;
     /** What this refund returns. `order_lines` must already count it as refunded. */
     lines: { orderLineId: number; productId: number | null; quantity: number }[];
+    /** The order is being cancelled whole, so nothing is counted as refunded and none of it stays bought. */
+    cancelled?: boolean;
   },
   now: Date = new Date(),
 ): Promise<MembershipTakeBack> {
@@ -866,7 +868,7 @@ export async function takeBackMembershipsForOrder(
 
   const units = new Map(input.lines.map((l) => [l.orderLineId, l.quantity]));
   const sold = await handle
-    .select({ id: orderLines.id, refunded: orderLines.quantityRefunded })
+    .select({ id: orderLines.id, refunded: input.cancelled ? orderLines.quantity : orderLines.quantityRefunded })
     .from(orderLines)
     .where(eq(orderLines.orderId, input.orderId));
   const refundedOf = new Map(sold.map((l) => [l.id, l.refunded]));

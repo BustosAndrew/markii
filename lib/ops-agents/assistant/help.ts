@@ -266,6 +266,8 @@ Only what ships needs fulfilling. An order of downloads, licence keys or members
 
 An order shows the delivery address and the delivery option the shopper chose. Both are in the new-order email and the orders export too. The option is not known for orders placed before this was added.
 
+An order with nothing to pay, because a code covered the whole price or the items are free, is placed without a card, and works before card payments are set up. The customer has to give an email address. There is nothing to refund on one; cancel it instead, which takes back any downloads, licence keys and membership it gave and returns items not yet sent to stock.
+
 Refunding an item returns what was paid for it, with its own discount and tax: a code for one product comes off that product only.
 
 Card refunds are made by Stripe, out of your own Stripe balance. If you tick the box to email the customer, the email says whether the money went back to their card or came from you directly. Old x402 (USDC) orders cannot be refunded through Markii.

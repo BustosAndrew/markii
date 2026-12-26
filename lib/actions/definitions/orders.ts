@@ -797,7 +797,8 @@ export const refundOrder = defineAction({
 export const cancelOrder = defineAction({
   id: "orders.cancel",
   description:
-    "Cancel an order that has not been paid, releasing any stock it held. A paid order is " +
+    "Cancel an order that has not been paid, or that cost nothing, returning its stock and " +
+    "taking back any downloads, licence keys and membership it gave. A paid order is " +
     "refunded, not cancelled — cancelling one would leave the shopper's money with the " +
     "merchant and no record of what is owed.",
   input: z
@@ -815,7 +816,8 @@ export const cancelOrder = defineAction({
     const order = await ownedOrder(ctx, input.orderId);
 
     if (order.cancelledAt != null) throw conflict("This order is already cancelled");
-    if (order.status === "success") {
+    // A free order (D96) has nothing to refund, so this is the only way to undo one.
+    if (order.status === "success" && order.provider !== "free") {
       throw conflict(
         "This order is paid. Refund it with orders.refund — cancelling would keep the " +
           "shopper's money with no record of what is owed back.",
@@ -826,13 +828,27 @@ export const cancelOrder = defineAction({
     let restocked: number[] = [];
     let unrestockable: number[] = [];
 
+    /** What it gave is taken back with it, as a refund does: a free order gives the same things a paid one does. */
+    if (lines.length > 0) {
+      await revokeDeliveryForOrder(ctx.db, order.id, "order cancelled");
+      if (order.siteId != null) {
+        await takeBackMembershipsForOrder(ctx.db, {
+          orderId: order.id,
+          siteId: order.siteId,
+          lines: lines.map((l) => ({ orderLineId: l.id, productId: l.productId, quantity: l.quantity - l.quantityRefunded })),
+          cancelled: true,
+        });
+      }
+    }
+
     if (input.restock && lines.length > 0) {
-      // A cancelled order returns every unit that was not already refunded.
+      // Every unit not already refunded goes back, except those already sent out.
       const toRestock: ComputedRefundLine[] = lines
-        .filter((l) => l.quantity - l.quantityRefunded > 0)
+        .map((l) => ({ ...l, left: l.quantity - l.quantityRefunded - l.quantityFulfilled }))
+        .filter((l) => l.left > 0)
         .map((l) => ({
           orderLineId: l.id,
-          quantity: l.quantity - l.quantityRefunded,
+          quantity: l.left,
           subtotalMinor: 0,
           discountMinor: 0,
           taxMinor: 0,

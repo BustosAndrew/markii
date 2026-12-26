@@ -52,12 +52,8 @@ export const REQUIRED_CONNECT_EVENTS: RequiredEvent[] = [
       "leaves a paid order unrecorded, with stock still reserved.",
   },
   {
-    type: "payment_intent.payment_failed",
-    reason: "Reservations from failed payments are never released, so stock stays held.",
-  },
-  {
     type: "payment_intent.canceled",
-    reason: "Same as payment_failed — the reservation is never released.",
+    reason: "Stock held for a payment that was called off stays held until its checkout expires.",
   },
   {
     type: "charge.refunded",

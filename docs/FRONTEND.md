@@ -547,6 +547,15 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — free orders, and a card taken on a second try (D96, §18.4) — screens built
+
+- `CheckoutSession.orderId` is new. When it is set the order is already placed: show the thank-you page and do not call
+  `/complete`. `payment` is empty and `rail` is `"free"`.
+- The cart shows "Place order" instead of a payment choice when `totalState` is `final` and `totalMinor` is 0.
+- `Order.provider` can be `"free"`. Such an order cannot be refunded, only cancelled (`orders.cancel`).
+- Once Stripe has taken a card, never offer to pay again. If `/complete` then fails, the cart page says the payment went
+  through and offers "Check again", which only repeats `/complete`. A new checkout screen must do the same.
+
 ### 🟢 New 2026-12-25 — discounts on renewing memberships, and the price shown (D93, D94, §18.5, §18.9) — screens built
 
 - No response changed shape. A new member is charged the product's (or the chosen option's) current price; members

@@ -137,6 +137,19 @@ function StripePay({
   const elements = useElements();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The payment Stripe accepted, while its order is still unconfirmed. Pressing again must only ask, never pay (D96). */
+  const [accepted, setAccepted] = useState<{ id: string; settled: boolean } | null>(null);
+
+  async function confirmOrder(payment: { id: string; settled: boolean }) {
+    try {
+      const done = await completeCheckoutSession(sessionId!, { paymentReference: payment.id });
+      clearCartToken();
+      onOrderDone(done.orderId);
+    } catch (err) {
+      // A bank debit has not arrived yet, and the server says so better than we can.
+      setError(payment.settled ? l.paidNotConfirmed : err instanceof Error ? err.message : l.paymentFailed);
+    }
+  }
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
@@ -145,8 +158,9 @@ function StripePay({
     onBusy(true);
     setError(null);
     // Once Stripe has the money, "Change cart" must stay off: it would lead to paying twice.
-    let taken = false;
+    let taken = accepted !== null;
     try {
+      if (accepted) return await confirmOrder(accepted);
       const result = await stripe.confirmPayment({
         elements,
         redirect: "if_required",
@@ -170,11 +184,9 @@ function StripePay({
         setError(l.noPaymentId);
         return;
       }
-      const done = await completeCheckoutSession(sessionId, {
-        paymentReference: pi,
-      });
-      clearCartToken();
-      onOrderDone(done.orderId);
+      const payment = { id: pi, settled: result.paymentIntent?.status === "succeeded" };
+      setAccepted(payment);
+      await confirmOrder(payment);
     } catch (err) {
       setError(err instanceof Error ? err.message : l.paymentFailed);
     } finally {
@@ -185,10 +197,10 @@ function StripePay({
 
   return (
     <form onSubmit={(e) => void pay(e)} className="sf-checkout-pay">
-      <PaymentElement />
+      {accepted ? null : <PaymentElement />}
       {error ? <p className="sf-error">{error}</p> : null}
       <button type="submit" className="sf-btn" disabled={!stripe || busy}>
-        {busy ? l.paying : mode === "subscription" ? l.subscribe : l.payNow}
+        {busy ? l.paying : accepted ? l.checkAgain : mode === "subscription" ? l.subscribe : l.payNow}
       </button>
     </form>
   );
@@ -421,6 +433,9 @@ export function CartCheckout({
       rails.x402 && x402Settles ? ("x402" as const) : null,
     ] as const
   ).filter(Boolean) as ("stripe" | "x402")[];
+
+  /** Nothing due (D96): the order is placed as it is, whatever payments the store takes. */
+  const free = cart.totalState === "final" && cart.totalMinor === 0 && !cart.renewal;
 
   /**
    * Opening payment freezes the quote on the server, so nothing that moves the
@@ -711,7 +726,9 @@ export function CartCheckout({
           </button>
         ))}
 
-        {availableRails.length > 1 ? (
+        {free ? (
+          <p className="sf-muted">{l.nothingToPay}</p>
+        ) : availableRails.length > 1 ? (
           <fieldset className="sf-fieldset" disabled={locked}>
             <legend>{l.payment}</legend>
             {availableRails.map((r) => (
@@ -742,7 +759,7 @@ export function CartCheckout({
               cart.totalState !== "final" ||
               !addressReady ||
               cart.issues.length > 0 ||
-              availableRails.length === 0
+              (availableRails.length === 0 && !free)
             }
             onClick={() =>
               void (async () => {
@@ -798,6 +815,11 @@ export function CartCheckout({
                   }
 
                   setMembershipHeldFor(session.membershipHeldFor ?? null);
+                  if (session.orderId != null) {
+                    clearCartToken();
+                    setOrderId(session.orderId);
+                    return;
+                  }
                   if (rail === "stripe") {
                     if (
                       !session.payment.clientSecret ||
@@ -830,7 +852,7 @@ export function CartCheckout({
               })()
             }
           >
-            {cart.totalState !== "final" || !addressReady ? blockedLabel : l.continueToPayment}
+            {cart.totalState !== "final" || !addressReady ? blockedLabel : free ? l.placeOrder : l.continueToPayment}
           </button>
         ) : null}
 

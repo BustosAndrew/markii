@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { shopperConflict } from "../api";
 import {
   cartLines,
   carts,
   checkoutSessions,
   db,
+  discountRedemptions,
+  discounts,
   inventoryReservations,
   orderEvents,
   orderLines,
@@ -48,8 +51,8 @@ import { sendCompletionMail } from "../email/receipts";
 
 export type CompletionInput = {
   session: CheckoutSession;
-  /** Stripe PaymentIntent id or the on-chain transaction hash. */
-  paymentReference: string;
+  /** Stripe PaymentIntent id or the on-chain transaction hash. Null only when nothing was due (D96). */
+  paymentReference: string | null;
   /** Wallet or card holder, when the rail exposes one. */
   payerReference?: string | null;
   userAgent?: string | null;
@@ -66,7 +69,7 @@ export type CompletionInput = {
  * merchant's threshold meter.
  */
 export function environmentFor(opts: {
-  provider: "x402" | "stripe";
+  provider: CheckoutSession["provider"];
   siteStatus: string;
   paymentVerified: boolean;
 }): "test" | "production" {
@@ -193,7 +196,7 @@ async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession
   if (snapshot.length === 0) return;
 
   const weights = snapshot.map((l) => l.subtotalMinor);
-  const discounts = ownOrAllocated(session.discountMinor, snapshot.map((l) => l.discountMinor), weights);
+  const lineDiscounts = ownOrAllocated(session.discountMinor, snapshot.map((l) => l.discountMinor), weights);
   const taxes = ownOrAllocated(session.taxMinor, snapshot.map((l) => l.taxMinor), weights);
 
   /**
@@ -222,9 +225,9 @@ async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession
       quantity: line.quantity,
       unitPriceMinor: line.unitPriceMinor,
       subtotalMinor: line.subtotalMinor,
-      discountMinor: discounts[i],
+      discountMinor: lineDiscounts[i],
       taxMinor: taxes[i],
-      totalMinor: line.subtotalMinor - discounts[i] + taxes[i],
+      totalMinor: line.subtotalMinor - lineDiscounts[i] + taxes[i],
       addOns: recordedAddOns(line.addOns, locationByVariant),
       locationId: line.variantId != null ? (locationByVariant.get(line.variantId) ?? null) : null,
       requiresShipping: ships[i],
@@ -330,6 +333,8 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       .where(eq(sites.id, current.siteId))
       .limit(1);
     if (!site) throw new Error(`Store ${current.siteId} disappeared mid-checkout`);
+
+    if (current.provider === "free") await assertStillFree(tx, current);
 
     const lines = await tx.select().from(cartLines).where(eq(cartLines.cartId, current.cartId));
     /** The language the shopper used the cart in, so the order's mail goes out in it (D55). */
@@ -510,7 +515,10 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
     await tx.insert(orderEvents).values({
       orderId: order.id,
       type: "placed",
-      message: `Order placed and paid via ${current.provider}.`,
+      message:
+        current.provider === "free"
+          ? "Order placed. There was nothing to pay."
+          : `Order placed and paid via ${current.provider}.`,
       data: {
         rail: current.provider,
         totalMinor: current.totalMinor,
@@ -695,6 +703,45 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
   }
 
   return { orderId: result.orderId, alreadyCompleted: result.alreadyCompleted };
+}
+
+/**
+ * Checked again under a lock, because no payment stands between a free order and
+ * a second one (D96). The cart makes one order however often its button is
+ * pressed, and a code's limits hold when several people use its last one at once.
+ * A paid order is never refused here: its money has already moved.
+ *
+ * `no key update`, not `update`: a second press inserts a checkout that refers to
+ * the cart, and the stronger lock would leave the two waiting on each other.
+ *
+ * Someone who is not signed in is recognised by the email address on their orders.
+ */
+async function assertStillFree(tx: Tx, session: CheckoutSession): Promise<void> {
+  const [cart] = await tx.select({ status: carts.status }).from(carts).where(eq(carts.id, session.cartId)).limit(1).for("no key update");
+  if (cart?.status === "converted") throw shopperConflict("cartCheckedOut");
+
+  const ids = session.appliedDiscounts.map((d) => d.discountId);
+  if (ids.length === 0) return;
+  const limits = await tx
+    .select({ id: discounts.id, total: discounts.usageLimit, each: discounts.usageLimitPerCustomer })
+    .from(discounts)
+    .where(inArray(discounts.id, ids))
+    .orderBy(discounts.id)
+    .for("no key update");
+  for (const d of limits) {
+    if (d.total === null && d.each === null) continue;
+    const [used] = await tx
+      .select({
+        total: sql<number>`count(*)::int`,
+        theirs: sql<number>`(count(*) filter (where ${discountRedemptions.customerId} = ${session.customerId}
+          or lower(${orders.email}) = lower(${session.email})))::int`,
+      })
+      .from(discountRedemptions)
+      .leftJoin(orders, eq(orders.id, discountRedemptions.orderId))
+      .where(eq(discountRedemptions.discountId, d.id));
+    if (d.total !== null && used.total >= d.total) throw shopperConflict("discountUsageLimit");
+    if (d.each !== null && used.theirs >= d.each) throw shopperConflict("discountCustomerLimit");
+  }
 }
 
 /** Marks a checkout failed and gives its held stock back. */

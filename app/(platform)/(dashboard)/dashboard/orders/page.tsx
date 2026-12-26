@@ -294,6 +294,7 @@ export default async function OrdersPage({
             options: [
               { value: "x402", label: "x402" },
               { value: "stripe", label: "Stripe" },
+              { value: "free", label: "Free" },
             ],
           },
         ]}

@@ -427,7 +427,7 @@ const FULFILLMENT_STATUSES = [
   "fulfilled",
   "not_required",
 ] as const;
-const PROVIDERS = ["x402", "stripe"] as const;
+const PROVIDERS = ["x402", "stripe", "free"] as const;
 
 /**
  * §13's speculative filters, refused **by name** rather than left unread.

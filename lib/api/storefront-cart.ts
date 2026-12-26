@@ -147,7 +147,7 @@ export type StorefrontCart = {
 export type CheckoutSession = {
   id: string;
   status: string;
-  rail: "stripe" | "x402";
+  rail: "stripe" | "x402" | "free";
   currency: string;
   totalMinor: number;
   amountsAreFinal: boolean;
@@ -160,6 +160,8 @@ export type CheckoutSession = {
     accountId?: string;
     payTo?: string;
   };
+  /** Set when nothing was due (D96): the order is already placed, and `payment` is empty. */
+  orderId?: number | null;
   expiresAt: string;
 };
 

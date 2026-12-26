@@ -248,7 +248,7 @@ export const READ_TOOLS: ReadTool[] = [
         type: "string",
         enum: ["unfulfilled", "partially_fulfilled", "fulfilled", "not_required"],
       },
-      provider: { type: "string", enum: ["x402", "stripe"], description: "Payment rail." },
+      provider: { type: "string", enum: ["x402", "stripe", "free"], description: "Payment rail. `free`: nothing was due." },
       customerId: { type: "integer", description: "Orders belonging to one customer." },
       ...SITE,
       from: { type: "string", description: "ISO date, inclusive." },

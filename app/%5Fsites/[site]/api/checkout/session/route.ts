@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canDeliverTo } from "@/lib/address";
-import { handler, shopperBadRequest, shopperConflict } from "@/lib/api";
+import { handler, shopperBadRequest, shopperConflict, tenantBaseUrl } from "@/lib/api";
 import { shopperWords } from "@/lib/i18n/error-language";
 import { saleFeeFor, splitSale, totalFee, withoutFee } from "@/lib/billing/sale-fee";
 import { currentCustomerId } from "@/lib/auth/shopper";
@@ -14,7 +14,9 @@ import {
   loadStore,
   setCartContact,
 } from "@/lib/commerce/cart";
+import { deliveryForOrder } from "@/lib/commerce/delivery";
 import { assertCartAccess, recurringMembershipInCart } from "@/lib/commerce/memberships";
+import { completeCheckout, failCheckout } from "@/lib/commerce/orders";
 import { priceCart, snapshotLines } from "@/lib/commerce/pricing";
 import { callOffEarlierCheckouts, releaseReplaced } from "@/lib/commerce/replaced-checkouts";
 import {
@@ -38,6 +40,9 @@ import { startPayment } from "@/lib/payments";
  * A `provisional` total cannot open a checkout. Tax and shipping are not
  * calculable yet (§18.6), so a store selling shippable goods gets a clear
  * refusal instead of an under-collected total the merchant would eat.
+ *
+ * **When nothing is due the order is placed here** (D96), and the answer carries
+ * it. Stripe refuses a payment of zero, so there is no payment to start.
  */
 const schema = z.object({
   cartToken: z.string().min(1).max(200),
@@ -54,10 +59,6 @@ export const POST = handler(async (req, { params }) => {
   const { rail: askedRail, ...body } = schema.parse(JSON.parse((await req.text()) || "{}"));
   const x402Only = site.paymentProviders.x402 && !site.paymentProviders.stripe;
   const input = { ...body, rail: askedRail ?? (x402Only ? ("x402" as const) : ("stripe" as const)) };
-  if (!site.paymentProviders[input.rail]) {
-    throw shopperConflict("railNotAccepted", { rail: input.rail });
-  }
-
   /** The language checkout opens in is the one the order's mail is written in (D55). */
   let cart = await rememberCartLanguage(await loadCart(site, input.cartToken), await shopperLanguage(site));
   if (input.email) cart = await setCartContact(cart, { email: input.email });
@@ -71,6 +72,12 @@ export const POST = handler(async (req, { params }) => {
 
   const priced = await priceCart(cart);
   if (priced.lines.length === 0) throw shopperBadRequest("cartEmpty");
+
+  /** Nothing to pay, so it does not matter which payments the store takes. */
+  const free = priced.totalState === "final" && priced.totalMinor === 0;
+  if (!free && !site.paymentProviders[input.rail]) {
+    throw shopperConflict("railNotAccepted", { rail: input.rail });
+  }
 
   /**
    * Re-check the membership gate (§18.9) **before** payment starts, not after.
@@ -174,6 +181,9 @@ export const POST = handler(async (req, { params }) => {
     throw shopperConflict("deliveryAddressNeeded");
   }
 
+  /** Where the order goes, and what a "once per customer" code is held to for a guest. */
+  if (free && !cart.email) throw shopperConflict("freeOrderNeedsEmail");
+
   /**
    * A cart has one open checkout. Any earlier one is called off here — after
    * every refusal above, so a request that was never going to open a checkout
@@ -191,7 +201,7 @@ export const POST = handler(async (req, { params }) => {
   /** Markii's fee on this sale (D59), out of what the merchant receives. Card only: nothing can take one from x402. */
   const lines = snapshotLines(priced);
   const salesFee =
-    input.rail === "stripe"
+    input.rail === "stripe" && !free
       ? await saleFeeFor(db, {
           orgId: site.orgId,
           currency: priced.currency,
@@ -200,20 +210,22 @@ export const POST = handler(async (req, { params }) => {
         })
       : null;
 
-  const payment = await startPayment({
-    rail: input.rail,
-    orgId: site.orgId,
-    siteWallet: site.walletAddress,
-    charge: {
-      amountMinor: priced.totalMinor,
-      salesFeeMinor: totalFee(salesFee),
-      currency: priced.currency,
-      sessionId,
-      siteId: site.id,
-      email: cart.email,
-    },
-  });
-  if (!payment.ok) {
+  const payment = free
+    ? null
+    : await startPayment({
+        rail: input.rail,
+        orgId: site.orgId,
+        siteWallet: site.walletAddress,
+        charge: {
+          amountMinor: priced.totalMinor,
+          salesFeeMinor: totalFee(salesFee),
+          currency: priced.currency,
+          sessionId,
+          siteId: site.id,
+          email: cart.email,
+        },
+      });
+  if (payment && !payment.ok) {
     // Refused before anything is reserved — a shopper who cannot pay must not
     // be holding the last unit of someone else's order.
     return NextResponse.json(
@@ -232,7 +244,7 @@ export const POST = handler(async (req, { params }) => {
    * to a cancellation call that can itself fail and leave a worse mess.
    */
   const paymentIntentId =
-    typeof payment.instructions.paymentIntentId === "string"
+    typeof payment?.instructions.paymentIntentId === "string"
       ? payment.instructions.paymentIntentId
       : null;
 
@@ -248,7 +260,7 @@ export const POST = handler(async (req, { params }) => {
       siteId: site.id,
       customerId: cart.customerId,
       email: cart.email,
-      provider: input.rail,
+      provider: free ? "free" : input.rail,
       subtotalMinor: priced.subtotalMinor,
       discountMinor: priced.discount.amountMinor,
       taxMinor: priced.tax.amountMinor,
@@ -266,7 +278,7 @@ export const POST = handler(async (req, { params }) => {
       // become the order's lines, and lines that do not sum to the subtotal
       // charged are a refund that returns the wrong money (§18.7).
       lineSnapshot: lines,
-      salesFee: salesFee && payment.salesFeeTaken === false ? withoutFee(salesFee) : salesFee,
+      salesFee: salesFee && payment?.salesFeeTaken === false ? withoutFee(salesFee) : salesFee,
       /**
        * Frozen for the same reason the amounts are (§18.6). The cart's own
        * cached calculation moves the moment the shopper edits their basket, so
@@ -277,18 +289,30 @@ export const POST = handler(async (req, { params }) => {
       taxCalculationId: priced.taxCalculationId,
       paymentReference: paymentIntentId,
       stripeAccountId:
-        typeof payment.instructions.accountId === "string" ? payment.instructions.accountId : null,
+        typeof payment?.instructions.accountId === "string" ? payment.instructions.accountId : null,
       expiresAt,
     });
     await releaseReplaced(tx, replaced);
     await reserveForSession(tx, { id: sessionId, cartId: cart.id, expiresAt }, lines);
   });
 
-  const [session] = await db
+  const [opened] = await db
     .select()
     .from(checkoutSessions)
     .where(eq(checkoutSessions.id, sessionId))
     .limit(1);
+
+  let session = opened;
+  if (free) {
+    try {
+      const done = await completeCheckout({ session, paymentReference: null, userAgent: req.headers.get("user-agent") });
+      session = { ...session, status: "completed", orderId: done.orderId };
+    } catch (e) {
+      // Nobody paid, so nothing is owed: give the stock back and say why.
+      await failCheckout(sessionId, "a free order could not be placed");
+      throw e;
+    }
+  }
 
   return NextResponse.json(
     {
@@ -305,7 +329,12 @@ export const POST = handler(async (req, { params }) => {
       amountsAreFinal: true,
       /** The address a guest's membership will wait for (D89). Null when signed in, or when there is none. */
       membershipHeldFor: guestMembership ? cart.email : null,
-      payment: payment.instructions,
+      payment: payment?.instructions ?? {},
+      /** Set when nothing was due: the order is placed, and there is nothing to complete. */
+      orderId: session.orderId,
+      ...(session.orderId != null
+        ? { delivery: await deliveryForOrder(db, session.orderId, tenantBaseUrl(slug)) }
+        : {}),
       expiresAt: session.expiresAt.toISOString(),
     },
     { status: 201 },

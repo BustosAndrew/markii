@@ -10,7 +10,7 @@ import { htmlAddress, htmlLines, htmlTotals, textAddress, textLines, textTotals,
 export type NewOrderContext = {
   /** Built without a language, so amounts and labels are the merchant's. */
   order: OrderMailContext;
-  provider: "x402" | "stripe";
+  provider: "x402" | "stripe" | "free";
   /** Null for an agent's purchase that left no address. */
   customerEmail: string | null;
   /** The order in the dashboard. */

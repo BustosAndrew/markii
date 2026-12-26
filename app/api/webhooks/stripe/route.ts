@@ -265,13 +265,17 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
   },
 
   /**
-   * The payment failed or was abandoned. **Release the stock.**
-   *
-   * A reservation held for a card that declined is the last unit of someone
-   * else's order sitting idle until the sweep catches it. The sweep is a
-   * backstop, not the mechanism.
+   * One card was declined. **The checkout stays open** (D96): the same payment
+   * can still be made with another card, on the page the shopper is looking at.
+   * Ending it here gave their stock away and then told them "already failed"
+   * after the second card was charged. The hold runs out by itself.
    */
-  "payment_intent.payment_failed": releaseIntent,
+  "payment_intent.payment_failed": async (event) => {
+    const { id } = event.data.object as { id?: string };
+    return { changed: false, detail: `A payment attempt on ${id ?? "an unnamed payment"} was declined; its checkout stays open.` };
+  },
+
+  /** The payment was called off and can never be made. **Release the stock.** */
   "payment_intent.canceled": releaseIntent,
 
   /**
@@ -656,7 +660,6 @@ async function renewalFeeTaken(
   return org && !collectsPerSale(org) ? null : 0;
 }
 
-/** Shared by the failure and cancellation events, which differ only in wording. */
 async function releaseIntent(event: StripeEventEnvelope): Promise<HandlerResult> {
   const intent = event.data.object as { id?: string };
   if (!intent.id) return { changed: false, detail: "Event carried no PaymentIntent id." };

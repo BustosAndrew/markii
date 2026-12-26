@@ -58,6 +58,7 @@ const EN = {
   cartHasIssues: "This cart cannot be checked out yet — some items are unavailable or out of stock.",
   deliveryAddressNeeded: "Add the name, street address and city this order should be delivered to.",
   membershipNeedsEmail: "This cart includes a membership. Add your email address, so the membership has an account to go to.",
+  freeOrderNeedsEmail: "Add your email address to place this order.",
   shippingNotConfigured:
     "This cart contains items that require shipping, and this store has not configured shipping rates yet.",
   checkoutNotFound: "Checkout session not found",
@@ -234,6 +235,7 @@ const ES: ErrorStrings = {
   cartHasIssues: "Todavía no se puede pagar este carrito: algunos artículos no están disponibles o están agotados.",
   deliveryAddressNeeded: "Añade el nombre, la dirección y la ciudad de entrega de este pedido.",
   membershipNeedsEmail: "Este carrito incluye una membresía. Añade tu correo electrónico para que la membresía se asocie a tu cuenta.",
+  freeOrderNeedsEmail: "Añade tu correo electrónico para hacer este pedido.",
   shippingNotConfigured:
     "Este carrito contiene artículos que requieren envío y esta tienda aún no ha configurado tarifas de envío.",
   checkoutNotFound: "No se encontró la sesión de pago",
@@ -412,6 +414,7 @@ const FR: ErrorStrings = {
   cartHasIssues: "Ce panier ne peut pas encore être réglé — certains articles sont indisponibles ou en rupture de stock.",
   deliveryAddressNeeded: "Indiquez le nom, l’adresse et la ville de livraison de cette commande.",
   membershipNeedsEmail: "Ce panier comprend une adhésion. Indiquez votre adresse e-mail pour que l’adhésion soit rattachée à votre compte.",
+  freeOrderNeedsEmail: "Indiquez votre adresse e-mail pour passer cette commande.",
   shippingNotConfigured:
     "Ce panier contient des articles à expédier, et cette boutique n’a pas encore configuré de tarifs d’expédition.",
   checkoutNotFound: "Session de paiement introuvable",
@@ -588,6 +591,7 @@ const DE: ErrorStrings = {
   cartHasIssues: "Dieser Warenkorb kann noch nicht bezahlt werden – einige Artikel sind nicht verfügbar oder ausverkauft.",
   deliveryAddressNeeded: "Gib Name, Straße und Stadt für die Lieferung dieser Bestellung an.",
   membershipNeedsEmail: "Dieser Warenkorb enthält eine Mitgliedschaft. Gib deine E-Mail-Adresse an, damit sie deinem Konto zugeordnet werden kann.",
+  freeOrderNeedsEmail: "Gib deine E-Mail-Adresse an, um diese Bestellung aufzugeben.",
   shippingNotConfigured:
     "Dieser Warenkorb enthält Artikel, die versendet werden müssen, und dieser Shop hat noch keine Versandkosten eingerichtet.",
   checkoutNotFound: "Bezahlvorgang nicht gefunden",
@@ -762,6 +766,7 @@ const IT: ErrorStrings = {
   cartHasIssues: "Questo carrello non può ancora essere pagato: alcuni articoli non sono disponibili o sono esauriti.",
   deliveryAddressNeeded: "Inserisci il nome, l’indirizzo e la città di consegna di questo ordine.",
   membershipNeedsEmail: "Questo carrello include un’iscrizione. Inserisci il tuo indirizzo email, così l’iscrizione può essere associata al tuo account.",
+  freeOrderNeedsEmail: "Inserisci il tuo indirizzo email per effettuare questo ordine.",
   shippingNotConfigured:
     "Questo carrello contiene articoli da spedire e questo negozio non ha ancora configurato le tariffe di spedizione.",
   checkoutNotFound: "Sessione di pagamento non trovata",
@@ -937,6 +942,7 @@ const PT: ErrorStrings = {
   cartHasIssues: "Este carrinho ainda não pode ser finalizado — alguns itens estão indisponíveis ou esgotados.",
   deliveryAddressNeeded: "Informe o nome, o endereço e a cidade de entrega deste pedido.",
   membershipNeedsEmail: "Este carrinho inclui uma assinatura. Informe seu e-mail para que a assinatura seja vinculada à sua conta.",
+  freeOrderNeedsEmail: "Informe seu e-mail para fazer este pedido.",
   shippingNotConfigured:
     "Este carrinho contém itens que precisam de envio, e esta loja ainda não configurou tarifas de envio.",
   checkoutNotFound: "Sessão de pagamento não encontrada",
@@ -1111,6 +1117,7 @@ const JA: ErrorStrings = {
   cartHasIssues: "このカートはまだ決済できません。購入できない商品や在庫切れの商品があります。",
   deliveryAddressNeeded: "この注文のお届け先のお名前、住所、市区町村を入力してください。",
   membershipNeedsEmail: "このカートには会員資格が含まれています。アカウントに紐付けるため、メールアドレスを入力してください。",
+  freeOrderNeedsEmail: "この注文を確定するには、メールアドレスを入力してください。",
   shippingNotConfigured: "このカートには配送が必要な商品が含まれていますが、このストアはまだ送料を設定していません。",
   checkoutNotFound: "決済セッションが見つかりません",
   checkoutExpired: "この決済は期限切れとなり、確保していた在庫は解放されました",

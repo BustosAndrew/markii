@@ -23,11 +23,12 @@ import { releaseForSession } from "./reservations";
  *   moves, and the old session **stays completable**: USDC already sent to it
  *   still becomes an order, which `consumeForSession` takes out of stock with or
  *   without a hold.
+ * - **Free**: nothing was ever going to be paid, so it is simply closed.
  */
 export type ReplacedCheckouts = {
   /** Sessions whose stock the new checkout takes over. */
   release: string[];
-  /** The card ones among them, which can never be paid now. */
+  /** Those among them that must not become an order now: card ones, cancelled, and free ones. */
   closed: string[];
 };
 
@@ -72,6 +73,7 @@ export async function callOffEarlierCheckouts(site: Site, cart: Cart): Promise<R
   for (const session of earlier) {
     if (session.provider !== "stripe") {
       out.release.push(session.id);
+      if (session.provider === "free") out.closed.push(session.id);
       continue;
     }
     const accountId = accountForPayment(connection, session.stripeAccountId);

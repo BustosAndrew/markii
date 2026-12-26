@@ -447,6 +447,10 @@ amount the cart took off. It never makes one free: Stripe would start it with no
 **Ask whether a product is in a collection through `membersAmong`** (D95, `lib/commerce/collection-queries.ts`), never `collection_products`,
 which a rule-based collection has no rows in: discounts on those never applied.
 
+**A closed card checkout is refused only once Stripe says it was not paid** (D96, 2026-12-26), and a declined card does not close one: the same
+payment can be made with another card. **An order can cost nothing** (`provider: "free"`, no migration): `checkout/session` places it at once, and
+`assertStillFree` re-checks the cart and the code's limits under a lock, as no payment stands in the way. It is undone by `orders.cancel`, never a refund.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

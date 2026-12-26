@@ -271,6 +271,9 @@ MARKII_STRIPE_TESTS=1 pnpm exec cross-env MARKII_ALLOW_INTEGRATION_TESTS=1 \
   vitest run --project integration stripe-fee-invoice
 ```
 
+`card-retry` does the same for a card that is declined and then replaced (D96). It needs the server started with the same
+Stripe test keys and `STRIPE_CONNECT_WEBHOOK_SECRET`.
+
 Two further guards: it **refuses a live key** (`sk_live_` would charge a real
 card), and when it skips it says so out loud rather than reporting a silent pass.
 It needs the plan Prices to exist — run `pnpm stripe:prices --apply` first.
