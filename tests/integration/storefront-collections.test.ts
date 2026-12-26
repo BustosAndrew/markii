@@ -139,6 +139,54 @@ describe("storefront collections", () => {
     expect(sitemap.text).not.toContain(`draft-${stamp}`);
   });
 
+  it("sorts by what sold: refunds off, add-ons in, unpaid and test orders out (D111)", async () => {
+    const [one, two, three] = products;
+    const order = async (
+      line: { id: number; quantity: number; refunded?: number; addOns?: { productId: number }[] },
+      { status = "success", provider = "stripe" } = {},
+    ) => {
+      const [row] = await sql`insert into orders (site_id, amount_cents, currency, status, provider)
+        values (${siteId}, 1000, 'USD', ${status}, ${provider}) returning id`;
+      await sql`insert into order_lines (order_id, product_id, title, quantity, quantity_refunded, unit_price_minor, subtotal_minor, total_minor, add_ons)
+        values (${row.id}, ${line.id}, 'x', ${line.quantity}, ${line.refunded ?? 0}, 1000, 1000, 1000, ${sql.json(line.addOns ?? [])})`;
+      cleanup.orderIds.push(row.id);
+    };
+    const make = async (handle: string, more: object) => {
+      const res = await merchant.invoke("catalog.createCollection", {
+        siteId, title: handle, handle: `${handle}-${stamp}`, sortOrder: "best_selling", published: true, ...more,
+      });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      return res.json.result.id as number;
+    };
+    const shown = async (handle: string) => {
+      const { text } = await page(`/collections/${handle}-${stamp}`);
+      return ["One", "Two", "Three"]
+        .map((n) => ({ n, at: text.indexOf(`Test Product ${n}`) }))
+        .filter((p) => p.at >= 0)
+        .sort((a, b) => a.at - b.at)
+        .map((p) => p.n);
+    };
+    await make("rules-best", { type: "automated", rules: [{ field: "price", op: "gt", value: "0" }] });
+    const picked = await make("picked-best", {});
+    await merchant.invoke("catalog.setCollectionProducts", { collectionId: picked, productIds: [three.id, one.id, two.id] });
+
+    // Two sells 3. Three sells 5 and has 3 back. One sells 1, and 3 more as an add-on of Two.
+    await order({ id: two.id, quantity: 3, addOns: [{ productId: one.id }] });
+    await order({ id: three.id, quantity: 5, refunded: 3 });
+    await order({ id: one.id, quantity: 1 });
+    // None of these were sold.
+    await order({ id: three.id, quantity: 50 }, { status: "pending" });
+    await order({ id: three.id, quantity: 50 }, { provider: "x402" });
+    await order({ id: three.id, quantity: 50 }, { status: "cancel", provider: "free" });
+    expect(await shown("rules-best")).toEqual(["One", "Two", "Three"]);
+    expect(await shown("picked-best")).toEqual(["One", "Two", "Three"]);
+
+    await merchant.invoke("catalog.updateCollection", { collectionId: picked, sortOrder: "price_desc" });
+    expect(await shown("picked-best")).toEqual(["Three", "Two", "One"]);
+    await merchant.invoke("catalog.updateCollection", { collectionId: picked, sortOrder: "manual" });
+    expect(await shown("picked-best")).toEqual(["Three", "One", "Two"]);
+  });
+
   it("unpublishing takes the page down at once", async () => {
     const [row] = await sql`select id from collections where site_id = ${siteId} and handle = ${`staff-picks-${stamp}`}`;
     const res = await merchant.invoke("catalog.updateCollection", { collectionId: row.id, published: false });

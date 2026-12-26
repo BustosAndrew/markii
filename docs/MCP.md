@@ -63,7 +63,7 @@ would treat any other secret — do not commit it.
 ## 3. What the client gets
 
 **`read_*` tools** query the store: `read_store`, `read_sites`, `read_products`, `read_product`,
-`read_categories`, `read_collections`, `read_customers`, `read_orders`, `read_order`,
+`read_categories`, `read_collections`, `read_customers`, `read_customer`, `read_orders`, `read_order`,
 `read_readiness`, `read_readiness_issues`, `read_inventory`, `read_locations`, `read_digital_assets`,
 `read_discounts`, `read_shipping_zones`, `read_membership_tiers`, `read_posts`, `read_post`,
 `read_forms`, `read_redirects`, `read_translations`, `read_translation`, and the site builder's six,
@@ -131,15 +131,15 @@ being refused.
 
 ## 6. Customer data leaves your control
 
-`read_customers` and `read_order` return real customer records — names, email addresses, and on an
-order, the shipping address. An MCP client sends whatever a tool returns to **its own model
+`read_customers`, `read_customer` and `read_order` return real customer records — names, email
+addresses, and on one customer or an order, postal addresses. An MCP client sends whatever a tool returns to **its own model
 provider**, which is a third party you are choosing on your merchants' behalf.
 
 Nothing here is broken; it is a consequence of connecting an agent to a commerce database, and it is
 worth deciding deliberately rather than discovering. Two practical mitigations, both free:
 
 - **Mint an `analyst` or `catalog_manager` token** for work that does not need customer records.
-  `catalog_manager` still reaches `read_customers` (reads are open to every role), so where that
+  `catalog_manager` still reaches both customer reads (reads are open to every role), so where that
   matters, keep the connected client scoped to catalog work and do customer work in the dashboard.
 - **Prefer `q` and `siteId` over unfiltered listing.** Fetching one customer sends one customer.
 

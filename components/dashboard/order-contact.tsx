@@ -1,12 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { countries, needsPostalCode, regionsOf } from "@/lib/address";
+import { useState } from "react";
 import { updateOrderContact, type OrderContactUpdate, type OrderDetail } from "@/lib/api/orders";
 import { publicErrorMessage } from "@/lib/api/public-copy";
+import { AddressFields, addressDraft, type AddressDraft } from "@/components/dashboard/address-fields";
 import { Button } from "@/components/ui/button";
-import { FieldError, Input, Label, Select } from "@/components/ui/field";
+import { FieldError, Input, Label } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
 
 /**
@@ -101,8 +101,6 @@ export function EditOrderEmail({ order }: { order: Correctable }) {
   );
 }
 
-type Draft = Record<"name" | "line1" | "line2" | "city" | "province" | "postalCode" | "country" | "phone", string>;
-
 /** Whether a new address would still reach a parcel. The server decides the same way. */
 export function canChangeAddress(order: Pick<OrderDetail, "status" | "cancelledAt" | "customerErased" | "lines">): boolean {
   return (
@@ -115,25 +113,14 @@ export function canChangeAddress(order: Pick<OrderDetail, "status" | "cancelledA
 
 export function EditOrderAddress({ order }: { order: Correctable }) {
   const { open, setOpen, busy, error, save } = useCorrection(order.id);
-  const places = useMemo(() => countries("en"), []);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<AddressDraft | null>(null);
 
   if (!open || !draft) {
     return (
       <Button
         variant="secondary"
         onClick={() => {
-          const a = order.shippingAddress;
-          setDraft({
-            name: a?.name ?? "",
-            line1: a?.line1 ?? "",
-            line2: a?.line2 ?? "",
-            city: a?.city ?? "",
-            province: a?.province ?? "",
-            postalCode: a?.postalCode ?? "",
-            country: a?.country || "US",
-            phone: a?.phone ?? "",
-          });
+          setDraft(addressDraft(order.shippingAddress));
           setOpen(true);
         }}
       >
@@ -141,23 +128,6 @@ export function EditOrderAddress({ order }: { order: Correctable }) {
       </Button>
     );
   }
-
-  const regions = regionsOf(draft.country);
-  const set = (change: Partial<Draft>) => setDraft({ ...draft, ...change });
-  const text = (key: keyof Draft, label: string, max: number, required = false) => (
-    <div>
-      <Label htmlFor={`order-address-${key}`}>{label}</Label>
-      <Input
-        id={`order-address-${key}`}
-        type={key === "phone" ? "tel" : "text"}
-        required={required}
-        maxLength={max}
-        value={draft[key]}
-        disabled={busy}
-        onChange={(e) => set({ [key]: e.target.value })}
-      />
-    </div>
-  );
 
   return (
     <form
@@ -167,48 +137,7 @@ export function EditOrderAddress({ order }: { order: Correctable }) {
         void save({ shippingAddress: draft });
       }}
     >
-      <div>
-        <Label htmlFor="order-address-country">Country</Label>
-        <Select
-          id="order-address-country"
-          value={draft.country}
-          disabled={busy}
-          onChange={(e) => set({ country: e.target.value, province: "", postalCode: "" })}
-        >
-          {places.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
-      </div>
-      {text("name", "Full name", 120, true)}
-      {text("line1", "Address", 200, true)}
-      {text("line2", "Apartment, suite (optional)", 200)}
-      {text("city", "City", 120, true)}
-      {regions.length > 0 ? (
-        <div>
-          <Label htmlFor="order-address-province">State or province</Label>
-          <Select
-            id="order-address-province"
-            required
-            value={draft.province}
-            disabled={busy}
-            onChange={(e) => set({ province: e.target.value })}
-          >
-            <option value="">Choose…</option>
-            {regions.map((r) => (
-              <option key={r.code} value={r.code}>
-                {r.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-      ) : (
-        text("province", "State or region (optional)", 120)
-      )}
-      {needsPostalCode(draft.country) ? text("postalCode", "Postal code", 40, true) : null}
-      {text("phone", "Phone (optional)", 40)}
+      <AddressFields idPrefix="order-address" draft={draft} disabled={busy} onChange={setDraft} />
       <p className="text-sm text-muted">
         The tax and delivery already charged stay the same, even if the new address would cost more or less. The customer is
         not emailed.

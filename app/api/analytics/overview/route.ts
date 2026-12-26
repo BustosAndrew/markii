@@ -27,7 +27,7 @@ export const GET = orgHandler(async (req, { orgId }) => {
   const totals7d = await db
     .select({ siteId: agentTraffic.siteId, c: count() })
     .from(agentTraffic)
-    .where(gte(agentTraffic.createdAt, daysAgo(7)))
+    .where(and(siteScope(orgId, agentTraffic.siteId), gte(agentTraffic.createdAt, daysAgo(7))))
     .groupBy(agentTraffic.siteId);
   const agents = await db
     .select({ siteId: agentTraffic.siteId, agentName: agentTraffic.agentName, c: count() })

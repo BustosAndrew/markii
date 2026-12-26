@@ -121,8 +121,11 @@ describe("MCP reads", () => {
     const reads = tools.filter((t) => t.name.startsWith("read_") && t.name !== "read_order");
     const [listed] = (await ok("read_posts", { siteId })).items;
     expect(post).toBeTruthy();
+    const customer = (await ok("customers_create", { siteId, email: "read-me@example.com" })).result;
+    await ok("customers_addAddress", { customerId: customer.id, line1: "1 Elm St", city: "Austin", country: "US" });
     const values: Record<string, unknown> = {
       siteId,
+      customerId: customer.id,
       idOrSlug: String(productId),
       pageId: design.pages[0].id,
       postId: listed.id,
@@ -143,6 +146,8 @@ describe("MCP reads", () => {
     expect(after).toBe(before);
 
     expect((await ok("read_post", { siteId, postId: listed.id })).body).toBe("Hello.");
+    const [address] = (await ok("read_customer", { customerId: customer.id })).addresses;
+    expect(address).toMatchObject({ id: expect.any(Number), line1: "1 Elm St" });
   }, 180_000);
 
   it("names the readiness issues, which the score alone does not", async () => {

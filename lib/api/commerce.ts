@@ -114,6 +114,26 @@ export type Customer = {
   updatedAt: string;
 };
 
+export type CustomerAddress = {
+  id: number;
+  name: string | null;
+  line1: string;
+  line2: string | null;
+  city: string;
+  province: string | null;
+  postalCode: string | null;
+  country: string;
+  phone: string | null;
+  isDefault: boolean;
+};
+
+/** One customer, as `GET /api/customers/:id` answers. The list leaves the addresses out. */
+export type CustomerRecord = Customer & {
+  /** The default first. */
+  addresses: CustomerAddress[];
+  defaultAddressId: number | null;
+};
+
 export type Discount = {
   id: number;
   siteId: number;
@@ -211,7 +231,7 @@ export function listCustomers(
 
 export function getCustomer(id: number, init?: RequestInit) {
   return callWhenLive(CUSTOMERS_API_LIVE, COMMERCE_SECTION, () =>
-    apiGet<Customer>(`/api/customers/${id}`, undefined, init),
+    apiGet<CustomerRecord>(`/api/customers/${id}`, undefined, init),
   );
 }
 
@@ -366,6 +386,22 @@ export function createCustomer(
   init?: RequestInit,
 ) {
   return invokeAction<Customer>("customers.create", body, init);
+}
+
+/** The whole address for a new one; any part of it to change one. Codes and spelling are tidied by the server. */
+export type CustomerAddressInput = Omit<CustomerAddress, "id">;
+
+export function addCustomerAddress(body: { customerId: number } & Partial<CustomerAddressInput>) {
+  return invokeAction<{ id: number }>("customers.addAddress", body);
+}
+
+export function updateCustomerAddress(body: { customerId: number; addressId: number } & Partial<CustomerAddressInput>) {
+  return invokeAction<{ id: number }>("customers.updateAddress", body);
+}
+
+/** Past orders keep the address they were sent to. */
+export function deleteCustomerAddress(body: { customerId: number; addressId: number }) {
+  return invokeAction<{ deleted: true; id: number }>("customers.deleteAddress", body);
 }
 
 export function updateCustomer(

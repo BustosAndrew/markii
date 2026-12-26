@@ -26,6 +26,7 @@ const READ_BY: Record<string, string> = {
   categoryId: "read_categories",
   collectionId: "read_collections",
   customerId: "read_customers",
+  addressId: "read_customer",
   eligibleCustomerIds: "read_customers",
   orderId: "read_orders",
   grantId: "read_order",

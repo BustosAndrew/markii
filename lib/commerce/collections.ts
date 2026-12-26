@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, ilike, lt, or, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, lt, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { products, type Collection, type CollectionRule } from "../db";
 import { ruleStockSql } from "./live-stock";
 
@@ -101,20 +101,20 @@ export function rulesToCondition(
   };
 }
 
-/** Sort clause for a collection's `sortOrder`. */
-export function collectionOrderBy(sortOrder: Collection["sortOrder"]) {
+/**
+ * Sort clause for a collection's `sortOrder`. Always ends on the id, so two pages of
+ * one list never repeat a product. `best_selling` needs `unitsSold` joined, and
+ * puts what has not sold last, newest first.
+ */
+export function collectionOrderBy(sortOrder: Exclude<Collection["sortOrder"], "manual">): SQL[] {
   switch (sortOrder) {
     case "price_asc":
-      return asc(products.priceCents);
+      return [asc(products.priceCents), asc(products.id)];
     case "price_desc":
-      return desc(products.priceCents);
+      return [desc(products.priceCents), asc(products.id)];
     case "created_desc":
-      return desc(products.createdAt);
+      return [desc(products.createdAt), desc(products.id)];
     case "best_selling":
-      // No order-line data to rank by yet (that arrives with §18.4 checkout).
-      // Falls back to newest rather than inventing a ranking.
-      return desc(products.createdAt);
-    default:
-      return asc(products.id);
+      return [sql`coalesce(sold.units, 0) desc`, desc(products.createdAt), desc(products.id)];
   }
 }

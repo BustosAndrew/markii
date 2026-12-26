@@ -1,13 +1,15 @@
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import {
   collectionProducts,
   collections,
   db,
   products,
   type Collection,
+  type Product,
 } from "../db";
 import { siteScope, type OrgId } from "../tenancy";
 import { collectionOrderBy, rulesToCondition } from "./collections";
+import { unitsSold } from "./sales";
 
 /**
  * Membership resolution for collections (§18.2).
@@ -18,32 +20,38 @@ import { collectionOrderBy, rulesToCondition } from "./collections";
  * and a "Under £20" collection showing a £30 item is worse than a slower query.
  */
 
-/** Products in a collection, honouring its type and sort order. */
-export async function membersOf(collection: Collection, limit = 100, offset = 0) {
-  if (collection.type === "manual") {
-    const rows = await db
-      .select({ product: products, position: collectionProducts.position })
-      .from(collectionProducts)
-      .innerJoin(products, eq(products.id, collectionProducts.productId))
-      .where(eq(collectionProducts.collectionId, collection.id))
-      .orderBy(asc(collectionProducts.position))
-      .limit(limit)
-      .offset(offset);
-    return rows.map((r) => r.product);
-  }
-
-  const { condition } = rulesToCondition(collection.rules, collection.rulesMatch);
+/**
+ * Products in a collection, honouring its type and sort order. `manual` is the
+ * order they were put in for a hand-picked one, and the order they were added to
+ * the store for a rule-based one.
+ */
+export async function membersOf(collection: Collection, limit = 100, offset = 0): Promise<Product[]> {
+  const { siteId, sortOrder } = collection;
+  const picked = collection.type === "manual";
+  const { condition } = picked ? { condition: null } : rulesToCondition(collection.rules, collection.rulesMatch);
   // No usable rules means an empty collection, never the whole catalog. Widening
   // is the dangerous direction to fail in.
-  if (!condition) return [];
+  if (!picked && !condition) return [];
 
-  return db
-    .select()
-    .from(products)
-    .where(and(eq(products.siteId, collection.siteId), condition))
-    .orderBy(collectionOrderBy(collection.sortOrder))
+  let query = db.select({ product: products }).from(products).$dynamic();
+  if (picked) {
+    query = query.innerJoin(
+      collectionProducts,
+      and(eq(collectionProducts.productId, products.id), eq(collectionProducts.collectionId, collection.id)),
+    );
+  }
+  if (sortOrder === "best_selling") query = query.leftJoin(unitsSold(siteId), sql`sold.product_id = ${products.id}`);
+
+  const order =
+    sortOrder !== "manual"
+      ? collectionOrderBy(sortOrder)
+      : [...(picked ? [asc(collectionProducts.position)] : []), asc(products.id)];
+  const rows = await query
+    .where(and(eq(products.siteId, siteId), condition ?? undefined))
+    .orderBy(...order)
     .limit(limit)
     .offset(offset);
+  return rows.map((r) => r.product);
 }
 
 /**

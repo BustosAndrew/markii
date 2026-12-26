@@ -74,12 +74,15 @@ export function canDeliverTo(address: CartAddress | null | undefined): boolean {
   return Boolean(address?.name?.trim() && address.line1?.trim() && address.city?.trim() && address.country?.trim());
 }
 
+/** Whether a normalized country code is not one we know. */
+export const unknownCountry = (code: string) => !COUNTRY_CODES.split(" ").includes(code);
+
 /** What is still missing before a parcel could be sent, in the order it is asked for. */
 export function missingFrom(address: Partial<CartAddress>): string[] {
   const country = address.country?.trim().toUpperCase() ?? "";
   const listed = regionsOf(country);
   return [
-    COUNTRY_CODES.split(" ").includes(country) ? null : "country",
+    unknownCountry(country) ? "country" : null,
     address.name?.trim() ? null : "name",
     address.line1?.trim() ? null : "address",
     address.city?.trim() ? null : "city",

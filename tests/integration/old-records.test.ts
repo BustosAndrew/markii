@@ -53,6 +53,8 @@ describe("clearing out old records", () => {
     expect((await client.get("/api/overview")).json.traffic.total).toBe(2);
     const asked = (await client.get(`/api/analytics/sites/${slug}?from=2020-01-01`)).json;
     expect(asked.total).toBe(2);
+    const everySite = (await client.get("/api/analytics/overview")).json;
+    expect(everySite.sites).toEqual([expect.objectContaining({ siteId, total: 1, last7d: 1 })]);
   });
 
   it("deletes page views past 13 months, in batches, and keeps the rest", async () => {

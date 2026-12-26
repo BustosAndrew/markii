@@ -2645,8 +2645,10 @@ it, and so does the Agent Ops undo path.
 > is the dangerous direction to fail in. `setCollectionProducts` is refused on automated collections,
 > and deleting a collection leaves its products untouched.
 >
-> `best_selling` sort currently falls back to newest-first: there is no order-line data to rank by
-> until checkout ships (§18.4). It does not invent a ranking.
+> **`sortOrder`** (2026-12-26, D111). `best_selling` ranks by units sold at that store over all time, less those
+> refunded, with add-ons counted as the products they are. Unpaid, cancelled and x402 orders do not count, nor do
+> memberships that renew, which make no order. What has not sold comes last, newest first. Every order but `manual`
+> applies to a hand-picked collection too; `manual` is the order they were picked in, or for a rule-based one, oldest first.
 
 ### 18.2 Collections
 
@@ -2672,7 +2674,13 @@ are merchandising.** Do not merge them; do document the distinction in the UI.
 
 > **Live (2026-07-31).** Reads: `GET /api/customers`, `GET /api/customers/:id`,
 > `GET /api/customers/:id/orders`, `GET /api/customers/:id/memberships` (§18.9). Writes via §22
-> actions: `customers.create`, `customers.update`, `customers.addAddress`, `customers.delete`.
+> actions: `customers.create`, `customers.update`, `customers.addAddress`, `customers.updateAddress`,
+> `customers.deleteAddress`, `customers.delete`.
+>
+> **Saved addresses** (2026-12-26, D112). `updateAddress` takes `customerId`, `addressId` and any of the fields; what is left
+> out stays, `null` clears an optional one, and `isDefault: true` takes it off the others. An unknown country or state
+> is `400`. Neither touches a past order (`orders.updateContact` does). Neither can be undone: the audit log keeps which
+> fields changed, never the address.
 >
 > **Frontend:** `/dashboard/customers` and `/dashboard/customers/:id` (2026-08-03) — list with
 > search and store filter, detail with memberships, orders, and addresses.
@@ -2727,7 +2735,7 @@ acceptsMarketing, marketingConsentAt, tags[], note, ordersCount, spent[], totalS
 The list filters by `siteId`, `q` (email or name), `acceptsMarketing`, and `from`/`to` on `createdAt`.
 
 `GET`/`POST` `/api/customers`, `GET`/`PATCH`/`DELETE` `/api/customers/:id`,
-`GET /api/customers/:id/orders`, `POST /api/customers/:id/addresses`.
+`GET /api/customers/:id/orders`.
 
 PII rules: never log or prompt-inject customer records; support export and deletion requests;
 marketing consent is explicit, timestamped, and never defaulted on.
@@ -4384,7 +4392,7 @@ failures go the same way — that is the most common thing a model gets wrong, a
 transport fault hides the field name it needs.
 
 **Read tools are live** (`lib/mcp/reads.ts`): `read_store` · `read_sites` · `read_products` ·
-`read_product` · `read_categories` · `read_collections` · `read_customers` · `read_orders` ·
+`read_product` · `read_categories` · `read_collections` · `read_customers` · `read_customer` · `read_orders` ·
 `read_order` · `read_readiness`, and since 2026-12-22 `read_readiness_issues` · `read_inventory` ·
 `read_locations` · `read_digital_assets` · `read_discounts` · `read_shipping_zones` ·
 `read_membership_tiers`, the site builder's `read_design` · `read_page` · `read_blocks` ·

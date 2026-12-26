@@ -32,6 +32,7 @@ export function CollectionForm({
   const [handle, setHandle] = useState(collection?.handle ?? "");
   const [description, setDescription] = useState(collection?.description ?? "");
   const [type, setType] = useState<Collection["type"]>(collection?.type ?? "manual");
+  const [sortOrder, setSortOrder] = useState<Collection["sortOrder"]>(collection?.sortOrder ?? "manual");
   const [published, setPublished] = useState(collection?.publishedAt != null);
   const [productIds, setProductIds] = useState("");
   const [redirectOldLink, setRedirectOldLink] = useState(true);
@@ -57,6 +58,7 @@ export function CollectionForm({
           title: title.trim(),
           handle: handle.trim() || undefined,
           description: description.trim() || null,
+          sortOrder,
           published,
           redirectOldLink: handleChanged ? redirectOldLink : undefined,
         });
@@ -74,6 +76,7 @@ export function CollectionForm({
         handle: handle.trim() || undefined,
         description: description.trim() || null,
         type,
+        sortOrder,
         published,
       });
 
@@ -193,6 +196,26 @@ export function CollectionForm({
             <p className="mt-1 text-xs text-muted">
               Rule configuration is not on this screen yet. Create as automated and
               configure rules via the API.
+            </p>
+          ) : null}
+        </div>
+
+        <div>
+          <Label htmlFor="sort-order">Show products by</Label>
+          <Select
+            id="sort-order"
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value as Collection["sortOrder"])}
+          >
+            <option value="manual">{type === "manual" ? "The order you picked them in" : "Oldest first"}</option>
+            <option value="best_selling">Best selling</option>
+            <option value="created_desc">Newest first</option>
+            <option value="price_asc">Price, low to high</option>
+            <option value="price_desc">Price, high to low</option>
+          </Select>
+          {sortOrder === "best_selling" ? (
+            <p className="mt-1 text-xs text-muted">
+              By how many were sold in all, less refunds. Products that have not sold come last, newest first.
             </p>
           ) : null}
         </div>

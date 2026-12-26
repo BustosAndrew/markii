@@ -8,6 +8,9 @@ const api = vi.hoisted(() => ({
   deleteCustomer: vi.fn(),
   previewCustomerErasure: vi.fn(),
   eraseCustomerByOrder: vi.fn(),
+  addCustomerAddress: vi.fn(),
+  updateCustomerAddress: vi.fn(),
+  deleteCustomerAddress: vi.fn(),
 }));
 const { updateCustomer } = api;
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
@@ -28,6 +31,7 @@ vi.mock("@/lib/api/server", () => ({
 }));
 
 import CustomerDetailPage from "@/app/(platform)/(dashboard)/dashboard/customers/[id]/page";
+import { CustomerAddresses } from "./customer-addresses";
 import { CustomerDetails } from "./customer-details";
 import { DeleteCustomer } from "./erase-customer";
 
@@ -53,6 +57,57 @@ const customer = {
   tags: ["vip"],
   note: null,
 };
+
+describe("saved addresses", () => {
+  const address = {
+    id: 9, name: "Ana B", line1: "1 Elm St", line2: null, city: "Austin", province: "TX",
+    postalCode: "78701", country: "US", phone: null, isDefault: true,
+  };
+  const show = (canEdit = true, addresses = [address]) =>
+    render(<CustomerAddresses customer={{ ...customer, addresses }} canEdit={canEdit} />);
+
+  it("corrects one, sending the whole address", async () => {
+    api.updateCustomerAddress.mockResolvedValue({ ok: true });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Edit 1 Elm St" }));
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "2 Elm St" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(api.updateCustomerAddress).toHaveBeenCalledWith({
+      customerId: 4, addressId: 9, name: "Ana B", line1: "2 Elm St", line2: "", city: "Austin", province: "TX",
+      postalCode: "78701", country: "US", phone: "", isDefault: true,
+    });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("keeps what was typed when saving fails, and says why", async () => {
+    api.addCustomerAddress.mockRejectedValue(new ApiClientError(400, "VALIDATION_ERROR", "That state is not in US"));
+    show(true, []);
+    fireEvent.click(screen.getByRole("button", { name: "Add address" }));
+    fireEvent.change(screen.getByLabelText("City"), { target: { value: "Reno" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+    expect(await screen.findByText("That state is not in US")).toBeTruthy();
+    expect((screen.getByLabelText("City") as HTMLInputElement).value).toBe("Reno");
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("asks before removing one", async () => {
+    api.deleteCustomerAddress.mockResolvedValue({ ok: true });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Remove 1 Elm St" }));
+    expect(api.deleteCustomerAddress).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove address" }));
+    await waitFor(() => expect(api.deleteCustomerAddress).toHaveBeenCalledWith({ customerId: 4, addressId: 9 }));
+  });
+
+  it("is read-only without permission, and absent when there is nothing to read", () => {
+    show(false);
+    expect(screen.getByText("1 Elm St")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    expect(show(false, []).container.textContent).toBe("");
+  });
+});
 
 describe("customer details", () => {
   it("distinguishes membership access from Stripe’s live renewal status", async () => {

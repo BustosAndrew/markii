@@ -146,7 +146,8 @@ export const updateCollection = defineAction({
   id: "catalog.updateCollection",
   description:
     "Update a collection's title, handle, rules, sort order, or published state. A handle change " +
-    "leaves a redirect from the old /collections/ address unless redirectOldLink is false.",
+    "leaves a redirect from the old /collections/ address unless redirectOldLink is false. A sortOrder other than manual " +
+    "also sorts a hand-picked collection; best_selling ranks by units sold, less those refunded.",
   input: z.object({
     collectionId: z.number().int().positive(),
     /** A handle change leaves a redirect from the old `/collections/` address (default). */

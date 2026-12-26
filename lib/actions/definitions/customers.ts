@@ -1,5 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { normalizeAddress, regionsOf, unknownCountry } from "../../address";
 import { badRequest, conflict, notFound } from "../../api";
 import { eraseCustomerDetails } from "../../commerce/erase-customer";
 import { customerAddresses, customers, orders, sites } from "../../db";
@@ -188,19 +189,45 @@ export const updateCustomer = defineAction({
   },
 });
 
+const addressFields = {
+  name: z.string().max(120).nullish(),
+  line1: z.string().trim().min(1).max(200),
+  line2: z.string().max(200).nullish(),
+  city: z.string().trim().min(1).max(120),
+  province: z.string().max(120).nullish(),
+  postalCode: z.string().max(40).nullish(),
+  country: z.string().length(2).regex(/^[A-Za-z]{2}$/),
+  phone: z.string().max(40).nullish(),
+};
+
+/** As it is stored. A country or state that does not exist is refused rather than kept as typed. */
+function checkedAddress(typed: Parameters<typeof normalizeAddress>[0]) {
+  const address = normalizeAddress(typed);
+  if (unknownCountry(address.country)) throw badRequest("country must be a two-letter country code, such as US");
+  const regions = regionsOf(address.country);
+  if (address.province && regions.length > 0 && !regions.some((r) => r.code === address.province)) {
+    throw badRequest(`That is not a state or province of ${address.country}`);
+  }
+  return address;
+}
+
+async function ownedAddress(ctx: ActionContext, customerId: number, addressId: number) {
+  const customer = await ownedCustomer(ctx, customerId);
+  const [address] = await ctx.db
+    .select()
+    .from(customerAddresses)
+    .where(and(eq(customerAddresses.id, addressId), eq(customerAddresses.customerId, customer.id)))
+    .limit(1);
+  if (!address) throw notFound("Address");
+  return address;
+}
+
 export const addCustomerAddress = defineAction({
   id: "customers.addAddress",
   description: "Add an address to a customer. Setting it default demotes any previous default.",
   input: z.object({
     customerId: z.number().int().positive(),
-    name: z.string().max(120).nullish(),
-    line1: z.string().min(1).max(200),
-    line2: z.string().max(200).nullish(),
-    city: z.string().min(1).max(120),
-    province: z.string().max(120).nullish(),
-    postalCode: z.string().max(40).nullish(),
-    country: z.string().length(2).regex(/^[A-Za-z]{2}$/),
-    phone: z.string().max(40).nullish(),
+    ...addressFields,
     isDefault: z.boolean().default(false),
   }),
   permission: "commerce.write",
@@ -219,18 +246,7 @@ export const addCustomerAddress = defineAction({
 
     const [row] = await ctx.db
       .insert(customerAddresses)
-      .values({
-        customerId: customer.id,
-        name: input.name ?? null,
-        line1: input.line1,
-        line2: input.line2 ?? null,
-        city: input.city,
-        province: input.province ?? null,
-        postalCode: input.postalCode ?? null,
-        country: input.country.toUpperCase(),
-        phone: input.phone ?? null,
-        isDefault: input.isDefault,
-      })
+      .values({ customerId: customer.id, ...checkedAddress(input), isDefault: input.isDefault })
       .returning();
 
     ctx.recordDiff({
@@ -241,6 +257,78 @@ export const addCustomerAddress = defineAction({
       after: true,
     });
     return { id: row.id, customerId: customer.id, isDefault: row.isDefault };
+  },
+});
+
+export const updateCustomerAddress = defineAction({
+  id: "customers.updateAddress",
+  description:
+    "Correct one of a customer's saved addresses, or make it their default. Fields left out stay as they are; null " +
+    "clears an optional one. Past orders keep the address they were sent to (orders.updateContact changes those).",
+  input: z
+    .object({
+      customerId: z.number().int().positive(),
+      addressId: z.number().int().positive(),
+      ...z.object(addressFields).partial().shape,
+      isDefault: z.boolean().optional(),
+    })
+    .strict(),
+  permission: "commerce.write",
+  riskTier: "low",
+  /** As `customers.update`: the audit row keeps neither address, so there is nothing to put back. */
+  undoable: false,
+  redactInput: ({ customerId, addressId, isDefault, ...address }) => ({
+    customerId,
+    addressId,
+    isDefault,
+    given: Object.keys(address).filter((k) => address[k as keyof typeof address] !== undefined),
+  }),
+  async run(input, ctx) {
+    const { customerId, addressId, isDefault, ...given } = input;
+    const before = await ownedAddress(ctx, customerId, addressId);
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    // Making an old address the default must not fail on how it was once typed.
+    const address = Object.keys(patch).length > 0 ? checkedAddress({ ...before, ...patch }) : {};
+    const next = { ...address, isDefault: isDefault ?? before.isDefault };
+
+    const changed = (Object.keys(next) as (keyof typeof before)[]).filter(
+      (k) => ((next as Partial<typeof before>)[k] ?? null) !== before[k],
+    );
+    if (changed.length === 0) return { id: before.id, customerId, isDefault: before.isDefault };
+    if (next.isDefault && !before.isDefault) {
+      await ctx.db.update(customerAddresses).set({ isDefault: false }).where(eq(customerAddresses.customerId, customerId));
+    }
+    await ctx.db.update(customerAddresses).set(next).where(eq(customerAddresses.id, before.id));
+
+    // Field names only — the values are the PII.
+    for (const path of changed) {
+      const shown = path === "isDefault";
+      ctx.recordDiff({
+        entity: "customerAddress",
+        entityId: String(before.id),
+        path,
+        before: shown ? before.isDefault : "[redacted]",
+        after: shown ? next.isDefault : "[redacted]",
+      });
+    }
+    return { id: before.id, customerId, isDefault: next.isDefault };
+  },
+});
+
+export const deleteCustomerAddress = defineAction({
+  id: "customers.deleteAddress",
+  description:
+    "Remove one of a customer's saved addresses. Past orders keep the address they were sent to. If it was the default, " +
+    "the customer has none until another is chosen.",
+  input: z.object({ customerId: z.number().int().positive(), addressId: z.number().int().positive() }).strict(),
+  permission: "commerce.write",
+  riskTier: "medium",
+  undoable: false,
+  async run(input, ctx) {
+    const address = await ownedAddress(ctx, input.customerId, input.addressId);
+    await ctx.db.delete(customerAddresses).where(eq(customerAddresses.id, address.id));
+    ctx.recordDiff({ entity: "customerAddress", entityId: String(address.id), path: "deleted", before: false, after: true });
+    return { deleted: true, id: address.id };
   },
 });
 

@@ -10,6 +10,7 @@ import { loadOrError } from "@/lib/api/load";
 import { formatCents, formatMinor } from "@markii/renderer/money";
 import type { MembershipStatus } from "@/lib/api/memberships";
 import { canEditCommerce } from "@/lib/api/org";
+import { CustomerAddresses } from "@/components/dashboard/customer-addresses";
 import { CustomerDetails } from "@/components/dashboard/customer-details";
 import { DeleteCustomer } from "@/components/dashboard/erase-customer";
 import { FetchError } from "@/components/dashboard/fetch-error";
@@ -203,30 +204,7 @@ export default async function CustomerDetailPage({
           )}
         </section>
 
-        {c.addresses.length > 0 ? (
-          <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
-            <h2 className="text-base font-medium text-foreground">Addresses</h2>
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-              {c.addresses.map((a) => (
-                <li
-                  key={a.id}
-                  className="rounded-[var(--radius-control)] border border-border bg-surface-elevated p-4 text-sm"
-                >
-                  {a.isDefault ? <Badge variant="neutral">Default</Badge> : null}
-                  <p className="mt-2 text-foreground">{a.name ?? c.email}</p>
-                  <p className="text-muted">
-                    {a.line1}
-                    {a.line2 ? `, ${a.line2}` : ""}
-                  </p>
-                  <p className="text-muted">
-                    {[a.city, a.province, a.postalCode].filter(Boolean).join(", ")}
-                  </p>
-                  <p className="text-muted">{a.country}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+        <CustomerAddresses key={`addresses-${c.id}`} customer={c} canEdit={canEdit} />
         {canEdit ? <DeleteCustomer key={`delete-${c.id}`} customer={c} /> : null}
       </div>
     </div>

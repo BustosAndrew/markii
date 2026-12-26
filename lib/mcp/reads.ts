@@ -8,6 +8,7 @@ import { GET as savedBlocksGET } from "@/app/api/builder/sites/[idOrSlug]/saved-
 import { GET as designVersionsGET } from "@/app/api/builder/sites/[idOrSlug]/versions/route";
 import { GET as categoriesGET } from "@/app/api/categories/route";
 import { GET as collectionsGET } from "@/app/api/collections/route";
+import { GET as customerGET } from "@/app/api/customers/[id]/route";
 import { GET as customersGET } from "@/app/api/customers/route";
 import { GET as digitalAssetsGET } from "@/app/api/digital-assets/route";
 import { GET as discountsGET } from "@/app/api/discounts/route";
@@ -213,6 +214,18 @@ export const READ_TOOLS: ReadTool[] = [
       },
       ...PAGING,
     },
+  },
+  {
+    name: "read_customer",
+    description:
+      "One customer in full, with their saved addresses and the addresses' ids. Personal data: read it only for a " +
+      "task about this customer.",
+    handler: customerGET,
+    path: () => "/api/customers/detail",
+    params: (a) => ({ id: String(a.customerId ?? "") }),
+    query: [],
+    properties: { customerId: { type: "integer", description: "From read_customers." } },
+    required: ["customerId"],
   },
   {
     name: "read_orders",

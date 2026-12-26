@@ -485,6 +485,9 @@ signed up. **Which location a sale takes stock from is decided only in `takeFrom
 from several. **A discount's total limit counts open checkouts** (D109): `heldByOthers` and `discount-holds.ts`. Which checkouts can still be paid is
 asked through `couldStillBePaid`, never `status`.
 
+**A collection's products are listed only through `membersOf`** (D111, 2026-12-26), which applies the sort, hand-picked ones included; best selling
+is `unitsSold` in `lib/commerce/sales.ts`. **A postal address typed by staff uses `AddressFields`** (D112), and saved ones never change an order's.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

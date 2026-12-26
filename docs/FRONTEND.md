@@ -547,6 +547,13 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — collection sorting, and customers' saved addresses (D111, D112, §18.2, §18.3) — screens built
+
+- `CollectionForm` has **Show products by**, sent as `sortOrder` on create and save. It applies to hand-picked collections too.
+- `GET /api/customers/:id` is now typed `CustomerRecord` (`addresses`, `defaultAddressId`); the list's `Customer` has neither.
+- `customer-addresses.tsx` adds, edits and removes them through `addCustomerAddress`, `updateCustomerAddress` and
+  `deleteCustomerAddress`. **Any form that takes a postal address uses `AddressFields`** (`address-fields.tsx`), as the order page does.
+
 ### 🟢 New 2026-12-26 — a new owner, and discounts with few uses left (D107, D109, §16, §18.5) — screens built
 
 - `transferOwnership(memberId)` in `lib/api/org.ts`, and **Make owner** on the Team page, shown to the owner beside members who

@@ -25,6 +25,27 @@ export const saleSums = {
   refundedMinor: sql<string>`coalesce(sum(${orders.refundedMinor}) filter (where ${isSale}), 0)`,
 };
 
+/**
+ * Units sold of each product at a store, less those refunded, to join as `sold`
+ * (`sold.product_id`, `sold.units`). An add-on counts as the product it is.
+ *
+ * Added up once for the store. Asked product by product, it would read every order
+ * again for each. A membership that renews makes no order, so it has none here.
+ */
+export const unitsSold = (siteId: number) => sql`(
+  select part.product_id, sum(line.quantity - line.quantity_refunded) as units
+  from ${orders}
+  join order_lines line on line.order_id = ${orders.id}
+  cross join lateral (
+    select line.product_id
+    union all
+    select (add_on->>'productId')::int
+    from jsonb_array_elements(case when jsonb_typeof(line.add_ons) = 'array' then line.add_ons else '[]'::jsonb end) as add_on
+  ) as part(product_id)
+  where ${orders.siteId} = ${siteId} and ${isSale}
+  group by part.product_id
+) as sold`;
+
 export type SalesTotal = {
   currency: string;
   orderCount: number;
