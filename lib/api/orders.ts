@@ -6,7 +6,8 @@ import type { Order } from "./types";
 /**
  * Orders service (§13). Reads only — every order mutation is a registry action
  * (`orders.refund`, `orders.cancel`, `orders.fulfill`, `orders.updateShipment`,
- * `orders.cancelShipment`, `orders.addNote`, `orders.resendConfirmation`) invoked
+ * `orders.cancelShipment`, `orders.updateContact`, `orders.addNote`,
+ * `orders.resendConfirmation`) invoked
  * through `lib/api/actions.ts`.
  */
 
@@ -175,6 +176,31 @@ export function updateShipment(body: ShipmentUpdate, init?: RequestInit) {
 /** Its units go back to waiting to be shipped. The customer is not told. */
 export function cancelShipment(body: { fulfillmentId: number; reason?: string }, init?: RequestInit) {
   return invokeAction("orders.cancelShipment", body, init);
+}
+
+export type OrderContactUpdate = {
+  orderId: number;
+  email?: string;
+  /** The whole address. Accepted only while something is still to be sent. */
+  shippingAddress?: OrderAddress;
+  /** Emails the receipt, download links and licence keys to the address now on the order. */
+  sendReceipt?: boolean;
+};
+
+export type OrderContactUpdated = {
+  orderId: number;
+  changed: ("email" | "shippingAddress")[];
+  /** The country, state or postal code changed. What was charged for tax and delivery did not. */
+  placeChanged: boolean;
+  /** Tier names of a guest's memberships that went with the new email address. */
+  membershipsMoved: string[];
+  membershipsStayed: { tierName: string; why: "in_use" | "already_has" | "other_purchase" }[];
+  receiptQueued: boolean;
+};
+
+/** Corrects the email or delivery address on one order (D103). Not undoable. */
+export function updateOrderContact(body: OrderContactUpdate, init?: RequestInit) {
+  return invokeAction<OrderContactUpdated>("orders.updateContact", body, init);
 }
 
 export type OrderEvent = {

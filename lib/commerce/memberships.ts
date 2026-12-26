@@ -559,6 +559,75 @@ async function customerByEmail(handle: DbHandle, siteId: number, email: string):
   return row.id;
 }
 
+export type HeldMembershipMove = {
+  /** Tiers that went with the order. */
+  moved: string[];
+  /** Tiers left with the old address, and why. */
+  stayed: { tierName: string; why: "in_use" | "already_has" | "other_purchase" }[];
+};
+
+/**
+ * A guest order's email address was corrected (D103), so the membership held for
+ * the old one goes to the record of the new one.
+ *
+ * **Only a membership that is this order's and nobody else's moves.** Left alone,
+ * and reported, are one whose old address somebody has signed in with, one that
+ * also holds time from another purchase, and one the new address has already: its
+ * dates and its refund record cannot be split or merged without guessing.
+ */
+export async function moveHeldMemberships(
+  handle: DbHandle,
+  input: { orderId: number; siteId: number; from: string; to: string },
+): Promise<HeldMembershipMove> {
+  const out: HeldMembershipMove = { moved: [], stayed: [] };
+  const events = await handle
+    .select({ data: orderEvents.data })
+    .from(orderEvents)
+    .where(and(eq(orderEvents.orderId, input.orderId), eq(orderEvents.type, "placed")))
+    .orderBy(asc(orderEvents.id));
+  const grants = events.flatMap((e) => grantsIn(e.data));
+
+  for (const tierId of [...new Set(grants.map((g) => g.tierId))]) {
+    const first = grants.find((g) => g.tierId === tierId)!;
+    const [held] = await handle
+      .select({ row: customerMemberships, authUserId: customers.authUserId })
+      .from(customerMemberships)
+      .innerJoin(customers, eq(customers.id, customerMemberships.customerId))
+      .where(
+        and(
+          eq(customerMemberships.tierId, tierId),
+          eq(customers.siteId, input.siteId),
+          eq(customers.email, input.from),
+          isNull(customerMemberships.revokedAt),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!held) continue;
+    const stay = (why: HeldMembershipMove["stayed"][number]["why"]) => out.stayed.push({ tierName: first.tierName, why });
+
+    if (held.authUserId) stay("in_use");
+    else if (held.row.orderId !== input.orderId || first.previous || held.row.stripeSubscriptionId) stay("other_purchase");
+    else {
+      const customerId = await customerByEmail(handle, input.siteId, input.to);
+      const [has] = await handle
+        .select({ id: customerMemberships.id })
+        .from(customerMemberships)
+        .where(and(eq(customerMemberships.customerId, customerId), eq(customerMemberships.tierId, tierId)))
+        .limit(1);
+      if (has) stay("already_has");
+      else {
+        await handle
+          .update(customerMemberships)
+          .set({ customerId, updatedAt: new Date() })
+          .where(eq(customerMemberships.id, held.row.id));
+        out.moved.push(first.tierName);
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Confer every membership this order's lines grant.
  *

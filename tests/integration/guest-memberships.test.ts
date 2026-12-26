@@ -121,6 +121,49 @@ describe("guest memberships, options and fulfilment", () => {
     expect(said).not.toContain("could not be granted");
   });
 
+  it("moves a guest's membership when the order's email is corrected, and a refund still ends it (D103)", async () => {
+    const pass = await club();
+    const bought = await pay((await cartOf([{ productId: pass.id }])).token, "wrogn@example.com");
+    const before = await membership("wrogn@example.com");
+    const fixed = await act("orders.updateContact", { orderId: bought.orderId, email: "right@example.com" });
+    expect(fixed.status, JSON.stringify(fixed.json)).toBe(200);
+    expect(fixed.json.result).toMatchObject({ membershipsMoved: ["Club"], membershipsStayed: [] });
+    expect(await membership("wrogn@example.com")).toBeUndefined();
+    expect(await membership("right@example.com")).toMatchObject({ id: before.id, ends_at: before.ends_at, order_id: bought.orderId });
+    // The page a shopper comes back to says where it is now.
+    const again = await client.post(shop(`/checkout/session/${bought.session.id}/complete`), { paymentReference: "0xtestagain" });
+    expect(again.json.membershipHeldFor).toBe("right@example.com");
+
+    const line = (await order(bought.orderId)).lines[0];
+    await refund({ orderId: bought.orderId, lines: [{ orderLineId: line.id, quantity: 1 }], reason: "other", method: "manual" });
+    expect((await membership("right@example.com")).revoked_at).not.toBeNull();
+  });
+
+  it("leaves a membership where it is when it is not this order's alone to move (D103)", async () => {
+    const pass = await club();
+    const buy = async (email: string) => (await pay((await cartOf([{ productId: pass.id }])).token, email)).orderId;
+    const stayed = async (orderId: number, email: string) => {
+      const r = await act("orders.updateContact", { orderId, email });
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.json.result.membershipsMoved).toEqual([]);
+      return r.json.result.membershipsStayed.map((s: any) => s.why);
+    };
+    const claimed = await buy("claimed@example.com");
+    await sql`update customers set auth_user_id = ${`auth_${randomUUID()}`} where site_id = ${siteId} and email = 'claimed@example.com'`;
+    expect(await stayed(claimed, "moved1@example.com")).toEqual(["in_use"]);
+
+    const first = await buy("both@example.com");
+    const second = await buy("both@example.com");
+    expect(await stayed(second, "moved2@example.com")).toEqual(["other_purchase"]);
+    expect(await stayed(first, "moved2@example.com")).toEqual(["other_purchase"]);
+
+    await buy("already@example.com");
+    const typo = await buy("alraedy@example.com");
+    expect(await stayed(typo, "already@example.com")).toEqual(["already_has"]);
+    const said = (await order(typo)).timeline.map((e: any) => e.message).join(" ");
+    expect(said).toContain("The Club membership did not move: the new address already has one.");
+  });
+
   it("adds a second purchase to the first, and a refund takes back only its own", async () => {
     const pass = await club();
     const first = await pay((await cartOf([{ productId: pass.id }])).token, "twice@example.com");

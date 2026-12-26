@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { EraseOrderCustomer } from "@/components/dashboard/erase-customer";
+import { canChangeAddress, EditOrderAddress, EditOrderEmail } from "@/components/dashboard/order-contact";
 import { OrderActions } from "@/components/dashboard/order-actions";
 import { OrderDownloads } from "@/components/dashboard/order-downloads";
 import { OrderLicenceKeys } from "@/components/dashboard/order-licence-keys";
@@ -531,6 +532,9 @@ export default async function OrderDetailPage({
                   {o.customer?.name ? (
                     <div className="text-xs text-muted">{o.customer.name}</div>
                   ) : null}
+                  {o.customer && o.email && o.email.toLowerCase() !== o.customer.email.toLowerCase() ? (
+                    <div className="mt-1 text-xs text-muted">Emails about this order go to {o.email}.</div>
+                  ) : null}
                   {!o.customer ? (
                     <div className="mt-1 text-xs text-muted">
                       Guest checkout — no customer account.
@@ -548,6 +552,11 @@ export default async function OrderDetailPage({
                   No buyer identity — this order was placed by an agent.
                 </div>
               )}
+              {canEdit && o.status === "success" && !o.customerErased ? (
+                <div className="mt-4">
+                  <EditOrderEmail order={o} />
+                </div>
+              ) : null}
               {canEdit && (buyer || o.shippingAddress?.line1) ? (
                 <div className="mt-4">
                   <EraseOrderCustomer order={{ id: o.id, email: buyer }} />
@@ -569,6 +578,11 @@ export default async function OrderDetailPage({
               )}
               {o.shippingMethod ? (
                 <p className="mt-2 text-sm text-muted">Delivery option: {o.shippingMethod}</p>
+              ) : null}
+              {canEdit && canChangeAddress(o) ? (
+                <div className="mt-4">
+                  <EditOrderAddress order={o} />
+                </div>
               ) : null}
             </Card>
           </Section>

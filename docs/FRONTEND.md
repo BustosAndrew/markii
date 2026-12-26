@@ -547,6 +547,15 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — correcting an order's email and delivery address (D103, §18.7) — screens built
+
+- **`updateOrderContact({ orderId, email?, shippingAddress?, sendReceipt? })`** in `lib/api/orders.ts`, used by
+  `components/dashboard/order-contact.tsx` in the order's Buyer and Delivery boxes. No response changed shape.
+- **`shippingAddress` is the whole address.** Offer it only when `canChangeAddress(order)`: paid, not cancelled, not erased,
+  and a line with `quantityUnfulfilled` above 0. Say that the tax and delivery charged stay the same.
+- `order.email` can now differ from `order.customer.email`. Order emails go to `order.email`, so show it when they differ.
+- `missingFrom(address)` in `lib/address.ts` names what a parcel address still needs.
+
 ### 🟢 New 2026-12-26 — paying on another page and coming back (D101, §18.4) — screens built
 
 - `components/storefront/payment-return.ts` holds both halves: `paymentReturnUrl` for Stripe's `return_url`, and reading what comes

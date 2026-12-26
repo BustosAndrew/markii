@@ -18,6 +18,9 @@ export type CompletionTemplate = (typeof COMPLETION_TEMPLATES)[number] | "licenc
 
 type Mailer = typeof sendMerchantMail;
 
+/** Who asked for it, when it was not the checkout. */
+type SentBy = { label: string; invocationId: string | null };
+
 /**
  * The mail a completed checkout sends on its own (§24): the order confirmation,
  * and — for digital goods — the delivery email with the download links.
@@ -42,10 +45,10 @@ type Mailer = typeof sendMerchantMail;
  * nothing and records nothing: the agent received its order and links in the
  * checkout response, so there was never anyone to mail.
  */
-export async function sendCompletionMail(orderId: number): Promise<void> {
+export async function sendCompletionMail(orderId: number, opts: { by?: SentBy } = {}): Promise<void> {
   for (const template of COMPLETION_TEMPLATES) {
     try {
-      await sendCompletionTemplate(orderId, template);
+      await sendCompletionTemplate(orderId, template, opts);
     } catch (e) {
       // One email's problem must not cost the shopper the other.
       console.error("[email] completion mail failed", {
@@ -66,7 +69,7 @@ export async function sendCompletionMail(orderId: number): Promise<void> {
 export async function sendCompletionTemplate(
   orderId: number,
   template: CompletionTemplate,
-  opts: { retry?: boolean; send?: Mailer } = {},
+  opts: { retry?: boolean; send?: Mailer; by?: SentBy } = {},
 ): Promise<SendResult | null> {
   const send = opts.send ?? sendMerchantMail;
   const [row] = await db
@@ -130,7 +133,7 @@ export async function sendCompletionTemplate(
       send,
     );
   }
-  if (result && (result.sent || !opts.retry)) await recordOutcome(order.id, subject, to, template, result);
+  if (result && (result.sent || !opts.retry)) await recordOutcome(order.id, subject, to, template, result, opts.by);
   return result;
 }
 
@@ -148,13 +151,14 @@ export async function sendOwedKeys(orderIds: number[]): Promise<void> {
   }
 }
 
-/** The same timeline entries `orders.resendConfirmation` writes, attributed to Markii rather than a person. */
+/** The same timeline entries `orders.resendConfirmation` writes, attributed to Markii unless a person asked. */
 async function recordOutcome(
   orderId: number,
   subject: string,
   to: string,
   template: string,
   result: SendResult,
+  by?: SentBy,
 ): Promise<void> {
   await db.insert(orderEvents).values({
     orderId,
@@ -166,7 +170,7 @@ async function recordOutcome(
     visibility: "internal",
     actorType: "system",
     actorId: null,
-    actorLabel: "Checkout",
-    invocationId: null,
+    actorLabel: by?.label ?? "Checkout",
+    invocationId: by?.invocationId ?? null,
   });
 }

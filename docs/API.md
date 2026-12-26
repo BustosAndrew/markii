@@ -1634,7 +1634,7 @@ stream that hits the function timeout also arrives looking finished.
 `GET /api/finances/sites/:idOrSlug/export` stays ✅ LIVE and covers a single site's transactions.
 
 Operational mutations are **settled, and they are not routes**: `orders.refund`, `orders.cancel`,
-`orders.fulfill`, `orders.updateShipment`, `orders.cancelShipment`, `orders.addNote`, and
+`orders.fulfill`, `orders.updateShipment`, `orders.cancelShipment`, `orders.updateContact`, `orders.addNote`, and
 `orders.resendConfirmation` are registry actions invoked
 via `POST /api/actions/:id` (§18.7, §22 rule 1). The routes in this section stay read-only.
 
@@ -3192,6 +3192,7 @@ Extends §13. Reads are REST; **every mutation is an action** (§22 rule 1), so 
 | `orders.updateShipment` | medium | `{ fulfillmentId, status?, trackingNumber?, carrier?, trackingUrl?, note?, notifyCustomer? }` (D98). Fields left out stay, `null` clears. `notifyCustomer` emails the details as they now stand, worded as a correction. Undoable |
 | `orders.cancelShipment` | medium | `{ fulfillmentId, reason? }` (D98). Its units go back to waiting to be shipped and the row stays, marked `cancelled`. No stock, money or email. Refused once the order is cancelled. Not undoable: record the shipment again |
 | `orders.addNote` | low | Append-only timeline entry, `internal` or `customer` |
+| `orders.updateContact` | medium | `{ orderId, email?, shippingAddress?, sendReceipt? }` (D103). `shippingAddress` is the whole address and is accepted only while something is still to be sent; `400` with `details.missing` when a parcel could not be sent to it. Tax and delivery charges do not change; `placeChanged` says the country, state or postal code did. An email moves the order's downloads and, for a guest, its membership (`membershipsMoved`, `membershipsStayed: { tierName, why }`). `sendReceipt` emails the receipt, download links and licence keys to the address now on the order. Refused once the customer is erased. Not undoable; the audit log keeps neither address |
 | `orders.resendConfirmation` | low | Reports whether a provider accepted the message |
 
 **Orders are now itemised.** `order_lines` snapshots what was sold — title, sku, unit price,
@@ -4951,6 +4952,14 @@ and each clause stops a specific way this becomes spam:
 | quiet < 24h | and it stops the **first run** mailing every historic cart at once |
 | not expired | the link *is* the cart; one that restores nothing is worse than no mail |
 | at least one line | "you left something behind" listing nothing is absurd |
+| no order at this store in the last day | they bought, from another cart (D102). By account or email address, as are the next two |
+| has not joined since | a renewing membership is paid for without closing its cart |
+| no other cart in use, or reminded about, in the last hour / day | one person, one reminder, about the cart they used last |
+| no payment that may still go through | asked of Stripe for a cart that reached card checkout; no answer counts as "may" |
+
+**Store by store, 25 carts at a time, in random order** (D102), going round until every cart is done or 200 seconds are up,
+which is reported as `unfinished` and in the daily failure email. A cart passed over is not claimed, and never keeps another
+store's from being reached. A store that is paused or on hold is skipped whole.
 
 **The cart is claimed before the send, not after** — conditionally (`is null`), so two overlapping
 runs cannot both take it, and a crash mid-send costs one missed reminder rather than an hourly

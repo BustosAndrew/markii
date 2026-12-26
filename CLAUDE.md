@@ -470,6 +470,11 @@ stays, country and state included, and so do the "never email" lists. Refused wh
 `paymentReturnUrl` (`components/storefront/payment-return.ts`), and the cart page settles the return through `/complete`, never from the address.
 Say "not charged" only when Stripe's status is `requires_payment_method` or `canceled`. Markii's own plan and card forms take cards only.
 
+**A sweep over many stores goes store by store** (D102, 2026-12-26, `lib/email/abandoned-carts.ts`): anything it passes over without marking must
+not count toward its limit, or one offline store stops every other. **An order's email and delivery address change only through
+`orders.updateContact`** (D103), which moves a guest's membership (`moveHeldMemberships`) and the downloads with the email. So a cart or checkout
+can hold an older address than its order, and `orders.email` can differ from the customer's: never match one to the other by address.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

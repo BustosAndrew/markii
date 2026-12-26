@@ -74,6 +74,20 @@ export function canDeliverTo(address: CartAddress | null | undefined): boolean {
   return Boolean(address?.name?.trim() && address.line1?.trim() && address.city?.trim() && address.country?.trim());
 }
 
+/** What is still missing before a parcel could be sent, in the order it is asked for. */
+export function missingFrom(address: Partial<CartAddress>): string[] {
+  const country = address.country?.trim().toUpperCase() ?? "";
+  const listed = regionsOf(country);
+  return [
+    COUNTRY_CODES.split(" ").includes(country) ? null : "country",
+    address.name?.trim() ? null : "name",
+    address.line1?.trim() ? null : "address",
+    address.city?.trim() ? null : "city",
+    listed.length === 0 || listed.some((r) => r.code === regionCode(country, address.province)) ? null : "state",
+    !needsPostalCode(country) || address.postalCode?.trim() ? null : "postal code",
+  ].filter((m) => m !== null);
+}
+
 /** Places with no postal codes, where asking for one would stop somebody buying. */
 const NO_POSTAL_CODE = new Set(
   ("AE AG AO AW BF BI BJ BO BQ BS BW BZ CD CF CG CI CK CM CW DJ DM ER FJ GA GD GH GM GQ GY HK JM KI KM KN KP LC LY " +

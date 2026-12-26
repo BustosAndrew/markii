@@ -195,6 +195,62 @@ describe("OrderDetailPage", () => {
     }
   });
 
+  describe("correcting the email and delivery address (D103)", () => {
+    const address = { name: "Ada", line1: "1 Test St", line2: null, city: "Denver", province: "CO", postalCode: "80202", country: "US", phone: null };
+    const open = async (over: Partial<OrderDetail> = {}, role = "owner") => {
+      server.getOrder.mockResolvedValue(sampleOrder({ customerId: null, customer: null, email: "typo@example.com", shippingAddress: address, ...over }));
+      server.getMe.mockResolvedValue({ role, standing: { state: "active" } });
+      render(await OrderDetailPage({ params: Promise.resolve({ id: "42" }) }));
+    };
+    const button = (name: RegExp) => screen.queryByRole("button", { name });
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    it("changes the email and sends the receipt again unless told not to", async () => {
+      api.invokeAction.mockResolvedValue({ ok: true, dryRun: false, result: {} });
+      await open();
+      fireEvent.click(button(/Change email/)!);
+      fireEvent.change(screen.getByLabelText("Email for this order"), { target: { value: "right@example.com" } });
+      save();
+      await waitFor(() =>
+        expect(api.invokeAction).toHaveBeenCalledWith("orders.updateContact", { orderId: 42, email: "right@example.com", sendReceipt: true }, undefined),
+      );
+      await waitFor(() => expect(button(/Change email/)).toBeTruthy());
+    });
+
+    it("sends the whole address, and shows why it was refused", async () => {
+      api.invokeAction.mockRejectedValue(new Error("Nothing on this order is still to be sent"));
+      await open();
+      fireEvent.click(button(/Change address/)!);
+      expect(document.body.textContent).toContain("tax and delivery already charged stay the same");
+      fireEvent.change(screen.getByLabelText("Address"), { target: { value: "9 Right Road" } });
+      save();
+      await waitFor(() => expect(screen.getByText(/still to be sent/)).toBeTruthy());
+      expect(api.invokeAction.mock.calls[0][1]).toMatchObject({ orderId: 42, shippingAddress: { line1: "9 Right Road", city: "Denver", province: "CO", country: "US" } });
+      expect((screen.getByLabelText("Address") as HTMLInputElement).value).toBe("9 Right Road");
+    });
+
+    it("offers each only where it can work", async () => {
+      await open({ lines: sampleOrder().lines.map((l) => ({ ...l, quantityUnfulfilled: 0 })) });
+      expect([!!button(/Change email/), !!button(/Change address/)]).toEqual([true, false]);
+      cleanup();
+      await open({ cancelledAt: "2026-12-24T12:00:00.000Z" });
+      expect(button(/Change address/)).toBeNull();
+      fireEvent.click(button(/Change email/)!);
+      expect(screen.queryByLabelText("Send the receipt again")).toBeNull();
+      cleanup();
+      await open({}, "viewer");
+      expect([button(/Change email/), button(/Change address/)]).toEqual([null, null]);
+      cleanup();
+      await open({ email: null, customerErased: true });
+      expect([button(/an email/), button(/Change address/)]).toEqual([null, null]);
+    });
+
+    it("says where a member's emails go when the order has another address", async () => {
+      await open({ customerId: 7, customer: { id: 7, email: "ada@example.com", name: "Ada" }, email: "work@example.com" });
+      expect(document.body.textContent).toContain("Emails about this order go to work@example.com.");
+    });
+  });
+
   describe("erasing the buyer (D100)", () => {
     const open = async (over: Partial<OrderDetail>, role = "owner") => {
       server.getOrder.mockResolvedValue(sampleOrder({ customerId: null, customer: null, email: "guest@example.com", ...over }));

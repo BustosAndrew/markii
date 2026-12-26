@@ -1,9 +1,11 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { missingFrom, normalizeAddress } from "../../address";
 import { ApiError, badRequest, conflict, notFound } from "../../api";
 import {
   checkoutSessions,
   db,
+  downloadGrants,
   fulfillmentLines,
   fulfillments,
   orderEvents,
@@ -26,12 +28,13 @@ import {
 import { revokeDownloads } from "../../commerce/delivery";
 import { owedForOrder, planKeyTakeBack, takeBackKeys } from "../../commerce/licence-keys";
 import { fulfillmentStatusOf, unitsToShip } from "../../commerce/fulfillment";
-import { takeBackMembershipsForOrder } from "../../commerce/memberships";
+import { moveHeldMemberships, takeBackMembershipsForOrder, type HeldMembershipMove } from "../../commerce/memberships";
 import { allocate } from "../../commerce/allocation";
 import { reversalParts } from "../../commerce/tax-lines";
 import { recordUsage } from "../../commerce/orders";
 import { netSalesByClass, type ProductClass } from "../../commerce/product-class";
 import { sendMerchantMail } from "../../email";
+import { sendCompletionMail } from "../../email/receipts";
 import { accountOrderUrl, guestMembership, localizedOrderLines, orderMailContext, storeIdentity } from "../../email/context";
 import {
   cancellationNotice,
@@ -1385,6 +1388,144 @@ export const resendOrderConfirmation = defineAction({
     };
   },
 });
+
+export const updateOrderContact = defineAction({
+  id: "orders.updateContact",
+  description:
+    "Correct an order's email address, its delivery address, or both. Fields left out stay as they are. An address can " +
+    "change only while something is still to be sent, and the tax and delivery already charged are not worked out again. " +
+    "sendReceipt emails the receipt, and any download links and licence keys, to the address now on the order. Links " +
+    "already emailed keep working.",
+  input: z
+    .object({
+      orderId: z.number().int().positive(),
+      email: z.string().trim().toLowerCase().pipe(z.email().max(255)).optional(),
+      /** The whole address, not a patch: half of one address and half of another is nowhere. */
+      shippingAddress: z
+        .object({
+          name: z.string().max(120),
+          line1: z.string().max(200),
+          line2: z.string().max(200).nullish(),
+          city: z.string().max(120),
+          province: z.string().max(120).nullish(),
+          postalCode: z.string().max(40).nullish(),
+          country: z.string().length(2),
+          phone: z.string().max(40).nullish(),
+        })
+        .strict()
+        .optional(),
+      sendReceipt: z.boolean().default(false),
+    })
+    .strict(),
+  permission: "commerce.write",
+  riskTier: "medium",
+  /** The audit row keeps neither address, so there is nothing to put back. */
+  undoable: false,
+  redactInput: ({ orderId, sendReceipt, email, shippingAddress }) => ({
+    orderId,
+    sendReceipt,
+    given: [email && "email", shippingAddress && "shippingAddress"].filter(Boolean),
+  }),
+  async run(input, ctx) {
+    const order = await ownedOrder(ctx, input.orderId);
+    if (order.status !== "success") throw conflict("This order was not paid, so there is nothing to correct on it");
+
+    const email = input.email !== undefined && input.email !== order.email?.trim().toLowerCase() ? input.email : null;
+    const typed = input.shippingAddress ? normalizeAddress(input.shippingAddress) : null;
+    const same = (a: Order["shippingAddress"]) => JSON.stringify(a ? normalizeAddress(a) : null);
+    const address = typed && same(typed) !== same(order.shippingAddress) ? typed : null;
+    if (!email && !address && !input.sendReceipt) throw badRequest("Nothing on this order would change");
+
+    if (email || address) {
+      const [erased] = await ctx.db
+        .select({ id: orderEvents.id })
+        .from(orderEvents)
+        .where(and(eq(orderEvents.orderId, order.id), sql`${orderEvents.data} @> '{"customerErased": true}'`))
+        .limit(1);
+      if (erased) throw conflict("This customer's details were erased, so none can be added to this order");
+    }
+    if (input.sendReceipt && order.cancelledAt) throw conflict("This order was cancelled, so its receipt cannot be sent again");
+    if (input.sendReceipt && !email && !order.email) throw badRequest("This order has no email address to send the receipt to");
+
+    let placeChanged = false;
+    if (address) {
+      if (order.cancelledAt) throw conflict("This order was cancelled, so nothing will be sent to a new address");
+      if (!(await linesOf(ctx, order.id)).some((l) => unitsToShip(l) > 0)) {
+        throw conflict("Nothing on this order is still to be sent, so its delivery address cannot change");
+      }
+      const missing = missingFrom(address);
+      if (missing.length > 0) throw badRequest(`The delivery address needs a valid ${missing.join(", ")}`, { missing });
+      const place = (a: Order["shippingAddress"]) => [a?.country, a?.province, a?.postalCode].join("|").toUpperCase();
+      placeChanged = place(address) !== place(order.shippingAddress);
+    }
+
+    if (email || address) {
+      await ctx.db
+        .update(orders)
+        .set({ ...(email ? { email } : {}), ...(address ? { shippingAddress: address } : {}) })
+        .where(eq(orders.id, order.id));
+    }
+
+    let memberships: HeldMembershipMove = { moved: [], stayed: [] };
+    if (email) {
+      await ctx.db.update(downloadGrants).set({ email }).where(eq(downloadGrants.orderId, order.id));
+      // A signed-in shopper's membership is on their account, whatever address the order has.
+      if (order.customerId === null && order.email && order.siteId !== null) {
+        memberships = await moveHeldMemberships(ctx.db, {
+          orderId: order.id,
+          siteId: order.siteId,
+          from: order.email.trim().toLowerCase(),
+          to: email,
+        });
+      }
+      await logEvent(ctx, {
+        orderId: order.id,
+        type: "note",
+        message: [
+          order.email ? `Changed the email address from ${order.email} to ${email}.` : `Added the email address ${email}.`,
+          ...memberships.moved.map((name) => `The ${name} membership is now held for the new address.`),
+          ...memberships.stayed.map((s) => `The ${s.tierName} membership did not move: ${MEMBERSHIP_STAYED[s.why]}.`),
+        ].join(" "),
+        // Both hold an address, and erasing the customer removes them (D100).
+        data: { previousEmail: order.email, ...(memberships.moved.length > 0 ? { membershipHeldFor: email } : {}) },
+      });
+      ctx.recordDiff({ entity: "order", entityId: String(order.id), path: "email", before: "[redacted]", after: "[redacted]" });
+    }
+    if (address) {
+      await logEvent(ctx, {
+        orderId: order.id,
+        type: "note",
+        // The address itself stays off the timeline, which cannot be edited.
+        message: `Changed the delivery address.${placeChanged ? " The tax and delivery charged were not worked out again." : ""}`,
+        data: { placeChanged },
+      });
+      ctx.recordDiff({ entity: "order", entityId: String(order.id), path: "shippingAddress", before: "[redacted]", after: "[redacted]" });
+    }
+
+    if (input.sendReceipt) {
+      ctx.effect("send the receipt again", () =>
+        sendCompletionMail(order.id, { by: { label: actorLabel(ctx), invocationId: ctx.invocationId } }),
+      );
+    }
+    return {
+      orderId: order.id,
+      changed: [...(email ? ["email"] : []), ...(address ? ["shippingAddress"] : [])],
+      /** The country, state or postal code is different, which is what tax and delivery were charged by. */
+      placeChanged,
+      membershipsMoved: memberships.moved,
+      membershipsStayed: memberships.stayed,
+      /** Queued, not sent: the outcome lands on the order's timeline. */
+      receiptQueued: input.sendReceipt,
+    };
+  },
+});
+
+/** Why a membership stayed with the address it was bought under. */
+const MEMBERSHIP_STAYED: Record<HeldMembershipMove["stayed"][number]["why"], string> = {
+  in_use: "someone has signed in with the old address",
+  already_has: "the new address already has one",
+  other_purchase: "it also has time from another purchase",
+};
 
 /**
  * Queues merchant mail as a post-commit effect and records the outcome.

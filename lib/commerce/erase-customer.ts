@@ -173,7 +173,16 @@ export async function eraseCustomerDetails(
       taxCalculationResult: null,
       updatedAt: now,
     })
-    .where(and(eq(carts.siteId, siteId), theirs(carts)));
+    .where(
+      and(
+        eq(carts.siteId, siteId),
+        or(
+          theirs(carts),
+          // A cart keeps the address it was bought with, which the merchant may have corrected since (D103).
+          inArray(carts.id, ctx.db.select({ id: s.cartId }).from(s).where(and(eq(s.siteId, siteId), inOrders(s.orderId)))),
+        ),
+      ),
+    );
 
   if (orderIds.length > 0) {
     const grants = ctx.db.select({ id: downloadGrants.id }).from(downloadGrants).where(inArray(downloadGrants.orderId, orderIds));
@@ -225,27 +234,35 @@ async function clearOrders(ctx: ActionContext, orgId: string, orderIds: number[]
    */
   const e = orderEvents;
   const template = sql`${e.data} ->> 'template'`;
+  /** What the orders were under before a correction. Read first, because the update below removes it. */
+  const earlier = await ctx.db
+    .selectDistinct({ email: sql<string>`lower(${e.data} ->> 'previousEmail')` })
+    .from(e)
+    .where(and(inArray(e.orderId, orderIds), sql`${e.data} ->> 'previousEmail' is not null`));
   const toCustomer = or(
     inArray(template, [...TEMPLATE_IDS]),
-    sql`${e.data} ? 'membershipHeldFor'`,
+    sql`${e.data} ?| array['membershipHeldFor', 'previousEmail']`,
     and(inArray(e.type, ["email_sent", "email_failed"]), sql`${template} is null`),
   );
   await ctx.db
     .update(e)
     .set({
       message: cleared(sql`${e.message}`, ANY_ADDRESS, "g") as never,
-      data: sql`${cleared(sql`${e.data}::text`, ANY_ADDRESS, "g")}::jsonb - 'to' - 'membershipHeldFor'`,
+      data: sql`${cleared(sql`${e.data}::text`, ANY_ADDRESS, "g")}::jsonb - 'to' - 'membershipHeldFor' - 'previousEmail'`,
     })
     .where(and(inArray(e.orderId, orderIds), toCustomer));
 
-  if (emails.length > 0) {
-    const theirs = exactly(emails);
+  const everyAddress = [...new Set([...emails, ...earlier.map((r) => r.email)])];
+  if (everyAddress.length > 0) {
+    const theirs = exactly(everyAddress);
     // The merchant's own notes, which cannot be edited: only this person's address comes out.
     await ctx.db
       .update(e)
       .set({ message: cleared(sql`${e.message}`, theirs, "gi") as never })
       .where(and(inArray(e.orderId, orderIds), sql`${template} is null`, sql`${e.message} ~* ${theirs}`));
-
+  }
+  if (emails.length > 0) {
+    const theirs = exactly(emails);
     const a = actionInvocations;
     const without = (column: typeof a.input | typeof a.result | typeof a.diff) =>
       sql`${cleared(sql`${column}::text`, theirs, "gi")}::jsonb`;

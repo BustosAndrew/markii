@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handler, shopperConflict, shopperNotFound, tenantBaseUrl } from "@/lib/api";
@@ -37,6 +37,8 @@ async function membershipHeldFor(orderId: number): Promise<string | null> {
     .select({ email: sql<string>`${orderEvents.data}->>'membershipHeldFor'` })
     .from(orderEvents)
     .where(and(eq(orderEvents.orderId, orderId), sql`${orderEvents.data} ? 'membershipHeldFor'`))
+    // The newest: the merchant may have corrected it since (D103).
+    .orderBy(desc(orderEvents.id))
     .limit(1);
   return note?.email ?? null;
 }

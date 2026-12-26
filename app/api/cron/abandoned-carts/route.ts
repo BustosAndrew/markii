@@ -25,7 +25,7 @@ import { sweepAbandonedCarts } from "@/lib/email/abandoned-carts";
 export const runtime = "nodejs";
 /** A sweep must never be cached — it is a mutation behind a GET. */
 export const dynamic = "force-dynamic";
-/** One send per cart, batched at 200; ample, and short of a runaway. */
+/** The sweep stops itself at 200 seconds, so it can say what it did not reach. */
 export const maxDuration = 300;
 
 export async function GET(request: Request) {
@@ -38,9 +38,10 @@ export async function GET(request: Request) {
   }
 
   /** One address that refuses mail is ordinary. Nothing getting through at all is not. */
-  const result = await recordRun("abandoned-carts", request, () => sweepAbandonedCarts(), (r) =>
-    r.failed >= 3 && r.sent === 0 ? r.problems : [],
-  );
+  const result = await recordRun("abandoned-carts", request, () => sweepAbandonedCarts(), (r) => [
+    ...(r.unfinished ? [r.unfinished] : []),
+    ...(r.failed >= 3 && r.sent === 0 ? r.problems : []),
+  ]);
 
   return NextResponse.json({
     ok: true,

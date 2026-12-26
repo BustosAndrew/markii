@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressLines, canDeliverTo, countries, normalizeAddress, regionCode, regionsOf } from "./address";
+import { addressLines, canDeliverTo, countries, normalizeAddress, regionCode, regionsOf, missingFrom } from "./address";
 
 const ada = {
   name: " Ada Lovelace ",
@@ -48,5 +48,15 @@ describe("addresses", () => {
     const fr = countries("fr");
     expect(fr.find((c) => c.code === "DE")?.name).toBe("Allemagne");
     expect(new Set(fr.map((c) => c.code)).size).toBe(249);
+  });
+});
+
+describe("missingFrom", () => {
+  const whole = { name: "Ada", line1: "1 Test St", city: "Denver", province: "colorado", postalCode: "80202", country: "us" };
+  it("names what a parcel still needs, and nothing a country does not use", () => {
+    expect(missingFrom(whole)).toEqual([]);
+    expect(missingFrom({ ...whole, province: "Narnia", postalCode: " ", name: null })).toEqual(["name", "state", "postal code"]);
+    expect(missingFrom({ name: "Aoife", line1: "1 Main St", city: "Accra", country: "GH" })).toEqual([]);
+    expect(missingFrom({ ...whole, country: "ZZ" })).toEqual(["country"]);
   });
 });
