@@ -547,6 +547,20 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — discounts on renewing memberships, and the price shown (D93, D94, §18.5, §18.9) — screens built
+
+- No response changed shape. A new member is charged the product's (or the chosen option's) current price; members
+  who already renew keep theirs. Say so if you show a price change on a renewing membership.
+- `Discount.renewingMemberships` (`none` / `first` / `every`) is on the discount form as "On memberships that renew".
+  A code the merchant did not allow is rejected with `not_on_renewing`; one that leaves nothing to pay, with
+  `renewing_not_free`.
+- `StorefrontCart.renewal` is what each payment after the first is. The cart says it under the total; a new cart screen
+  must too. `SubscriptionCheckout.amountMinor` is now the first payment, with `renewalAmountMinor` beside it.
+- `DiscountRedemption.orderId` can be null, and `stripeSubscriptionId` names the membership.
+- The discount form no longer sends `appliesToScope`: saving it widened a discount for certain products to the whole order.
+- `POST /_sites/{slug}/api/checkout/subscription` answers `409` for a cart with a blocking `issue`, as the one-off
+  route does.
+
 ### 🟢 New 2026-12-25 — guest memberships, options and fulfilment (D89–D92, §13, §18.4, §18.7, §18.9) — screens built
 
 - **Migration 0076 must be applied before this code runs.** Without it every order read and every sale fails.

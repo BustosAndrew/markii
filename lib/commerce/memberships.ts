@@ -268,7 +268,6 @@ export async function recurringMembershipInCart(
   name: string;
   tierId: number;
   interval: "month" | "year";
-  stripeRecurringPriceId: string | null;
 } | null> {
   const ids = [...new Set(lines.map((l) => l.productId))];
   if (ids.length === 0) return null;
@@ -279,7 +278,6 @@ export async function recurringMembershipInCart(
       name: products.name,
       tierId: products.grantsTierId,
       interval: products.grantsRenewalInterval,
-      priceId: products.stripeRecurringPriceId,
     })
     .from(products)
     .where(
@@ -302,9 +300,10 @@ export async function recurringMembershipInCart(
     throw shopperConflict("subscriptionAlone", { product: sub.name });
   }
 
-  const line = lines.find((l) => l.productId === sub.id);
-  if (line && line.quantity > 1) {
-    throw shopperConflict("subscriptionQuantity", { product: sub.name, quantity: line.quantity });
+  /** Over every line: two options of one membership are two lines, and only one could be charged. */
+  const quantity = lines.reduce((n, l) => n + l.quantity, 0);
+  if (quantity > 1) {
+    throw shopperConflict("subscriptionQuantity", { product: sub.name, quantity });
   }
 
   return {
@@ -312,7 +311,6 @@ export async function recurringMembershipInCart(
     name: sub.name,
     tierId: sub.tierId as number,
     interval: sub.interval as "month" | "year",
-    stripeRecurringPriceId: sub.priceId,
   };
 }
 

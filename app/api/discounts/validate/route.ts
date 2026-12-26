@@ -1,10 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { badRequest } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { evaluateDiscounts } from "@/lib/commerce/discounts";
-import { db, sites } from "@/lib/db";
+import { db, products, sites } from "@/lib/db";
 import { ownSites } from "@/lib/tenancy";
 
 /**
@@ -55,10 +55,25 @@ export const POST = orgHandler(
         ? input.lines
         : [{ productId: -1, lineTotalMinor: input.subtotalMinor }];
 
+    const renewing = new Set(
+      (
+        await db
+          .select({ id: products.id })
+          .from(products)
+          .where(
+            and(
+              eq(products.siteId, input.siteId),
+              inArray(products.id, lines.map((l) => l.productId)),
+              ne(products.grantsRenewalInterval, "none"),
+            ),
+          )
+      ).map((p) => p.id),
+    );
+
     const result = await evaluateDiscounts({
       siteId: input.siteId,
       codes: input.codes,
-      lines,
+      lines: lines.map((l) => ({ ...l, renews: renewing.has(l.productId) })),
       subtotalMinor: input.subtotalMinor,
       customerId: input.customerId ?? null,
     });

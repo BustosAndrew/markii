@@ -90,6 +90,8 @@ const shape = {
   combinesWithProduct: z.boolean().default(false),
   combinesWithOrder: z.boolean().default(false),
   combinesWithShipping: z.boolean().default(false),
+  /** On a membership that renews: not at all, the first payment only, or every payment. */
+  renewingMemberships: z.enum(["none", "first", "every"]).default("none"),
   startsAt: z.coerce.date().nullish(),
   endsAt: z.coerce.date().nullish(),
   enabled: z.boolean().default(true),
@@ -99,7 +101,10 @@ export const createDiscount = defineAction({
   id: "discounts.create",
   description:
     "Create a discount. Omit `code` for an automatic discount applied without the shopper " +
-    "typing anything. Stacking is off by default — set the combinesWith flags deliberately.",
+    "typing anything. Stacking is off by default — set the combinesWith flags deliberately. " +
+    "`renewingMemberships` says what it does to a membership that renews: \"none\" (the default), " +
+    "\"first\" payment only, or \"every\" payment for as long as the member stays, which cannot be " +
+    "taken back from those who joined with it.",
   input: z.object({ siteId: z.number().int().positive(), ...shape }),
   permission: "commerce.write",
   riskTier: "medium",
@@ -148,6 +153,7 @@ export const createDiscount = defineAction({
         combinesWithProduct: d.combinesWithProduct,
         combinesWithOrder: d.combinesWithOrder,
         combinesWithShipping: d.combinesWithShipping,
+        renewingMemberships: d.renewingMemberships,
         startsAt: d.startsAt ?? null,
         endsAt: d.endsAt ?? null,
         enabled: d.enabled,
@@ -185,6 +191,7 @@ export const updateDiscount = defineAction({
     combinesWithProduct: z.boolean().optional(),
     combinesWithOrder: z.boolean().optional(),
     combinesWithShipping: z.boolean().optional(),
+    renewingMemberships: z.enum(["none", "first", "every"]).optional(),
     startsAt: shape.startsAt,
     endsAt: shape.endsAt,
     enabled: z.boolean().optional(),

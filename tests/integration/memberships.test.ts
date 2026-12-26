@@ -369,20 +369,6 @@ describe("recurring memberships", () => {
       // unconnected Stripe account are different problems for different people.
       expect(res.status).toBe(409);
       expect(JSON.stringify(res.json)).toMatch(/stripe tax/i);
-
-      /**
-       * Nothing was created on the merchant's account on the way to refusing.
-       *
-       * **Weak in this environment and kept anyway**: with no Stripe connection
-       * no Price could be created regardless, so this passing proves little
-       * here. It is the assertion that catches the gate drifting back below
-       * `createRecurringPrice` once a suite does run against a connected
-       * account — which is where it was originally written, littering a
-       * merchant's dashboard with Prices for a sale that can never complete.
-       */
-      const [product] = await sql`select stripe_recurring_price_id from products
-        where id = ${grantingProductId}`;
-      expect(product.stripe_recurring_price_id).toBeNull();
     } finally {
       await sql`update tax_settings set provider = 'none' where site_id = ${siteId}`;
     }

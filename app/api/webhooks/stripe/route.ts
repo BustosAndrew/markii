@@ -12,6 +12,7 @@ import {
 } from "@/lib/db";
 import { completeCheckout, failCheckout, recordUsage } from "@/lib/commerce/orders";
 import { flagUnmatchedPayment, PAID_WITHOUT_CHECKOUT } from "@/lib/commerce/lost-payments";
+import { recordMembershipRedemptions } from "@/lib/commerce/discounts";
 import { UNFINISHED_AFTER_MS } from "@/lib/cron/findings";
 import {
   extendRenewedMembership,
@@ -993,13 +994,28 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
       }
     }
     if (owner.ok && owner.customerId && owner.productId) {
-      const granted = await grantSubscriptionMembership(db, {
-        customerId: owner.customerId,
-        productId: owner.productId,
-        subscriptionId,
-        stripeAccountId: event.account,
-        days,
-        invoiceId: invoice.id,
+      const { customerId, productId, discounts } = owner;
+      const stripeAccountId = event.account;
+      const invoiceId = invoice.id;
+      /** Together: once the membership exists a redelivery stops above, and the use would never be counted. */
+      const granted = await db.transaction(async (tx) => {
+        const made = await grantSubscriptionMembership(tx, {
+          customerId,
+          productId,
+          subscriptionId,
+          stripeAccountId,
+          days,
+          invoiceId,
+        });
+        if (made.ok) {
+          await recordMembershipRedemptions(tx, {
+            siteId: made.siteId,
+            customerId,
+            subscriptionId,
+            applied: discounts,
+          });
+        }
+        return made;
       });
       if (granted.ok) {
         result = {

@@ -133,6 +133,8 @@ export type StorefrontCart = {
   /** `not_required`: nothing in the cart is delivered. */
   shippingState: "not_required" | "no_zone" | "no_address" | "not_configured" | "quoted";
   discounts: unknown[];
+  /** For a membership that renews: what each later payment is, before any tax added to it. */
+  renewal?: { interval: "month" | "year"; amountMinor: number } | null;
   rejectedCodes: unknown[];
   totalMinor: number;
   totalState: "final" | "provisional";
@@ -322,7 +324,10 @@ export type SubscriptionCheckout = {
   stripeAccount: string;
   tier: { id: number; productId: number; name: string };
   interval: "month" | "year";
+  /** The first payment, after discounts and before any tax added to it. */
   amountMinor: number;
+  /** Each payment after it, likewise. */
+  renewalAmountMinor: number;
   currency: string;
   membershipGranted: false;
   note: string;

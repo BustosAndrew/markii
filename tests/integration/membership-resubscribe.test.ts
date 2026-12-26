@@ -50,8 +50,8 @@ describe.skipIf(!STRIPE_ON)("buying a recurring membership again", () => {
   }
 
   /** A basket already claimed for this customer, as an exported storefront's is (D53). */
-  async function basket(customerId: number, productId: number) {
-    const cart = await shopper.post(`/_sites/${slug}/api/cart`, { productId, quantity: 1 });
+  async function basket(customerId: number, productId: number, variantId?: number) {
+    const cart = await shopper.post(`/_sites/${slug}/api/cart`, { productId, variantId, quantity: 1 });
     expect(cart.status, JSON.stringify(cart.json)).toBe(201);
     await trackCart(cleanup, cart.json.token);
     await sql`update carts set customer_id = ${customerId} where token = ${cart.json.token}`;
@@ -61,8 +61,8 @@ describe.skipIf(!STRIPE_ON)("buying a recurring membership again", () => {
   const checkout = (cartToken: string) =>
     shopper.post(`/_sites/${slug}/api/checkout/subscription`, { cartToken });
 
-  async function start(customerId: number, productId: number) {
-    const res = await checkout(await basket(customerId, productId));
+  async function start(customerId: number, productId: number, variantId?: number) {
+    const res = await checkout(await basket(customerId, productId, variantId));
     expect(res.status, JSON.stringify(res.json)).toBe(201);
     return res.json as { subscriptionId: string; clientSecret: string };
   }
@@ -99,9 +99,14 @@ describe.skipIf(!STRIPE_ON)("buying a recurring membership again", () => {
   afterAll(async () => {
     /** Deleting a Stripe customer ends their subscriptions with it. */
     const rows = await sql`select stripe_customer_id from customers where site_id = ${siteId ?? 0} and stripe_customer_id is not null`;
-    for (const r of rows) await stripe(`/customers/${r.stripe_customer_id}`, "DELETE").catch(() => {});
-    const prices = await sql`select stripe_recurring_price_id as id from products where site_id = ${siteId ?? 0} and stripe_recurring_price_id is not null`;
-    for (const p of prices) await stripe(`/prices/${p.id}`, "POST", { active: "false" }).catch(() => {});
+    const sold = new Set<string>();
+    for (const r of rows) {
+      const subs = await stripe(`/subscriptions?customer=${r.stripe_customer_id}&status=all&limit=100`).catch(() => ({ data: [] }));
+      for (const s of subs.data) sold.add(s.items.data[0].price.product);
+      await stripe(`/customers/${r.stripe_customer_id}`, "DELETE").catch(() => {});
+    }
+    /** The product, not the price: Stripe will not archive a product's only price. */
+    for (const id of sold) await stripe(`/products/${id}`, "POST", { active: "false" }).catch(() => {});
     await cleanup.run();
   }, 120_000);
 
@@ -160,5 +165,67 @@ describe.skipIf(!STRIPE_ON)("buying a recurring membership again", () => {
     await pay(chosen.clientSecret);
     expect(await statusOf(chosen.subscriptionId)).toBe("active");
     expect(await statusOf(abandoned.subscriptionId)).not.toBe("active");
+  }, 180_000);
+
+  /** What Stripe will really charge, every period. */
+  const charged = async (subscriptionId: string) => {
+    const { items } = await stripe(`/subscriptions/${subscriptionId}`);
+    const { id, unit_amount, currency, recurring } = items.data[0].price;
+    return { id, amount: unit_amount, currency, interval: recurring.interval };
+  };
+
+  it("charges the price shown now, not the one the first member paid", async () => {
+    const setPrice = (cents: number) => sql`update products set price_cents = ${cents} where id = ${monthly}`;
+    const [{ price_cents: before }] = await sql`select price_cents from products where id = ${monthly}`;
+    const first = await charged((await start(await newCustomer(), monthly)).subscriptionId);
+    expect(first).toMatchObject({ amount: before, currency: "usd", interval: "month" });
+    try {
+      await setPrice(before + 700);
+      const raised = await charged((await start(await newCustomer(), monthly)).subscriptionId);
+      expect(raised).toMatchObject({ amount: before + 700, interval: "month" });
+
+      await sql`update products set grants_renewal_interval = 'year' where id = ${monthly}`;
+      const longer = await charged((await start(await newCustomer(), monthly)).subscriptionId);
+      expect(longer).toMatchObject({ amount: before + 700, interval: "year" });
+    } finally {
+      await setPrice(before);
+      await sql`update products set grants_renewal_interval = 'month' where id = ${monthly}`;
+    }
+    /** Back to the first price: the same one on Stripe, not a copy. */
+    expect(await charged((await start(await newCustomer(), monthly)).subscriptionId)).toEqual(first);
+  }, 180_000);
+
+  it("charges each option its own price, and one option at a time", async () => {
+    const option = async (title: string, price: number) => {
+      const [v] = await sql`insert into variants (product_id, title, option_values, price_minor, inventory_policy)
+        values (${yearly}, ${title}, ${sql.json({ Plan: title })}, ${price}, 'continue') returning id`;
+      cleanup.variantIds.push(v.id);
+      return v.id as number;
+    };
+    /** In the cart before the product had options, so it names none. */
+    const stale = await basket(await newCustomer(), yearly);
+    const [solo, family] = [await option("Solo", 3000), await option("Family", 7000)];
+
+    const refused = await checkout(stale);
+    expect(refused.status, JSON.stringify(refused.json)).toBe(409);
+
+    for (const [variant, amount] of [[solo, 3000], [family, 7000]]) {
+      const sub = await start(await newCustomer(), yearly, variant);
+      expect(await charged(sub.subscriptionId)).toMatchObject({ amount, interval: "year" });
+    }
+
+    const both = await basket(await newCustomer(), yearly, solo);
+    const added = await shopper.patch(`/_sites/${slug}/api/cart/${both}`, { add: { productId: yearly, variantId: family } });
+    expect(added.json.lines).toHaveLength(2);
+    expect((await checkout(both)).status).toBe(409);
+  }, 180_000);
+
+  it("replaces a price whose product the merchant archived in Stripe", async () => {
+    const first = await start(await newCustomer(), monthly);
+    const { items } = await stripe(`/subscriptions/${first.subscriptionId}`);
+    await stripe(`/products/${items.data[0].price.product}`, "POST", { active: "false" });
+    const next = await charged((await start(await newCustomer(), monthly)).subscriptionId);
+    expect(next.id).not.toBe(items.data[0].price.id);
+    expect(next.amount).toBe(items.data[0].price.unit_amount);
   }, 180_000);
 });

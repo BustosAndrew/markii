@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ExistingSubscription } from "./membership-billing";
 import { planSubscription } from "./membership-checkout";
 
-const want = { priceId: "price_now", automaticTax: false };
+const want = { priceId: "price_now", automaticTax: false, discounts: "" };
 const sub = (over: Partial<ExistingSubscription>): ExistingSubscription => ({
   id: "sub_1",
   status: "active",
@@ -12,6 +12,7 @@ const sub = (over: Partial<ExistingSubscription>): ExistingSubscription => ({
   ending: false,
   currentPeriodEnd: null,
   clientSecret: null,
+  discounts: "",
   ...over,
 });
 
@@ -43,10 +44,11 @@ describe("buying a membership you may already have", () => {
         [
           sub({ ...secret, id: "sub_old_price", priceId: "price_old" }),
           sub({ ...secret, id: "sub_taxed", automaticTax: true }),
+          sub({ ...secret, id: "sub_cheaper", discounts: "7:200:first" }),
         ],
         want,
       ),
-    ).toEqual({ refuse: false, reuse: null, end: ["sub_old_price", "sub_taxed"] });
+    ).toEqual({ refuse: false, reuse: null, end: ["sub_old_price", "sub_taxed", "sub_cheaper"] });
   });
 
   it("ends one whose card keeps failing, so the retry and the new purchase cannot both charge", () => {

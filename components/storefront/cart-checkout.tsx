@@ -586,6 +586,19 @@ export function CartCheckout({
               ) : null}
             </dd>
           </div>
+          {/* The total is the first payment only, so what follows it is said before they pay. */}
+          {cart.renewal ? (
+            <div className="sf-component-note">
+              <dt />
+              <dd className="sf-muted">
+                {fill(cart.renewal.interval === "year" ? l.renewsYearly : l.renewsMonthly, {
+                  amount: fill(cart.tax.amountMinor > 0 ? l.plusTax : "{amount}", {
+                    amount: formatMinor(cart.renewal.amountMinor, cart.currency),
+                  }),
+                })}
+              </dd>
+            </div>
+          ) : null}
         </dl>
 
         {cart.issues.length > 0 ? (

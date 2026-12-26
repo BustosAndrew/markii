@@ -439,6 +439,11 @@ is given; the order stays a guest's (`customerId` null). **A product with severa
 **Whether an order line ships is stored when it is sold** (`order_lines.requires_shipping`, D92; **migration 0076 must be applied
 first**). Work out `fulfillmentStatus` only with `fulfillmentStatusOf` and what is left with `unitsToShip` (`lib/commerce/fulfillment.ts`).
 
+**A renewing membership's Stripe Price is found by what it charges** (D93, 2026-12-25, `recurringPrice`), never by a stored id
+(`products.stripe_recurring_price_id` is unused). **A discount applies to one only as the merchant chose** (D94, **migration 0077 must
+be applied first**): `discounts.renewingMemberships` is `none`, `first` payment or `every` payment, sent to Stripe as a coupon for the exact
+amount the cart took off. It never makes one free: Stripe would start it with no card and no confirmation.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

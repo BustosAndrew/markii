@@ -29,7 +29,7 @@ export type SubscriptionPlan =
 /** Pure, over the shopper's subscriptions **to this tier** only. */
 export function planSubscription(
   existing: ExistingSubscription[],
-  want: { priceId: string; automaticTax: boolean },
+  want: { priceId: string; automaticTax: boolean; discounts: string },
 ): SubscriptionPlan {
   const live = existing.filter((s) => s.status === "active" || s.status === "trialing");
   if (live.some((s) => !s.ending)) return { refuse: true };
@@ -41,7 +41,8 @@ export function planSubscription(
         s.status === "incomplete" &&
         s.clientSecret !== null &&
         s.priceId === want.priceId &&
-        s.automaticTax === want.automaticTax,
+        s.automaticTax === want.automaticTax &&
+        s.discounts === want.discounts,
     ) ?? null;
 
   /**
@@ -67,6 +68,8 @@ export async function prepareSubscription(input: {
   tierId: number;
   priceId: string;
   automaticTax: boolean;
+  /** `discountsNote` of the cart's. */
+  discounts: string;
 }): Promise<
   | { ok: true; refuse: true }
   /** `after` is their latest subscription — see `createMembershipSubscription`. */

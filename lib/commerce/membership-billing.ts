@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { MembershipInterval } from "../db";
 import type { TaxAddress } from "../payments/stripe-tax";
 import { stripeFetch } from "../http/outbound";
@@ -39,6 +40,8 @@ export type MembershipBillingFailure = {
   rejected?: boolean;
   /** Which parameter Stripe refused, when it named one. */
   param?: string;
+  /** Stripe's own code for the refusal. */
+  stripeCode?: string;
 };
 
 /** A subscription takes Stripe a second or two to create; this waits about five. */
@@ -104,6 +107,7 @@ async function call<T>(
       /** Stripe answered and said no, as opposed to failing to answer. */
       rejected: res.status >= 400 && res.status < 500 && res.status !== 429,
       param: json.error?.param,
+      stripeCode: json.error?.code,
     };
   }
   return { ok: true, data: json };
@@ -189,48 +193,154 @@ export async function ensureShopperCustomer(input: {
   return { ok: true, stripeCustomerId: created.data.id };
 }
 
-/**
- * The recurring Price for a membership product, on the merchant's account.
- *
- * Created once and stored on the product. Minting a fresh Price per checkout
- * would work, but it litters the merchant's own Stripe dashboard with hundreds
- * of identical prices for one plan — and they have to live in that dashboard.
- *
- * **The amount is passed through unscaled.** It is already the currency's
- * smallest unit, which is what Stripe expects; a `/100` here would overcharge a
- * JPY shopper a hundredfold (D31).
- */
-export async function createRecurringPrice(input: {
-  accountId: string;
+/** What a recurring Price charges. Any difference here needs a different Price. */
+export type RecurringPriceTerms = {
   productId: number;
-  productName: string;
+  /** The currency's smallest unit, passed through unscaled (D31). */
   amountMinor: number;
   currency: string;
   interval: Exclude<MembershipInterval, "none">;
-}): Promise<{ ok: true; priceId: string } | MembershipBillingFailure> {
+  /** Whether the amount already contains the tax: Stripe adds it on top otherwise. */
+  pricesIncludeTax: boolean;
+  /** Null: the merchant's own default in Stripe. */
+  taxCode: string | null;
+};
+
+function lookupKey(t: RecurringPriceTerms): string {
+  const tax = `${t.pricesIncludeTax ? "incl" : "excl"}_${t.taxCode ?? "default"}`;
+  return `markii_mem_${t.productId}_${t.interval}_${t.currency.toLowerCase()}_${t.amountMinor}_${tax}`;
+}
+
+/**
+ * The recurring Price for exactly these terms on the merchant's account: the one
+ * already there, or a new one.
+ *
+ * **Found by what it charges, never by an id kept on the product.** Until
+ * 2026-12-25 the first Price made was stored and used for good, so after a price
+ * change, or for a second option, new members paid the old amount every period.
+ * Stripe keeps the terms as the Price's lookup key, so going back to an earlier
+ * price finds that Price again instead of filling the merchant's dashboard with
+ * copies. Members who already renew are untouched: theirs stays on their
+ * subscription.
+ *
+ * What comes back is still compared, because the merchant can edit their own
+ * Stripe account. One they archived, or whose product they did, cannot be sold.
+ */
+export async function recurringPrice(
+  accountId: string,
+  productName: string,
+  terms: RecurringPriceTerms,
+): Promise<{ ok: true; priceId: string } | MembershipBillingFailure> {
+  const key = lookupKey(terms);
+  const currency = terms.currency.toLowerCase();
+  const query = new URLSearchParams({ "lookup_keys[]": key, "expand[]": "data.product" });
+  const found = await call<{
+    data?: {
+      id: string;
+      active?: boolean;
+      unit_amount?: number | null;
+      currency?: string;
+      recurring?: { interval?: string; interval_count?: number } | null;
+      product?: { active?: boolean };
+    }[];
+  }>(accountId, `/prices?${query}`, { method: "GET" });
+  if (!found.ok) return found;
+
+  const held = found.data.data?.[0];
+  if (
+    held?.active &&
+    held.product?.active &&
+    held.unit_amount === terms.amountMinor &&
+    held.currency === currency &&
+    held.recurring?.interval === terms.interval &&
+    held.recurring.interval_count === 1
+  ) {
+    return { ok: true, priceId: held.id };
+  }
+
   const body = new URLSearchParams({
-    unit_amount: String(input.amountMinor),
-    currency: input.currency.toLowerCase(),
-    "recurring[interval]": input.interval,
+    unit_amount: String(terms.amountMinor),
+    currency,
+    "recurring[interval]": terms.interval,
+    tax_behavior: terms.pricesIncludeTax ? "inclusive" : "exclusive",
+    lookup_key: key,
+    /** Takes the key from an archived one; Stripe refuses a key already in use otherwise. */
+    transfer_lookup_key: "true",
     /**
      * `product_data` rather than a pre-made product: this is the merchant's
      * catalogue item, and Stripe only needs enough to render a recognisable line
      * on the shopper's receipt and in the merchant's dashboard.
      */
-    "product_data[name]": input.productName,
-    "metadata[markii_product_id]": String(input.productId),
+    "product_data[name]": productName,
+    "metadata[markii_product_id]": String(terms.productId),
   });
+  if (terms.taxCode) body.set("product_data[tax_code]", terms.taxCode);
 
-  const res = await call<{ id?: string }>(input.accountId, "/prices", {
+  const res = await call<{ id?: string }>(accountId, "/prices", {
     method: "POST",
     body,
-    idempotencyKey: `markii_memprice_${input.productId}_${input.interval}_${input.amountMinor}`,
+    /**
+     * Two checkouts at once share one Price. The key covers the whole request,
+     * since Stripe refuses one replayed with a different body, and names the Price
+     * being replaced, or a replay would hand back the archived one.
+     */
+    idempotencyKey: `markii_memprice_${createHash("sha256").update(body.toString()).digest("hex").slice(0, 32)}_${held?.id ?? "first"}`,
   });
   if (!res.ok) return res;
   if (!res.data.id) {
     return { ok: false, code: "unavailable", message: "Stripe created no price id." };
   }
   return { ok: true, priceId: res.data.id };
+}
+
+/** A discount as a subscription carries it: exactly what the cart took off, once or on every payment. */
+export type MembershipDiscount = {
+  discountId: number;
+  name: string;
+  amountMinor: number;
+  every: boolean;
+};
+
+/** What the subscription's metadata says it was sold with. Also tells two open checkouts apart. */
+export function discountsNote(discounts: MembershipDiscount[]): string {
+  return discounts.map((d) => `${d.discountId}:${d.amountMinor}:${d.every ? "every" : "first"}`).join(",");
+}
+
+function readDiscountsNote(note: string | undefined): { discountId: number; amountMinor: number }[] {
+  return [...(note ?? "").matchAll(/(\d+):(\d+):(?:every|first)/g)].map((m) => ({
+    discountId: Number(m[1]),
+    amountMinor: Number(m[2]),
+  }));
+}
+
+/**
+ * The Stripe coupon for a discount, on the merchant's account.
+ *
+ * **An amount, never a percentage**, so Stripe takes off what the cart showed and
+ * cannot round it differently. Named after its terms, so everyone using a code
+ * shares one coupon and an edited discount gets another; members who joined with
+ * the old one keep it, as they keep their price.
+ */
+async function membershipCoupon(
+  accountId: string,
+  currency: string,
+  discount: MembershipDiscount,
+): Promise<{ ok: true; id: string } | MembershipBillingFailure> {
+  const duration = discount.every ? "forever" : "once";
+  const id = `markii_${discount.discountId}_${duration}_${currency.toLowerCase()}_${discount.amountMinor}`;
+  const res = await call(accountId, "/coupons", {
+    method: "POST",
+    body: new URLSearchParams({
+      id,
+      duration,
+      amount_off: String(discount.amountMinor),
+      currency: currency.toLowerCase(),
+      /** Stripe's limit is 40. The member sees it on each invoice. */
+      name: discount.name.slice(0, 40),
+    }),
+  });
+  if (res.ok || res.stripeCode === "resource_already_exists") return { ok: true, id };
+  return res;
 }
 
 export type MembershipSubscription = {
@@ -274,6 +384,9 @@ export async function createMembershipSubscription(input: {
   after: string | null;
   /** 0 when no fee is due on the first payment. */
   salesFeePercent: number;
+  currency: string;
+  /** Those that take something off. Never the whole price: see `evaluateDiscounts`. */
+  discounts: MembershipDiscount[];
 }): Promise<{ ok: true; subscription: MembershipSubscription } | MembershipBillingFailure> {
   const body = new URLSearchParams({
     customer: input.stripeCustomerId,
@@ -284,6 +397,16 @@ export async function createMembershipSubscription(input: {
     "metadata[markii_customer_id]": String(input.customerId),
     "metadata[markii_product_id]": String(input.productId),
   });
+  if (input.discounts.length > 0) {
+    body.set("metadata[markii_discounts]", discountsNote(input.discounts));
+    const coupons = await Promise.all(
+      input.discounts.map((d) => membershipCoupon(input.accountId, input.currency, d)),
+    );
+    for (const [i, coupon] of coupons.entries()) {
+      if (!coupon.ok) return coupon;
+      body.set(`discounts[${i}][coupon]`, coupon.id);
+    }
+  }
   if (input.automaticTax) body.set("automatic_tax[enabled]", "true");
   if (input.salesFeePercent > 0) body.set("application_fee_percent", String(input.salesFeePercent));
 
@@ -306,6 +429,9 @@ export async function createMembershipSubscription(input: {
     idempotencyKey:
       `markii_memsub_${input.stripeCustomerId}_${input.priceId}_${input.automaticTax ? "tax" : "notax"}` +
       `_${input.after ?? "first"}` +
+      (input.discounts.length > 0
+        ? `_d${createHash("sha256").update(discountsNote(input.discounts)).digest("hex").slice(0, 16)}`
+        : "") +
       /** Stripe refuses a key replayed with a different body, and the fee moves as the store sells. */
       (input.salesFeePercent > 0 ? `_f${input.salesFeePercent}` : ""),
   });
@@ -399,6 +525,8 @@ export type ExistingSubscription = {
   ending: boolean;
   currentPeriodEnd: Date | null;
   clientSecret: string | null;
+  /** `discountsNote` of what it was sold with; empty for none. */
+  discounts: string;
 };
 
 type RawSubscription = {
@@ -429,6 +557,7 @@ function existingSubscription(raw: RawSubscription): ExistingSubscription {
       (raw.cancel_at != null && periodEnd !== null && raw.cancel_at <= periodEnd),
     currentPeriodEnd: periodEnd === null ? null : new Date(periodEnd * 1000),
     clientSecret: invoice?.confirmation_secret?.client_secret ?? null,
+    discounts: raw.metadata?.markii_discounts ?? "",
   };
 }
 
@@ -480,7 +609,13 @@ export async function membershipSubscriptionOwner(
   accountId: string,
   subscriptionId: string,
 ): Promise<
-  { ok: true; customerId: number | null; productId: number | null } | MembershipBillingFailure
+  | {
+      ok: true;
+      customerId: number | null;
+      productId: number | null;
+      discounts: { discountId: number; amountMinor: number }[];
+    }
+  | MembershipBillingFailure
 > {
   const res = await call<{ metadata?: Record<string, string> }>(
     accountId,
@@ -497,6 +632,7 @@ export async function membershipSubscriptionOwner(
     ok: true,
     customerId: num(res.data.metadata?.markii_customer_id),
     productId: num(res.data.metadata?.markii_product_id),
+    discounts: readDiscountsNote(res.data.metadata?.markii_discounts),
   };
 }
 

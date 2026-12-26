@@ -170,6 +170,19 @@ describe("storefront cart totals", () => {
     expect(document.body.textContent).toMatch(/Complete shipping to continue/);
   });
 
+  it("says what a renewing membership costs after the first payment", async () => {
+    const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 9000);
+    cart.renewal = { interval: "month", amountMinor: 10000 };
+    await renderCart(cart);
+    expect(screen.getByText("Then $100.00 every month until you cancel.")).toBeTruthy();
+    cleanup();
+    // Tax added on top is not in the renewal's amount, so the line says so.
+    const taxed = cartWith({ amountMinor: 800, state: "calculated", breakdown: [] }, 10800);
+    taxed.renewal = { interval: "year", amountMinor: 10000 };
+    await renderCart(taxed);
+    expect(screen.getByText("Then $100.00 plus tax every year until you cancel.")).toBeTruthy();
+  });
+
   it("itemises tax by jurisdiction", async () => {
     await renderCart(
       cartWith(

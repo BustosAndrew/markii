@@ -1,5 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
-import { carts, customers, db, products, sites, type Integration } from "../db";
+import { carts, customers, db, sites, type Integration } from "../db";
 import { getIntegration } from "../integrations";
 import type { ConnectAccount } from "./connect";
 
@@ -100,19 +100,16 @@ export function disconnectedConfig(config: Record<string, string> | undefined): 
 /**
  * Forgets the Stripe ids that only exist on the account being left.
  *
- * A membership's recurring Price and a shopper's Customer are objects on one
- * account. Kept after a move, the next membership checkout would name a Price
- * the new account has never heard of and fail on the shopper. Existing
+ * A shopper's Customer is an object on one account. Kept after a move, the next
+ * membership checkout would name one the new account has never heard of and fail
+ * on the shopper. A membership's Price needs nothing here: it is looked up on the
+ * account being charged (`recurringPrice`). Existing
  * memberships are untouched: they renew on the old account, which their own row
  * records. The cart's cached tax goes too — a calculation made on one account
  * cannot become a tax record on another.
  */
 export async function forgetAccountObjects(tx: Tx | typeof db, orgId: string): Promise<void> {
   const ownSiteIds = tx.select({ id: sites.id }).from(sites).where(eq(sites.orgId, orgId));
-  await tx
-    .update(products)
-    .set({ stripeRecurringPriceId: null })
-    .where(inArray(products.siteId, ownSiteIds));
   await tx
     .update(customers)
     .set({ stripeCustomerId: null })

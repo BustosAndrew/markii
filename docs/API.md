@@ -1147,8 +1147,8 @@ start OAuth as usual.
 
 **Each payment remembers its account** (`stripe_account_id` on `checkout_sessions`, `orders` and
 `customer_memberships`). Refunds, tax records and renewals use that account, not whichever is
-connected now. Changing accounts clears the recurring Price ids and shopper Customer ids, which exist
-only on the account being left.
+connected now. Changing accounts clears the shopper Customer ids, which exist only on the account being
+left; a membership's recurring Price is looked up on the account being charged.
 
 Refunds are switched off in Stripe's embedded screens: one issued there would skip stock, memberships
 and the sales meter. Disputes are answered there.
@@ -2913,6 +2913,7 @@ interface Discount {
   customerEligibility: "all" | "specific"; eligibleCustomerIds: number[];
   usageLimit: number | null; usageLimitPerCustomer: number | null;
   combinesWithProduct: boolean; combinesWithOrder: boolean; combinesWithShipping: boolean;
+  renewingMemberships: "none" | "first" | "every";   // default "none" (D94)
   startsAt: string | null; endsAt: string | null;
   enabled: boolean;
   status: "active" | "scheduled" | "expired" | "disabled";  // derived
@@ -2935,9 +2936,23 @@ usage from `discount_redemptions`. A stored counter drifts the first time a rede
 and a usage limit enforced against a drifted counter either blocks valid customers or lets a
 single-use code run forever. Same reasoning as inventory levels and customer totals.
 
+**The merchant says what a discount does to a membership that renews** (2026-12-25, D94; **migration 0077 must
+be applied first**), in `renewingMemberships`: nothing (`none`, the default), the first payment (`first`) or every
+payment for as long as the member stays (`every`). Before this the cart showed money off that Stripe never gave.
+
+- It is charged through a coupon on the merchant's Stripe account for **the exact amount the cart showed**, never a
+  percentage Stripe could round differently.
+- **Members keep what they joined with.** Editing, ending or deleting the discount changes nothing for them.
+- **It must leave something to pay** (`renewing_not_free`). Stripe starts a free subscription at once, with no card
+  for the renewals and without the shopper confirming.
+- It counts as **one use**, when the first payment arrives, however often it renews. The redemption has
+  `stripeSubscriptionId` and no `orderId`; its amount is what came off the first payment.
+- The cart's `renewal: { interval, amountMinor } | null` is what each later payment is, before any tax added to it.
+  Show it wherever the total is shown: the total is the first payment only.
+
 **A rejected code says why.** `not_found`, `disabled`, `not_started`, `expired`, `below_minimum`
 (with the minimum *and* the current subtotal), `usage_limit_reached`, `customer_limit_reached`,
-`not_eligible`, `no_matching_items`, `does_not_combine`. "Invalid code" for all ten would leave a
+`not_eligible`, `no_matching_items`, `does_not_combine`, `not_on_renewing`, `renewing_not_free`. "Invalid code" for all twelve would leave a
 shopper who is £2 short of a threshold with no idea they are £2 short.
 
 **Rejected codes are not stored on the cart** — except `below_minimum`, which is the one rejection
@@ -3500,6 +3515,15 @@ second subscription, charge both every period, and overwrite the only record of 
 **The `customer_memberships` row cannot answer this**: nothing tells Markii when Stripe gives up on a card or
 the merchant cancels in their own dashboard, so the row can say "renews" for ever. Where the subscription sits
 on a disconnected account and cannot be read, the purchase is refused only while paid access is still running.
+
+**A new member pays the price the store shows now** (2026-12-25, D93). The first Price made for a product
+used to be stored and reused for good, so after a price, currency or interval change, or for a second
+option, new members were charged the old terms every period. `recurringPrice`
+(`lib/commerce/membership-billing.ts`) now looks the Price up on Stripe by what it charges (product,
+interval, currency, amount, tax included or added, tax code) and makes one when there is none.
+`products.stripe_recurring_price_id` is no longer read. **Members who already renew keep the price they
+joined at.** The route also refuses, `409`, a cart with a blocking `issue` (no option chosen, sold out) and
+two options of one membership.
 
 Subscribing again clears `renewalCanceledAt`, which belonged to the old subscription. Left set, the
 member was told the new one did not renew and could not stop it.

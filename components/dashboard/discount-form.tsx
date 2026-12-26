@@ -66,6 +66,9 @@ export function DiscountForm({
   const [usageLimit, setUsageLimit] = useState(
     discount?.usageLimit != null ? String(discount.usageLimit) : "",
   );
+  const [renewingMemberships, setRenewingMemberships] = useState<Discount["renewingMemberships"]>(
+    discount?.renewingMemberships ?? "none",
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -80,7 +83,9 @@ export function DiscountForm({
       siteId: Number(siteId),
       title: title.trim(),
       type,
-      appliesToScope: "order",
+      // What it applies to is left out: there is no control for it here, and
+      // sending "order" widened a discount made for certain products.
+      renewingMemberships: type === "free_shipping" ? "none" : renewingMemberships,
       enabled,
       code: code.trim() ? code.trim().toUpperCase() : null,
       startsAt: startsAt ? new Date(`${startsAt}T00:00:00`).toISOString() : null,
@@ -237,6 +242,35 @@ export function DiscountForm({
           </div>
         ) : null}
 
+        {type !== "free_shipping" ? (
+          <div>
+            <Label htmlFor="renewing">On memberships that renew</Label>
+            <Select
+              id="renewing"
+              value={renewingMemberships}
+              onChange={(e) =>
+                setRenewingMemberships(e.target.value as Discount["renewingMemberships"])
+              }
+            >
+              <option value="none">Does not apply</option>
+              <option value="first">First payment only</option>
+              <option value="every">Every payment</option>
+            </Select>
+            {renewingMemberships === "every" ? (
+              <p className="mt-1 text-xs text-muted">
+                Members who join with this discount keep it for as long as they stay, even after it
+                ends or you delete it.
+              </p>
+            ) : null}
+            {renewingMemberships !== "none" ? (
+              <p className="mt-1 text-xs text-muted">
+                It must leave something to pay: a discount that covers the whole price is refused.
+                {usageLimit.trim() ? " Each member counts once toward the usage limit." : null}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="starts">Starts (optional)</Label>
@@ -313,7 +347,7 @@ export function DiscountForm({
           <ConfirmDialog
             open={deleteOpen}
             title="Delete this discount?"
-            description="Shoppers with this code in their cart will lose it. Redemption history is kept."
+            description="Shoppers with this code in their cart will lose it, and its redemption history is deleted too. To stop it but keep the history, turn off Enabled instead."
             confirmLabel="Delete"
             danger
             busy={busy}

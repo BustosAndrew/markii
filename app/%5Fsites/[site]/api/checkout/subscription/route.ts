@@ -8,15 +8,17 @@ import { feePercent, saleFeeFor, totalFee } from "@/lib/billing/sale-fee";
 import { assertPurchasable, attachShopper, loadCart, loadStore } from "@/lib/commerce/cart";
 import {
   createMembershipSubscription,
-  createRecurringPrice,
+  discountsNote,
+  endMembershipSubscription,
   ensureShopperCustomer,
+  recurringPrice,
   type MembershipBillingFailure,
 } from "@/lib/commerce/membership-billing";
 import { prepareSubscription } from "@/lib/commerce/membership-checkout";
 import { recurringMembershipInCart } from "@/lib/commerce/memberships";
 import { priceCart, type PricedCart } from "@/lib/commerce/pricing";
 import { taxSettingsFor } from "@/lib/commerce/tax";
-import { customers, db, products } from "@/lib/db";
+import { customers, db } from "@/lib/db";
 import { getIntegration } from "@/lib/integrations";
 import { matchedPublishableKey } from "@/lib/stripe-mode";
 
@@ -125,6 +127,9 @@ export const POST = handler(async (req, { params }) => {
   if (!recurring) {
     throw shopperBadRequest("noRecurringMembership");
   }
+
+  /** As on the one-off route: a cart with no option chosen has no price to subscribe at (D90). */
+  if (priced.issues.length > 0) throw shopperConflict("cartHasIssues");
 
   /**
    * **Stripe Tax on the subscription, or nothing taxes the renewals** (§18.6).
@@ -266,30 +271,6 @@ export const POST = handler(async (req, { params }) => {
   }
 
   /**
-   * Created once and stored on the product. A fresh Price per checkout would
-   * work but would litter the merchant's own Stripe dashboard with hundreds of
-   * identical prices for one plan — and they are the ones who have to read it.
-   */
-  let priceId = recurring.stripeRecurringPriceId;
-  if (!priceId) {
-    const created = await createRecurringPrice({
-      accountId,
-      productId: recurring.productId,
-      productName: recurring.name,
-      amountMinor,
-      currency: priced.currency,
-      interval: recurring.interval,
-    });
-    if (!created.ok) return refuse(created, site);
-    priceId = created.priceId;
-
-    await db
-      .update(products)
-      .set({ stripeRecurringPriceId: priceId, updatedAt: new Date() })
-      .where(eq(products.id, recurring.productId));
-  }
-
-  /**
    * Stripe Tax locates the shopper from the **customer**, not the cart — there
    * is no cart at renewal time. Without a location Stripe refuses the invoice
    * outright, so this is refused here, before a subscription exists, rather than
@@ -314,6 +295,30 @@ export const POST = handler(async (req, { params }) => {
       { status: 409 },
     );
   }
+
+  /** Only those that take something off, each for as long as the merchant chose (D94). */
+  const discounts = priced.discounts
+    .filter((d) => d.amountMinor > 0)
+    .map((d) => ({
+      discountId: d.discountId,
+      name: d.code ?? d.title,
+      amountMinor: d.amountMinor,
+      every: d.renewingMemberships === "every",
+    }));
+  const firstPaymentMinor = amountMinor - priced.discount.amountMinor;
+
+  /** Priced for what this cart shows now: this option, amount and tax setting. */
+  const price = await recurringPrice(accountId, recurring.name, {
+    productId: recurring.productId,
+    amountMinor,
+    currency: priced.currency,
+    interval: recurring.interval,
+    pricesIncludeTax: tax.pricesIncludeTax,
+    /** Left out where Stripe Tax is off, so a mistyped code cannot refuse a sale it plays no part in. */
+    taxCode: automaticTax ? (priced.lineTaxCodes[priced.lines.indexOf(line)] ?? tax.defaultTaxCode) : null,
+  });
+  if (!price.ok) return refuse(price, site);
+  const { priceId } = price;
 
   const shopper = await ensureShopperCustomer({
     accountId,
@@ -352,6 +357,7 @@ export const POST = handler(async (req, { params }) => {
     tierId: recurring.tierId,
     priceId,
     automaticTax,
+    discounts: discountsNote(discounts),
   });
   if (!prepared.ok) return refuse(prepared, site);
   if (prepared.refuse) {
@@ -369,7 +375,9 @@ export const POST = handler(async (req, { params }) => {
         productId: recurring.productId,
         automaticTax,
         after: prepared.after,
-        salesFeePercent: await firstInvoiceFeePercent(site, priced, amountMinor),
+        salesFeePercent: await firstInvoiceFeePercent(site, priced, firstPaymentMinor),
+        currency: priced.currency,
+        discounts,
       });
   if (!subscription.ok) return refuse(subscription, site);
 
@@ -378,7 +386,11 @@ export const POST = handler(async (req, { params }) => {
      * No secret means the shopper has no way to pay, so the subscription cannot
      * complete. Reported rather than returned as a success — a storefront that
      * showed "subscribed" here would be claiming a payment that never happened.
+     *
+     * Ended as well: below Stripe's smallest charge it starts at once and unpaid,
+     * and would go on to bill a shopper who was told it had failed.
      */
+    await endMembershipSubscription(accountId, subscription.subscription.subscriptionId);
     return NextResponse.json(
       {
         error: {
@@ -402,7 +414,10 @@ export const POST = handler(async (req, { params }) => {
       stripeAccount: accountId,
       tier: { id: recurring.tierId, productId: recurring.productId, name: recurring.name },
       interval: recurring.interval,
-      amountMinor,
+      /** The first payment, before any tax added to it. */
+      amountMinor: firstPaymentMinor,
+      /** Each payment after it, likewise. */
+      renewalAmountMinor: priced.renewal?.amountMinor ?? amountMinor,
       currency: priced.currency,
       /**
        * Stated so no storefront can imply access has started. The membership is

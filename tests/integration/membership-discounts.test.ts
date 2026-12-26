@@ -1,0 +1,236 @@
+import { createHmac } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Cleanup, Client, createTestStore, sql, trackCart } from "./helpers";
+import { BASE_URL } from "./setup";
+
+/**
+ * What a member of a renewing membership is really charged, first payment and
+ * renewals, with a discount (D94) and with Stripe Tax (§18.6).
+ *
+ * Real test-mode Stripe: the shopper pays with Stripe's test card, a test clock
+ * moves a month on, and Stripe's own invoices are handed to the webhook signed as
+ * Stripe signs them. **Runs on the platform's own test account**, the one with
+ * Stripe Tax active, and registers it in Colorado for as long as the test takes.
+ * Opt-in, and refuses a live key:
+ *
+ *   MARKII_STRIPE_TESTS=1 pnpm exec cross-env MARKII_ALLOW_INTEGRATION_TESTS=1 \
+ *     vitest run --project integration membership-discounts
+ */
+
+const KEY = process.env.STRIPE_SECRET_KEY ?? "";
+const SECRET = process.env.STRIPE_CONNECT_WEBHOOK_SECRET ?? "";
+const STRIPE_ON = process.env.MARKII_STRIPE_TESTS === "1" && KEY.startsWith("sk_test") && SECRET !== "";
+const PRICE = 3800;
+const DENVER = { line1: "1437 Bannock St", city: "Denver", province: "CO", postalCode: "80202", country: "US" };
+
+describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
+  const shopper = new Client();
+  const cleanup = new Cleanup();
+  const clocks: string[] = [];
+  const events: string[] = [];
+  const archived = new Set<string>();
+  const coupons = new Set<string>();
+  let account: string;
+  let registration: string;
+  let siteId: number;
+  let slug: string;
+  let productId: number;
+  let tierId: number;
+
+  async function stripe(path: string, body?: Record<string, string>, method = body ? "POST" : "GET") {
+    const res = await fetch(`https://api.stripe.com/v1${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${KEY}`,
+        "Stripe-Version": "2026-07-29.dahlia",
+        ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}),
+      },
+      body: body ? new URLSearchParams(body).toString() : undefined,
+    });
+    const json = await res.json();
+    if (json.error) throw new Error(`${path}: ${json.error.message}`);
+    return json;
+  }
+
+  /** A shopper whose Stripe customer lives on a test clock, so a month can pass. */
+  async function newMember() {
+    const clock = await stripe("/test_helpers/test_clocks", { frozen_time: String(Math.floor(Date.now() / 1000)) });
+    clocks.push(clock.id);
+    const email = `renew-${Date.now()}-${clocks.length}@markii.shop`;
+    const onStripe = await stripe("/customers", { email, test_clock: clock.id });
+    const [row] = await sql`insert into customers (site_id, email, stripe_customer_id)
+      values (${siteId}, ${email}, ${onStripe.id}) returning id`;
+    return { id: row.id as number, clock: clock.id as string, start: clock.frozen_time as number };
+  }
+
+  async function discount(code: string, renewing: "first" | "every", usageLimit: number | null = null) {
+    const [d] = await sql`insert into discounts (site_id, code, title, type, percentage_bps, renewing_memberships, usage_limit)
+      values (${siteId}, ${code}, ${code}, 'percentage', 1000, ${renewing}, ${usageLimit}) returning id`;
+    cleanup.discountIds.push(d.id);
+    return d.id as number;
+  }
+
+  async function basket(customerId: number, code?: string, address?: typeof DENVER) {
+    const made = await shopper.post(`/_sites/${slug}/api/cart`, { productId, quantity: 1 });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    const token = made.json.token as string;
+    await trackCart(cleanup, token);
+    await sql`update carts set customer_id = ${customerId} where token = ${token}`;
+    if (address) await shopper.patch(`/_sites/${slug}/api/cart/${token}`, { shippingAddress: address });
+    if (code) await shopper.post(`/_sites/${slug}/api/cart/${token}/discount`, { code });
+    return (await shopper.get(`/_sites/${slug}/api/cart/${token}`)).json;
+  }
+
+  const invoicesOf = async (subscription: string) =>
+    (await stripe(`/invoices?subscription=${subscription}&limit=10&expand[]=data.discounts.source.coupon`)).data as any[];
+
+  /** Subscribes and pays, as the shopper's browser does. Returns the invoice Stripe charged. */
+  async function join(token: string) {
+    const res = await shopper.post(`/_sites/${slug}/api/checkout/subscription`, { cartToken: token });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    await stripe(`/payment_intents/${res.json.clientSecret.split("_secret_")[0]}/confirm`, {
+      payment_method: "pm_card_visa",
+      return_url: "https://markii.shop",
+    });
+    const subscription = await stripe(`/subscriptions/${res.json.subscriptionId}`);
+    expect(subscription.status).toBe("active");
+    archived.add(subscription.items.data[0].price.product);
+    const [invoice] = await invoicesOf(subscription.id);
+    expect(invoice.status).toBe("paid");
+    return { subscription: subscription.id as string, invoice, answer: res.json };
+  }
+
+  /** Moves the clock past the renewal and the hour Stripe waits before charging it. */
+  async function renew(member: { clock: string; start: number }, subscription: string) {
+    await stripe(`/test_helpers/test_clocks/${member.clock}/advance`, { frozen_time: String(member.start + 32 * 86_400) });
+    await expect
+      .poll(async () => (await stripe(`/test_helpers/test_clocks/${member.clock}`)).status, { timeout: 90_000, interval: 2_000 })
+      .toBe("ready");
+    const invoices = await invoicesOf(subscription);
+    expect(invoices).toHaveLength(2);
+    expect(invoices[0].status).toBe("paid");
+    return invoices[0];
+  }
+
+  async function deliver(invoice: any) {
+    const id = `evt_disc_${Date.now()}_${events.length}`;
+    events.push(id);
+    const body = JSON.stringify({
+      id, type: "invoice.paid", created: Math.floor(Date.now() / 1000), livemode: false, account, data: { object: invoice },
+    });
+    const t = Math.floor(Date.now() / 1000);
+    const v1 = createHmac("sha256", SECRET).update(`${t}.${body}`).digest("hex");
+    const res = await fetch(`${BASE_URL}/api/webhooks/stripe`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": `t=${t},v1=${v1}` },
+      body,
+    });
+    expect(res.status, await res.clone().text()).toBe(200);
+  }
+
+  beforeAll(async () => {
+    account = (await stripe("/account")).id;
+    registration = (
+      await stripe("/tax/registrations", {
+        country: "US",
+        "country_options[us][state]": "CO",
+        "country_options[us][type]": "state_sales_tax",
+        active_from: "now",
+      })
+    ).id;
+    const store = await createTestStore(cleanup, "renewdisc");
+    siteId = store.site.id;
+    slug = store.slug;
+    productId = store.products[2].id;
+    const [tier] = await sql`insert into membership_tiers (site_id, name, handle) values (${siteId}, 'Club', 'club') returning id`;
+    tierId = tier.id;
+    await sql`update products set grants_tier_id = ${tierId}, grants_renewal_interval = 'month', price_cents = ${PRICE} where id = ${productId}`;
+    await sql`insert into integrations (id, org_id, provider, status, config)
+      values (${`int_rd_${Date.now()}`}, ${store.site.org_id}, 'stripe', 'connected',
+              ${sql.json({ accountId: account, chargesEnabled: "true" })})`;
+  }, 120_000);
+
+  afterAll(async () => {
+    if (registration) await stripe(`/tax/registrations/${registration}`, { expires_at: "now" }).catch((e) => console.error(e));
+    /** Takes its customers and their subscriptions with it. */
+    for (const id of clocks) await stripe(`/test_helpers/test_clocks/${id}`, undefined, "DELETE").catch(() => {});
+    for (const id of coupons) await stripe(`/coupons/${id}`, undefined, "DELETE").catch(() => {});
+    for (const id of archived) await stripe(`/products/${id}`, { active: "false" }).catch(() => {});
+    if (events.length) await sql`delete from stripe_webhook_events where id in ${sql(events)}`;
+    await cleanup.run();
+  }, 120_000);
+
+  it.each([
+    ["first", 3420, 3800],
+    ["every", 3420, 3420],
+  ] as const)("takes a discount off %s payment(s), at Stripe as in the cart", async (renewing, first, later) => {
+    const code = `RENEW${renewing.toUpperCase()}`;
+    const discountId = await discount(code, renewing, 1);
+    coupons.add(`markii_${discountId}_${renewing === "every" ? "forever" : "once"}_usd_380`);
+    const member = await newMember();
+
+    const cart = await basket(member.id, code);
+    expect(cart).toMatchObject({ totalMinor: first, renewal: { interval: "month", amountMinor: later } });
+    const joined = await join(cart.token);
+    expect(joined.answer).toMatchObject({ amountMinor: first, renewalAmountMinor: later });
+    expect(joined.invoice.amount_paid).toBe(first);
+
+    /** Twice, as Stripe may: one membership, one use of the code. */
+    await deliver(joined.invoice);
+    await deliver(joined.invoice);
+    const [before] = await sql`select ends_at from customer_memberships where customer_id = ${member.id} and tier_id = ${tierId}`;
+    expect(before).toBeDefined();
+    const used = () => sql`select customer_id, order_id, stripe_subscription_id, amount_minor
+      from discount_redemptions where discount_id = ${discountId}`;
+    const once = [{ customer_id: member.id, order_id: null, stripe_subscription_id: joined.subscription, amount_minor: 380 }];
+    expect([...(await used())]).toEqual(once);
+
+    /** Its one use is spent, so the next shopper is refused it. */
+    const next = await basket((await newMember()).id, code);
+    expect(next.totalMinor).toBe(PRICE);
+
+    const renewal = await renew(member, joined.subscription);
+    expect(renewal.amount_paid).toBe(later);
+    await deliver(renewal);
+    const [after] = await sql`select ends_at from customer_memberships where customer_id = ${member.id} and tier_id = ${tierId}`;
+    expect(new Date(after.ends_at).getTime()).toBeGreaterThan(new Date(before.ends_at).getTime());
+    /** A renewal is not another use. */
+    expect([...(await used())]).toEqual(once);
+    const metered = await sql`select amount_minor from usage_records where site_id = ${siteId} and dedupe_key in ${sql([
+      `renewal:${joined.invoice.id}`,
+      `renewal:${renewal.id}`,
+    ])} order by occurred_at`;
+    expect(metered.map((m) => Number(m.amount_minor))).toEqual([first, later]);
+  }, 180_000);
+
+  /**
+   * The exempt case is what proves the tax code reaches Stripe: the account's own
+   * default is for something Colorado taxes, so a code left out would show as tax.
+   */
+  it.each([
+    ["added to", false, "txcd_99999999"],
+    ["already inside", true, "txcd_99999999"],
+    ["not due on", false, "txcd_00000000"],
+  ])("charges the tax the cart shows when tax is %s the price", async (_how, included, taxCode) => {
+    await sql`insert into tax_settings (site_id, provider, prices_include_tax, default_tax_code)
+      values (${siteId}, 'stripe', ${included}, ${taxCode})
+      on conflict (site_id) do update set provider = 'stripe', prices_include_tax = ${included},
+        default_tax_code = ${taxCode}, updated_at = now()`;
+    try {
+      const member = await newMember();
+      const cart = await basket(member.id, undefined, DENVER);
+      expect(cart.tax.state, JSON.stringify(cart.tax)).toBe("calculated");
+      const joined = await join(cart.token);
+      const taxed = joined.invoice.total_taxes.reduce((n: number, t: any) => n + t.amount, 0);
+      if (taxCode === "txcd_00000000") expect(taxed).toBe(0);
+      else expect(taxed).toBeGreaterThan(0);
+      expect(joined.invoice.total).toBe(cart.totalMinor);
+      expect(cart.totalMinor).toBe(included ? PRICE : PRICE + taxed);
+
+      const renewal = await renew(member, joined.subscription);
+      expect(renewal.total).toBe(joined.invoice.total);
+    } finally {
+      await sql`update tax_settings set provider = 'none' where site_id = ${siteId}`;
+    }
+  }, 180_000);
+});

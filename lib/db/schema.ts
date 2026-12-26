@@ -368,13 +368,10 @@ export const products = pgTable(
       .notNull()
       .default("none"),
     /**
-     * The recurring Price on the **merchant's** Stripe account, created the
-     * first time this product is sold as a subscription. Stored because a Price
-     * is immutable in the ways that matter — recreating one per checkout would
-     * scatter a merchant's dashboard with duplicates of the same plan.
-     *
-     * Belongs to the merchant's account, so it is meaningless against Markii's
-     * platform key. Never read it without a `Stripe-Account` header.
+     * **Not used since 2026-12-25 (D93); never read it.** One Price per product went
+     * on charging the old amount after a price change. `recurringPrice` asks Stripe
+     * for the Price with the right terms instead. The column stays only because
+     * dropping it would break the version still deployed while the new one goes out.
      */
     stripeRecurringPriceId: text("stripe_recurring_price_id"),
     /**
@@ -2006,6 +2003,14 @@ export const discounts = pgTable(
     combinesWithProduct: boolean("combines_with_product").notNull().default(false),
     combinesWithOrder: boolean("combines_with_order").notNull().default(false),
     combinesWithShipping: boolean("combines_with_shipping").notNull().default(false),
+    /**
+     * What it does to a membership that renews (D94): nothing, the first payment
+     * only, or every payment for as long as the member stays. The merchant's
+     * choice, and off until made, since `every` is income given up for good.
+     */
+    renewingMemberships: text("renewing_memberships", { enum: ["none", "first", "every"] })
+      .notNull()
+      .default("none"),
     startsAt: timestamp("starts_at", { withTimezone: true }),
     endsAt: timestamp("ends_at", { withTimezone: true }),
     /** Merchant's on/off switch. `status` is derived from this plus the dates. */
@@ -2037,6 +2042,8 @@ export const discountRedemptions = pgTable(
       .references(() => discounts.id, { onDelete: "cascade" }),
     orderId: integer("order_id").references(() => orders.id, { onDelete: "set null" }),
     customerId: integer("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    /** The renewing membership it was used on, which has no order. Counts once, however often it renews. */
+    stripeSubscriptionId: text("stripe_subscription_id"),
     /** What it actually took off, for the merchant's records and for net sales. */
     amountMinor: integer("amount_minor").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2045,6 +2052,7 @@ export const discountRedemptions = pgTable(
     index("discount_redemptions_discount_idx").on(t.discountId),
     index("discount_redemptions_customer_idx").on(t.customerId),
     uniqueIndex("discount_redemptions_discount_order_uq").on(t.discountId, t.orderId),
+    uniqueIndex("discount_redemptions_discount_subscription_uq").on(t.discountId, t.stripeSubscriptionId),
   ],
 );
 

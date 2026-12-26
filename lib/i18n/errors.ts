@@ -175,6 +175,8 @@ const EN = {
   discountNotEligible: "This code is not available on this account.",
   discountNoMatch: "This code does not apply to anything in your cart.",
   discountNoCombine: "This code cannot be combined with the discount already on your cart.",
+  discountNotOnRenewing: "This code cannot be used on a membership that renews.",
+  discountRenewingNotFree: "This code would make the membership free, so it cannot be used on one that renews.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Something went wrong.",
@@ -349,6 +351,8 @@ const ES: ErrorStrings = {
   discountNotEligible: "Este código no está disponible para esta cuenta.",
   discountNoMatch: "Este código no se aplica a nada de tu carrito.",
   discountNoCombine: "Este código no se puede combinar con el descuento que ya tiene tu carrito.",
+  discountNotOnRenewing: "Este código no se puede usar en una membresía que se renueva.",
+  discountRenewingNotFree: "Este código dejaría la membresía gratis, así que no se puede usar en una que se renueva.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Algo salió mal.",
@@ -526,6 +530,8 @@ const FR: ErrorStrings = {
   discountNotEligible: "Ce code n’est pas disponible pour ce compte.",
   discountNoMatch: "Ce code ne s’applique à aucun article de votre panier.",
   discountNoCombine: "Ce code ne peut pas être cumulé avec la remise déjà appliquée à votre panier.",
+  discountNotOnRenewing: "Ce code ne peut pas être utilisé pour une adhésion renouvelable.",
+  discountRenewingNotFree: "Ce code rendrait l’adhésion gratuite : il ne peut pas être utilisé pour une adhésion renouvelable.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Une erreur s’est produite.",
@@ -700,6 +706,8 @@ const DE: ErrorStrings = {
   discountNotEligible: "Dieser Code ist für dieses Konto nicht verfügbar.",
   discountNoMatch: "Dieser Code gilt für nichts in deinem Warenkorb.",
   discountNoCombine: "Dieser Code lässt sich nicht mit dem Rabatt in deinem Warenkorb kombinieren.",
+  discountNotOnRenewing: "Dieser Code gilt nicht für Mitgliedschaften, die sich verlängern.",
+  discountRenewingNotFree: "Mit diesem Code wäre die Mitgliedschaft kostenlos. Er gilt daher nicht für eine, die sich verlängert.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Etwas ist schiefgelaufen.",
@@ -872,6 +880,8 @@ const IT: ErrorStrings = {
   discountNotEligible: "Questo codice non è disponibile per questo account.",
   discountNoMatch: "Questo codice non si applica a nessun articolo del tuo carrello.",
   discountNoCombine: "Questo codice non è cumulabile con lo sconto già presente nel tuo carrello.",
+  discountNotOnRenewing: "Questo codice non può essere usato per un’iscrizione che si rinnova.",
+  discountRenewingNotFree: "Questo codice renderebbe l’iscrizione gratuita, quindi non può essere usato per una che si rinnova.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Qualcosa è andato storto.",
@@ -1045,6 +1055,8 @@ const PT: ErrorStrings = {
   discountNotEligible: "Este código não está disponível para esta conta.",
   discountNoMatch: "Este código não se aplica a nada no seu carrinho.",
   discountNoCombine: "Este código não pode ser combinado com o desconto que já está no seu carrinho.",
+  discountNotOnRenewing: "Este código não pode ser usado em uma assinatura que se renova.",
+  discountRenewingNotFree: "Este código deixaria a assinatura gratuita, por isso não pode ser usado em uma que se renova.",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "Algo deu errado.",
@@ -1214,6 +1226,8 @@ const JA: ErrorStrings = {
   discountNotEligible: "このコードはこのアカウントではご利用いただけません。",
   discountNoMatch: "このコードはカート内のどの商品にも適用されません。",
   discountNoCombine: "このコードはカートに適用済みの割引と併用できません。",
+  discountNotOnRenewing: "このコードは自動更新の会員資格には使えません。",
+  discountRenewingNotFree: "このコードを使うと会員資格が無料になるため、自動更新のものには使えません。",
 
   // An unexpected failure on a storefront route (2026-12-07)
   somethingWentWrong: "問題が発生しました。",

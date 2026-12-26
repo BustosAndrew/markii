@@ -21,6 +21,7 @@ const discount = (over: Partial<Discount> & { type: Discount["type"] }): Discoun
   combinesWithProduct: false,
   combinesWithOrder: false,
   combinesWithShipping: false,
+  renewingMemberships: "none",
   startsAt: null,
   endsAt: null,
   enabled: true,

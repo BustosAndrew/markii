@@ -499,6 +499,36 @@ describe("pricing", () => {
       }
     });
 
+    /** D94: the merchant says what each discount does to a membership that renews. */
+    it("does to a renewing membership what the merchant chose, and says what later payments are", async () => {
+      const [tier] = await sql`insert into membership_tiers (site_id, name, handle)
+        values (${site.id}, 'Club', 'club') returning id`;
+      await sql`update products set grants_tier_id = ${tier.id}, grants_renewal_interval = 'month' where id = ${p3.id}`;
+      const codes = [
+        ["CLUBNO", 1000, "none", "not_on_renewing", 3800, 3800],
+        ["CLUBONCE", 1000, "first", null, 3420, 3800],
+        ["CLUBEVER", 1000, "every", null, 3420, 3420],
+        // Nothing left to pay would start it without a card.
+        ["CLUBFREE", 10000, "first", "renewing_not_free", 3800, 3800],
+      ] as const;
+      try {
+        for (const [code, bps, choice, refusal, first, later] of codes) {
+          await mkDiscount({ code, title: code, type: "percentage", percentage_bps: bps, renewing_memberships: choice });
+          const res = await client.post(cart(), { productId: p3.id, quantity: 1 });
+          await trackCart(cleanup, res.json.token);
+          const coded = await client.post(cart(`/${res.json.token}/discount`), { code });
+          expect(coded.json.totalMinor, code).toBe(first);
+          expect(coded.json.renewal, code).toEqual({ interval: "month", amountMinor: later });
+          if (refusal) expect(JSON.stringify(coded.json), code).toContain(refusal);
+        }
+        const plain = await client.post(cart(), { productId: p2.id, quantity: 1 });
+        await trackCart(cleanup, plain.json.token);
+        expect(plain.json.renewal).toBeNull();
+      } finally {
+        await sql`update products set grants_tier_id = null, grants_renewal_interval = 'none' where id = ${p3.id}`;
+      }
+    });
+
     it("makes shipping free without touching the subtotal", async () => {
       await mkDiscount({ code: "FREESHIP", title: "Free shipping", type: "free_shipping" });
       const { token, rates } = await shippableCart(1);

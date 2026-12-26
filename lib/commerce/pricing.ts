@@ -160,6 +160,10 @@ export type PricedCart = {
   nothingTaxable: boolean;
   /** Each line's own discount and tax, in `lines` order. Sums to `discount` and `tax`. For the order, not shown. */
   lineMoney: Pick<CheckoutLineSnapshot, "discountMinor" | "taxMinor" | "taxReferences">[];
+  /** For a membership that renews: what each later payment is, before any tax added to it. Null otherwise. */
+  renewal: { interval: "month" | "year"; amountMinor: number } | null;
+  /** What Stripe Tax is told each line is, in `lines` order. Null: the store's default. */
+  lineTaxCodes: (string | null)[];
   /** Blocking problems — a cart with any of these cannot open a checkout. */
   issues: LineIssue[];
 };
@@ -431,7 +435,10 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
   const evaluation = await evaluateDiscounts({
     siteId: cart.siteId,
     codes: cart.discountCodes,
-    lines: priced.map((l) => ({ productId: l.productId, lineTotalMinor: l.lineTotalMinor })),
+    lines: priced.map((l) => {
+      const product = byProduct.get(l.productId);
+      return { productId: l.productId, lineTotalMinor: l.lineTotalMinor, renews: !!product && renews(product) };
+    }),
     subtotalMinor,
     customerId: cart.customerId,
   });
@@ -524,14 +531,17 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
    * merchant's filing.
    */
   const lineDiscounts = evaluation.lineDiscountsMinor;
+  // A line whose product is gone costs nothing, so how it is taxed does not matter.
+  const lineTaxCodes = priced.map((l) =>
+    stripeTaxCode(byVariant.get(l.variantId ?? -1) ?? byProduct.get(l.productId) ?? { taxable: true }),
+  );
   const taxable = priced.map((l, i) =>
     taxableParts({
       id: l.id,
       quantity: l.quantity,
       subtotalMinor: l.lineTotalMinor,
       discountMinor: lineDiscounts[i],
-      // A line whose product is gone costs nothing, so how it is taxed does not matter.
-      taxCode: stripeTaxCode(byVariant.get(l.variantId ?? -1) ?? byProduct.get(l.productId) ?? { taxable: true }),
+      taxCode: lineTaxCodes[i],
       addOns: l.addOns.map((a) => ({
         productId: a.productId,
         unitPriceMinor: a.unitPriceMinor,
@@ -608,6 +618,12 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     totalState,
     taxCalculationId: taxResult.calculationId ?? null,
     nothingTaxable: nothingTaxable(taxable.flat()),
+    renewal: renewalOf(
+      priced.map((l) => byProduct.get(l.productId)?.grantsRenewalInterval ?? "none"),
+      subtotalMinor,
+      evaluation.applied,
+    ),
+    lineTaxCodes,
     lineMoney: priced.map((_, i) => ({
       discountMinor: lineDiscounts[i],
       taxMinor: taxes[i],
@@ -615,6 +631,18 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     })),
     issues: priced.flatMap((l) => l.issues.filter((i) => i.code !== "price_changed")),
   };
+}
+
+/** Later payments keep only the discounts the merchant let run on every one. */
+function renewalOf(
+  intervals: ("none" | "month" | "year")[],
+  subtotalMinor: number,
+  applied: DiscountEvaluation["applied"],
+): PricedCart["renewal"] {
+  const interval = intervals.find((i) => i !== "none");
+  if (!interval) return null;
+  const lasting = applied.reduce((n, a) => n + (a.renewingMemberships === "every" ? a.amountMinor : 0), 0);
+  return { interval, amountMinor: subtotalMinor - lasting };
 }
 
 /**

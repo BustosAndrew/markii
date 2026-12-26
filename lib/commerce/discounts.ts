@@ -33,7 +33,9 @@ export type DiscountRejection =
   | { code: "customer_limit_reached"; message: string }
   | { code: "not_eligible"; message: string }
   | { code: "no_matching_items"; message: string }
-  | { code: "does_not_combine"; message: string };
+  | { code: "does_not_combine"; message: string }
+  | { code: "not_on_renewing"; message: string }
+  | { code: "renewing_not_free"; message: string };
 
 export type AppliedDiscount = {
   discountId: number;
@@ -44,6 +46,8 @@ export type AppliedDiscount = {
   amountMinor: number;
   /** True when this discount makes shipping free rather than reducing the subtotal. */
   freeShipping: boolean;
+  /** On a membership that renews: only the first payment, or every one. */
+  renewingMemberships: Discount["renewingMemberships"];
 };
 
 export type DiscountEvaluation = {
@@ -88,6 +92,8 @@ export async function usedCounts(discountIds: number[]): Promise<Map<number, num
 export type PricedLineLite = {
   productId: number;
   lineTotalMinor: number;
+  /** A renewing membership, which only a discount the merchant allowed on them applies to. */
+  renews: boolean;
 };
 
 /**
@@ -101,13 +107,10 @@ async function applicableBase(
   d: Discount,
   lines: PricedLineLite[],
 ): Promise<{ baseMinor: number; matched: boolean; applies: boolean[] }> {
-  if (d.appliesToScope === "order") {
-    const baseMinor = lines.reduce((s, l) => s + l.lineTotalMinor, 0);
-    return { baseMinor, matched: baseMinor > 0, applies: lines.map(() => true) };
-  }
-
   let productIds: Set<number>;
-  if (d.appliesToScope === "products") {
+  if (d.appliesToScope === "order") {
+    productIds = new Set(lines.map((l) => l.productId));
+  } else if (d.appliesToScope === "products") {
     productIds = new Set(d.appliesToIds);
   } else {
     // Collection-scoped: resolve membership now rather than storing product ids,
@@ -121,10 +124,9 @@ async function applicableBase(
     productIds = new Set(rows.map((r) => r.productId));
   }
 
-  const baseMinor = lines
-    .filter((l) => productIds.has(l.productId))
-    .reduce((s, l) => s + l.lineTotalMinor, 0);
-  return { baseMinor, matched: baseMinor > 0, applies: lines.map((l) => productIds.has(l.productId)) };
+  const applies = lines.map((l) => productIds.has(l.productId) && (!l.renews || d.renewingMemberships !== "none"));
+  const baseMinor = lines.reduce((s, l, i) => s + (applies[i] ? l.lineTotalMinor : 0), 0);
+  return { baseMinor, matched: baseMinor > 0, applies };
 }
 
 /** What a discount takes off its applicable base. Integer, half-up, never a float. */
@@ -227,6 +229,12 @@ async function eligibility(
   }
 
   const { baseMinor, matched, applies } = await applicableBase(d, ctx.lines);
+  if (!matched && d.type !== "free_shipping" && d.renewingMemberships === "none" && ctx.lines.some((l) => l.renews)) {
+    return {
+      ok: false,
+      reason: { code: "not_on_renewing", message: "This code cannot be used on a membership that renews." },
+    };
+  }
   if (!matched && d.type !== "free_shipping") {
     return {
       ok: false,
@@ -333,6 +341,24 @@ export async function evaluateDiscounts(input: {
     }
 
     const amountMinor = amountOf(discount, verdict.baseMinor);
+    /**
+     * Something must be left to pay. Stripe starts a free subscription at once,
+     * without the shopper confirming or leaving a card for the renewals.
+     */
+    const taken = applied.reduce((s, a) => s + a.amountMinor, 0);
+    if (amountMinor > 0 && input.lines.some((l) => l.renews) && taken + amountMinor >= input.subtotalMinor) {
+      if (discount.code) {
+        rejected.push({
+          code: entered,
+          reason: {
+            code: "renewing_not_free",
+            message: "This code would make the membership free, so it cannot be used on one that renews.",
+          },
+        });
+      }
+      continue;
+    }
+
     spread.push({ amountMinor, applies: verdict.applies });
     applied.push({
       discountId: discount.id,
@@ -341,6 +367,7 @@ export async function evaluateDiscounts(input: {
       type: discount.type,
       amountMinor,
       freeShipping: discount.type === "free_shipping",
+      renewingMemberships: discount.renewingMemberships,
     });
   }
 
@@ -383,4 +410,40 @@ export async function recordRedemptions(
         target: [discountRedemptions.discountId, discountRedemptions.orderId],
       });
   }
+}
+
+/**
+ * The same for a renewing membership, which has no order: once, when its first
+ * payment arrives. The ids come back from Stripe, where the merchant can edit
+ * them, so only this store's own discounts are recorded.
+ */
+export async function recordMembershipRedemptions(
+  tx: Pick<typeof db, "select" | "insert">,
+  input: {
+    siteId: number;
+    customerId: number;
+    subscriptionId: string;
+    applied: { discountId: number; amountMinor: number }[];
+  },
+): Promise<void> {
+  if (input.applied.length === 0) return;
+  const own = await tx
+    .select({ id: discounts.id })
+    .from(discounts)
+    .where(and(eq(discounts.siteId, input.siteId), inArray(discounts.id, input.applied.map((a) => a.discountId))));
+  const rows = input.applied.filter((a) => own.some((o) => o.id === a.discountId));
+  if (rows.length === 0) return;
+  await tx
+    .insert(discountRedemptions)
+    .values(
+      rows.map((a) => ({
+        discountId: a.discountId,
+        customerId: input.customerId,
+        stripeSubscriptionId: input.subscriptionId,
+        amountMinor: a.amountMinor,
+      })),
+    )
+    .onConflictDoNothing({
+      target: [discountRedemptions.discountId, discountRedemptions.stripeSubscriptionId],
+    });
 }

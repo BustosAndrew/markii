@@ -371,6 +371,7 @@ export function serializeCart(cart: Cart, priced: PricedCart) {
     shippingRates: priced.shippingRates,
     shippingState: priced.shippingState,
     discounts: priced.discounts,
+    renewal: priced.renewal,
     rejectedCodes: priced.rejectedCodes,
     totalMinor: priced.totalMinor,
     totalState: priced.totalState,
@@ -421,6 +422,8 @@ const REJECTION_WORDS: Record<DiscountRejection["code"], ShopperErrorId> = {
   not_eligible: "discountNotEligible",
   no_matching_items: "discountNoMatch",
   does_not_combine: "discountNoCombine",
+  not_on_renewing: "discountNotOnRenewing",
+  renewing_not_free: "discountRenewingNotFree",
 };
 
 /** Why a code did not apply, in `lang`. `code` and the numbers beside it never change. */

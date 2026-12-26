@@ -133,6 +133,8 @@ export type Discount = {
   combinesWithProduct: boolean;
   combinesWithOrder: boolean;
   combinesWithShipping: boolean;
+  /** On a membership that renews: not at all, the first payment only, or every payment (D94). */
+  renewingMemberships: "none" | "first" | "every";
   /** The merchant's on/off switch. `status` is derived from this plus the dates. */
   enabled: boolean;
   /** Derived per request from `enabled` and the window — never stored. */
@@ -222,7 +224,10 @@ export function listDiscounts(
 export type DiscountRedemption = {
   id: number;
   discountId: number;
-  orderId: number;
+  /** Null when the order is gone, or when it was used on a membership that renews. */
+  orderId: number | null;
+  /** The renewing membership it was used on, counted once however often it renews. */
+  stripeSubscriptionId: string | null;
   amountMinor: number;
   createdAt: string;
 };
@@ -425,6 +430,7 @@ export type DiscountInput = {
   combinesWithProduct?: boolean;
   combinesWithOrder?: boolean;
   combinesWithShipping?: boolean;
+  renewingMemberships?: Discount["renewingMemberships"];
   startsAt?: string | null;
   endsAt?: string | null;
   enabled?: boolean;

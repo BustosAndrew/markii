@@ -540,6 +540,13 @@
       "when": 1798266711453,
       "tag": "0076_order_line_shipping",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798269759294,
+      "tag": "0077_renewing_discounts",
+      "breakpoints": true
     }
   ]
 }
