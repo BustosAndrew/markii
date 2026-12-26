@@ -83,6 +83,10 @@ describe("billing", () => {
     return paid.json.orderId as number;
   }
 
+  /** Bought by x402, which is test money and not metered (D86). Counts it as a card sale is. */
+  const countAsCard = (orderId: number) =>
+    sql`update usage_records set environment = 'production' where order_id = ${orderId}`;
+
   it("reports not-yet-measured before a first sale, never zero", async () => {
     const res = await merchant.get("/api/billing/usage");
     expect(res.status).toBe(200);
@@ -116,7 +120,11 @@ describe("billing", () => {
 
   it("moves the meter on a real sale, on the net-sales base", async () => {
     const v = await makeVariant("meter", 10, 25_00);
-    await buy(v.id, 2);
+    const orderId = await buy(v.id, 2);
+
+    // x402 settles on a test network, so its sale is not one the fee counts.
+    expect((await merchant.get("/api/billing/usage")).json.dataSource).toBe("not_yet_measured");
+    await countAsCard(orderId);
 
     const res = await merchant.get("/api/billing/usage");
     expect(res.json.dataSource).toBe("production");
@@ -145,8 +153,7 @@ describe("billing", () => {
     const before = await merchant.get("/api/billing/usage");
     const v = await makeVariant("refundmeter", 10, 40_00);
     const orderId = await buy(v.id, 1);
-    // Bought by x402, which is test money and not metered (D86). Counted here as a card sale is.
-    await sql`update usage_records set environment = 'production' where order_id = ${orderId}`;
+    await countAsCard(orderId);
 
     const afterSale = await merchant.get("/api/billing/usage");
     expect(afterSale.json.trailing12NetSalesMinor).toBe(
