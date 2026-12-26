@@ -1573,6 +1573,29 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-26 — one sales threshold a year (D120, §17) — screens built
+
+Physical and digital sales count toward **one** threshold, from January 1 (UTC). On
+`GET /api/billing/usage`:
+
+- `trailing12NetSalesMinor` is now `yearNetSalesMinor`, `t12AsOf` is `yearAsOf`, and `year: { start, end }` is new.
+- `byClass[]` lost `thresholdMinor` and `state`. Draw one bar, from the total. It keeps each kind's sales, rate and fee.
+- `upgradeSuggestion` is given only above the threshold.
+
+On `GET /api/billing/invoices`, an assessment's `t12NetSalesMinor` is now `yearNetSalesMinor`. On a period closed
+before this change it still holds that kind's last 12 months. Anywhere the threshold is written out, say "a year"
+and never "each".
+
+### 🟢 New 2026-12-26 — choosing the agents' model, and AI amounts in the pricing (D119); screens built
+
+- `GET /api/agents` returns `models` and `defaultModel`. `AgentChat` takes them (and `allowance`) as `directory` and draws
+  `AgentModelPicker` above the message box, for all three agents. Send `model` with each message.
+- **Always show the picked model's `usage` beside the choice** (owner). It says how fast that model uses the allowance.
+- `allowance.usedTokens` is now weighted by model. Show a share of the allowance (`usedShare`), never a token count.
+- `PlanCatalogItem.aiTokensPerMonth` is one allowance in each model's tokens. It differs by plan. To state it, use
+  `usageAmounts` or `tokenAmount` (`lib/ops-agents/config.ts`, safe in the browser); never type the numbers.
+- `entitlements.aiSonnetTokensPerMonth` is the org's own amount, and `allowance.capTokens` the same number.
+
 ### 🟢 New 2026-10-17 — the assistant and the setup checklist (D48); screens built
 
 `docs/API.md` §27 ("The assistant") and §28. Two new things to build against, and one small change
@@ -1790,7 +1813,7 @@ backend-owned). Listed so the two places it becomes visible from the dashboard a
 The JSON shape (`priceMinor` + `currency`, `membersOnly`) is documented in `docs/API.md` §18.4 and
 rendered in `agent.md` itself; the dashboard has no reason to call it.
 
-### 🟢 New 2026-09-08 — `GET /api/billing/usage` gained `t12AsOf`
+### 🟢 New 2026-09-08 — `GET /api/billing/usage` gained `t12AsOf` (now `yearAsOf`, D120)
 
 **Additive; nothing that ignores it changes.** `t12AsOf` says where the trailing-twelve figure came
 from: `null` means it was summed live for this request, a timestamp means it came from the nightly

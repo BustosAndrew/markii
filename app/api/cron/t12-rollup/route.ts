@@ -9,7 +9,7 @@ import { sweepExpiredCounters } from "@/lib/rate-limit-store";
 
 /**
  * `GET /api/cron/t12-rollup` (§25, `docs/PRICING.md` §4.5) — the nightly
- * trailing-twelve refresh.
+ * refresh of sales since January 1 (D120).
  *
  * **The fourth scheduled job, and the only one that changes no merchant-facing
  * state.** It writes a cache in front of a query that is already exact, so the
@@ -19,8 +19,8 @@ import { sweepExpiredCounters } from "@/lib/rate-limit-store";
  * grants no access, and sends no mail. `/api/cron/billing` is the only job that
  * needs a `system` actor, and it needs one because it bills people.
  *
- * **Nightly, not hourly.** The window is a rolling year; an hour of movement in
- * it is noise, and refreshing hourly would spend a full-year aggregate per org
+ * **Nightly, not hourly.** The window is the year so far; an hour of movement in
+ * it is noise, and refreshing hourly would spend that whole aggregate per org
  * per hour to chase a figure that changes by fractions of a percent. The reader
  * tolerates a day (`MAX_ROLLUP_AGE_MS` is 26 hours, deliberately wider than the
  * interval so a late run does not read as stale).

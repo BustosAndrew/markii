@@ -92,7 +92,7 @@ describe("billing", () => {
     expect(res.status).toBe(200);
     // A zero is a measurement; this is the absence of one.
     expect(res.json.dataSource).toBe("not_yet_measured");
-    expect(res.json.trailing12NetSalesMinor).toBeNull();
+    expect(res.json.yearNetSalesMinor).toBeNull();
     expect(res.json.periodNetSalesMinor).toBeNull();
     expect(res.json.feeAccruedMinor).toBeNull();
     expect(res.json.state).toBeNull();
@@ -129,7 +129,7 @@ describe("billing", () => {
     const res = await merchant.get("/api/billing/usage");
     expect(res.json.dataSource).toBe("production");
     // Net sales = subtotal − discounts. No tax or shipping on this rail.
-    expect(res.json.trailing12NetSalesMinor).toBe(50_00);
+    expect(res.json.yearNetSalesMinor).toBe(50_00);
     expect(res.json.periodNetSalesMinor).toBe(50_00);
     expect(res.json.currency).toBe("USD");
   });
@@ -156,8 +156,8 @@ describe("billing", () => {
     await countAsCard(orderId);
 
     const afterSale = await merchant.get("/api/billing/usage");
-    expect(afterSale.json.trailing12NetSalesMinor).toBe(
-      before.json.trailing12NetSalesMinor + 40_00,
+    expect(afterSale.json.yearNetSalesMinor).toBe(
+      before.json.yearNetSalesMinor + 40_00,
     );
 
     const detail = await merchant.get(`/api/orders/${orderId}`);
@@ -170,7 +170,7 @@ describe("billing", () => {
     // Back where it started: the sale and its reversal are metered on the same
     // base, so a full refund nets to nothing.
     const afterRefund = await merchant.get("/api/billing/usage");
-    expect(afterRefund.json.trailing12NetSalesMinor).toBe(before.json.trailing12NetSalesMinor);
+    expect(afterRefund.json.yearNetSalesMinor).toBe(before.json.yearNetSalesMinor);
   });
 
   it("never counts a test-mode record", async () => {
@@ -185,7 +185,7 @@ describe("billing", () => {
               'test', ${`test:${Date.now()}`}, now())`;
 
     const after = await merchant.get("/api/billing/usage");
-    expect(after.json.trailing12NetSalesMinor).toBe(before.json.trailing12NetSalesMinor);
+    expect(after.json.yearNetSalesMinor).toBe(before.json.yearNetSalesMinor);
 
     await sql`delete from usage_records where org_id = ${orgId} and environment = 'test'`;
   });
@@ -303,7 +303,7 @@ describe("billing", () => {
     const res = await merchant.get("/api/billing/subscription");
     expect(res.status).toBe(200);
     expect(res.json.planId).toBe("starter");
-    // D39: one threshold, applied separately to each class, and a rate per class.
+    // D39: one threshold a year for everything sold (D120), and a rate per class.
     expect(res.json.entitlements.gmvThresholdMinor).toBe(1_000_00);
     expect(res.json.entitlements.overageRateBps).toEqual({ physical: 150, digital: 300 });
     // A fabricated `active` subscription is the most consequential lie

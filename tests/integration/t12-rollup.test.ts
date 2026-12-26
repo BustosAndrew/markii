@@ -3,14 +3,14 @@ import { Cleanup, Client, createTestStore, signUpMerchant, sql } from "./helpers
 import { BASE_URL } from "./setup";
 
 /**
- * The §4.5 trailing-twelve rollup end to end (`docs/PRICING.md`).
+ * The §4.5 rollup of the year's sales end to end (`docs/PRICING.md`).
  *
  * The arithmetic is the same aggregate the meter already ran, so summing is not
  * what is worth testing. What only a real run can show is the **safety
  * property**: that this is a cache which cannot report a wrong number. Three
  * things carry that, and each is asserted here —
  *
- * 1. a fresh rollup is used, and the meter says so with `t12AsOf`;
+ * 1. a fresh rollup is used, and the meter says so with `yearAsOf`;
  * 2. a **stale** rollup is ignored, and the live sum answers instead — so a cron
  *    that stops running costs a query rather than correctness;
  * 3. a rollup that disagrees with the ledger is **reported** by the drift check
@@ -34,8 +34,8 @@ describe("t12 rollup", () => {
   const rows = () =>
     sql`select * from t12_net_sales where org_id = ${orgId} order by product_class nulls last`;
 
-  /** Inside the trailing year, comfortably clear of its edges. */
-  const inWindow = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  /** Inside this calendar year, whatever the date (D120). */
+  const inWindow = new Date(Math.max(Date.now() - 30 * 24 * 60 * 60 * 1000, Date.UTC(new Date().getUTCFullYear(), 0, 1)));
 
   async function seedUsage(amountMinor: number, productClass: "physical" | "digital") {
     const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -88,8 +88,8 @@ describe("t12 rollup", () => {
     const written = await rows();
     const byClass = Object.fromEntries(written.map((r: any) => [r.product_class, r]));
     /**
-     * Physical and digital meter against **separate thresholds** (D39). One
-     * combined row would put a merchant over a line neither class crossed.
+     * Both count toward one threshold (D120), and each has its own rate above
+     * it, so the meter needs to know how much of each there was.
      */
     expect(Number(byClass.physical.net_sales_minor)).toBe(120_00);
     expect(Number(byClass.digital.net_sales_minor)).toBe(80_00);
@@ -101,8 +101,8 @@ describe("t12 rollup", () => {
     const res = await meter();
     expect(res.status).toBe(200);
     // Null would mean it summed live — correct, but not what a fresh cache means.
-    expect(res.json.t12AsOf, "a fresh rollup should be used").toBeTruthy();
-    expect(new Date(res.json.t12AsOf).getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+    expect(res.json.yearAsOf, "a fresh rollup should be used").toBeTruthy();
+    expect(new Date(res.json.yearAsOf).getTime()).toBeLessThanOrEqual(Date.now() + 1000);
   });
 
   /**
@@ -114,8 +114,8 @@ describe("t12 rollup", () => {
     await runRollupJob();
 
     const fresh = await meter();
-    const liveT12 = fresh.json.trailing12NetSalesMinor;
-    expect(fresh.json.t12AsOf).toBeTruthy();
+    const liveT12 = fresh.json.yearNetSalesMinor;
+    expect(fresh.json.yearAsOf).toBeTruthy();
 
     // Older than MAX_ROLLUP_AGE_MS (26h), and wrong, so trusting it would show.
     await sql`update t12_net_sales
@@ -123,8 +123,22 @@ describe("t12 rollup", () => {
       where org_id = ${orgId}`;
 
     const stale = await meter();
-    expect(stale.json.t12AsOf, "a stale rollup must not be used").toBeNull();
-    expect(stale.json.trailing12NetSalesMinor).toBe(liveT12);
+    expect(stale.json.yearAsOf, "a stale rollup must not be used").toBeNull();
+    expect(stale.json.yearNetSalesMinor).toBe(liveT12);
+  });
+
+  /** On January 1 the row is hours old and holds a finished year's total. */
+  it("ignores a rollup of another year, however recently it was written", async () => {
+    await runRollupJob();
+    const before = await meter();
+    await sql`update t12_net_sales
+      set window_start = window_start - interval '1 year', net_sales_minor = 999999999
+      where org_id = ${orgId}`;
+
+    const res = await meter();
+    expect(res.json.yearAsOf).toBeNull();
+    expect(res.json.yearNetSalesMinor).toBe(before.json.yearNetSalesMinor);
+    expect(res.json.yearNetSalesMinor).toBe(200_00);
   });
 
   it("a rollup that disagrees with the ledger is reported, not trusted", async () => {
@@ -157,7 +171,7 @@ describe("t12 rollup", () => {
     await runRollupJob();
     expect((await rows()).some((r: any) => r.product_class === "digital")).toBe(true);
 
-    // Move the digital sale outside the trailing year.
+    // Move the digital sale to an earlier year.
     await sql`update usage_records set occurred_at = now() - interval '400 days'
       where org_id = ${orgId} and product_class = 'digital'`;
     await runRollupJob();
@@ -168,6 +182,6 @@ describe("t12 rollup", () => {
      */
     expect((await rows()).some((r: any) => r.product_class === "digital")).toBe(false);
     const meterRes = await meter();
-    expect(meterRes.json.t12AsOf).toBeTruthy();
+    expect(meterRes.json.yearAsOf).toBeTruthy();
   });
 });

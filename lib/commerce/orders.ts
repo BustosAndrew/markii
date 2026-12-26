@@ -131,7 +131,7 @@ export async function recordUsage(
     currency: string;
     /**
      * Which fee schedule this money bills under (`docs/PRICING.md` §3).
-     * Physical and digital have different rates and separate thresholds, so a
+     * Physical and digital have different rates above one threshold, so a
      * mixed basket writes one record per class.
      */
     productClass: ProductClass;
@@ -444,11 +444,11 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
 
     /**
      * Metered **per fee class**, because physical and digital bill at different
-     * rates against separate thresholds (`docs/PRICING.md` §3).
+     * rates above one shared threshold (`docs/PRICING.md` §3).
      *
      * The split comes from `order_lines`, whose `discountMinor` is each line's own
      * and sums back exactly to the order's discount — so the two
-     * classes sum to `netSalesMinor` and no money falls between the thresholds.
+     * classes sum to `netSalesMinor` and no money falls between the two.
      * A class with nothing in it writes no record rather than a zero, which
      * keeps "sold no digital" distinguishable from "sold digital worth nothing".
      */

@@ -132,6 +132,7 @@ export function BrandChat({
       <AgentChat
         key={thread.key}
         agent="brand"
+        directory={directory}
         sessionId={thread.sessionId}
         initialMessages={thread.messages}
         initialProposals={[]}

@@ -34,6 +34,8 @@ const TERMS = {
 };
 
 const now = new Date();
+/** Yesterday, or January 1 on the day itself: an earlier year would not count (D120). */
+const earlier = new Date(Math.max(now.getTime() - 86_400_000, Date.UTC(now.getUTCFullYear(), 0, 1)));
 const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 6));
 
 const merchant = new Client();
@@ -43,12 +45,12 @@ let orgId: string;
 let store: Awaited<ReturnType<typeof createTestStore>>;
 let seeded = 0;
 
-async function seedSale(amountMinor: number, feeMinor: number | null, occurredAt = lastMonth) {
+async function seedSale(amountMinor: number, feeMinor: number | null, occurredAt = lastMonth, productClass = "physical") {
   seeded += 1;
   await sql`insert into usage_records
     (id, org_id, site_id, type, product_class, amount_minor, currency, converted_minor,
      fee_minor, occurred_at, environment, dedupe_key)
-    values (${`ur_fee_${Date.now()}_${seeded}`}, ${orgId}, ${store.site.id}, 'sale', 'physical',
+    values (${`ur_fee_${Date.now()}_${seeded}`}, ${orgId}, ${store.site.id}, 'sale', ${productClass},
      ${amountMinor}, 'USD', ${amountMinor}, ${feeMinor}, ${occurredAt}, 'production',
      ${`sale:fee-test:${Date.now()}:${seeded}`})`;
 }
@@ -141,6 +143,32 @@ describe("closing a month", () => {
     expect(await closeLastMonth()).toMatchObject({ taken_at_sale_minor: 0, fee_minor: 0 });
   });
 
+  it("counts only the year the month belongs to", async () => {
+    await resetLedger();
+    await seedSale(900_000, 0, new Date(Date.UTC(lastMonth.getUTCFullYear(), 0, 1) - 1));
+    await seedSale(150_000, null);
+    expect(await closeLastMonth()).toMatchObject({ billable_minor: 50_000, fee_minor: 750, t12_net_sales_minor: 150_000 });
+  });
+
+  /**
+   * The month splits what is above the line by how much of each kind was sold, and
+   * the sales split it as they came. Billing each kind for its own gap would charge
+   * 3.81 here for prints although the downloads already paid 6.00.
+   */
+  it("never bills one kind for what the other already paid", async () => {
+    await resetLedger();
+    await seedSale(100_000, 0);
+    await seedSale(20_000, 600, lastMonth, "digital");
+    await seedSale(10_000, null);
+    await closeLastMonth();
+    const rows = await sql`select product_class, billable_minor, fee_minor from fee_assessments
+      where org_id = ${orgId} order by product_class`;
+    expect(rows.map((r) => ({ ...r }))).toEqual([
+      { product_class: "digital", billable_minor: 4_615, fee_minor: 0 },
+      { product_class: "physical", billable_minor: 25_385, fee_minor: 0 },
+    ]);
+  });
+
   it("bills the whole fee monthly for an Enterprise merchant who chose that", async () => {
     await resetLedger();
     await setPlan("enterprise", TERMS, "invoice");
@@ -178,7 +206,7 @@ describe("choosing how the fee is collected", () => {
   it("settles an x402 sale at zero rather than leaving it for an invoice", async () => {
     await resetLedger();
     await setPlan("starter");
-    await seedSale(500_000, 0, new Date(now.getTime() - 86_400_000));
+    await seedSale(500_000, 0, earlier);
     const cart = await shopper.post(`/_sites/${store.slug}/api/cart`, { productId: store.products[0].id, quantity: 1 });
     await trackCart(cleanup, cart.json.token);
     const path = `/_sites/${store.slug}/api/checkout/session`;
@@ -339,7 +367,7 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
   it("takes its share of the part above, charges the shopper no more, and returns it with a refund", async () => {
     await resetLedger();
     /** 950.00 sold, then 190.00: 140.00 of it is above the line, and 1.5% of that is 2.10. */
-    await seedSale(STARTER_THRESHOLD - 5_000, 0, new Date(now.getTime() - 86_400_000));
+    await seedSale(STARTER_THRESHOLD - 5_000, 0, earlier);
     const { orderId, intent, totalMinor } = await buy(5);
     expect(totalMinor).toBe(19_000);
     expect(intent.amount).toBe(19_000);
@@ -387,7 +415,7 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
     beforeAll(async () => {
       await resetLedger();
       await setPlan("starter");
-      await seedSale(STARTER_THRESHOLD + 50_000, 0, new Date(now.getTime() - 86_400_000));
+      await seedSale(STARTER_THRESHOLD + 50_000, 0, earlier);
     });
 
     it("gives back the fee and takes the sale off once lost, and only once", async () => {

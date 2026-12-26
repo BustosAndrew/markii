@@ -8,52 +8,74 @@ import { limitFromEnv, type RateLimitPolicy } from "../rate-limit";
  */
 
 /**
- * Model ids, through the Vercel AI Gateway as `provider/model` strings — the
- * model is configuration, never a code dependency (`docs/AGENT-OPS.md` §2).
+ * The models a person may pick for any agent (D119): the latest Haiku, Sonnet and Opus.
  *
- * Sonnet rather than Opus by default: the catalog agent reads compact tool
- * output and proposes field edits, and the beta's cost ceiling is per org.
+ * Clients send the key, never the id, so moving to a newer version is an edit here.
+ *
+ * `allowanceRate` is the model's price against Sonnet's, input and output alike, so the
+ * allowance costs Markii the same whichever is picked. `usage` says that to the person
+ * choosing, so the two change together.
  */
 export const AGENT_MODELS = {
-  catalog: process.env.CATALOG_AGENT_MODEL?.trim() || "anthropic/claude-sonnet-5.5",
-  /**
-   * The assistant reads short help topics and a checklist and writes a few
-   * sentences; it shares the org's beta allowance with the Catalog agent, so a
-   * cheaper model is a configuration change away.
-   */
-  assistant: process.env.ASSISTANT_AGENT_MODEL?.trim() || "anthropic/claude-sonnet-5.5",
-  /**
-   * The brand agent (D51) writes page trees and copy a merchant reads on their
-   * own storefront, so quality shows; Sonnet is still the default because a
-   * redesign is many tool calls against the same per-org allowance.
-   */
-  brand: process.env.BRAND_AGENT_MODEL?.trim() || "anthropic/claude-sonnet-5.5",
+  haiku: {
+    id: "claude-haiku-5-5",
+    name: "Haiku 5.5",
+    about: "Fastest. Good for quick questions and small edits.",
+    allowanceRate: 0.05,
+    usage: "Uses the least: about 1/20 as much of your allowance as Sonnet.",
+  },
+  sonnet: {
+    id: "claude-sonnet-5-6",
+    name: "Sonnet 5.6",
+    about: "Balanced. Good for most work.",
+    allowanceRate: 1,
+    usage: "Uses about 20 times as much of your allowance as Haiku, and half as much as Opus.",
+  },
+  opus: {
+    id: "claude-opus-5-6",
+    name: "Opus 5.6",
+    about: "Most capable. Good for big or tricky jobs.",
+    allowanceRate: 2,
+    usage: "Uses the most: about twice as much of your allowance as Sonnet.",
+  },
 } as const;
 
+export type AgentModelKey = keyof typeof AGENT_MODELS;
+export const AGENT_MODEL_KEYS = Object.keys(AGENT_MODELS) as [AgentModelKey, ...AgentModelKey[]];
+export const DEFAULT_AGENT_MODEL: AgentModelKey = "sonnet";
+
 /**
- * Whether model calls can authenticate at all.
+ * Whether model calls can authenticate at all: Markii's own Anthropic key.
  *
- * An AI Gateway API key, or the OIDC token Vercel injects into deployments
- * that have the gateway enabled. Without either, the chat route answers
- * `503 CONFIGURATION_REQUIRED` up front rather than opening a stream that
- * fails on its first token — the same refuse-don't-stub rule as SES and Stripe.
+ * Without it the chat route answers `503 CONFIGURATION_REQUIRED` up front rather than
+ * opening a stream that fails on its first token — the same refuse-don't-stub rule as
+ * SES and Stripe.
  */
 export function isModelConfigured(): boolean {
-  return Boolean(process.env.AI_GATEWAY_API_KEY?.trim() || process.env.VERCEL_OIDC_TOKEN?.trim());
+  return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 }
 
 /**
- * The beta allowance: tokens per org per UTC calendar month, input and output
- * together (D47).
+ * An allowance of Sonnet tokens as each model's own tokens, for one used on its own all month.
  *
- * The beta is free, so this is the whole cost control. D2 is why it exists:
- * model inference on every plan can outrun every other infrastructure line
- * combined, and a free feature with no ceiling is that risk on purpose. One
- * million tokens is a few dollars of Sonnet-class usage — generous for a
- * merchant tidying a catalog, a hard stop for a script looping on the chat
- * route. Overridable for a merchant who needs more during the beta.
+ * How much each plan includes is in `lib/plans.ts` (D119): a hard monthly stop, because
+ * the beta is free and model inference can outrun every other cost Markii has (D2).
  */
-export const AGENT_MONTHLY_TOKEN_CAP = limitFromEnv("AGENT_BETA_MONTHLY_TOKENS", 1_000_000);
+export function tokensByModel(sonnetTokens: number): Record<AgentModelKey, number> {
+  return Object.fromEntries(
+    AGENT_MODEL_KEYS.map((key) => [key, Math.round(sonnetTokens / AGENT_MODELS[key].allowanceRate)]),
+  ) as Record<AgentModelKey, number>;
+}
+
+/** "1 million", "500 thousand". */
+export const tokenAmount = (tokens: number) =>
+  new Intl.NumberFormat("en-US", { notation: "compact", compactDisplay: "long" }).format(tokens);
+
+/** One plan's allowance in words, by model. */
+export const usageAmounts = (byModel: Record<AgentModelKey, number>) =>
+  new Intl.ListFormat("en-US", { type: "disjunction" }).format(
+    AGENT_MODEL_KEYS.map((key) => `${tokenAmount(byModel[key])} tokens with ${AGENT_MODELS[key].name}`),
+  );
 
 /**
  * Turns per person per hour. The cap bounds spend over a month; this bounds a
@@ -70,8 +92,11 @@ export const AGENT_TURN_RATE_LIMIT: RateLimitPolicy = {
  */
 export const AGENT_MAX_STEPS = 12;
 
-/** Output tokens per step. A proposal is a tool call, not an essay. */
-export const AGENT_MAX_OUTPUT_TOKENS = 2_000;
+/**
+ * Output tokens per step. These models think before they answer and that counts here,
+ * so a tight limit ends in a reply with nothing in it. The allowance bounds the spend.
+ */
+export const AGENT_MAX_OUTPUT_TOKENS = 8_000;
 
 /**
  * The brand agent's per-turn limits, larger than the others' because a
@@ -81,7 +106,7 @@ export const AGENT_MAX_OUTPUT_TOKENS = 2_000;
  * and asks (`AGENT_MAX_DRAFT_WRITES_PER_TURN`).
  */
 export const BRAND_MAX_STEPS = 30;
-export const BRAND_MAX_OUTPUT_TOKENS = 8_000;
+export const BRAND_MAX_OUTPUT_TOKENS = 16_000;
 
 /** Draft edits one brand-agent turn may apply before it must stop and report. */
 export const AGENT_MAX_DRAFT_WRITES_PER_TURN = 60;
@@ -104,6 +129,7 @@ export function usagePeriodEnd(now = new Date()): Date {
 }
 
 export type AgentAllowance = {
+  /** As Sonnet tokens: what each model used, times its `allowanceRate`. */
   usedTokens: number;
   capTokens: number;
   remainingTokens: number;
@@ -113,12 +139,12 @@ export type AgentAllowance = {
   resetsAt: string;
 };
 
-export function allowanceFor(usedTokens: number, now = new Date()): AgentAllowance {
+export function allowanceFor(usedTokens: number, capTokens: number, now = new Date()): AgentAllowance {
   return {
     usedTokens,
-    capTokens: AGENT_MONTHLY_TOKEN_CAP,
-    remainingTokens: Math.max(0, AGENT_MONTHLY_TOKEN_CAP - usedTokens),
-    allowed: usedTokens < AGENT_MONTHLY_TOKEN_CAP,
+    capTokens,
+    remainingTokens: Math.max(0, capTokens - usedTokens),
+    allowed: usedTokens < capTokens,
     periodStart: usagePeriodStart(now).toISOString(),
     resetsAt: usagePeriodEnd(now).toISOString(),
   };

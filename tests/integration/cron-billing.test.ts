@@ -159,8 +159,7 @@ describe("cron billing sweep", () => {
       expect(res.json.orgsClosed).toBe(1);
 
       const rows = await assessments();
-      // Physical and digital run against separate thresholds at different
-      // rates, so they are separate rows — never one blended assessment.
+      // Physical and digital have different rates above the one threshold, so they are separate rows — never one blended assessment.
       expect(rows.map((r: any) => r.product_class)).toEqual(["digital", "physical"]);
 
       const byClass = (cls: string) => {
@@ -173,11 +172,13 @@ describe("cron billing sweep", () => {
       expect(Number(physical.period_net_sales_minor)).toBe(2_500_00);
       expect(Number(digital.period_net_sales_minor)).toBe(1_500_00);
 
-      // $1,500 over the $1,000 threshold at 150bps, and $500 over at 300bps.
-      // The rates differ by class, which is the whole reason they are separate
-      // rows — a blended rate would be a number nobody is charged (D39).
-      expect(Number(physical.fee_minor)).toBe(22_50);
-      expect(Number(digital.fee_minor)).toBe(15_00);
+      // $4,000 together is $3,000 over the $1,000 threshold (D120), split 5 to 3
+      // as they sold: $1,875 at 150bps and $1,125 at 300bps. A blended rate
+      // would be a number nobody is charged (D39).
+      expect(Number(physical.billable_minor)).toBe(1_875_00);
+      expect(Number(digital.billable_minor)).toBe(1_125_00);
+      expect(Number(physical.fee_minor)).toBe(28_12);
+      expect(Number(digital.fee_minor)).toBe(33_75);
 
       // Closing measures. It must never mark anything billed.
       for (const row of rows) expect(row.invoiced).toBe(false);

@@ -39,10 +39,6 @@ function newThread(): Thread {
   return { key: crypto.randomUUID(), sessionId: null, messages: [], proposals: [] };
 }
 
-function formatTokens(n: number): string {
-  return n.toLocaleString();
-}
-
 const COPY: Record<
   AgentKind,
   {
@@ -215,17 +211,6 @@ export function AgentPanel({
               />
             ) : (
               <>
-                <p className="mb-3 text-xs leading-5 text-muted">
-                  {formatTokens(directory.allowance.usedTokens)} of{" "}
-                  {formatTokens(directory.allowance.capTokens)} tokens this month
-                  {allowed ? null : (
-                    <>
-                      {" · "}
-                      used up, resets <LocalDate value={directory.allowance.resetsAt} />
-                    </>
-                  )}
-                </p>
-
                 {!allowed ? (
                   <p className="mb-4 text-sm leading-6 text-warning-text">
                     This month&apos;s beta allowance is used. It resets{" "}
@@ -267,6 +252,7 @@ export function AgentPanel({
                 <AgentChat
                   key={thread.key}
                   agent={agent}
+                  directory={directory}
                   sessionId={thread.sessionId}
                   initialMessages={thread.messages}
                   initialProposals={thread.proposals}

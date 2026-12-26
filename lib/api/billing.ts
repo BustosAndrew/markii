@@ -60,6 +60,8 @@ export type Entitlements = {
   media: { storageGb: number; monthlyEgressGb: number };
   /** The longest an abandoned cart may be kept, in days after it stops working (D80). */
   abandonedCartMaxDays: number;
+  /** AI use for the whole team each month, in Sonnet tokens (D119). */
+  aiSonnetTokensPerMonth: number;
   addOns: { agentOps: boolean; chargebackAssist: boolean };
 };
 
@@ -73,6 +75,8 @@ export type PlanCatalogItem = {
   staffSeatLimit: number | null;
   media: Entitlements["media"];
   abandonedCartMaxDays: number;
+  /** One monthly AI allowance, shown as each model's tokens (D119). Not three allowances to add up. */
+  aiTokensPerMonth: { haiku: number; sonnet: number; opus: number };
   includedAddOns: Partial<Entitlements["addOns"]>;
   /** Both per month; `annualPerMonth` applies when billed yearly. */
   billing: { monthly: number; annualPerMonth: number };
@@ -119,29 +123,26 @@ export type UpgradeSuggestion = {
 export type UsageResponse = {
   currency: string;
   /** Null until a first production sale exists — never 0, which reads as "nothing sold". */
-  trailing12NetSalesMinor: number | null;
-  /** The same figure for both classes on a plan; each is measured against it separately. */
+  yearNetSalesMinor: number | null;
+  /** The calendar year being counted, UTC. It starts again from zero at `end` (D120). */
+  year: { start: string; end: string };
+  /** What `yearNetSalesMinor` is measured against, everything sold together (D120). */
   thresholdMinor: number;
   /** Per class, because the rates differ (D39). */
   overageRateBps: { physical: number; digital: number };
   /**
-   * One meter per fee class. Physical and digital run against **separate**
-   * thresholds (D39), so this is what must be rendered — a single bar of the
-   * combined total can show a merchant over a line neither class crossed.
-   * Empty before a first production sale.
+   * What each kind of sale adds. Both count toward the **one** threshold above, so
+   * draw one bar, from `yearNetSalesMinor`. Empty before a first production sale.
    */
   byClass: {
     productClass: "physical" | "digital";
-    trailing12NetSalesMinor: number;
-    thresholdMinor: number;
+    yearNetSalesMinor: number;
     overageRateBps: number;
-    state: "below" | "approaching" | "above";
     periodNetSalesMinor: number;
     billableThisPeriodMinor: number;
     feeAccruedMinor: number;
     projectedPeriodFeeMinor: number | null;
   }[];
-  /** The worse of the two classes, so a merchant over on either sees it. */
   state: "below" | "approaching" | "above" | null;
   period: { start: string; end: string };
   periodNetSalesMinor: number | null;
@@ -160,7 +161,7 @@ export type UsageResponse = {
   processorFeesNote: string;
   dataSource: "production" | "not_yet_measured";
   /**
-   * Where the trailing-twelve figure came from. **Null means it was summed live
+   * Where the figure for the year came from. **Null means it was summed live
    * for this request**; a timestamp means it came from the nightly §4.5 rollup
    * and is at most a day old.
    *
@@ -168,7 +169,7 @@ export type UsageResponse = {
    * carries a decision, such as a threshold position: "as of 02:00" is honest
    * there, and noise everywhere else. The current-period figures are always live.
    */
-  t12AsOf: string | null;
+  yearAsOf: string | null;
   /**
    * Sales whose currency could not be converted, so the total above is
    * known-incomplete. No FX provider is wired; these are excluded rather than
@@ -177,7 +178,7 @@ export type UsageResponse = {
   unconvertedRecordCount: number;
   /**
    * Sales metered before the physical/digital split existed (D39). They are in
-   * `trailing12NetSalesMinor` but in neither class meter, so the parts will not
+   * `yearNetSalesMinor` but in neither class, so the parts will not
    * add to the total — reported rather than silently bucketed.
    */
   unclassifiedRecordCount: number;
@@ -358,7 +359,8 @@ export type FeeAssessment = {
   currency: string;
   thresholdMinor: number;
   overageRateBps: number;
-  t12NetSalesMinor: number;
+  /** Everything sold from January 1 to the period's end. Before D120: this class's last twelve months. */
+  yearNetSalesMinor: number;
   periodNetSalesMinor: number;
   billableMinor: number;
   /** What is left to invoice for the period — zero when every sale settled its own fee. */

@@ -7,10 +7,8 @@ afterEach(cleanup);
 
 const meter = (productClass: "physical" | "digital", overageRateBps: number) => ({
   productClass,
-  trailing12NetSalesMinor: 0,
-  thresholdMinor: 100_000_00,
+  yearNetSalesMinor: 40_000_00,
   overageRateBps,
-  state: "below",
 });
 
 describe("the threshold meter", () => {
@@ -22,7 +20,7 @@ describe("the threshold meter", () => {
           currency: "USD",
           state: "below",
           thresholdMinor: 100_000_00,
-          trailing12NetSalesMinor: 0,
+          yearNetSalesMinor: 80_000_00,
           period: { start: "2026-12-01T00:00:00.000Z", end: "2027-01-01T00:00:00.000Z" },
           byClass: [meter("physical", 25), meter("digital", 150)],
           billingStatus: { charging: true, reason: "" },
@@ -32,5 +30,8 @@ describe("the threshold meter", () => {
     expect(screen.getByText(/0\.25% above/)).toBeTruthy();
     expect(screen.getByText(/1\.5% above/)).toBeTruthy();
     expect(screen.queryByText(/0\.3%/)).toBeNull();
+    /** One bar for both kinds, from the total (D120). */
+    expect(screen.getByText("$80,000.00")).toBeTruthy();
+    expect([...document.querySelectorAll<HTMLElement>("[style]")].map((el) => el.style.width)).toEqual(["80%"]);
   });
 });

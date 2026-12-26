@@ -122,7 +122,7 @@ view; monthly figures remain 3P and unconfirmed.
 | Performance | from $1,499 | — | $1M+, custom | none (contracted) |
 
 **Direct precedent for the threshold model** — and instructive. BigCommerce measures **trailing-12-
-month GMV** (validating that basis), but crossing a cap **force-upgrades the plan**, and Scale
+month GMV** (Markii counts the calendar year since D120), but crossing a cap **force-upgrades the plan**, and Scale
 charges 0.9% above its cap *in addition* to the plan price. Their thresholds are also low: $30K on
 the entry plan.
 

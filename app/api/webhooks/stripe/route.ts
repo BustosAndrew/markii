@@ -1104,9 +1104,9 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
    * actually invoiced, an understated threshold is an undercharge on a real
    * invoice rather than a wrong number on a dashboard.
    *
-   * **A membership is `digital`** (`lib/commerce/product-class.ts`): it bills
-   * against the digital threshold at the digital rate, which is a different
-   * schedule from physical goods (D39).
+   * **A membership is `digital`** (`lib/commerce/product-class.ts`): it counts
+   * toward the one threshold like any sale and bills at the digital rate above it
+   * (D39, D120).
    */
   const meteredMinor = renewalNetMinor(invoice);
 

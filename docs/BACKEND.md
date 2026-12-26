@@ -277,7 +277,7 @@ gets quietly reversed later.
 
 ### 3. Phase B — billing and metering — done, including threshold-fee invoicing
 
-> **Built.** `lib/billing/` — `fees.ts` (the marginal engine, pure), `meter.ts` (T12 and period net
+> **Built.** `lib/billing/` — `fees.ts` (the marginal engine, pure), `meter.ts` (the year's and the period's net
 > sales over the ledger), `close.ts` (period close into immutable `fee_assessments`, plus a
 > reconciliation check), plus **`stripe-billing.ts`** (the platform-account Stripe client) and
 > **`mirror.ts`** (the one derivation of Stripe state onto an org).
@@ -350,15 +350,15 @@ gets quietly reversed later.
 >
 >   Three properties make it safe to put in front of a number merchants read, and all three are
 >   asserted in `tests/integration/t12-rollup.test.ts`. Every row carries `computedAt`, and
->   `readT12` returns null for anything older than `MAX_ROLLUP_AGE_MS` (26 hours — wider than the
->   daily interval, so a late run does not read as stale). The meter falls back to the same exact
+>   `readYearSales` returns null for anything older than `MAX_ROLLUP_AGE_MS` (26 hours — wider than the
+>   daily interval, so a late run does not read as stale) and for a row of another year (D120). The meter falls back to the same exact
 >   sum it used before, so **a cron that stops running costs a query, never correctness**. And
->   `usageMeterFor` reports `t12AsOf`, so a cached figure can never be mistaken for a live one.
+>   `usageMeterFor` reports `yearAsOf`, so a cached figure can never be mistaken for a live one.
 >
 >   **The current period is deliberately not cached.** It is the number that moves while a merchant
 >   is watching it; caching that would cache the thing they are watching change.
 >
->   `computeT12` duplicates the meter's aggregate rather than sharing it, on purpose: a rollup built
+>   `computeYearSales` duplicates the meter's aggregate rather than sharing it, on purpose: a rollup built
 >   from the same code could not disagree, which would make the drift check incapable of finding
 >   anything.
 >
@@ -491,11 +491,11 @@ historical orders is lossy and painful.
   chargeback **per fee class**. **Never compute fees from a live join over `orders`**: orders
   mutate, ledgers must not.
 - **Every record carries `product_class`** (`physical` | `digital`, D39). Physical and digital bill
-  at different rates against **separate thresholds**, so a mixed basket writes two records and a
+  at different rates above **one yearly threshold** (D120), so a mixed basket writes two records and a
   period closes into two assessments. The class is decided at *write* time by
   `lib/commerce/product-class.ts` — a product that delivers a file (§18.8) or confers a membership
   (§18.9) is digital — and frozen there, because a merchant detaching a file later must not move
-  last quarter's sales onto a different threshold. A null class means "metered before the split";
+  last quarter's sales onto a different rate. A null class means "metered before the split";
   the meter reports those separately rather than bucketing them into either.
 - Store both original and billing-currency amounts **with the FX rate used**. Never retro-recompute.
 - **Test-mode orders never count** — enforce at write time, not by filtering at read time.

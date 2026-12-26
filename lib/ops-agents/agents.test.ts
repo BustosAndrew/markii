@@ -8,8 +8,17 @@ import { assistantTools } from "./assistant/agent";
 import { ASSISTANT_PROPOSABLE_ACTIONS } from "./assistant/allowlist";
 import { helpTopics } from "./assistant/help";
 import { CATALOG_PROPOSABLE_ACTIONS } from "./catalog/allowlist";
-import { AGENT_MONTHLY_TOKEN_CAP, allowanceFor, usagePeriodEnd, usagePeriodStart } from "./config";
+import {
+  AGENT_MODELS,
+  allowanceFor,
+  tokensByModel,
+  usageAmounts,
+  usagePeriodEnd,
+  usagePeriodStart,
+} from "./config";
+import { entitlementsFor, planCatalog } from "../plans";
 import { affectedCount, diffForModel, proposeToolName, sameDiff } from "./proposal-diff";
+import { withoutThinking } from "./transcript";
 
 /**
  * Merchant agents (D47) — the parts that decide what an agent may touch,
@@ -168,13 +177,59 @@ describe("proposal shapes", () => {
   });
 });
 
+describe("choosing a model (D119)", () => {
+  /** Anthropic's list prices per million tokens, in and out. Check them when a model changes. */
+  const prices = { haiku: [0.1, 0.5], sonnet: [2, 10], opus: [4, 20] };
+
+  it("counts each model by its price, so none costs Markii more than another", () => {
+    for (const [key, [input, output]] of Object.entries(prices)) {
+      const { allowanceRate } = AGENT_MODELS[key as keyof typeof AGENT_MODELS];
+      expect(allowanceRate, key).toBeCloseTo(input / prices.sonnet[0]);
+      expect(allowanceRate, key).toBeCloseTo(output / prices.sonnet[1]);
+    }
+  });
+
+  it("states what a month includes from the same numbers", () => {
+    expect(tokensByModel(1_000_000)).toEqual({ haiku: 20_000_000, sonnet: 1_000_000, opus: 500_000 });
+    expect(usageAmounts(tokensByModel(1_000_000))).toBe(
+      "20 million tokens with Haiku 5.5, 1 million tokens with Sonnet 5.6, or 500 thousand tokens with Opus 5.6",
+    );
+  });
+
+  /** Owner, 2026-12-26: 1, 3 and 10 million. What is published is what is enforced. */
+  it("gives each plan its own amount, and Enterprise Scale's", () => {
+    const org = { enterpriseTerms: null, addOnAgentOps: false, addOnChargebackAssist: false, extraStorefronts: 0 };
+    const terms = {
+      monthlyPriceMinor: 49_900,
+      gmvThresholdMinor: 50_000_000,
+      overageRateBps: { physical: 25, digital: 50 },
+      storeLimit: 40,
+      media: { storageGb: 1000, monthlyEgressGb: 5000 },
+    };
+    expect(planCatalog().map((p) => p.aiTokensPerMonth.sonnet)).toEqual([1_000_000, 3_000_000, 10_000_000]);
+    for (const p of planCatalog()) {
+      expect(entitlementsFor({ ...org, planId: p.planId }).aiSonnetTokensPerMonth).toBe(p.aiTokensPerMonth.sonnet);
+    }
+    expect(entitlementsFor({ ...org, planId: "enterprise", enterpriseTerms: terms }).aiSonnetTokensPerMonth).toBe(10_000_000);
+  });
+
+  it("sends no earlier thinking back, and keeps everything else", () => {
+    const text = { type: "text" as const, text: "Done." };
+    const sent = withoutThinking([
+      { id: "1", role: "user", parts: [text] },
+      { id: "2", role: "assistant", parts: [{ type: "reasoning", text: "Hmm" }, text] },
+    ]);
+    expect(sent.map((m) => m.parts)).toEqual([[text], [text]]);
+  });
+});
+
 describe("the beta allowance", () => {
   const now = new Date("2026-10-15T12:00:00Z");
 
   it("allows a turn while tokens remain and stops at the cap", () => {
-    expect(allowanceFor(AGENT_MONTHLY_TOKEN_CAP - 1, now).allowed).toBe(true);
-    expect(allowanceFor(AGENT_MONTHLY_TOKEN_CAP, now).allowed).toBe(false);
-    expect(allowanceFor(AGENT_MONTHLY_TOKEN_CAP + 500, now).remainingTokens).toBe(0);
+    expect(allowanceFor(999, 1_000, now).allowed).toBe(true);
+    expect(allowanceFor(1_000, 1_000, now).allowed).toBe(false);
+    expect(allowanceFor(1_500, 1_000, now).remainingTokens).toBe(0);
   });
 
   it("measures over the UTC calendar month and says when it resets", () => {

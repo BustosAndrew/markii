@@ -6,7 +6,8 @@ Status: **partly settled.**
   intervals are final and may be quoted and published. `lib/plans.ts` is their only source; the
   Stripe Prices are provisioned from it by `pnpm stripe:prices`, and `resolvePrice` refuses to bill
   an amount that disagrees with it.
-- **§3 threshold schedule — ✅ SIGNED OFF (D39, 2026-08-06).** Thresholds and overage rates.
+- **§3 threshold schedule — ✅ SIGNED OFF (D39, 2026-08-06).** Thresholds and overage rates. One
+  threshold a year for everything sold since D120 (owner, 2026-12-26).
 - **Everything else remains PROPOSED**, including add-on prices (§3), the 14-day trial (§6), and
   any number not in the plan table. Requires owner sign-off before it is built, quoted, or
   published.
@@ -22,8 +23,8 @@ Status: **partly settled.**
    first sale.
 3. **No Markii transaction fee below the threshold.** Below it the only per-sale cost is the
    processor's fee, at cost. The same holds on the merchant's own account and on Markii Payments.
-   **Physical and digital meter separately, each against its own threshold** (D37) — a merchant under the line on both pays nothing, even if their combined
-   sales exceed it.
+   **Everything sold in the calendar year counts toward one threshold** (D120), physical and digital
+   together; each has its own rate above it.
 4. **Never mark up processor fees.** Stripe's cut is Stripe's, passed through at cost. Markii's cut
    is separate, named, and visible.
 5. **No cliffs and no forced upgrades.** Crossing the threshold applies a fee only to sales above
@@ -91,7 +92,8 @@ commerce and $79–105 for mid-tier; Markii undercuts both, hardest in the middl
 | Media storage | 10 GB | 50 GB | 250 GB |
 | Monthly delivery (egress) | 50 GB | 250 GB | 1 TB |
 | Abandoned carts kept for up to (D80; the merchant chooses, default 30) | 90 days | 180 days | 365 days |
-| **Markii fee threshold** (trailing 12-mo net sales, **counted separately for each class**) | $1k | $50k | $100k |
+| AI agents, per month (beta, D119; one allowance shared by the team) | 1M Sonnet tokens | 3M Sonnet tokens | 10M Sonnet tokens |
+| **Markii fee threshold** (net sales per calendar year, **physical and digital together**, D120) | $1k | $50k | $100k |
 | **Fee above threshold — physical goods** | 1.5% | 0.5% | 0.25% |
 | **Fee above threshold — digital goods & memberships** | 3% | 1.5% | 0.5% |
 | **Platform fee on any payment provider** | **0%** | **0%** | **0%** |
@@ -107,6 +109,12 @@ commerce and $79–105 for mid-tier; Markii undercuts both, hardest in the middl
 storage and how long abandoned carts may be kept are agreed with one merchant and recorded by a Markii operator. Billed monthly. It is the only
 plan that may pay the sales fee on a monthly invoice instead of from each sale (§4.6). The pricing
 page says "Contact us"; never quote a figure for it.
+
+**AI use (D119, owner 2026-12-26).** 1, 3 and 10 million Sonnet tokens a month. The free month has Starter's amount, Enterprise has Scale's.
+Each model counts by its price, so the same allowance is 20 times as many Haiku tokens or half as many Opus. **What it can cost Markii** for a
+merchant who uses all of it, at Anthropic's list prices: $2 to $10 a month on Starter, $6 to $30 on Growth, $20 to $100 on Scale (all input to all
+output; up to five times that with Haiku, whose price rises on messages over 100,000 tokens). **The owner accepted that Scale's $99 a month may not
+cover it.** Used up, the agents stop until the 1st; nothing is billed. The amounts live in `lib/plans.ts`.
 
 **Add-ons (PROPOSED):** Agent Ops $29/mo + metered usage above a monthly action allowance;
 Chargeback Assist $19/mo; extra storefront $9/mo.
@@ -144,7 +152,7 @@ Reasoning behind each number:
   and only on digital sales above the threshold (D39). It targets a definable audience —
   creators, membership sites, digital-product sellers. *Corrected 2026-10-17: this bullet said "0%
   on digital goods", D1's position, which D39 replaced.*
-- **Thresholds are $1k / $50k / $100k, counted separately for physical and digital** (D39 —
+- **Thresholds are $1k / $50k / $100k, a year for physical and digital together** (D39, D120 —
   *corrected 2026-10-17; this bullet still quoted D1's superseded $150k/$750k/$3M*). They are a
   fee line, not a cap: BigCommerce forces a plan upgrade at $30k/$100k, while above Markii's
   threshold a merchant pays the marginal fee and the upgrade stays their choice. At $1k, Starter's
@@ -236,31 +244,36 @@ excludes: taxes, shipping charges, gift-card purchases (counted on redemption),
   recorded as `test`. It counts like the rest once it moves real money. Charging differently by rail would contradict rail neutrality.
 - **Test/sandbox orders never count.** Enforced at write time, not filtered at read time.
 
-### 4.2 Basis — trailing 12 months (recommended)
+### 4.2 Basis — the calendar year, everything together (D120, owner, 2026-12-26)
 
-Evaluated on a rolling 12-month window, recomputed at each billing period close.
+Net sales of every kind, from January 1 (UTC) to now, against one threshold. Everyone starts from zero
+on January 1. A sale, a refund or a lost dispute counts in the year it happens.
 
-- *Why not calendar year:* every January every merchant resets to zero, which is a large,
-  self-inflicted revenue cliff for Markii and a strange experience for merchants.
-- *Why not plan-anniversary year:* merchants game it by re-subscribing, and support has to explain
-  two different year concepts.
-- *Trade-off to accept:* a merchant can drop back below the threshold as a big month ages out.
-  That is correct behavior — they got smaller — and it should be visible in the meter.
+- *Replaces* a rolling 12-month window with a separate threshold for physical and for digital.
+- *What it costs merchants:* one who sells both reaches the line sooner, because the two are added up.
+- *What it costs Markii:* no fee from anyone at the start of each year until they pass the line again.
+- *Why the calendar year and not each merchant's own plan year* (chosen by Claude, open to owner
+  review): it is the same date for everyone, matches the months already billed, and cannot be reset by
+  cancelling and subscribing again.
 
 ### 4.3 Fee application — marginal (recommended)
 
 The same formula runs on one sale (§4.6, with that sale as the period) or on a month:
 
 ```
-T12          = trailing 12-month net sales (as of period end)
+year_sales   = net sales of every kind since January 1 (as of period end)
 threshold    = plan threshold
-period_sales = net sales in this billing period
+period_sales = physical + digital net sales in this billing period
 
-excess_at_end   = max(0, T12 − threshold)
-excess_at_start = max(0, (T12 − period_sales) − threshold)
+excess_at_end   = max(0, year_sales − threshold)
+excess_at_start = max(0, (year_sales − period_sales) − threshold)
 billable        = min(period_sales, excess_at_end − excess_at_start)
 
-markii_fee = round_half_even(billable × plan_rate)
+physical_part = billable × physical period sales / period_sales
+digital_part  = billable − physical_part
+
+markii_fee = round_half_even(physical_part × physical_rate)
+           + round_half_even(digital_part × digital_rate)
 ```
 
 `billable` is the portion of *this period's* sales that sits above the line — so the month a
@@ -268,9 +281,13 @@ merchant crosses, only the sliver past the threshold is charged, never the whole
 retroactively.
 
 **Worked example** (Growth, physical goods: $50k threshold, 0.5%): merchant enters the month at
-$30k T12 and sells $60k. `excess_at_end = 40k`, `excess_at_start = 0`, `billable = 40k`, fee =
+$30k for the year and sells $60k. `excess_at_end = 40k`, `excess_at_start = 0`, `billable = 40k`, fee =
 **$200**. The first $20k of that month is still free. (Corrected 2026-10-17 from D1's $750k / 0.4%
 figures, which D39 superseded; `lib/billing/fees.test.ts` reproduces this version.)
+
+**Both kinds** (Growth): $40k physical and $40k digital in the first month is $80k, so $30k is billable,
+$15k of each: $75 at 0.5% plus $225 at 1.5%, **$300**. Nothing says which kind crossed the line, so the
+part above it is shared out by how much of each was sold.
 
 For scale: the same merchant on **Shopify Grow** using Stripe would pay 1% on *all* $60k — **$600**
 that month, every month, with no threshold at all. That contrast is the product.
@@ -286,7 +303,7 @@ that month, every month, with no threshold at all. That contrast is the product.
 | Plan downgrade | New threshold applies at next period start, never retroactively |
 | Cancellation | Assess final period on close; no exit fee |
 | Trial | Subscription free; **the sales fee still applies**, taken from each card sale above the threshold as on any other day (D59). A merchant doing $1M during a free trial is not free |
-| Product class | Every metered event carries `physical` or `digital`, frozen at write time from whether the product delivers a file (§18.8) or confers a membership (§18.9). An add-on is classed by its own product, not by the item it was added to. Reclassifying later must never move money between thresholds retroactively |
+| Product class | Every metered event carries `physical` or `digital`, frozen at write time from whether the product delivers a file (§18.8) or confers a membership (§18.9). An add-on is classed by its own product, not by the item it was added to. Reclassifying later must never move money to another rate retroactively |
 | Multi-store org | Threshold is **per organization**, aggregated across stores — otherwise splitting stores becomes a fee-avoidance loophole |
 | Currency swing | Rate locked at settlement date, stored per order; never retro-recompute |
 | Backdated/imported orders | Excluded from metering by default; flag `origin: "imported"` |
@@ -296,7 +313,7 @@ that month, every month, with no threshold at all. That contrast is the product.
 - Write an immutable **usage record** per qualifying order event (sale, refund, chargeback) at the
   moment it happens: `{ orgId, orderId, type, amountMinor, currency, convertedMinor, rate, occurredAt, environment }`.
 - Never compute fees from a live join over the orders table — orders mutate, ledgers must not.
-- Nightly rollup job maintains `t12_net_sales` per org for the meter; period close recomputes from
+- Nightly rollup job maintains the year's sales per org (`t12_net_sales`, named for what it held before D120) for the meter; period close recomputes from
   records (authoritative), and reconciles against the rollup with an alert on drift.
   **Status (2026-08-10):** period close is implemented and now **runs monthly** —
   `GET /api/cron/billing`, `0 3 1 * *`, which closes each finished period and then bills what it
@@ -315,7 +332,7 @@ that month, every month, with no threshold at all. That contrast is the product.
 sends the result to Stripe as `application_fee_amount`: Stripe pays Markii its fee and the merchant the
 rest, on the merchant's own account. `lib/billing/sale-fee.ts` is the only place it is worked out.
 
-- **Taken from what is known at checkout.** The trailing 12 months are summed live, and the result is
+- **Taken from what is known at checkout.** The year's sales are summed live, and the result is
   frozen with the quote. Two checkouts open at once each see the sales before both, so a fee can come
   out slightly low, never high.
 - **Zero, and never billed later, when Stripe cannot or should not carry it:** below the threshold; a
@@ -356,7 +373,7 @@ rest, on the merchant's own account. `lib/billing/sale-fee.ts` is the only place
 
 **Billing page** (`/dashboard/billing`):
 - Current plan, renewal date, payment method, invoice history.
-- **Threshold meter** — the centerpiece. Trailing-12-month net sales against the plan threshold, a
+- **Threshold meter** — the centerpiece. This year's net sales against the plan threshold, a
   projection to period end, and, once past it, fees accrued this period with the formula expanded.
 - Explicit separation: Stripe's processing fees are Stripe's, separate from Markii's sales fee. Show
   them side by side so the total cost of a sale is honest.
@@ -403,7 +420,8 @@ forever.
 ## 8. Open decisions
 
 - All price points, thresholds, and rates in §3 (**blocking**)
-- Threshold basis (§4.2) and marginal application (§4.3) — confirm recommendations
+- ~~Threshold basis (§4.2)~~ — decided 2026-12-26 (D120)
+- Marginal application (§4.3) — confirm recommendation
 - Trial length and whether a card is required
 - Whether annual plans get threshold credit for prepayment
 - ~~Dunning restriction ladder specifics and grace period length~~ — decided 2026-09-14 (D10): 7-day

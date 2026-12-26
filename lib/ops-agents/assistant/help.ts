@@ -75,11 +75,12 @@ Connecting or changing a payment method moves where money goes, so it needs the 
       summary: "How plans and the sales-threshold fee work. Exact prices come from get_plans.",
       body: `Every account starts with one free month, with no card taken.
 
-Plans differ by price, number of storefronts, media storage, and the sales threshold. Staff seats are unlimited on every plan, and the full commerce feature set, API and MCP access are on every plan. Use get_plans for exact prices and numbers — never quote them from memory.
+Plans differ by price, number of storefronts, media storage, how much AI use they include, and the sales threshold. Staff seats are unlimited on every plan, and the full commerce feature set, API and MCP access are on every plan. So are the AI agents. Use get_plans for exact prices and numbers — never quote them from memory.
 
 Markii's own fee applies only to sales above your plan's threshold:
-- Measured over trailing 12 months of net sales.
-- Physical goods and digital goods (downloads and memberships) are counted separately, against separate thresholds, at different rates.
+- Counted per calendar year: it starts from zero every January 1 (UTC).
+- Everything sold counts toward the one threshold: physical goods, downloads and memberships together, across all the account's stores.
+- Above it, physical goods and digital goods (downloads and memberships) have different rates. When a month or an order is only partly above the threshold, that part is split between the two by how much of each was sold.
 - Charged only on the slice above the threshold, not on everything.
 - Taken out of each card payment, so your payout arrives with it already off. The shopper pays your normal price. The order's timeline shows the fee and how it was worked out, and refunding an order, or losing a customer's dispute, returns the same share of the fee.
 - Sales in a currency other than your account's carry no fee.
@@ -376,8 +377,10 @@ Open Languages on a website to choose the store's own language and up to six mor
     {
       id: "merchant_agents",
       title: "Markii's agents, MCP and the API",
-      summary: "Which agent does what, the beta allowance, and connecting your own AI tools.",
-      body: `Markii's agents are in beta and free, within a monthly allowance shared by your organization (it resets on the 1st, UTC), and a limit on messages per person per hour.
+      summary: "Which agent does what, choosing a model, the beta allowance, and connecting your own AI tools.",
+      body: `Markii's agents are in beta and free, within a monthly allowance that depends on your plan and is shared by your organization (it resets on the 1st, UTC), and a limit on messages per person per hour.
+
+In every agent you choose which Claude model answers, above the message box, and can change it at any message. The model changes how fast the allowance is used: Haiku uses about 1/20 as much as Sonnet, and Opus about twice as much as Sonnet. Haiku is the fastest and suits quick questions and small edits, Sonnet suits most work, and Opus is the most capable. The share of the month's allowance already used is shown beside the choice.
 
 - The assistant (this chat) answers questions, checks your setup, and points you to the right page or agent. It changes nothing.
 - The Catalog agent, opened from the Catalog page, reviews products and proposes edits. Nothing changes until you approve each proposal, every approved change is in the audit log, and it can be undone.

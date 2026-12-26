@@ -55,6 +55,18 @@ it("shows each stage of the example sale without requiring autoplay", () => {
   expect(story.getByText("Live")).toBeTruthy();
 });
 
+it("says how much AI use each plan includes, and what the model does to it (D119)", () => {
+  render(<PricingPage />);
+  for (const amount of ["1 million", "3 million", "10 million"]) {
+    expect(screen.getByText(`AI agents: ${amount} Sonnet tokens a month`)).toBeTruthy();
+  }
+  expect(screen.getByRole("rowheader", { name: "AI agents, Sonnet tokens a month" })).toBeTruthy();
+  const answer = screen.getByText(/Every plan includes Markii’s AI agents/).textContent;
+  expect(answer).toContain("1 million on Starter, 3 million on Growth and 10 million on Scale");
+  expect(answer).toContain("20 times as many tokens with Haiku, or half as many with Opus");
+  expect(answer).toContain("You aren’t charged extra");
+});
+
 it("replays the selected vector chapter from its start and can pause", () => {
   render(<Home />);
   const story = within(screen.getByRole("figure", { name: "Example: from listing to sale" }));
@@ -79,13 +91,16 @@ it("keeps the panel on the SVG timeline through the two payments and loop bounda
   expect(chapters[3].start).toBeGreaterThan(cues.secondOrder);
 });
 
-it("estimates the two sales fees independently and withholds a total for invalid amounts", () => {
+it("estimates one fee from both kinds of sale and withholds a total for invalid amounts", () => {
   render(<PricingPage />);
   const digital = screen.getByLabelText("Downloads and memberships (USD)");
+  // $1,568 is $568 over: $386.88 of it prints and $181.12 downloads.
+  expect(screen.getByText("1.5% on $386.88 above the threshold = $5.80")).toBeTruthy();
+  expect(screen.getByText("3% on $181.12 above the threshold = $5.43")).toBeTruthy();
+  expect(screen.getByText("$11.23")).toBeTruthy();
+  fireEvent.change(digital, { target: { value: "0" } });
+  expect(screen.getByText("1.5% on $68.00 above the threshold = $1.02")).toBeTruthy();
   expect(screen.getByText("$1.02")).toBeTruthy();
-  fireEvent.change(digital, { target: { value: "1100" } });
-  expect(screen.getByText("3% on $100.00 above the threshold = $3.00")).toBeTruthy();
-  expect(screen.getByText("$4.02")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /growth/i }));
   expect(screen.getByText("$0.00")).toBeTruthy();
   fireEvent.change(digital, { target: { value: "-12" } });
@@ -148,8 +163,9 @@ it("distinguishes the monthly equivalent from the actual annual charge on every 
     const card = within(articles[index]);
     expect(card.getByText(planPrice(plan.monthlyPriceMinor))).toBeTruthy();
     for (const [kind, rate] of [["Physical goods", plan.overageRateBps.physical], ["Downloads and memberships", plan.overageRateBps.digital]] as const) {
-      expect(card.getByText(kind).nextElementSibling?.textContent).toBe(`No fee up to ${planPrice(plan.gmvThresholdMinor)}, then ${feePercent(rate)}`);
+      expect(card.getByText(kind).nextElementSibling?.textContent).toBe(`${feePercent(rate)} of sales above it`);
     }
+    expect(card.getByText(`No sales fee on your first ${planPrice(plan.gmvThresholdMinor)} each year`)).toBeTruthy();
   }
   // Phones get one shared table instead of the cards; it must quote the same prices.
   const table = within(screen.getByRole("table", { name: "Compare plans" }));

@@ -14,7 +14,8 @@ import {
 } from "@/lib/api/billing";
 import { formatMinor } from "@markii/renderer/money";
 import { publicErrorMessage, sanitizePublicCopy } from "@/lib/api/public-copy";
-import { enterpriseCartMaxDays } from "@/lib/plans";
+import { tokensByModel, usageAmounts } from "@/lib/ops-agents/config";
+import { ENTERPRISE_AI_SONNET_TOKENS, enterpriseCartMaxDays } from "@/lib/plans";
 import { SubscriptionPayForm } from "@/components/dashboard/subscription-pay-form";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -180,7 +181,7 @@ export function BillingPlanPicker({
       }),
     ),
     ...(terms
-      ? [{ ...terms, planId: "enterprise" as const, staffSeatLimit: null, priceMinor: terms.monthlyPriceMinor, abandonedCartMaxDays: enterpriseCartMaxDays(terms) }]
+      ? [{ ...terms, planId: "enterprise" as const, staffSeatLimit: null, priceMinor: terms.monthlyPriceMinor, abandonedCartMaxDays: enterpriseCartMaxDays(terms), aiTokensPerMonth: tokensByModel(ENTERPRISE_AI_SONNET_TOKENS) }]
       : []),
   ];
 
@@ -288,7 +289,7 @@ export function BillingPlanPicker({
               <ul className="mt-4 space-y-1.5 text-sm text-muted">
                 <li>
                   Threshold{" "}
-                  {formatMinor(plan.gmvThresholdMinor, currency)} trailing sales
+                  {formatMinor(plan.gmvThresholdMinor, currency)} of sales a year
                 </li>
                 <li>
                   Fee above it: {percent(plan.overageRateBps.physical)} physical,{" "}
@@ -303,6 +304,7 @@ export function BillingPlanPicker({
                     : `${plan.staffSeatLimit} seats`}
                 </li>
                 <li>Abandoned carts kept for up to {plan.abandonedCartMaxDays} days</li>
+                <li>AI agents each month: {usageAmounts(plan.aiTokensPerMonth)}</li>
               </ul>
 
               {showingPay && pay ? (

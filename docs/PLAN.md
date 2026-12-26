@@ -263,7 +263,7 @@ The shape:
 - **Zero Markii transaction fee below the threshold.** Merchants pay only their processor's fees
   (Stripe et al., passed through at cost — never marked up).
 - **Above the threshold**, a Markii fee applies **only to the portion above it** (marginal, not a
-  cliff), assessed on trailing-12-month net sales.
+  cliff), assessed on net sales per calendar year (D120).
 - **Add-ons**: Agent Ops (chat assistant), Chargeback Assist, extra seats/stores.
 
 Two claims carry obligations: "cheaper than Shopify/Squarespace" must be verified against their

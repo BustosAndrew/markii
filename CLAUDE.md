@@ -3,8 +3,8 @@
 Markii is a **commerce platform** — the Shopify/Squarespace category — differentiated by two things:
 storefronts that are natively legible to AI agents, and **no platform penalty for bringing your own
 payment provider** — ever, on any plan, where Shopify and BigCommerce charge up to 2%. Markii's own
-fee starts only above an annual sales threshold, and **physical and digital goods are metered
-separately against separate thresholds at different rates** (D39 — `docs/PRICING.md` §3).
+fee starts only above an annual sales threshold, and **physical and digital sales count toward it
+together, from January 1 each year, at different rates above it** (D39, D120 — `docs/PRICING.md` §3).
 
 Everything Shopify does **except fulfillment logistics**, plus a drag-and-drop site builder with
 custom code, and a chat-driven ops agent sold as an add-on. Multi-tenant storefronts (HTML +
@@ -85,7 +85,7 @@ rail-neutral link back to the charge; `txHash` stays x402-only.
 **The sales fee comes out of each card sale above the threshold as of 2026-12-22** (D59, owner;
 `docs/PRICING.md` §4.6). Migration 0062 is applied. The merchant pays
 it, never the shopper: `application_fee_amount` on the direct charge, worked out by
-`lib/billing/sale-fee.ts` from the live trailing 12 months, frozen on `checkout_sessions.sales_fee`,
+`lib/billing/sale-fee.ts` from everything sold since January 1 (UTC, D120), frozen on `checkout_sessions.sales_fee`,
 and returned in proportion on a refund. **That fee is the only thing `application_fee_*` may ever
 carry.** `usage_records.fee_minor` is what stops a sale being charged twice: a number means settled at
 the sale (0 included), **null means the monthly invoice still owes it**, negative is a fee returned.
@@ -217,7 +217,7 @@ default** (`sites.abandonedCartEmails`): the mail leaves from the merchant's dom
 their reputation, so it is theirs to switch on. One reminder per cart ever, and the cart is claimed
 *before* the send so a crash costs a missed email rather than an hourly repeat.
 
-**The nightly T12 rollup is scheduled too** (`0 2 * * *`, 2026-09-08 — this line said "no T12
+**The nightly rollup of the year's sales is scheduled too** (`0 2 * * *`, 2026-09-08 — this line said "no T12
 rollup" for five days after it shipped). **Dunning is built as of 2026-09-14** (D10) and, like
 everything else here, **holds nothing on a schedule**: the ladder — grace 7 days, growth held at
 day 7, writes at 14, storefront at 30 — is derived from `past_due_since` and the clock on every
@@ -725,8 +725,9 @@ execute at any tier** (`invokeAction`), which makes "agents only propose" the re
 rather than one `dryRun: true` in the tool code — a falsification showed it rested on exactly
 that. Propose tools are **generated from the registry** (each tool's input is the action's own
 schema), and the agent's whole write surface is an allowlist a unit test holds to catalog-only.
-Free with a cap: 1M tokens per org per month, through the Vercel AI Gateway
-(`anthropic/claude-sonnet-5.5`; unset, `503 CONFIGURATION_REQUIRED`). Reads use the asker's reach,
+Free with a cap by plan: 1, 3 or 10 million Sonnet tokens per org per month (`lib/plans.ts`). **The person picks Haiku, Sonnet or Opus for every agent**
+(D119, 2026-12-26), called at Anthropic directly (`ANTHROPIC_API_KEY`; unset, `503 CONFIGURATION_REQUIRED`). Models and
+rates live in `lib/ops-agents/config.ts`, **which the pricing page publishes with the amounts**; never send earlier thinking back. Reads use the asker's reach,
 `storeIds` included, and deviate on purpose from §21 rule 1 by querying directly for compact
 shapes. **Built alongside: `PATCH /api/products/:id` now delegates to `catalog.updateProduct`** —
 product editing had never been a registry action, so no product edit had been audited or

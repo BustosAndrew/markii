@@ -1,16 +1,24 @@
+import type { ProductClass } from "../commerce/product-class";
+
 /**
  * The threshold fee engine (`docs/PRICING.md` §4.3) — pure, so the arithmetic
  * that decides what a merchant is charged can be tested without a database.
  *
+ * **One threshold a year for everything sold** (D120): physical and digital sales
+ * count toward it together, from January 1. Above it each kind keeps its own rate.
+ *
  * **The fee is marginal.** Only the slice of *this period's* sales that sits
- * above the trailing-12-month threshold is billable — never the whole month,
- * and never retroactively. That is the product: a Growth merchant crossing
- * $750k mid-month pays on the $40k past the line, not on all $60k they sold.
- * The same merchant on Shopify Grow with Stripe pays 1% of everything, every
- * month, with no threshold at all.
+ * above the threshold is billable — never the whole month, and never
+ * retroactively. A Growth merchant crossing $50k mid-month pays on the part past
+ * the line, not on everything they sold that month.
  *
  * Everything here is integer minor units. No float ever reaches a total (D31).
  */
+
+/** When the year containing `at` began: January 1, UTC, as the billing months are. */
+export function yearStart(at: Date): Date {
+  return new Date(Date.UTC(at.getUTCFullYear(), 0, 1));
+}
 
 /**
  * Banker's rounding, as `docs/PRICING.md` §4.3 specifies.
@@ -29,15 +37,17 @@ export function roundHalfEven(value: number): number {
   return floor % 2 === 0 ? floor : floor + 1;
 }
 
+type ByClass = Record<ProductClass, number>;
+
 export type FeeInput = {
-  /** Trailing 12-month net sales as of period end, in billing-currency minor units. */
-  t12NetSalesMinor: number;
+  /** Net sales of every kind from January 1 to the period's end, in billing-currency minor units. */
+  yearNetSalesMinor: number;
   /** Net sales within this billing period. */
-  periodNetSalesMinor: number;
+  periodNetSalesMinor: ByClass;
   /** The plan's annual threshold. */
   thresholdMinor: number;
   /** Basis points on the billable slice. 50 = 0.50%. */
-  overageRateBps: number;
+  overageRateBps: ByClass;
 };
 
 export type FeeResult = {
@@ -48,43 +58,66 @@ export type FeeResult = {
   /** The slice of this period's sales above the line. */
   billableMinor: number;
   feeMinor: number;
+  /** That slice and its fee, by kind of sale. They add up to the two figures above. */
+  byClass: Record<ProductClass, { billableMinor: number; feeMinor: number }>;
   /** Every input, echoed, so an invoice line can show its own arithmetic. */
   workings: FeeInput & { formula: string };
 };
 
 /**
- * The fee for one closed period.
+ * The fee for one closed period, or for one sale.
  *
- * `billable` is capped at `periodNetSalesMinor` because the excess can only
- * have come from this period's sales — without the cap, a merchant whose T12
- * jumped for any other reason (a correction, a late-arriving record) could be
- * billed for more than they sold.
+ * `billable` is capped at the period's sales because the excess can only
+ * have come from them — without the cap, a merchant whose year jumped for any
+ * other reason (a correction, a late-arriving record) could be billed for more
+ * than they sold.
+ *
+ * **When only part of the period is above the line**, that part is split between
+ * the two kinds in proportion to what each sold: nothing says which of them
+ * crossed it, and either order would favour one side.
  */
 export function computeThresholdFee(input: FeeInput): FeeResult {
-  const excessAtEnd = Math.max(0, input.t12NetSalesMinor - input.thresholdMinor);
-  const excessAtStart = Math.max(
-    0,
-    input.t12NetSalesMinor - input.periodNetSalesMinor - input.thresholdMinor,
-  );
+  const { physical, digital } = input.periodNetSalesMinor;
+  const period = physical + digital;
+  const excessAtEnd = Math.max(0, input.yearNetSalesMinor - input.thresholdMinor);
+  const excessAtStart = Math.max(0, input.yearNetSalesMinor - period - input.thresholdMinor);
 
   /**
-   * Floored at zero as well as capped. A period of net *refunds* pushes T12
+   * Floored at zero as well as capped. A period of net *refunds* pushes the year
    * down, making the difference negative — that is a credit question
    * (§4.4: "credit the fee on the next invoice at the rate originally
    * charged"), not a negative fee silently netted off this one.
    */
-  const billable = Math.max(0, Math.min(input.periodNetSalesMinor, excessAtEnd - excessAtStart));
+  const billable = Math.max(0, Math.min(period, excessAtEnd - excessAtStart));
+
+  /** A kind with more refunds than sales takes none of it. BigInt: two month totals multiplied outgrow a float. */
+  const sold = { physical: Math.max(0, physical), digital: Math.max(0, digital) };
+  const total = BigInt(sold.physical + sold.digital);
+  const physicalShare =
+    billable === 0 ? 0 : Number((BigInt(billable) * BigInt(sold.physical) * 2n + total) / (total * 2n));
+
+  const one = (cls: ProductClass, billableMinor: number) => ({
+    billableMinor,
+    feeMinor: roundHalfEven((billableMinor * input.overageRateBps[cls]) / 10_000),
+  });
+  const byClass = {
+    physical: one("physical", physicalShare),
+    digital: one("digital", billable - physicalShare),
+  };
 
   return {
     excessAtEndMinor: excessAtEnd,
     excessAtStartMinor: excessAtStart,
     billableMinor: billable,
-    feeMinor: roundHalfEven((billable * input.overageRateBps) / 10_000),
+    feeMinor: byClass.physical.feeMinor + byClass.digital.feeMinor,
+    byClass,
     workings: {
       ...input,
       formula:
-        "billable = min(period_sales, max(0, T12 − threshold) − max(0, (T12 − period_sales) − threshold)); " +
-        "fee = round_half_even(billable × rate_bps / 10000)",
+        "period = physical + digital; " +
+        "billable = min(period, max(0, year − threshold) − max(0, (year − period) − threshold)); " +
+        "each kind's share of billable = billable × its sales / period; " +
+        "fee = round_half_even(share × its rate_bps / 10000), added up",
     },
   };
 }
@@ -94,9 +127,9 @@ export type MeterState = "below" | "approaching" | "above";
 /** Within this fraction of the threshold, a merchant is told they are close. */
 export const APPROACHING_RATIO = 0.8;
 
-export function meterState(t12NetSalesMinor: number, thresholdMinor: number): MeterState {
-  if (t12NetSalesMinor > thresholdMinor) return "above";
-  if (t12NetSalesMinor >= thresholdMinor * APPROACHING_RATIO) return "approaching";
+export function meterState(yearNetSalesMinor: number, thresholdMinor: number): MeterState {
+  if (yearNetSalesMinor > thresholdMinor) return "above";
+  if (yearNetSalesMinor >= thresholdMinor * APPROACHING_RATIO) return "approaching";
   return "below";
 }
 
@@ -111,35 +144,43 @@ export function meterState(t12NetSalesMinor: number, thresholdMinor: number): Me
  * Returns null before any elapsed time — dividing by zero days would produce
  * Infinity, and a projection from no data is a guess dressed as a number.
  */
-export function projectPeriodFee(input: {
-  t12NetSalesMinor: number;
-  periodNetSalesMinor: number;
-  thresholdMinor: number;
-  overageRateBps: number;
-  elapsedMs: number;
-  totalMs: number;
-}): { projectedFeeMinor: number; projectedPeriodNetSalesMinor: number } | null {
+export function projectPeriodFee(
+  input: FeeInput & { elapsedMs: number; totalMs: number },
+): (FeeResult & { projectedPeriodNetSalesMinor: number }) | null {
   if (input.elapsedMs <= 0 || input.totalMs <= 0) return null;
 
   const fraction = Math.min(1, input.elapsedMs / input.totalMs);
-  const projectedPeriodSales = Math.round(input.periodNetSalesMinor / fraction);
-  // T12 grows by whatever the rest of the period is projected to add.
-  const projectedT12 = input.t12NetSalesMinor + (projectedPeriodSales - input.periodNetSalesMinor);
+  const soFar = input.periodNetSalesMinor;
+  const projected = {
+    physical: Math.round(soFar.physical / fraction),
+    digital: Math.round(soFar.digital / fraction),
+  };
+  const projectedPeriodNetSalesMinor = projected.physical + projected.digital;
 
-  const { feeMinor } = computeThresholdFee({
-    t12NetSalesMinor: projectedT12,
-    periodNetSalesMinor: projectedPeriodSales,
-    thresholdMinor: input.thresholdMinor,
-    overageRateBps: input.overageRateBps,
-  });
-
-  return { projectedFeeMinor: feeMinor, projectedPeriodNetSalesMinor: projectedPeriodSales };
+  return {
+    ...computeThresholdFee({
+      // The year grows by whatever the rest of the period is projected to add.
+      yearNetSalesMinor:
+        input.yearNetSalesMinor + projectedPeriodNetSalesMinor - (soFar.physical + soFar.digital),
+      periodNetSalesMinor: projected,
+      thresholdMinor: input.thresholdMinor,
+      overageRateBps: input.overageRateBps,
+    }),
+    projectedPeriodNetSalesMinor,
+  };
 }
 
 export type UpgradeSuggestion = {
   planId: string;
   monthlyDeltaMinor: number;
   projectedAnnualSavingMinor: number;
+};
+
+type PlanTerms = {
+  planId: string;
+  monthlyPriceMinor: number;
+  gmvThresholdMinor: number;
+  overageRateBps: ByClass;
 };
 
 /**
@@ -153,39 +194,30 @@ export type UpgradeSuggestion = {
  * that true in practice rather than only on paper.
  */
 export function suggestUpgrade(input: {
-  currentPlanId: string;
-  t12NetSalesMinor: number;
-  /** Annualised fee on the current plan, in minor units. */
-  currentAnnualFeeMinor: number;
+  /** What a year of this merchant's sales looks like. */
+  annualNetSalesMinor: ByClass;
+  current: PlanTerms;
   /** Candidates, cheapest first, with monthly price and threshold terms. */
-  candidates: {
-    planId: string;
-    monthlyPriceMinor: number;
-    gmvThresholdMinor: number;
-    overageRateBps: number;
-  }[];
-  currentMonthlyPriceMinor: number;
+  candidates: PlanTerms[];
 }): UpgradeSuggestion | null {
+  const { current, annualNetSalesMinor } = input;
+  const annualFee = (plan: PlanTerms) =>
+    computeThresholdFee({
+      yearNetSalesMinor: annualNetSalesMinor.physical + annualNetSalesMinor.digital,
+      periodNetSalesMinor: annualNetSalesMinor,
+      thresholdMinor: plan.gmvThresholdMinor,
+      overageRateBps: plan.overageRateBps,
+    }).feeMinor;
   let best: UpgradeSuggestion | null = null;
 
   for (const candidate of input.candidates) {
-    if (candidate.planId === input.currentPlanId) continue;
-    if (candidate.monthlyPriceMinor <= input.currentMonthlyPriceMinor) continue;
+    if (candidate.planId === current.planId) continue;
+    const monthlyDeltaMinor = candidate.monthlyPriceMinor - current.monthlyPriceMinor;
+    if (monthlyDeltaMinor <= 0) continue;
 
-    // What a year at this run-rate would cost in fees on the candidate plan.
-    const excess = Math.max(0, input.t12NetSalesMinor - candidate.gmvThresholdMinor);
-    const candidateAnnualFee = roundHalfEven((excess * candidate.overageRateBps) / 10_000);
-
-    const extraSubscription =
-      (candidate.monthlyPriceMinor - input.currentMonthlyPriceMinor) * 12;
-    const saving = input.currentAnnualFeeMinor - candidateAnnualFee - extraSubscription;
-
+    const saving = annualFee(current) - annualFee(candidate) - monthlyDeltaMinor * 12;
     if (saving > 0 && (!best || saving > best.projectedAnnualSavingMinor)) {
-      best = {
-        planId: candidate.planId,
-        monthlyDeltaMinor: candidate.monthlyPriceMinor - input.currentMonthlyPriceMinor,
-        projectedAnnualSavingMinor: saving,
-      };
+      best = { planId: candidate.planId, monthlyDeltaMinor, projectedAnnualSavingMinor: saving };
     }
   }
 

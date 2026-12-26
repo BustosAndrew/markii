@@ -6,6 +6,7 @@ import {
   projectPeriodFee,
   roundHalfEven,
   suggestUpgrade,
+  yearStart,
 } from "./fees";
 import { planCatalog } from "../plans";
 
@@ -45,14 +46,14 @@ describe("roundHalfEven", () => {
 
 describe("computeThresholdFee", () => {
   it("reproduces the worked example from docs/PRICING.md §4.3", () => {
-    // Growth, physical goods: $50k threshold, 0.5% (D39). Merchant enters the
-    // month at $30k T12 and sells $60k: billable $40k, fee $200. The first $20k
+    // Growth, physical goods: $50k a year, 0.5% (D39, D120). Merchant enters the
+    // month at $30k for the year and sells $60k: billable $40k, fee $200. The first $20k
     // that month is free.
     const result = computeThresholdFee({
-      t12NetSalesMinor: 90_000_00,
-      periodNetSalesMinor: 60_000_00,
+      yearNetSalesMinor: 90_000_00,
+      periodNetSalesMinor: { physical: 60_000_00, digital: 0 },
       thresholdMinor: 50_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
     });
     expect(result.excessAtEndMinor).toBe(40_000_00);
     expect(result.excessAtStartMinor).toBe(0);
@@ -73,10 +74,10 @@ describe("computeThresholdFee", () => {
 
   it("charges nothing below the threshold", () => {
     const result = computeThresholdFee({
-      t12NetSalesMinor: 100_000_00,
-      periodNetSalesMinor: 20_000_00,
+      yearNetSalesMinor: 100_000_00,
+      periodNetSalesMinor: { physical: 20_000_00, digital: 0 },
       thresholdMinor: 150_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
     });
     expect(result.billableMinor).toBe(0);
     expect(result.feeMinor).toBe(0);
@@ -86,10 +87,10 @@ describe("computeThresholdFee", () => {
     // Starter, $150k threshold. Enters at $140k, sells $30k → $20k billable,
     // not the whole $30k. This is the product.
     const result = computeThresholdFee({
-      t12NetSalesMinor: 170_000_00,
-      periodNetSalesMinor: 30_000_00,
+      yearNetSalesMinor: 170_000_00,
+      periodNetSalesMinor: { physical: 30_000_00, digital: 0 },
       thresholdMinor: 150_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
     });
     expect(result.billableMinor).toBe(20_000_00);
     expect(result.feeMinor).toBe(100_00);
@@ -97,23 +98,23 @@ describe("computeThresholdFee", () => {
 
   it("charges the whole period once fully above the line", () => {
     const result = computeThresholdFee({
-      t12NetSalesMinor: 300_000_00,
-      periodNetSalesMinor: 30_000_00,
+      yearNetSalesMinor: 300_000_00,
+      periodNetSalesMinor: { physical: 30_000_00, digital: 0 },
       thresholdMinor: 150_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
     });
     expect(result.billableMinor).toBe(30_000_00);
     expect(result.feeMinor).toBe(150_00);
   });
 
   it("never bills more than the period actually sold", () => {
-    // A T12 that jumped for some other reason — a correction, a late record —
+    // A year that jumped for some other reason — a correction, a late record —
     // must not produce a bill larger than the month's sales.
     const result = computeThresholdFee({
-      t12NetSalesMinor: 500_000_00,
-      periodNetSalesMinor: 1_000_00,
+      yearNetSalesMinor: 500_000_00,
+      periodNetSalesMinor: { physical: 1_000_00, digital: 0 },
       thresholdMinor: 150_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
     });
     expect(result.billableMinor).toBe(1_000_00);
   });
@@ -122,10 +123,10 @@ describe("computeThresholdFee", () => {
     // §4.4 handles this as a credit on the next invoice, not a negative
     // assessment silently netted off this one.
     const result = computeThresholdFee({
-      t12NetSalesMinor: 140_000_00,
-      periodNetSalesMinor: -20_000_00,
+      yearNetSalesMinor: 140_000_00,
+      periodNetSalesMinor: { physical: -20_000_00, digital: 0 },
       thresholdMinor: 150_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
     });
     expect(result.billableMinor).toBe(0);
     expect(result.feeMinor).toBe(0);
@@ -135,20 +136,20 @@ describe("computeThresholdFee", () => {
     // Crossing means going past, not reaching. A merchant landing exactly on
     // their milestone should not get a bill for it.
     const result = computeThresholdFee({
-      t12NetSalesMinor: 150_000_00,
-      periodNetSalesMinor: 10_000_00,
+      yearNetSalesMinor: 150_000_00,
+      periodNetSalesMinor: { physical: 10_000_00, digital: 0 },
       thresholdMinor: 150_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
     });
     expect(result.billableMinor).toBe(0);
   });
 
   it("carries its own workings, so an invoice line can show the arithmetic", () => {
     const result = computeThresholdFee({
-      t12NetSalesMinor: 200_000_00,
-      periodNetSalesMinor: 10_000_00,
+      yearNetSalesMinor: 200_000_00,
+      periodNetSalesMinor: { physical: 10_000_00, digital: 0 },
       thresholdMinor: 150_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
     });
     expect(result.workings.formula).toContain("round_half_even");
     expect(result.workings.thresholdMinor).toBe(150_000_00);
@@ -159,14 +160,74 @@ describe("computeThresholdFee", () => {
     for (const bps of [30, 40, 50]) {
       for (const sales of [1, 7, 333, 99_999, 1_234_567]) {
         const r = computeThresholdFee({
-          t12NetSalesMinor: 10_000_000_00,
-          periodNetSalesMinor: sales,
+          yearNetSalesMinor: 10_000_000_00,
+          periodNetSalesMinor: { physical: sales, digital: 0 },
           thresholdMinor: 0,
-          overageRateBps: bps,
+          overageRateBps: { physical: bps, digital: 300 },
         });
         expect(Number.isInteger(r.feeMinor)).toBe(true);
       }
     }
+  });
+});
+
+/** One threshold for everything sold in the calendar year (D120). */
+describe("physical and digital together", () => {
+  const growth = { thresholdMinor: 50_000_00, overageRateBps: { physical: 50, digital: 150 } };
+
+  it("charges a merchant neither kind would have put over the line alone", () => {
+    const r = computeThresholdFee({
+      ...growth,
+      yearNetSalesMinor: 80_000_00,
+      periodNetSalesMinor: { physical: 40_000_00, digital: 40_000_00 },
+    });
+    expect(r.billableMinor).toBe(30_000_00);
+    expect(r.byClass.physical).toEqual({ billableMinor: 15_000_00, feeMinor: 75_00 });
+    expect(r.byClass.digital).toEqual({ billableMinor: 15_000_00, feeMinor: 225_00 });
+    expect(r.feeMinor).toBe(300_00);
+  });
+
+  it("splits the part above the line by how much of each was sold, losing nothing", () => {
+    for (const [physical, digital] of [[1, 2], [333, 667], [99_999, 1], [106_800, 50_000], [0, 777]]) {
+      const r = computeThresholdFee({
+        thresholdMinor: 0,
+        overageRateBps: growth.overageRateBps,
+        yearNetSalesMinor: physical + digital - 1 || 1,
+        periodNetSalesMinor: { physical, digital },
+      });
+      expect(r.byClass.physical.billableMinor + r.byClass.digital.billableMinor).toBe(r.billableMinor);
+      expect(r.byClass.physical.billableMinor).toBeLessThanOrEqual(physical);
+      expect(r.byClass.digital.billableMinor).toBeLessThanOrEqual(digital);
+    }
+  });
+
+  it("stays exact on amounts whose product a float cannot hold", () => {
+    const r = computeThresholdFee({
+      thresholdMinor: 0,
+      overageRateBps: { physical: 0, digital: 0 },
+      yearNetSalesMinor: 2_000_000_003,
+      periodNetSalesMinor: { physical: 1_000_000_001, digital: 1_000_000_002 },
+    });
+    expect(r.byClass.physical.billableMinor).toBe(1_000_000_001);
+    expect(r.byClass.digital.billableMinor).toBe(1_000_000_002);
+  });
+
+  it("puts none of it on a kind that was refunded more than it sold", () => {
+    const r = computeThresholdFee({
+      ...growth,
+      yearNetSalesMinor: 100_000_00,
+      periodNetSalesMinor: { physical: -1_000_00, digital: 5_000_00 },
+    });
+    expect(r.billableMinor).toBe(4_000_00);
+    expect(r.byClass.physical).toEqual({ billableMinor: 0, feeMinor: 0 });
+    expect(r.byClass.digital.feeMinor).toBe(60_00);
+  });
+});
+
+describe("yearStart", () => {
+  it("is January 1, UTC, of the same year", () => {
+    expect(yearStart(new Date("2026-12-31T23:59:59.999Z")).toISOString()).toBe("2026-01-01T00:00:00.000Z");
+    expect(yearStart(new Date("2027-01-01T00:00:00.000Z")).toISOString()).toBe("2027-01-01T00:00:00.000Z");
   });
 });
 
@@ -187,10 +248,10 @@ describe("projectPeriodFee", () => {
   it("extrapolates from the elapsed fraction of the period", () => {
     // Half the month gone, $30k sold → $60k projected.
     const p = projectPeriodFee({
-      t12NetSalesMinor: 200_000_00,
-      periodNetSalesMinor: 30_000_00,
+      yearNetSalesMinor: 200_000_00,
+      periodNetSalesMinor: { physical: 30_000_00, digital: 0 },
       thresholdMinor: 150_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
       elapsedMs: 15 * 86_400_000,
       totalMs: 30 * 86_400_000,
     });
@@ -202,10 +263,10 @@ describe("projectPeriodFee", () => {
     // zero elapsed days would produce Infinity.
     expect(
       projectPeriodFee({
-        t12NetSalesMinor: 0,
-        periodNetSalesMinor: 0,
+        yearNetSalesMinor: 0,
+        periodNetSalesMinor: { physical: 0, digital: 0 },
         thresholdMinor: 150_000_00,
-        overageRateBps: 50,
+        overageRateBps: { physical: 50, digital: 300 },
         elapsedMs: 0,
         totalMs: 30 * 86_400_000,
       }),
@@ -214,10 +275,10 @@ describe("projectPeriodFee", () => {
 
   it("does not extrapolate past the end of the period", () => {
     const p = projectPeriodFee({
-      t12NetSalesMinor: 200_000_00,
-      periodNetSalesMinor: 40_000_00,
+      yearNetSalesMinor: 200_000_00,
+      periodNetSalesMinor: { physical: 40_000_00, digital: 0 },
       thresholdMinor: 150_000_00,
-      overageRateBps: 50,
+      overageRateBps: { physical: 50, digital: 300 },
       elapsedMs: 40 * 86_400_000,
       totalMs: 30 * 86_400_000,
     });
@@ -226,68 +287,38 @@ describe("projectPeriodFee", () => {
 });
 
 describe("suggestUpgrade", () => {
-  /**
-   * The real catalog (D39), physical rates — which is what `usageMeterFor`
-   * passes: the suggestion is computed against the class the merchant actually
-   * pays most on, since upgrading now lowers the rate *and* raises the
-   * threshold, and the two classes have different rates.
-   */
-  const candidates = [
-    { planId: "starter", monthlyPriceMinor: 19_00, gmvThresholdMinor: 1_000_00, overageRateBps: 150 },
-    { planId: "growth", monthlyPriceMinor: 49_00, gmvThresholdMinor: 50_000_00, overageRateBps: 50 },
-    { planId: "scale", monthlyPriceMinor: 129_00, gmvThresholdMinor: 100_000_00, overageRateBps: 25 },
-  ];
+  /** The real catalog (D39). The two kinds share a threshold and differ in rate. */
+  const candidates = planCatalog();
+  const on = (planId: string) => candidates.find((c) => c.planId === planId)!;
+  const suggest = (planId: string, physical: number, digital = 0) =>
+    suggestUpgrade({ current: on(planId), annualNetSalesMinor: { physical, digital }, candidates });
 
   it("suggests an upgrade that would genuinely cost the merchant less", () => {
     // Starter at $200k physical: 1.5% of $199k = $2,985/yr. Growth cuts that to
     // 0.5% of $150k = $750 for $360/yr more subscription — a $1,875 saving,
     // against Scale's $1,415, so the middle plan is genuinely the right answer.
-    const s = suggestUpgrade({
-      currentPlanId: "starter",
-      t12NetSalesMinor: 200_000_00,
-      currentAnnualFeeMinor: 2_985_00,
-      currentMonthlyPriceMinor: 19_00,
-      candidates,
-    });
-    expect(s?.planId).toBe("growth");
-    expect(s?.projectedAnnualSavingMinor).toBeGreaterThan(0);
+    expect(suggest("starter", 200_000_00)).toMatchObject({ planId: "growth", projectedAnnualSavingMinor: 1_875_00 });
   });
 
   it("suggests nothing when upgrading would cost more", () => {
     // $20k physical on Starter is $285/yr in fees. Growth erases them but costs
     // $360/yr more, so the honest answer is to stay put — even though the
     // upgrade does reduce the fee, which is the trap this guards.
-    const s = suggestUpgrade({
-      currentPlanId: "starter",
-      t12NetSalesMinor: 20_000_00,
-      currentAnnualFeeMinor: 285_00,
-      currentMonthlyPriceMinor: 19_00,
-      candidates,
-    });
-    expect(s).toBeNull();
+    expect(suggest("starter", 20_000_00)).toBeNull();
+  });
+
+  it("counts both kinds, each at its own rate", () => {
+    // The same $20k as downloads is $570/yr on Starter, which Growth does beat.
+    expect(suggest("starter", 0, 20_000_00)).toMatchObject({ planId: "growth", projectedAnnualSavingMinor: 210_00 });
   });
 
   it("picks the plan with the largest saving, not merely the next one up", () => {
     // At $2M, Scale saves $23,915 against Growth's $19,875. Suggesting the
     // smaller step would keep more Markii revenue and cost the merchant money.
-    const s = suggestUpgrade({
-      currentPlanId: "starter",
-      t12NetSalesMinor: 2_000_000_00,
-      currentAnnualFeeMinor: Math.round(((2_000_000_00 - 1_000_00) * 150) / 10_000),
-      currentMonthlyPriceMinor: 19_00,
-      candidates,
-    });
-    expect(s?.planId).toBe("scale");
+    expect(suggest("starter", 2_000_000_00)?.planId).toBe("scale");
   });
 
   it("never suggests a downgrade or the current plan", () => {
-    const s = suggestUpgrade({
-      currentPlanId: "scale",
-      t12NetSalesMinor: 100_000_00,
-      currentAnnualFeeMinor: 0,
-      currentMonthlyPriceMinor: 129_00,
-      candidates,
-    });
-    expect(s).toBeNull();
+    expect(suggest("scale", 100_000_00)).toBeNull();
   });
 });

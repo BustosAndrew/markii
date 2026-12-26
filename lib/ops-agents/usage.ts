@@ -1,22 +1,29 @@
 import "server-only";
 
 import { and, eq, gte, sql } from "drizzle-orm";
-import { agentUsage, db, type AgentKind } from "../db";
-import { allowanceFor, usagePeriodStart, type AgentAllowance } from "./config";
+import { agentUsage, db, type AgentKind, type Organization } from "../db";
+import { entitlementsFor } from "../plans";
+import { AGENT_MODELS, allowanceFor, usagePeriodStart, type AgentAllowance } from "./config";
 
 /**
  * The beta usage ledger (D47) — tokens per turn, summed per org per month.
  */
 
-/** Where the org stands against this month's allowance. */
-export async function allowanceForOrg(orgId: string, now = new Date()): Promise<AgentAllowance> {
+/** What a token of each row's model counts for. Rows from before the choice were all Sonnet: 1. */
+const rate = sql`case ${agentUsage.model} ${sql.join(
+  Object.values(AGENT_MODELS).map((m) => sql`when ${m.id} then ${m.allowanceRate}::numeric`),
+  sql` `,
+)} else 1 end`;
+
+/** Where the org stands against this month's allowance, which is its current plan's. */
+export async function allowanceForOrg(org: Organization, now = new Date()): Promise<AgentAllowance> {
   const [row] = await db
     .select({
-      used: sql<string>`coalesce(sum(${agentUsage.inputTokens} + ${agentUsage.outputTokens}), 0)`,
+      used: sql<string>`ceil(coalesce(sum((${agentUsage.inputTokens} + ${agentUsage.outputTokens}) * ${rate}), 0))`,
     })
     .from(agentUsage)
-    .where(and(eq(agentUsage.orgId, orgId), gte(agentUsage.createdAt, usagePeriodStart(now))));
-  return allowanceFor(Number(row?.used ?? 0), now);
+    .where(and(eq(agentUsage.orgId, org.id), gte(agentUsage.createdAt, usagePeriodStart(now))));
+  return allowanceFor(Number(row?.used ?? 0), entitlementsFor(org).aiSonnetTokensPerMonth, now);
 }
 
 /**

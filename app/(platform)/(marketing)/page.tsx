@@ -123,14 +123,14 @@ export default function Home() {
                     {planPrice(expectedUnitAmountMinor(plan.planId, "year"))} billed yearly, or {planPrice(plan.monthlyPriceMinor)} month to month
                   </span>
                   <span className="mt-4 block leading-7">
-                    {plan.storeLimit} {plan.storeLimit === 1 ? "store" : "stores"}. No sales fee until you pass {planPrice(plan.gmvThresholdMinor)} in 12 months.
+                    {plan.storeLimit} {plan.storeLimit === 1 ? "store" : "stores"}. No sales fee until you pass {planPrice(plan.gmvThresholdMinor)} in a year.
                   </span>
                 </dd>
               </div>
             ))}
           </dl>
           <p className="mt-6 max-w-3xl leading-7 text-foreground/75">
-            Physical and digital sales each get their own limit. Past it, Markii takes {feePercent(Math.min(...rates))} to {feePercent(Math.max(...rates))} of the sales above the limit, depending on your plan and what you sell. Stripe’s card fees are separate.
+            Everything you sell counts toward that limit, and it starts again on January 1. Past it, Markii takes {feePercent(Math.min(...rates))} to {feePercent(Math.max(...rates))} of the sales above the limit, depending on your plan and what you sell. Stripe’s card fees are separate.
           </p>
           <Link className={link} href="/pricing">Compare plans and fees <ArrowRight size={17} /></Link>
         </div>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import { expectedUnitAmountMinor, type BillingInterval } from "@/lib/billing/price-catalog";
+import { tokenAmount } from "@/lib/ops-agents/config";
 import { planCatalog } from "@/lib/plans";
 import { feePercent, planNames, planPrice } from "./price";
 
@@ -22,10 +23,10 @@ function PhonePlans({ yearly }: { yearly: boolean }) {
     ["Stores", (p) => String(p.storeLimit)],
     ["Storage for files you sell", (p) => `${p.media.storageGb} GB`],
     ["Abandoned carts kept for up to", (p) => `${p.abandonedCartMaxDays} days`],
-    ["Physical goods: no fee up to", (p) => planPrice(p.gmvThresholdMinor)],
-    ["Physical goods: fee after that", (p) => feePercent(p.overageRateBps.physical)],
-    ["Downloads and memberships: no fee up to", (p) => planPrice(p.gmvThresholdMinor)],
-    ["Downloads and memberships: fee after that", (p) => feePercent(p.overageRateBps.digital)],
+    ["AI agents, Sonnet tokens a month", (p) => tokenAmount(p.aiTokensPerMonth.sonnet)],
+    ["No sales fee up to, each year", (p) => planPrice(p.gmvThresholdMinor)],
+    ["Fee after that on physical goods", (p) => feePercent(p.overageRateBps.physical)],
+    ["Fee after that on downloads and memberships", (p) => feePercent(p.overageRateBps.digital)],
   ];
   return (
     <div className="mt-7 rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-md md:hidden">
@@ -41,7 +42,7 @@ function PhonePlans({ yearly }: { yearly: boolean }) {
           </tbody>
         ))}
       </table>
-      <p className="border-t border-border pt-3 text-sm leading-6 text-foreground/75">The sales fee looks at your last 12 months of sales. You only pay it on the part above the limit.</p>
+      <p className="border-t border-border pt-3 text-sm leading-6 text-foreground/75">Everything you sell counts toward the yearly limit, which starts again on January 1. You only pay the fee on the part above it.</p>
       <ButtonLink href="/sign-up" className="mt-4 w-full py-3">Start free <ArrowRight size={16} /></ButtonLink>
       <p className="mt-2 text-center text-sm text-foreground/75">You choose a plan later.</p>
     </div>
@@ -89,12 +90,14 @@ export function PlanComparison() {
                 <p className="font-medium">{storeLimit} {storeLimit === 1 ? "store" : "stores"}</p>
                 <p className="font-medium">{plan.media.storageGb} GB for the files you sell</p>
                 <p className="font-medium">Abandoned carts kept for up to {plan.abandonedCartMaxDays} days</p>
-                <p className="mt-5 text-foreground/75">Sales fee, counted over 12 months</p>
+                <p className="font-medium">AI agents: {tokenAmount(plan.aiTokensPerMonth.sonnet)} Sonnet tokens a month</p>
+                <p className="mt-5 font-medium">No sales fee on your first {planPrice(plan.gmvThresholdMinor)} each year</p>
+                <p className="text-foreground/75">Physical and digital sales together. After that:</p>
                 <dl className="mt-2 space-y-3">
                   {([["Physical goods", overageRateBps.physical], ["Downloads and memberships", overageRateBps.digital]] as const).map(([kind, rate]) => (
                     <div key={kind}>
                       <dt className="font-medium">{kind}</dt>
-                      <dd className="text-foreground/75">No fee up to {planPrice(plan.gmvThresholdMinor)}, then {feePercent(rate)}</dd>
+                      <dd className="text-foreground/75">{feePercent(rate)} of sales above it</dd>
                     </div>
                   ))}
                 </dl>

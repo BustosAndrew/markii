@@ -283,6 +283,8 @@ export type Organization = {
     addOns: { agentOps: boolean; chargebackAssist: boolean };
     /** The most `Site.abandonedCartDays` may be on this plan (D80). */
     abandonedCartMaxDays: number;
+    /** AI use for the whole team each month, in Sonnet tokens (D119). */
+    aiSonnetTokensPerMonth: number;
   };
   createdAt: string;
 };

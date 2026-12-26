@@ -2275,7 +2275,7 @@ interface UsageRecord {            // immutable; written at event time, never de
 
 | Method | Route | Notes |
 |---|---|---|
-| `GET` | `/api/billing/plans` | ✅ Public plan catalog + prices. Competitor comparisons are **data with a `verifiedAt`**, never hardcoded copy |
+| `GET` | `/api/billing/plans` | ✅ Public plan catalog + prices, and `aiTokensPerMonth` `{ haiku, sonnet, opus }`: one allowance as each model's tokens, not three (D119). Competitor comparisons are **data with a `verifiedAt`**, never hardcoded copy |
 | `GET` | `/api/billing/subscription` | ✅ Current subscription + entitlements, **plus `standing`** (D45): `subscribed` · `trialing` (with `endsAt`, `daysLeft`) · **`past_due` (with `dunning`, D10 — 2026-09-14)** · `expired` · `ungated`. Reads the mirror, not Stripe — except the card, fetched live because a card removed in Stripe's portal emits no reliable event. **Since 2026-09-13 also `billingAddress` and `tax`** (G3, below) |
 | `POST` | `/api/billing/subscription` | ✅ Create/change plan. **Returns Stripe's proration preview and writes nothing unless `confirm: true`.** Resolves the stored subscription against Stripe first, so an `incomplete` one is **reopened** (`resumed: true`, same invoice, no second charge) and an expired or missing one is cleared and replaced. Delegates to `billing.changePlan` (§22) |
 | `DELETE` | `/api/billing/subscription` | ✅ Cancel at period end — never immediately **when there is paid access to protect**. A subscription that granted nothing (`incomplete`, expired, or gone from Stripe) is *discarded* outright instead and answers `discarded: true`; there is no paid period to run out. Delegates to `billing.setCancellation` |
@@ -2460,16 +2460,16 @@ from Stripe's dashboard.
 ```json
 {
   "currency": "USD",
-  "trailing12NetSalesMinor": 4820000,
+  "yearNetSalesMinor": 4820000,
+  "year": { "start": "2026-01-01T00:00:00.000Z", "end": "2027-01-01T00:00:00.000Z" },
+  "yearAsOf": "2026-07-20T02:00:11.000Z",
   "thresholdMinor": 5000000,
   "overageRateBps": { "physical": 50, "digital": 150 },
   "byClass": [
-    { "productClass": "physical", "trailing12NetSalesMinor": 4200000,
-      "thresholdMinor": 5000000, "overageRateBps": 50, "state": "approaching",
+    { "productClass": "physical", "yearNetSalesMinor": 4200000, "overageRateBps": 50,
       "periodNetSalesMinor": 400000, "billableThisPeriodMinor": 0,
       "feeAccruedMinor": 0, "projectedPeriodFeeMinor": null },
-    { "productClass": "digital", "trailing12NetSalesMinor": 620000,
-      "thresholdMinor": 5000000, "overageRateBps": 150, "state": "below",
+    { "productClass": "digital", "yearNetSalesMinor": 620000, "overageRateBps": 150,
       "periodNetSalesMinor": 120000, "billableThisPeriodMinor": 0,
       "feeAccruedMinor": 0, "projectedPeriodFeeMinor": null }
   ],
@@ -2491,17 +2491,17 @@ from Stripe's dashboard.
 }
 ```
 
-**Render `byClass`, not the top-level totals, as the meter (D39).** Physical and digital run
-against **separate** thresholds at different rates, so a single bar of `trailing12NetSalesMinor`
-against `thresholdMinor` can show a merchant over a line that neither class actually crossed — a
-Growth merchant with $40k of each is under $50k on both and owes nothing. The top-level figures are
-the honest *totals* (`feeAccruedMinor` is the sum of the classes, never a recomputation from
-combined sales); `state` is the worse of the two.
+**Draw one meter, `yearNetSalesMinor` against `thresholdMinor` (D120).** Physical and digital count
+toward the same threshold, from January 1 (UTC), so `byClass` has no position of its own: it says how
+much of each was sold and what each rate adds. `feeAccruedMinor` is the sum of the two.
 
-`unclassifiedRecordCount` counts sales metered before the split existed. They are inside
-`trailing12NetSalesMinor` and inside **neither** class meter, so the parts deliberately do not add
-to the total — bucketing them would move real money onto a threshold on a guess. Surface the gap
-the same way `unconvertedRecordCount` is surfaced.
+`unclassifiedRecordCount` counts sales metered before the two were told apart. They are inside
+`yearNetSalesMinor`, and so count toward the threshold, but inside **neither** kind, so the parts
+deliberately do not add to the total: no rate is guessed for them. Surface the gap the same way
+`unconvertedRecordCount` is surfaced.
+
+`upgradeSuggestion` appears only once a merchant is above the threshold, and is worked out on their
+last 12 months of sales, because the year so far cannot say what a whole one costs.
 
 **Contract rules.** `billableThisPeriodMinor` uses the marginal formula in `docs/PRICING.md` §4.3 —
 only the slice above the threshold, never the whole period. Projections are always labeled as
@@ -2520,7 +2520,7 @@ shows *not yet measured*, never `0`.
 
 **The engine is exact and tested against the published example.** `lib/billing/fees.test.ts`
 reproduces §4.3's worked case verbatim — Growth physical, $50k threshold at 0.5% (D39), enters at
-$30k T12, sells $60k → $40k billable, **$200**. (It used D1's $750k / 0.4% until 2026-10-17.) If that test ever fails, either the code or the published pricing is wrong.
+$30k for the year, sells $60k → $40k billable, **$200**. (It used D1's $750k / 0.4% until 2026-10-17.) If that test ever fails, either the code or the published pricing is wrong.
 Rounding is **half-even**: half-up would bias every fee upward by half a minor unit on average,
 systematically in Markii's favour across every merchant and month.
 
@@ -2542,7 +2542,7 @@ a late record (a §4.4 credit) or a bug, and both need a human.
 **The nightly `t12_net_sales` rollup in §4.5 is built** (2026-09-08, `GET /api/cron/t12-rollup`,
 §25) — this paragraph called it "deliberately not built" for six days afterwards. What made it safe
 is what the earlier objection asked for: every row carries `computedAt`, the meter refuses anything
-older than 26 hours and falls back to the exact sum, and `t12AsOf` on the usage read says which one
+older than 26 hours, or from another year, and falls back to the exact sum, and `yearAsOf` on the usage read says which one
 answered. A cron that stops costs a query, never correctness.
 
 ---
@@ -4609,15 +4609,15 @@ is added to `JOBS` (`lib/cron/jobs.ts`) as well as `vercel.json`; a unit test ho
 
 ### `GET /api/cron/t12-rollup` — ✅ LIVE (§4.5)
 
-Nightly at `0 2 * * *`. Refreshes `t12_net_sales`, the trailing-twelve cache the live meter reads.
+Nightly at `0 2 * * *`. Refreshes `t12_net_sales`, the cache of each merchant's sales since January 1 that the live meter reads (D120).
 
 **It changes no merchant-facing state**, which is why it authenticates with `CRON_SECRET` and then
 mints **no actor at all** — no registry action, no money, no access, no mail. `/api/cron/billing` is
 the only job that needs a `system` actor, because it bills people.
 
 **A cache that cannot report a wrong number.** Rows carry `computedAt`; the meter refuses anything
-older than 26 hours and falls back to the exact sum it used before the cache existed, and reports
-`t12AsOf` (null = summed live) so the two can never be confused. A job that silently stops therefore
+older than 26 hours or from another year, falls back to the exact sum it used before the cache existed, and reports
+`yearAsOf` (null = summed live) so the two can never be confused. A job that silently stops therefore
 costs a query rather than correctness.
 
 Scheduled an hour ahead of the monthly billing sweep so that on the 1st, period close compares
@@ -5313,8 +5313,8 @@ One agent per area, sharing one chat surface, one proposal flow, one audit trail
 
 | Method | Route | Notes |
 |---|---|---|
-| `GET` | `/api/agents` | Directory (`id`, `name`, `description`, `beta`, **`href`** — the page an agent lives on, `null` for the dashboard-wide assistant), `configured` (Markii's deployment can call a model), and the org's `allowance`. Two facts, never merged |
-| `POST` | `/api/agents/:agent/chat` | One turn. Body `{ sessionId?, message }` — the **new** message only, `role: "user"`, text parts only. Streams an AI SDK UI message stream; a new session's id is in `x-agent-session-id`. `catalog.read` |
+| `GET` | `/api/agents` | Directory (`id`, `name`, `description`, `beta`, **`href`** — the page an agent lives on, `null` for the dashboard-wide assistant), `configured` (Markii's deployment can call a model), and the org's `allowance`. Two facts, never merged. Since 2026-12-26 (D119) also `models` (`id`, `name`, `about`, `usage`) and `defaultModel` |
+| `POST` | `/api/agents/:agent/chat` | One turn. Body `{ sessionId?, model?, message }`; `model` is `"haiku"`, `"sonnet"` (when absent) or `"opus"`, anything else `400`, and may change at any message — the **new** message only, `role: "user"`, text parts only. Streams an AI SDK UI message stream; a new session's id is in `x-agent-session-id`. `catalog.read` |
 | `GET` | `/api/agents/sessions` | The caller's own sessions, newest first. `?agent=catalog` narrows to one agent (unknown → `404`) — a panel should pass it, since a session only continues with the agent that started it (`409` otherwise) |
 | `GET` | `/api/agents/sessions/:id` | `messages` (`UIMessage[]`) and `proposals`. Another person's session is `404` |
 | `POST` | `/api/agents/proposals/:id/approve` | Re-runs the dry run as the approver; `409` with `details.status: "stale"` if the store changed; otherwise invokes **as the approver**. Returns `{ proposal, invocation: { id, undoable, diff } }` |
@@ -5324,7 +5324,7 @@ One agent per area, sharing one chat surface, one proposal flow, one audit trail
 model (`docs/MCP.md`) and needs none of this.
 
 **Refusals before the stream opens**, as ordinary JSON errors: `503 CONFIGURATION_REQUIRED` (no
-`AI_GATEWAY_API_KEY` / OIDC), the standing codes (`TRIAL_ENDED`, `PAYMENT_PAST_DUE`,
+`ANTHROPIC_API_KEY`), the standing codes (`TRIAL_ENDED`, `PAYMENT_PAST_DUE`,
 `ACCOUNT_SUSPENDED`), `409 QUOTA_EXCEEDED` with `details.quota: "agent_tokens"` once the month's
 allowance is spent, and `429 RATE_LIMITED` (60 turns per person per hour).
 
@@ -5385,10 +5385,18 @@ the error verbatim.
 - **The transcript is server-side** (`agent_sessions.messages`), re-validated against the agent's
   current tools every turn. The client sends only its new message, so it cannot hand the model an
   invented history.
-- **Beta allowance: 1,000,000 tokens per org per UTC month** (`AGENT_BETA_MONTHLY_TOKENS`), summed
+- **Beta allowance, per org per UTC month, in Sonnet tokens: Starter 1 million, Growth 3 million, Scale 10 million**
+  (`entitlements.aiSonnetTokensPerMonth`; the free month is on Starter, Enterprise gets Scale's), summed
   from `agent_usage`, one row per turn. A turn in progress finishes; the next is refused. 12 model
-  steps and 2,000 output tokens per step per turn.
-- Model: `anthropic/claude-sonnet-5.5` through the Vercel AI Gateway (`CATALOG_AGENT_MODEL`).
+  steps and 8,000 output tokens per step per turn (thinking counts toward that).
+- **The person picks the model, for every agent** (D119): Haiku 5.5, Sonnet 5.6 or Opus 5.6, called at
+  Anthropic directly with Markii's `ANTHROPIC_API_KEY`. **Each token counts by its model's price against
+  Sonnet's** (`allowanceRate` in `lib/ops-agents/config.ts`): Haiku 0.05, Opus 2. So Starter's month is
+  20 million Haiku tokens, 1 million Sonnet or 500,000 Opus, and `allowance.usedTokens` is weighted: show it as a share.
+- **The amounts are published**: the pricing page, Billing, `GET /api/billing/plans` (`aiTokensPerMonth`) and the
+  assistant's `get_plans` all read `lib/plans.ts`, as the limit itself does. There is no setting for them.
+- The model used is kept on the user message (`metadata.model`), so a reopened chat goes on with it.
+  Earlier replies' thinking is never sent back (`withoutThinking`): it is tied to instructions that change each turn.
 
 **Tested end to end** by `tests/integration/agents.test.ts` against a scripted model
 (`MARKII_AGENT_MOCK_MODEL=1`, refused unless `ROOT_DOMAIN` is localhost and `VERCEL` is unset):
@@ -5399,8 +5407,7 @@ another merchant gets `404`, and the cap refuses.
 ### The assistant — D48
 
 `POST /api/agents/assistant/chat`, same body, stream, refusals, cap and rate limit as the Catalog
-agent — they share the org's allowance. Model `ASSISTANT_AGENT_MODEL` (default
-`anthropic/claude-sonnet-5.5`). Open to every role (`catalog.read`, which `READ_ONLY` holds).
+agent — they share the org's allowance and the same choice of model. Open to every role (`catalog.read`, which `READ_ONLY` holds).
 
 **Read-only, enforced by construction.** Its propose tools are generated from
 `ASSISTANT_PROPOSABLE_ACTIONS` (`lib/ops-agents/assistant/allowlist.ts`), which is **empty**, and a
@@ -5476,8 +5483,8 @@ it acted for (all agents, as of this change — they had been `agent:{kind}`, wh
 could not name). Undo is the ordinary `POST /api/actions/:id/undo`; the editor puts the agent's edits
 on its own undo stack.
 
-**Limits:** 30 steps and 8,000 output tokens per step (the others: 12 / 2,000); same allowance and
-turn rate limit. Model `BRAND_AGENT_MODEL`, default `anthropic/claude-sonnet-5.5`.
+**Limits:** 30 steps and 16,000 output tokens per step (the others: 12 / 8,000); same allowance,
+choice of model and turn rate limit.
 
 ---
 

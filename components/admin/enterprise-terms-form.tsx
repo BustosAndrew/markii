@@ -13,7 +13,7 @@ import { enterpriseCartMaxDays } from "@/lib/plans";
 
 const FIELDS = [
   ["price", "Monthly price (USD)", "decimal"],
-  ["threshold", "Sales threshold, each class (USD)", "decimal"],
+  ["threshold", "Yearly sales threshold (USD)", "decimal"],
   ["physical", "Fee above it, physical (%)", "decimal"],
   ["digital", "Fee above it, digital (%)", "decimal"],
   ["stores", "Stores", "numeric"],
@@ -162,7 +162,7 @@ export function EnterpriseTermsForm({ org }: { org: PlatformOrgView }) {
         title={`${onPlan ? "Change" : "Offer"} Enterprise for ${org.name}?`}
         description={
           terms
-            ? `${formatMinor(terms.monthlyPriceMinor, "USD")} a month. Fees of ${terms.overageRateBps.physical / 100}% physical and ${terms.overageRateBps.digital / 100}% digital above ${formatMinor(terms.gmvThresholdMinor, "USD")} each. ${terms.storeLimit} stores. Nothing is charged now.`
+            ? `${formatMinor(terms.monthlyPriceMinor, "USD")} a month. Fees of ${terms.overageRateBps.physical / 100}% physical and ${terms.overageRateBps.digital / 100}% digital on sales above ${formatMinor(terms.gmvThresholdMinor, "USD")} a year. ${terms.storeLimit} stores. Nothing is charged now.`
             : ""
         }
         confirmLabel={org.enterpriseTerms ? "Update terms" : "Offer Enterprise"}

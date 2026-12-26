@@ -76,8 +76,8 @@ Approval gate — merchant approves → invoke → audit log → undo token
   privileged agent path and no second copy of business rules to drift.
 - **Proposals come from `dry-run`**, not from a bespoke proposal engine. The diff a merchant
   approves is exactly what the invocation will write.
-- **Model access** via the AI SDK through Vercel AI Gateway using `"provider/model"` strings, so
-  the model is configuration rather than a code dependency. Route long-running or multi-step jobs
+- **Model access** via the AI SDK, calling Anthropic directly with Markii's own key (D119). The person
+  picks Haiku, Sonnet or Opus from `AGENT_MODELS` (`lib/ops-agents/config.ts`). Route long-running or multi-step jobs
   through a durable workflow rather than a single request.
 - **Context assembly** is retrieval, not a dump: current store, recent orders/issues summary,
   relevant catalog slice, open readiness issues, and the current editor state when relevant. Cache

@@ -29,23 +29,21 @@ function Facts({ title, facts }: { title: string; facts: readonly Fact[] }) {
   );
 }
 
-/** Downloads and memberships are one fee class, with a limit of their own (D39). */
+/** One yearly limit for everything sold, and a rate above it for each kind (D120). */
 function SalesFee({ kind }: { kind: "physical" | "digital" }) {
   return (
     <section className="border-y border-border-nav bg-surface">
       <div className="mx-auto max-w-5xl px-6 py-14 sm:py-16">
         <h2 className={heading}>What Markii takes from a sale</h2>
         <p className="mt-3 max-w-2xl leading-7 text-foreground/75">
-          {kind === "physical"
-            ? "Nothing until you pass your plan’s limit, then a small part of the sales above it. Physical products have their own limit, separate from downloads and memberships."
-            : "Nothing until you pass your plan’s limit, then a small part of the sales above it. Downloads and memberships share one limit, separate from physical products."}
+          Nothing until you pass your plan’s yearly limit, then a small part of the sales above it. Everything you sell counts toward the one limit, which starts again on January 1.
         </p>
         <dl className="mt-8 grid divide-y divide-border border-y border-border md:grid-cols-3 md:divide-x md:divide-y-0">
           {planCatalog().map((plan) => (
             <div key={plan.planId} className="py-5 md:px-7 md:first:pl-0 md:last:pr-0">
               <dt className="font-semibold">{planNames[plan.planId]}</dt>
               <dd className="mt-1 leading-7 text-pretty text-foreground/75">
-                No sales fee on the first {planPrice(plan.gmvThresholdMinor)} in 12 months, then {feePercent(plan.overageRateBps[kind])} of sales above it.
+                No sales fee on the first {planPrice(plan.gmvThresholdMinor)} each year, then {feePercent(plan.overageRateBps[kind])} of sales above it.
               </dd>
             </div>
           ))}

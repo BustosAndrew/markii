@@ -17,19 +17,21 @@ export function FeeEstimate({ physicalMinor, digitalMinor }: { physicalMinor: nu
     physical: decimalMinor(physicalMinor, "USD"),
     digital: decimalMinor(digitalMinor, "USD"),
   });
-  const lines = kinds.map((kind) => {
+  const [physical, digital] = kinds.map((kind) => {
     const amount = parseDecimalToMinor(sales[kind], "USD");
-    const rate = plan.overageRateBps[kind];
-    // All sales fall in this month, with no prior sales in the rolling window.
-    const fee = amount !== null && Number.isSafeInteger(amount * rate) ? computeThresholdFee({
-      t12NetSalesMinor: amount,
-      periodNetSalesMinor: amount,
-      thresholdMinor: plan.gmvThresholdMinor,
-      overageRateBps: rate,
-    }) : null;
-    return { kind, fee, rate: percent.format(rate / 10_000) };
+    return amount !== null && Number.isSafeInteger(amount * plan.overageRateBps[kind]) ? amount : null;
   });
-  const valid = lines.every((line) => line.fee !== null);
+  // All sales fall in this month, the first of the year with any.
+  const fee = physical !== null && digital !== null ? computeThresholdFee({
+    yearNetSalesMinor: physical + digital,
+    periodNetSalesMinor: { physical, digital },
+    thresholdMinor: plan.gmvThresholdMinor,
+    overageRateBps: plan.overageRateBps,
+  }) : null;
+  const lines = [
+    { kind: "physical", amount: physical },
+    { kind: "digital", amount: digital },
+  ] as const;
 
   return (
     <figure className="min-w-0 rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-md sm:p-7">
@@ -47,8 +49,8 @@ export function FeeEstimate({ physicalMinor, digitalMinor }: { physicalMinor: nu
           </button>
         ))}
       </div>
-      <p className="mb-4 text-sm text-foreground/75">No fee on the first {planPrice(plan.gmvThresholdMinor)} of each kind of sale.</p>
-      {lines.map(({ kind, fee, rate }) => (
+      <p className="mb-4 text-sm text-foreground/75">No fee on your first {planPrice(plan.gmvThresholdMinor)} of sales each year, everything added together.</p>
+      {lines.map(({ kind, amount }) => (
         <div key={kind} className="mt-4 text-sm">
           <label className="block font-medium">
             {kind === "physical" ? "Physical goods" : "Downloads and memberships"} (USD)
@@ -57,25 +59,26 @@ export function FeeEstimate({ physicalMinor, digitalMinor }: { physicalMinor: nu
               inputMode="decimal"
               className="mt-2 block w-full rounded-[var(--radius-control)] border border-border px-3 py-2.5 text-base tabular-nums outline-brand aria-invalid:border-error-text"
               value={sales[kind]}
-              aria-invalid={!fee}
+              aria-invalid={amount === null}
               aria-describedby={`${kind}-calculation`}
               onChange={(event) => setSales({ ...sales, [kind]: event.target.value })}
             />
           </label>
           <p id={`${kind}-calculation`} className="mt-2 tabular-nums">
-            {fee ? `${rate} on ${money(fee.billableMinor)} above the threshold = ${money(fee.feeMinor)}` :
-              <span className="text-error-text">Enter a valid USD amount, such as 1250.00.</span>}
+            {amount === null ? <span className="text-error-text">Enter a valid USD amount, such as 1250.00.</span> :
+              fee ? `${percent.format(plan.overageRateBps[kind] / 10_000)} on ${money(fee.byClass[kind].billableMinor)} above the threshold = ${money(fee.byClass[kind].feeMinor)}` :
+              "Fix the other amount to see this fee."}
           </p>
         </div>
       ))}
       <p aria-live="polite" className="mt-5 flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-4 font-semibold">
         Markii sales fee
         <span className="text-2xl tabular-nums">
-          {valid ? money(lines.reduce((sum, line) => sum + line.fee!.feeMinor, 0)) : "—"}
+          {fee ? money(fee.feeMinor) : "—"}
         </span>
       </p>
       <p className="mt-3 text-sm leading-5 text-foreground/70">
-        Comes out of your payouts, sale by sale. Example only. Assumes no sales in the preceding 11 months. Excludes your plan subscription, processing fees and tax.
+        Comes out of your payouts, sale by sale. Example only. Assumes no earlier sales this year. Excludes your plan subscription, processing fees and tax.
       </p>
     </figure>
   );

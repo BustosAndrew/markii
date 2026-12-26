@@ -41,7 +41,19 @@ export type AgentEditorContext = {
   path?: string;
 };
 
+/** One of the models a person may pick for any agent (D119). The list comes from the directory. */
+export type AgentModel = {
+  /** Sent as `model` with each message: `"haiku"`, `"sonnet"` or `"opus"`. */
+  id: string;
+  name: string;
+  /** What it is good for. */
+  about: string;
+  /** How fast it uses the allowance. **Always shown beside the choice** (owner, 2026-12-26). */
+  usage: string;
+};
+
 export type AgentAllowance = {
+  /** Weighted by the model's price, so show it as a share of `capTokens`, never as a token count. */
   usedTokens: number;
   capTokens: number;
   remainingTokens: number;
@@ -70,6 +82,9 @@ export type AgentDirectory = {
   }[];
   /** Markii's deployment can call a model. False → show *configuration required*, not an error. */
   configured: boolean;
+  models: AgentModel[];
+  /** What to select when the person has not chosen. */
+  defaultModel: string;
   /** This org's month. A separate fact from `configured`; never merge them into one "available". */
   allowance: AgentAllowance;
 };
@@ -134,7 +149,7 @@ export type AgentApproval = {
 };
 
 /**
- * Where `useChat`'s transport posts. Send `{ sessionId?, message }` — the new
+ * Where `useChat`'s transport posts. Send `{ sessionId?, model?, message }` — the new
  * message only — and read `x-agent-session-id` off the first response.
  */
 export function agentChatEndpoint(agent: AgentKind): string {

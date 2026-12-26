@@ -103,7 +103,7 @@ describe("what an add-on delivers", () => {
     expect(paid.delivery.downloads.map((d: any) => d.fileName)).toEqual(["guide.zip"]);
     expect(paid.delivery.licenceKeys).toHaveLength(2);
 
-    // $14 × 2 of shirt, $19 × 2 of ebook: two classes, two thresholds.
+    // $14 × 2 of shirt, $19 × 2 of ebook: two classes, two rates.
     expect(await meter(paid.orderId, "sale")).toEqual({ physical: 2800, digital: 3800 });
     expect(await stockOf(shirt.id)).toBe(before.shirt - 2);
     expect(await stockOf(ebook.id)).toBe(before.ebook - 2);

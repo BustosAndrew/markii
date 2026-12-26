@@ -9,6 +9,7 @@ import { planCatalog } from "../../plans";
 import { computeReadiness } from "../../readiness/compute";
 import { setupStatus, type SetupStep } from "../../setup";
 import { listStores, type ReadScope } from "../catalog/reads";
+import { usageAmounts } from "../config";
 import { proposeTools, type TurnContext } from "../propose-tools";
 import { ASSISTANT_PROPOSABLE_ACTIONS } from "./allowlist";
 import type { HelpTopic } from "./help";
@@ -211,7 +212,7 @@ export function assistantTools(
     }),
     get_plans: tool({
       description:
-        "Markii's plans: price monthly and per month billed annually, storefronts, storage, how long abandoned carts can be kept, and the " +
+        "Markii's plans: price monthly and per month billed annually, storefronts, storage, how long abandoned carts can be kept, how much AI use is included, and the " +
         "fee threshold and rates for physical and digital goods. The only source for these numbers.",
       inputSchema: z.object({}),
       execute: async () => ({
@@ -225,7 +226,8 @@ export function assistantTools(
           staffSeats: p.staffSeatLimit ?? "unlimited",
           storageGb: p.media.storageGb,
           abandonedCartsKeptUpTo: `${p.abandonedCartMaxDays} days after they stop working`,
-          feeThreshold: `${formatMinor(p.gmvThresholdMinor, "USD")} of trailing 12-month net sales, counted separately for physical and digital`,
+          aiAgentsPerMonth: usageAmounts(p.aiTokensPerMonth),
+          feeThreshold: `${formatMinor(p.gmvThresholdMinor, "USD")} of net sales per calendar year, physical and digital added together`,
           feeAboveThreshold: {
             physical: percent(p.overageRateBps.physical),
             digital: percent(p.overageRateBps.digital),
@@ -237,6 +239,9 @@ export function assistantTools(
         extraFeeForUsingYourOwnPaymentProvider: "None, on every plan",
         howTheFeeIsPaid:
           "Out of each card payment above the threshold, from the merchant's payout. Shoppers pay the normal price.",
+        howAiUseIsCounted:
+          "One monthly allowance shared by the team, free during the beta. The free month has Starter's amount and Enterprise has Scale's. " +
+          "Mixing models uses up the same allowance. When it runs out the agents stop until the 1st (UTC); nothing extra is charged.",
         href: "/dashboard/billing",
       }),
     }),

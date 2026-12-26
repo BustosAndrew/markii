@@ -5,7 +5,7 @@ import { ownOrAllocated } from "../commerce/allocation";
 import { netSalesByClass, type ClassifiableLine, type ProductClass } from "../commerce/product-class";
 import { entitlementsFor, type Entitlements } from "../plans";
 import { computeThresholdFee } from "./fees";
-import { computeT12 } from "./rollup";
+import { computeYearSales } from "./rollup";
 
 /**
  * Markii's fee on one sale (D59) — taken out of the payment as it happens rather
@@ -29,24 +29,24 @@ export function collectsPerSale(org: { planId: PlanId; feeCollection: FeeCollect
   return !(org.planId === "enterprise" && org.feeCollection === "invoice");
 }
 
-/** The fee for one sale, given what each class had sold in the 12 months before it. */
+/** The fee for one sale, given everything sold since January 1 before it (D120). */
 export function feeForSale(input: {
-  t12BeforeMinor: Record<ProductClass, number>;
+  yearBeforeMinor: number;
   saleMinor: Record<ProductClass, number>;
   entitlements: Pick<Entitlements, "gmvThresholdMinor" | "overageRateBps">;
 }): SaleFee {
-  const one = (cls: ProductClass) => {
-    const saleMinor = Math.max(0, input.saleMinor[cls]);
-    const thresholdMinor = input.entitlements.gmvThresholdMinor;
-    const overageRateBps = input.entitlements.overageRateBps[cls];
-    const { feeMinor, billableMinor } = computeThresholdFee({
-      t12NetSalesMinor: input.t12BeforeMinor[cls] + saleMinor,
-      periodNetSalesMinor: saleMinor,
-      thresholdMinor,
-      overageRateBps,
-    });
-    return { feeMinor, billableMinor, thresholdMinor, overageRateBps };
+  const { gmvThresholdMinor: thresholdMinor, overageRateBps } = input.entitlements;
+  const saleMinor = {
+    physical: Math.max(0, input.saleMinor.physical),
+    digital: Math.max(0, input.saleMinor.digital),
   };
+  const { byClass } = computeThresholdFee({
+    yearNetSalesMinor: input.yearBeforeMinor + saleMinor.physical + saleMinor.digital,
+    periodNetSalesMinor: saleMinor,
+    thresholdMinor,
+    overageRateBps,
+  });
+  const one = (cls: ProductClass) => ({ ...byClass[cls], thresholdMinor, overageRateBps: overageRateBps[cls] });
   return { physical: one("physical"), digital: one("digital") };
 }
 
@@ -95,12 +95,9 @@ export async function saleFeeFor(
   if (!org) throw new Error(`Organization ${input.orgId} not found`);
   if (!collectsPerSale(org)) return null;
 
-  const t12BeforeMinor: Record<ProductClass, number> = { physical: 0, digital: 0 };
-  for (const row of await computeT12(org.id, input.now ?? new Date(), handle)) {
-    if (row.productClass) t12BeforeMinor[row.productClass] = row.netSalesMinor;
-  }
+  const soldThisYear = await computeYearSales(org.id, input.now ?? new Date(), handle);
   const fee = feeForSale({
-    t12BeforeMinor,
+    yearBeforeMinor: soldThisYear.reduce((n, row) => n + row.netSalesMinor, 0),
     saleMinor: input.saleMinor,
     entitlements: entitlementsFor(org),
   });
@@ -144,13 +141,11 @@ export function feePercent(feeMinor: number, totalMinor: number): number {
 export function describeSaleFee(fee: SaleFee, format: (minor: number) => string): string | null {
   const parts = CLASSES.filter((cls) => fee[cls].feeMinor > 0).map((cls) => {
     const f = fee[cls];
-    return (
-      `${(f.overageRateBps / 100).toFixed(2)}% of the ${format(f.billableMinor)} above your ` +
-      `${format(f.thresholdMinor)} threshold for ${cls} goods`
-    );
+    return `${(f.overageRateBps / 100).toFixed(2)}% of ${format(f.billableMinor)} of ${cls} goods`;
   });
   return parts.length
     ? `Markii's sales fee on this order was ${format(totalFee(fee))}: ${parts.join(", plus ")}. ` +
+        `That is the part of it above your ${format(fee.physical.thresholdMinor)} yearly threshold. ` +
         "It came out of your payout, not the shopper's price."
     : null;
 }

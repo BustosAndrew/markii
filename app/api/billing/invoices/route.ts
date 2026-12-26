@@ -61,7 +61,7 @@ export const GET = orgHandler(
         currency: r.currency,
         thresholdMinor: r.thresholdMinor,
         overageRateBps: r.overageRateBps,
-        t12NetSalesMinor: r.t12NetSalesMinor,
+        yearNetSalesMinor: r.yearNetSalesMinor,
         periodNetSalesMinor: r.periodNetSalesMinor,
         billableMinor: r.billableMinor,
         feeMinor: r.feeMinor,

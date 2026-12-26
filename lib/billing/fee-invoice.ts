@@ -144,7 +144,7 @@ export function feeLineDescription(a: BillableAssessment, format: (minor: number
   const scope = a.productClass ? `${a.productClass} sales` : "sales";
   return (
     `Markii threshold fee — ${scope}, ${period}. ` +
-    `${format(a.billableMinor)} above the ${format(a.thresholdMinor)} ${a.planId} threshold at ${rate}` +
+    `${format(a.billableMinor)} above the ${format(a.thresholdMinor)} a year ${a.planId} threshold at ${rate}` +
     (a.takenAtSaleMinor > 0 ? `, less ${format(a.takenAtSaleMinor)} already taken from sales.` : ".")
   );
 }

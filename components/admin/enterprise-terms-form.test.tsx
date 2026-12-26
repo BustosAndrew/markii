@@ -20,7 +20,7 @@ it("turns typed dollars and percents into the terms it saves", async () => {
   const type = (label: string | RegExp, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   type(/Monthly price/, "499");
-  type(/Sales threshold/, "500000");
+  type("Yearly sales threshold (USD)", "500000");
   type(/physical/, "0.25");
   type(/digital/, "0.5");
   type("Stores", "40");

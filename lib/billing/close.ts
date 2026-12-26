@@ -10,8 +10,7 @@ import {
 } from "../db";
 import type { ProductClass } from "../commerce/product-class";
 import { entitlementsFor } from "../plans";
-import { computeThresholdFee } from "./fees";
-import { trailing12Start } from "./meter";
+import { computeThresholdFee, yearStart } from "./fees";
 
 /**
  * Period close (`docs/PRICING.md` §4.5) — the authoritative recompute.
@@ -51,9 +50,8 @@ export type CloseResult = {
    */
   invoiced: boolean;
   /**
-   * One entry per fee class assessed. `feeMinor` above is their **sum**, never a
-   * recomputation from combined sales — each class crossed its own threshold at
-   * its own rate (`docs/PRICING.md` §3).
+   * One entry per fee class assessed. They share one threshold (D120) and each has
+   * its own rate, so `feeMinor` above is their **sum**.
    */
   byClass: {
     productClass: ProductClass | null;
@@ -62,7 +60,7 @@ export type CloseResult = {
     feeMinor: number;
     takenAtSaleMinor: number;
     overageRateBps: number;
-    t12NetSalesMinor: number;
+    yearNetSalesMinor: number;
     periodNetSalesMinor: number;
     recordCount: number;
   }[];
@@ -128,9 +126,8 @@ export async function closePeriod(input: {
     );
 
   /**
-   * Summed **per fee class**, because physical and digital run against separate
-   * thresholds at different rates (`docs/PRICING.md` §3). A blended rate would
-   * be a number no merchant is actually charged.
+   * Summed **per fee class**, because each has its own rate (`docs/PRICING.md` §3).
+   * A blended rate would be a number no merchant is actually charged.
    */
   const classTotals = async (from: Date, to: Date) => {
     const rows = await handle
@@ -146,11 +143,9 @@ export async function closePeriod(input: {
       .groupBy(usageRecords.productClass);
 
     const none = { total: 0, count: 0, takenMinor: 0, unsettled: 0 };
-    const out: Record<ProductClass, typeof none> = { physical: none, digital: none };
+    const out = { physical: none, digital: none, unclassified: none };
     for (const row of rows) {
-      // Unclassified records predate the split and belong to neither meter.
-      if (row.productClass == null) continue;
-      out[row.productClass] = {
+      out[row.productClass ?? "unclassified"] = {
         total: Number(row.total),
         count: Number(row.n),
         takenMinor: Number(row.taken),
@@ -160,20 +155,32 @@ export async function closePeriod(input: {
     return out;
   };
 
-  const t12ByClass = await classTotals(trailing12Start(input.periodEnd), input.periodEnd);
+  /** Everything sold since January 1 of the period's year, whatever kind (D120). */
+  const year = await classTotals(yearStart(input.periodStart), input.periodEnd);
+  const yearNetSalesMinor = year.physical.total + year.digital.total + year.unclassified.total;
   const periodByClass = await classTotals(input.periodStart, input.periodEnd);
+
+  const fee = computeThresholdFee({
+    yearNetSalesMinor,
+    periodNetSalesMinor: { physical: periodByClass.physical.total, digital: periodByClass.digital.total },
+    thresholdMinor: entitlements.gmvThresholdMinor,
+    overageRateBps: entitlements.overageRateBps,
+  });
+
+  /**
+   * The most the invoice may carry for both kinds together. The month splits what
+   * was above the threshold by how much of each was sold, while each sale split it
+   * as it came, so one kind can have paid more than its share and the other less.
+   */
+  let leftMinor = Math.max(
+    0,
+    fee.feeMinor - periodByClass.physical.takenMinor - periodByClass.digital.takenMinor,
+  );
 
   const written: FeeAssessment[] = [];
   for (const cls of ["physical", "digital"] as const) {
-    const t12 = t12ByClass[cls].total;
     const periodNet = periodByClass[cls].total;
-
-    const fee = computeThresholdFee({
-      t12NetSalesMinor: t12,
-      periodNetSalesMinor: periodNet,
-      thresholdMinor: entitlements.gmvThresholdMinor,
-      overageRateBps: entitlements.overageRateBps[cls],
-    });
+    const { billableMinor, feeMinor: periodFeeMinor } = fee.byClass[cls];
 
     /**
      * **What is left to bill** (D59). A sale whose fee came out of its own payment
@@ -183,7 +190,8 @@ export async function closePeriod(input: {
      * already taken, and so can never charge one sale twice.
      */
     const { takenMinor, unsettled } = periodByClass[cls];
-    const owedMinor = unsettled > 0 ? Math.max(0, fee.feeMinor - takenMinor) : 0;
+    const owedMinor = unsettled > 0 ? Math.min(leftMinor, Math.max(0, periodFeeMinor - takenMinor)) : 0;
+    leftMinor -= owedMinor;
 
     /**
      * A class with no activity writes no assessment. An empty row would claim a
@@ -204,9 +212,9 @@ export async function closePeriod(input: {
         productClass: cls,
         thresholdMinor: entitlements.gmvThresholdMinor,
         overageRateBps: entitlements.overageRateBps[cls],
-        t12NetSalesMinor: t12,
+        yearNetSalesMinor,
         periodNetSalesMinor: periodNet,
-        billableMinor: fee.billableMinor,
+        billableMinor,
         feeMinor: owedMinor,
         takenAtSaleMinor: takenMinor,
         currency: org.currency,
@@ -214,7 +222,7 @@ export async function closePeriod(input: {
           ...fee.workings,
           excessAtEndMinor: fee.excessAtEndMinor,
           excessAtStartMinor: fee.excessAtStartMinor,
-          periodFeeMinor: fee.feeMinor,
+          periodFeeMinor,
           productClass: cls,
         },
         // Closing bills nothing. The row says so rather than implying an
@@ -251,13 +259,7 @@ export async function closePeriod(input: {
   return summariseClose(written, false);
 }
 
-/**
- * Folds per-class assessments into one period result.
- *
- * The fee is the **sum of the classes**, never a recomputation from combined
- * sales: each class crossed its own threshold at its own rate, and re-deriving
- * a total from the sum of sales would silently apply one threshold to both.
- */
+/** Folds per-class assessments into one period result: the fee is the sum of the two. */
 function summariseClose(rows: FeeAssessment[], alreadyClosed: boolean): CloseResult {
   const first = rows[0];
   return {
@@ -279,7 +281,7 @@ function summariseClose(rows: FeeAssessment[], alreadyClosed: boolean): CloseRes
       feeMinor: r.feeMinor,
       takenAtSaleMinor: r.takenAtSaleMinor,
       overageRateBps: r.overageRateBps,
-      t12NetSalesMinor: r.t12NetSalesMinor,
+      yearNetSalesMinor: r.yearNetSalesMinor,
       periodNetSalesMinor: r.periodNetSalesMinor,
       recordCount: r.recordCount,
     })),
@@ -312,37 +314,50 @@ export async function reconcileAssessment(
     .limit(1);
   if (!row) throw new Error(`Assessment ${assessmentId} not found`);
 
-  const production = (from: Date, to: Date) =>
-    and(
-      eq(usageRecords.orgId, row.orgId),
-      eq(usageRecords.environment, "production"),
-      gte(usageRecords.occurredAt, from),
-      lt(usageRecords.occurredAt, to),
-    );
+  /** Before D120 each kind had its own threshold over twelve months, and `workings` held one rate. */
+  if (row.productClass === null || typeof (row.workings as { overageRateBps?: unknown })?.overageRateBps !== "object") {
+    throw new Error(`Assessment ${assessmentId} was closed under the earlier threshold rule.`);
+  }
 
-  const [t12Row] = await handle
-    .select({ total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)` })
-    .from(usageRecords)
-    .where(production(trailing12Start(row.periodEnd), row.periodEnd));
-  const [periodRow] = await handle
-    .select({ total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)` })
-    .from(usageRecords)
-    .where(production(row.periodStart, row.periodEnd));
+  const sums = async (from: Date) => {
+    const rows = await handle
+      .select({
+        productClass: usageRecords.productClass,
+        total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
+      })
+      .from(usageRecords)
+      .where(
+        and(
+          eq(usageRecords.orgId, row.orgId),
+          eq(usageRecords.environment, "production"),
+          gte(usageRecords.occurredAt, from),
+          lt(usageRecords.occurredAt, row.periodEnd),
+        ),
+      )
+      .groupBy(usageRecords.productClass);
+    const of = (cls: ProductClass) => Number(rows.find((r) => r.productClass === cls)?.total ?? 0);
+    return {
+      all: rows.reduce((n, r) => n + Number(r.total), 0),
+      byClass: { physical: of("physical"), digital: of("digital") },
+    };
+  };
 
   // Recomputed on the plan terms **as they were at close**, not today's — a
   // merchant who upgraded since must not have their history re-rated.
-  const recomputed = computeThresholdFee({
-    t12NetSalesMinor: Number(t12Row?.total ?? 0),
-    periodNetSalesMinor: Number(periodRow?.total ?? 0),
+  const { feeMinor: recomputedFeeMinor } = computeThresholdFee({
+    yearNetSalesMinor: (await sums(yearStart(row.periodStart))).all,
+    periodNetSalesMinor: (await sums(row.periodStart)).byClass,
     thresholdMinor: row.thresholdMinor,
-    overageRateBps: row.overageRateBps,
-  });
+    overageRateBps: { physical: row.overageRateBps, digital: row.overageRateBps },
+  }).byClass[row.productClass];
+  /** The whole month's fee, not `feeMinor`, which leaves out what the sales already paid. */
+  const storedFeeMinor = (row.workings as { periodFeeMinor: number }).periodFeeMinor;
 
   return {
     assessmentId: row.id,
-    matches: recomputed.feeMinor === row.feeMinor,
-    storedFeeMinor: row.feeMinor,
-    recomputedFeeMinor: recomputed.feeMinor,
-    driftMinor: recomputed.feeMinor - row.feeMinor,
+    matches: recomputedFeeMinor === storedFeeMinor,
+    storedFeeMinor,
+    recomputedFeeMinor,
+    driftMinor: recomputedFeeMinor - storedFeeMinor,
   };
 }

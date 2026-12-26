@@ -185,6 +185,9 @@ more space. Shared pieces live in `components/marketing/`.
   and pricing only. It is the one decorative use of the accent; never more than one per page. Use
   `BrushUnderline`: it sits just under the baseline, behind the letters, and stops before the full stop.
   Underline what the merchant gets ("your store", "free month"), not "AI agents".
+- **Link previews:** `app/(platform)/opengraph-image.png` is the picture every shared Markii link shows,
+  2400×1260. Logo, headline and figures stay inside the middle square, because some apps crop to one, and
+  the file stays under 300 KB, because some skip larger ones.
 - **Links:** standalone text links are `brand-primary`, medium weight, with a trailing arrow.
 - **Kinds of store:** physical products, digital downloads and paid memberships each have a page under
   `/sell/`, built with `SellPage`: an example shop followed step by step, other options, what Markii
@@ -268,8 +271,8 @@ The palette and tokens above are unchanged. v3 adds four surface families:
 **Billing & the threshold meter.** The meter is the most emotionally loaded component in the
 product — it tells a merchant what they're about to pay. Use a horizontal progress bar with the
 threshold as a labeled marker, filled in `chart-1`, switching to `warning` in the
-"approaching" band and `brand-primary` once past. Always render three numbers together: trailing
-12-month sales, threshold, and fee accrued. Projections use a dashed/hatched fill and the word
+"approaching" band and `brand-primary` once past. Always render three numbers together: this
+year's sales, threshold, and fee accrued. Projections use a dashed/hatched fill and the word
 "projected" — never a solid fill implying settled fact. Processor fees appear in a visually
 separate row labeled as the provider's, never blended into a Markii total. Before any sale exists,
 the meter shows *not yet measured*, not an empty bar at zero. Follow the existing chart tokens for

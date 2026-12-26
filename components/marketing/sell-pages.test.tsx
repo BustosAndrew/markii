@@ -25,7 +25,7 @@ it.each(storeTypes.map(({ href }) => href))("%s quotes its own sales fee on ever
   const { container } = render(<Page />);
   for (const plan of planCatalog()) {
     expect(screen.getByText(
-      `No sales fee on the first ${planPrice(plan.gmvThresholdMinor)} in 12 months, then ${feePercent(plan.overageRateBps[kind])} of sales above it.`,
+      `No sales fee on the first ${planPrice(plan.gmvThresholdMinor)} each year, then ${feePercent(plan.overageRateBps[kind])} of sales above it.`,
     )).toBeTruthy();
   }
   for (const other of storeTypes) {

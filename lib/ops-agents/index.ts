@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createAnthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -31,14 +32,18 @@ import type { TurnContext } from "./propose-tools";
 import {
   AGENT_MAX_OUTPUT_TOKENS,
   AGENT_MAX_STEPS,
+  AGENT_MODEL_KEYS,
   AGENT_MODELS,
   AGENT_TURN_RATE_LIMIT,
   BRAND_MAX_OUTPUT_TOKENS,
   BRAND_MAX_STEPS,
+  DEFAULT_AGENT_MODEL,
   isModelConfigured,
+  type AgentModelKey,
 } from "./config";
 import { mockModel, mockModelEnabled } from "./mock-model";
 import { createSession, ownedSession, saveMessages, titleFrom } from "./sessions";
+import { withoutThinking } from "./transcript";
 import { allowanceForOrg, recordUsage } from "./usage";
 
 /**
@@ -175,6 +180,8 @@ export const chatTurnSchema = z.object({
    * grant of scope.
    */
   context: editorContextSchema.optional(),
+  /** Which model answers this message. A conversation may change model at any message. */
+  model: z.enum(AGENT_MODEL_KEYS).default(DEFAULT_AGENT_MODEL),
   message: z.object({
     id: z.string().min(1).max(100),
     role: z.literal("user"),
@@ -185,7 +192,7 @@ export const chatTurnSchema = z.object({
   }),
 });
 
-async function modelFor(agent: AgentKind): Promise<LanguageModel> {
+async function modelFor(key: AgentModelKey): Promise<LanguageModel> {
   if (mockModelEnabled()) return mockModel();
   if (!isModelConfigured()) {
     throw new ApiError(
@@ -193,13 +200,11 @@ async function modelFor(agent: AgentKind): Promise<LanguageModel> {
       503,
       "Merchant agents are not configured on this deployment.",
       {
-        resolution:
-          "Set AI_GATEWAY_API_KEY, or enable the Vercel AI Gateway for this project so its OIDC " +
-          "token is available.",
+        resolution: "Set ANTHROPIC_API_KEY.",
       },
     );
   }
-  return AGENT_MODELS[agent];
+  return createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY!.trim() })(AGENT_MODELS[key].id);
 }
 
 /**
@@ -226,7 +231,7 @@ export async function runAgentTurn(
   const orgId = auth.org.id;
   const body = chatTurnSchema.parse(raw);
 
-  const model = await modelFor(agent);
+  const model = await modelFor(body.model);
 
   /**
    * A held account cannot spend Markii's inference either. The proposals
@@ -236,7 +241,7 @@ export async function runAgentTurn(
    */
   await assertAccountStanding(orgId, `agents.${agent}.chat`);
 
-  const allowance = await allowanceForOrg(orgId);
+  const allowance = await allowanceForOrg(auth.org);
   if (!allowance.allowed) {
     throw new ApiError(
       "QUOTA_EXCEEDED",
@@ -321,9 +326,13 @@ export async function runAgentTurn(
    * The new message carries when it was sent. That timestamp is how the next
    * turn knows where "changes since your last reply" begin — kept in the
    * transcript rather than a column so it needs no migration and cannot
-   * disagree with the message it describes.
+   * disagree with the message it describes. The model is kept beside it, so a
+   * reopened conversation goes on with the one it was using.
    */
-  const userMessage = { ...body.message, metadata: { sentAt: turnStartedAt.toISOString() } } as UIMessage;
+  const userMessage = {
+    ...body.message,
+    metadata: { sentAt: turnStartedAt.toISOString(), model: body.model },
+  } as UIMessage;
 
   /**
    * Abort when the client goes away **or** the lease is lost. Stop reaches the
@@ -393,23 +402,34 @@ export async function runAgentTurn(
     tools: tools as unknown as Parameters<typeof validateUIMessages>[0]["tools"],
   });
 
-  const modelId = typeof model === "string" ? model : "mock";
   const result = streamText({
     model,
     instructions,
-    messages: await convertToModelMessages(messages, { tools }),
+    // A stopped reply can end on a tool call that never got its result, which the API refuses.
+    messages: await convertToModelMessages(withoutThinking(messages), { tools, ignoreIncompleteToolCalls: true }),
     tools,
     stopWhen: isStepCount(agent === "brand" ? BRAND_MAX_STEPS : AGENT_MAX_STEPS),
     maxOutputTokens: agent === "brand" ? BRAND_MAX_OUTPUT_TOKENS : AGENT_MAX_OUTPUT_TOKENS,
+    providerOptions: {
+      anthropic: {
+        effort: "medium",
+        // Each step resends the instructions, tools and history. Cached, they cost a fraction.
+        cacheControl: { type: "ephemeral" },
+      } satisfies AnthropicLanguageModelOptions,
+    },
     abortSignal: controller.signal,
-    onError: () => finish(),
+    onError: ({ error }) => {
+      // The chat only says that it failed. A bad key or an empty Anthropic balance is found here.
+      console.error("[agents] model call failed", { agent, model: body.model, error });
+      return finish();
+    },
     onAbort: () => finish(),
     onEnd: async ({ usage }) => {
       await recordUsage({
         orgId,
         sessionId: session.id,
         agent,
-        model: modelId,
+        model: AGENT_MODELS[body.model].id,
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
       });

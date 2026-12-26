@@ -2,12 +2,13 @@ import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { db, organizations, usageRecords, type DbHandle, type FeeCollection } from "../db";
 import type { ProductClass } from "../commerce/product-class";
 import { entitlementsFor, planCatalog, pricingFor } from "../plans";
-import { readT12 } from "./rollup";
+import { readYearSales } from "./rollup";
 import {
   computeThresholdFee,
   meterState,
   projectPeriodFee,
   suggestUpgrade,
+  yearStart,
   type MeterState,
 } from "./fees";
 import { statusGrantsPlan } from "./mirror";
@@ -28,12 +29,9 @@ import { collectsPerSale } from "./sale-fee";
  */
 
 /**
- * The trailing-12-month window, per `docs/PRICING.md` §4.2.
- *
- * Not a calendar year — every January every merchant would reset to zero, which
- * is a self-inflicted revenue cliff for Markii and a strange experience for the
- * merchant. Not a plan anniversary either: merchants game it by re-subscribing,
- * and support ends up explaining two different year concepts.
+ * Twelve months back. **Never the fee's window**, which is the calendar year
+ * (`yearStart`, D120): only what a whole year of this merchant's sales looks like,
+ * for saying whether a bigger plan would cost them less.
  */
 export function trailing12Start(now = new Date()): Date {
   const d = new Date(now);
@@ -106,11 +104,7 @@ async function netSalesBetween(
     lt(usageRecords.occurredAt, to),
   );
 
-  /**
-   * Grouped by fee class, because physical and digital meter against **separate
-   * thresholds** (`docs/PRICING.md` §3). One combined sum would put a merchant
-   * over a line neither class actually crossed.
-   */
+  /** Grouped by fee class: they share one threshold, but each has its own rate above it (D120). */
   const rows = await handle
     .select({
       productClass: usageRecords.productClass,
@@ -127,9 +121,9 @@ async function netSalesBetween(
   for (const row of rows) {
     const amount = Number(row.total);
     /**
-     * A null class is money metered before the split existed. It is **not**
-     * bucketed into either meter — doing so would move historical sales onto a
-     * threshold on a guess. It is reported instead, the same way an
+     * A null class is money metered before the split existed. It counts toward
+     * the threshold like any sale, but no rate is guessed for it, so it is
+     * **not** put under either kind. It is reported instead, the same way an
      * unconvertible currency is.
      */
     if (row.productClass == null) unclassifiedMinor += amount;
@@ -167,17 +161,13 @@ type NetSalesWindow = {
 };
 
 /**
- * One fee class's meter. Physical and digital each get their own, because each
- * runs against its **own** threshold (`docs/PRICING.md` §3) — a merchant can be
- * over on digital and under on physical at the same time, and a single combined
- * meter cannot express that.
+ * What one kind of sale adds. Both kinds count toward the one threshold on the
+ * meter itself (D120), so a position against it is never given per class.
  */
 export type ClassMeter = {
   productClass: ProductClass;
-  trailing12NetSalesMinor: number;
-  thresholdMinor: number;
+  yearNetSalesMinor: number;
   overageRateBps: number;
-  state: MeterState;
   periodNetSalesMinor: number;
   billableThisPeriodMinor: number;
   feeAccruedMinor: number;
@@ -187,12 +177,14 @@ export type ClassMeter = {
 export type UsageMeter = {
   currency: string;
   /** Null until a first production sale exists — never 0, which reads as "nothing sold". */
-  trailing12NetSalesMinor: number | null;
-  /** The same figure for both classes on a plan; each is measured against it separately. */
+  yearNetSalesMinor: number | null;
+  /** The calendar year being counted, UTC. It starts again from zero at `end`. */
+  year: { start: string; end: string };
+  /** What `yearNetSalesMinor` is measured against, everything sold together. */
   thresholdMinor: number;
   /** Per class, since the rates differ (`docs/PRICING.md` §3). */
   overageRateBps: { physical: number; digital: number };
-  /** One meter per fee class. Empty before a first production sale. */
+  /** What each kind of sale adds. Empty before a first production sale. */
   byClass: ClassMeter[];
   state: MeterState | null;
   period: { start: string; end: string };
@@ -209,18 +201,18 @@ export type UsageMeter = {
   processorFeesNote: string;
   dataSource: "production" | "not_yet_measured";
   /**
-   * When the trailing-twelve figure was computed. **Null means it was summed
+   * When the figure for the year was computed. **Null means it was summed
    * live for this request**; a timestamp means it came from the §4.5 nightly
    * rollup and is at most a day old. Additive — nothing that ignores it
    * behaves differently, but a surface quoting a threshold position should
    * say which it is showing.
    */
-  t12AsOf: string | null;
+  yearAsOf: string | null;
   /** Records whose currency could not be converted, so the number is known-incomplete. */
   unconvertedRecordCount: number;
   /**
    * Records metered before physical and digital split. They are in
-   * `trailing12NetSalesMinor` but in **neither** class meter, so the two will
+   * `yearNetSalesMinor` but in **neither** class, so the two will
    * not add up to the total — deliberately, and reported rather than hidden.
    */
   unclassifiedRecordCount: number;
@@ -238,13 +230,13 @@ export type UsageMeter = {
  * moves during the day a merchant is looking at it, and caching it would be
  * caching the one figure they are watching change.
  *
- * The **trailing twelve months** comes from the §4.5 nightly rollup when one is
+ * The **year so far** comes from the §4.5 nightly rollup when one is
  * fresh (`lib/billing/rollup.ts`), because summing a year of rows on every
  * dashboard load is what that job exists to avoid. It is a cache and is treated
- * as one: `readT12` returns null when the row is missing or older than
+ * as one: `readYearSales` returns null when the row is missing or older than
  * `MAX_ROLLUP_AGE_MS`, and this falls through to the same exact sum it always
  * used. A cron that stops running costs a query, never a wrong number — and
- * `t12AsOf` states which path answered, so a stale figure can never be mistaken
+ * `yearAsOf` states which path answered, so a stale figure can never be mistaken
  * for a live one.
  */
 export async function usageMeterFor(
@@ -269,8 +261,8 @@ export async function usageMeterFor(
    * stale row, or a cron that never ran all land on the exact sum this used
    * before the rollup existed.
    */
-  const cached = await readT12(orgId, now, handle);
-  const t12: NetSalesWindow = cached
+  const cached = await readYearSales(orgId, now, handle);
+  const soldThisYear: NetSalesWindow = cached
     ? {
         byClass: cached.byClass,
         totalMinor: cached.byClass.physical + cached.byClass.digital + cached.unclassifiedMinor,
@@ -278,9 +270,9 @@ export async function usageMeterFor(
         unconvertedCount: cached.unconvertedCount,
         unclassifiedCount: cached.unclassifiedCount,
       }
-    : await netSalesBetween(handle, orgId, trailing12Start(now), now);
+    : await netSalesBetween(handle, orgId, yearStart(now), now);
   /** Null when the figure was summed live just now. */
-  const t12AsOf = cached ? cached.computedAt.toISOString() : null;
+  const yearAsOf = cached ? cached.computedAt.toISOString() : null;
   const inPeriod = await netSalesBetween(handle, orgId, period.start, now);
 
   const [everRow] = await handle
@@ -292,6 +284,10 @@ export async function usageMeterFor(
   const processorFeesNote =
     "Charged by your payment provider and separate from Markii's sales fee. Markii never marks " +
     "up processor fees.";
+  const year = {
+    start: yearStart(now).toISOString(),
+    end: new Date(Date.UTC(now.getUTCFullYear() + 1, 0, 1)).toISOString(),
+  };
   const perSale = collectsPerSale(org);
   const feeCollection: FeeCollection = perSale ? "per_sale" : "invoice";
 
@@ -303,7 +299,8 @@ export async function usageMeterFor(
   if (!hasProductionSales) {
     return {
       currency: org.currency,
-      trailing12NetSalesMinor: null,
+      yearNetSalesMinor: null,
+      year,
       thresholdMinor: entitlements.gmvThresholdMinor,
       overageRateBps: entitlements.overageRateBps,
       byClass: [],
@@ -319,110 +316,74 @@ export async function usageMeterFor(
       upgradeSuggestion: null,
       processorFeesNote,
       dataSource: "not_yet_measured",
-      t12AsOf,
+      yearAsOf,
       unconvertedRecordCount: 0,
       unclassifiedRecordCount: 0,
       billingStatus: billingStatus(org.subscriptionStatus, perSale, false),
     };
   }
 
-  /**
-   * **One meter per class, each against its own threshold.** The engine itself
-   * is unchanged — it is simply run twice, because the arithmetic of "the slice
-   * above the line" is identical whichever line you are measuring.
-   */
-  const elapsedMs = now.getTime() - period.start.getTime();
-  const totalMs = period.end.getTime() - period.start.getTime();
-
-  const byClass: ClassMeter[] = (["physical", "digital"] as const).map((cls) => {
-    const rate = entitlements.overageRateBps[cls];
-    const t12Class = t12.byClass[cls];
-    const periodClass = inPeriod.byClass[cls];
-
-    const fee = computeThresholdFee({
-      t12NetSalesMinor: t12Class,
-      periodNetSalesMinor: periodClass,
-      thresholdMinor: entitlements.gmvThresholdMinor,
-      overageRateBps: rate,
-    });
-    const projection = projectPeriodFee({
-      t12NetSalesMinor: t12Class,
-      periodNetSalesMinor: periodClass,
-      thresholdMinor: entitlements.gmvThresholdMinor,
-      overageRateBps: rate,
-      elapsedMs,
-      totalMs,
-    });
-
-    return {
-      productClass: cls,
-      trailing12NetSalesMinor: t12Class,
-      thresholdMinor: entitlements.gmvThresholdMinor,
-      overageRateBps: rate,
-      state: meterState(t12Class, entitlements.gmvThresholdMinor),
-      periodNetSalesMinor: periodClass,
-      billableThisPeriodMinor: fee.billableMinor,
-      feeAccruedMinor: fee.feeMinor,
-      projectedPeriodFeeMinor: projection?.projectedFeeMinor ?? null,
-    };
+  const input = {
+    yearNetSalesMinor: soldThisYear.totalMinor,
+    periodNetSalesMinor: inPeriod.byClass,
+    thresholdMinor: entitlements.gmvThresholdMinor,
+    overageRateBps: entitlements.overageRateBps,
+  };
+  const fee = computeThresholdFee(input);
+  const projection = projectPeriodFee({
+    ...input,
+    elapsedMs: now.getTime() - period.start.getTime(),
+    totalMs: period.end.getTime() - period.start.getTime(),
   });
 
-  const feeAccruedMinor = byClass.reduce((n, m) => n + m.feeAccruedMinor, 0);
-  const billableThisPeriodMinor = byClass.reduce((n, m) => n + m.billableThisPeriodMinor, 0);
-  const anyProjection = byClass.some((m) => m.projectedPeriodFeeMinor != null);
-  const projectedPeriodFeeMinor = anyProjection
-    ? byClass.reduce((n, m) => n + (m.projectedPeriodFeeMinor ?? 0), 0)
-    : null;
-
-  const current = pricingFor(org);
+  const byClass: ClassMeter[] = (["physical", "digital"] as const).map((cls) => ({
+    productClass: cls,
+    yearNetSalesMinor: soldThisYear.byClass[cls],
+    overageRateBps: entitlements.overageRateBps[cls],
+    periodNetSalesMinor: inPeriod.byClass[cls],
+    billableThisPeriodMinor: fee.byClass[cls].billableMinor,
+    feeAccruedMinor: fee.byClass[cls].feeMinor,
+    projectedPeriodFeeMinor: projection?.byClass[cls].feeMinor ?? null,
+  }));
 
   /**
-   * The upgrade check runs on the class the merchant actually pays most on.
-   * Suggesting a plan on combined sales would recommend upgrades to merchants
-   * whose fee is entirely on one side of the split.
+   * Whether a bigger plan would cost less is a question about a whole year, which
+   * the year so far cannot answer in March. So the last twelve months stand in for
+   * one, summed only once a merchant is paying the fee: nobody else can save by it.
+   * Nothing published sits above Enterprise, and its terms were agreed, not picked.
    */
-  const dominant = byClass.reduce((a, b) => (b.feeAccruedMinor > a.feeAccruedMinor ? b : a));
-  const excessNow = Math.max(
-    0,
-    dominant.trailing12NetSalesMinor - entitlements.gmvThresholdMinor,
-  );
+  const state = meterState(soldThisYear.totalMinor, entitlements.gmvThresholdMinor);
+  const upgradeSuggestion =
+    state !== "above" || org.planId === "enterprise"
+      ? null
+      : suggestUpgrade({
+          annualNetSalesMinor: (await netSalesBetween(handle, orgId, trailing12Start(now), now)).byClass,
+          current: { ...entitlements, planId: org.planId, monthlyPriceMinor: pricingFor(org).monthlyPriceMinor },
+          candidates: planCatalog(),
+        });
 
   return {
     currency: org.currency,
-    trailing12NetSalesMinor: t12.totalMinor,
+    yearNetSalesMinor: soldThisYear.totalMinor,
+    year,
     thresholdMinor: entitlements.gmvThresholdMinor,
     overageRateBps: entitlements.overageRateBps,
     byClass,
-    /** The worse of the two, so a merchant over on either sees it at the top. */
-    state: byClass.some((m) => m.state === "above")
-      ? "above"
-      : byClass.some((m) => m.state === "approaching")
-        ? "approaching"
-        : "below",
+    state,
     period: { start: period.start.toISOString(), end: period.end.toISOString() },
     periodNetSalesMinor: inPeriod.totalMinor,
-    billableThisPeriodMinor,
-    feeAccruedMinor,
+    billableThisPeriodMinor: fee.billableMinor,
+    feeAccruedMinor: fee.feeMinor,
     feeCollection,
     feeTakenThisPeriodMinor: inPeriod.feeTakenMinor,
-    projectedPeriodFeeMinor,
-    projectionBasis: anyProjection ? "run_rate_to_period_end" : null,
-    /** Nothing published sits above Enterprise, and its terms were agreed, not picked. */
-    upgradeSuggestion: org.planId === "enterprise" ? null : suggestUpgrade({
-      currentPlanId: org.planId,
-      t12NetSalesMinor: dominant.trailing12NetSalesMinor,
-      currentAnnualFeeMinor: Math.round((excessNow * dominant.overageRateBps) / 10_000),
-      currentMonthlyPriceMinor: current.monthlyPriceMinor,
-      candidates: planCatalog().map((p) => ({
-        ...p,
-        overageRateBps: p.overageRateBps[dominant.productClass],
-      })),
-    }),
+    projectedPeriodFeeMinor: projection?.feeMinor ?? null,
+    projectionBasis: projection ? "run_rate_to_period_end" : null,
+    upgradeSuggestion,
     processorFeesNote,
     dataSource: "production",
-    t12AsOf,
-    unconvertedRecordCount: t12.unconvertedCount,
-    unclassifiedRecordCount: t12.unclassifiedCount,
+    yearAsOf,
+    unconvertedRecordCount: soldThisYear.unconvertedCount,
+    unclassifiedRecordCount: soldThisYear.unclassifiedCount,
     billingStatus: billingStatus(org.subscriptionStatus, perSale, inPeriod.unsettledSales > 0),
   };
 }

@@ -7,10 +7,17 @@ import { RootHtml, rootViewport } from "../root-html";
  * stays a client navigation; only a storefront has a root layout of its own
  * (`app/%5Fsites/[site]/layout.tsx`), for its `<html lang>`.
  */
+const domain = process.env.ROOT_DOMAIN;
+
 export const metadata: Metadata = {
+  /** Link previews need full addresses. Unset, Next uses the deployment's own. */
+  ...(domain && domain !== "localhost" ? { metadataBase: new URL(`https://${domain}`) } : {}),
   title: "Markii — Storefronts for AI buyers",
   description:
     "Build an online store that shoppers and AI agents can both browse and buy from, and get paid through Stripe.",
+  /** What a shared link shows, with `opengraph-image.png` beside this file; each page's own title and description fill the rest. */
+  openGraph: { type: "website", siteName: "Markii", locale: "en_US" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = rootViewport;

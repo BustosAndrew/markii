@@ -13,6 +13,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import {
   agentChatEndpoint,
   getAgentSession,
+  type AgentDirectory,
   type AgentEditorContext,
   type AgentKind,
   type AgentProposal,
@@ -20,6 +21,7 @@ import {
 import { publicErrorMessage, PUBLIC_CONFIGURATION_RESOLUTION } from "@/lib/api/public-copy";
 import { isPaymentPastDue, isTrialEnded } from "@/lib/api/trial-errors";
 import { ApiClientError, type ApiErrorBody } from "@/lib/api/types";
+import { AgentModelPicker, saveModel, startingModel } from "@/components/dashboard/agent-model-picker";
 import { AgentProposalCard } from "@/components/dashboard/agent-proposal-card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
@@ -208,6 +210,7 @@ type ChatSlot = {
   onFinished: () => void;
   /** Read at send time, so the message carries where the merchant is *now*. */
   context: { current: (() => AgentEditorContext | undefined) | undefined };
+  model: { current: string };
 };
 
 function agentChatTransport(agent: AgentKind, slot: ChatSlot) {
@@ -220,6 +223,7 @@ function agentChatTransport(agent: AgentKind, slot: ChatSlot) {
         body: {
           ...(slot.sessionId ? { sessionId: slot.sessionId } : {}),
           ...(slot.context.current ? { context: slot.context.current() } : {}),
+          model: slot.model.current,
           message: {
             id: last?.id ?? crypto.randomUUID(),
             role: "user" as const,
@@ -268,6 +272,7 @@ const MESSAGE_LABEL: Record<AgentKind, string> = {
 
 export function AgentChat({
   agent,
+  directory,
   sessionId,
   initialMessages,
   initialProposals,
@@ -282,6 +287,7 @@ export function AgentChat({
   stopSignal = 0,
 }: {
   agent: AgentKind;
+  directory: Pick<AgentDirectory, "models" | "defaultModel" | "allowance">;
   sessionId: string | null;
   initialMessages: unknown[];
   initialProposals: AgentProposal[];
@@ -304,25 +310,33 @@ export function AgentChat({
   stopSignal?: number;
 }) {
   const fieldId = useId();
+  const [model, setModel] = useState(() =>
+    startingModel(initialMessages, directory.models, directory.defaultModel),
+  );
   const contextRef = useRef(context);
+  const modelRef = useRef(model);
   useEffect(() => {
     contextRef.current = context;
+    modelRef.current = model;
   });
   const [slot] = useState<ChatSlot>(() => ({
     sessionId,
     onSessionId,
     onFinished,
     context: contextRef,
+    model: modelRef,
   }));
 
   const [proposals, setProposals] = useState<AgentProposal[]>(initialProposals);
   const [draft, setDraft] = useState("");
+  const [stopped, setStopped] = useState(false);
   const transport = useMemo(() => agentChatTransport(agent, slot), [agent, slot]);
 
   const { messages, sendMessage, stop, status, error, clearError } = useChat({
     transport,
     messages: asUiMessages(initialMessages),
-    onFinish: async () => {
+    onFinish: async ({ isAbort }) => {
+      setStopped(isAbort);
       const id = slot.sessionId;
       if (id) {
         try {
@@ -338,6 +352,14 @@ export function AgentChat({
 
   const busy = status === "submitted" || status === "streaming";
   const proposalById = new Map(proposals.map((row) => [row.id, row]));
+
+  /** The model can decline, or run out of room while thinking. Either way nothing would show. */
+  const last = messages.at(-1);
+  const noReply =
+    status === "ready" &&
+    !stopped &&
+    last?.role === "assistant" &&
+    !last.parts.some((part) => isToolUIPart(part) || (isTextUIPart(part) && part.text.trim()));
 
   const busyRef = useRef(onBusyChange);
   const toolResultRef = useRef(onToolResult);
@@ -546,11 +568,31 @@ export function AgentChat({
         })}
       </div>
 
+      {busy ? (
+        <p role="status" className="mt-3 text-xs leading-5 text-muted">
+          Working…
+        </p>
+      ) : null}
+      {noReply ? (
+        <p className="mt-3 text-sm leading-6 text-muted">
+          That message got no reply. Try rewording it, or pick another model.
+        </p>
+      ) : null}
       {error ? (
         <p className="mt-3 text-sm leading-6 text-error-text">{chatErrorCopy(agent, error)}</p>
       ) : null}
 
       <form onSubmit={(event) => void onSubmit(event)} className="mt-4 shrink-0">
+        <AgentModelPicker
+          models={directory.models}
+          value={model}
+          onChange={(id) => {
+            setModel(id);
+            saveModel(id);
+          }}
+          disabled={!canSend || busy}
+          allowance={directory.allowance}
+        />
         <label htmlFor={fieldId} className="sr-only">
           {MESSAGE_LABEL[agent]}
         </label>

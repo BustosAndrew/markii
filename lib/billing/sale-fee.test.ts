@@ -8,14 +8,14 @@ import { collectsPerSale, describeSaleFee, feeForSale, feePercent, totalFee, wit
 /**
  * The fee taken out of a live payment (D59). Being wrong here takes the wrong
  * amount of a merchant's money at the moment of sale, so each way it could go
- * wrong has a case: the crossing sale, the two classes, and rounding.
+ * wrong has a case: the crossing sale, the two kinds, and rounding.
  */
 
 /** Starter: a 1,000.00 threshold, 1.5% physical, 3% digital. */
 const starter = { gmvThresholdMinor: 100_000, overageRateBps: { physical: 150, digital: 300 } };
-const sale = (t12: number, physical: number, digital = 0, t12Digital = 0) =>
+const sale = (yearBeforeMinor: number, physical: number, digital = 0) =>
   feeForSale({
-    t12BeforeMinor: { physical: t12, digital: t12Digital },
+    yearBeforeMinor,
     saleMinor: { physical, digital },
     entitlements: starter,
   });
@@ -36,26 +36,29 @@ describe("feeForSale", () => {
     expect(sale(500_000, 10_000).physical.feeMinor).toBe(150);
   });
 
-  it("measures physical and digital against their own thresholds and rates", () => {
-    const fee = sale(200_000, 10_000, 10_000, 0);
-    expect(fee.physical.feeMinor).toBe(150);
-    expect(fee.digital.feeMinor).toBe(0);
-    expect(sale(0, 10_000, 10_000, 200_000).digital.feeMinor).toBe(300);
+  it("counts both kinds toward one threshold, each at its own rate above it", () => {
+    const above = sale(200_000, 10_000, 10_000);
+    expect(above.physical.feeMinor).toBe(150);
+    expect(above.digital.feeMinor).toBe(300);
+    /** 80,000 before it and 40,000 now: 20,000 over, split as the sale was, 3 to 1. */
+    const crossing = sale(80_000, 30_000, 10_000);
+    expect(crossing.physical).toMatchObject({ billableMinor: 15_000, feeMinor: 225 });
+    expect(crossing.digital).toMatchObject({ billableMinor: 5_000, feeMinor: 150 });
   });
 
   it("adds up to what the monthly fee would have been", () => {
     const sales = [40_000, 70_000, 12_345, 99_999, 1_000];
-    let t12 = 0;
+    let year = 0;
     let taken = 0;
     for (const s of sales) {
-      taken += totalFee(sale(t12, s));
-      t12 += s;
+      taken += totalFee(sale(year, s));
+      year += s;
     }
     const monthly = computeThresholdFee({
-      t12NetSalesMinor: t12,
-      periodNetSalesMinor: t12,
+      yearNetSalesMinor: year,
+      periodNetSalesMinor: { physical: year, digital: 0 },
       thresholdMinor: starter.gmvThresholdMinor,
-      overageRateBps: 150,
+      overageRateBps: starter.overageRateBps,
     });
     /** Each sale rounds once, so the two may differ by half a cent per sale and no more. */
     expect(Math.abs(taken - monthly.feeMinor)).toBeLessThanOrEqual(sales.length / 2);
@@ -108,7 +111,7 @@ describe("describeSaleFee", () => {
 
   it("explains the fee, and says nothing when there was none", () => {
     const fee = sale(90_000, 30_000);
-    expect(describeSaleFee(fee, plain)).toContain("3.00: 1.50% of the 200.00 above your 1000.00 threshold");
+    expect(describeSaleFee(fee, plain)).toContain("3.00: 1.50% of 200.00 of physical goods. That is the part of it above your 1000.00 yearly threshold.");
     expect(describeSaleFee(withoutFee(fee), plain)).toBeNull();
   });
 });

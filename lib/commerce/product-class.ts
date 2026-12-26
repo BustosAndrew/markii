@@ -5,7 +5,7 @@ import { allocate } from "./allocation";
 /**
  * Physical or digital, for billing (`docs/PRICING.md` §3).
  *
- * The two carry **different fee rates and separate thresholds**, so every
+ * The two carry **different fee rates** above one shared threshold (D120), so every
  * metered pound has to be attributed to one of them at the moment it is metered.
  *
  * **The rule:** a product is `digital` if it delivers a file (§18.8) or confers
@@ -19,7 +19,7 @@ import { allocate } from "./allocation";
  * - **The live catalog, at fee time.** Classification happens at *write* time
  *   and is frozen into the usage record, because a merchant who later detaches
  *   a file from a product must not retroactively move last quarter's sales onto
- *   a different threshold. Same reason `order_lines` snapshots the price.
+ *   a different rate. Same reason `order_lines` snapshots the price.
  *
  * Where a product is genuinely ambiguous the answer is `physical`, which is the
  * cheaper rate on every plan — an uncertain guess should not cost the merchant
@@ -104,7 +104,7 @@ function partsOf(line: ClassifiableLine): { productId: number | null; netMinor: 
  * first.
  *
  * Returns whole minor units per class; the two always sum to the order's net
- * sales, so no money falls between the thresholds.
+ * sales, so no money falls between the two.
  */
 export function splitNetSales(
   lines: ClassifiableLine[],

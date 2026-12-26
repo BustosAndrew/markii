@@ -1439,8 +1439,8 @@ export const apiTokens = pgTable(
  * real merchant; the integration suite mints one per fixture and sweeps its own.
  */
 /**
- * Nightly cache of trailing-twelve-month net sales per org (`docs/PRICING.md`
- * §4.5).
+ * Nightly cache of each org's net sales since January 1 (`docs/PRICING.md` §4.5,
+ * D120). The name is from when it held the last twelve months.
  *
  * **A cache, never the authority.** Period close still recomputes from
  * `usage_records` — `lib/billing/close.ts` — and `feeAssessments` is what a
@@ -1455,8 +1455,8 @@ export const apiTokens = pgTable(
  * degrades to the previous behaviour instead of quietly reporting last week's
  * figure as today's.
  *
- * One row per `(orgId, productClass)` because physical and digital meter against
- * **separate thresholds** (D39). `product_class` is nullable for the same reason
+ * One row per `(orgId, productClass)` because each kind of sale has its own rate,
+ * though both count toward one threshold. `product_class` is nullable for the same reason
  * the ledger's is: money metered before the split is reported on its own rather
  * than bucketed into either.
  */
@@ -1468,7 +1468,7 @@ export const t12NetSales = pgTable(
       .references(() => organizations.id, { onDelete: "cascade" }),
     /** Null means "metered before the D39 split" — reported, never bucketed. */
     productClass: text("product_class", { enum: ["physical", "digital"] }),
-    /** Trailing-twelve net sales in the org's billing currency, minor units. */
+    /** Net sales in the window, in the org's billing currency, minor units. */
     netSalesMinor: integer("net_sales_minor").notNull().default(0),
     /**
      * Records inside the window that carry no converted amount, and so are
@@ -1940,7 +1940,7 @@ export const usageRecords = pgTable(
     /**
      * Which fee schedule this money is billed under (`docs/PRICING.md` §3).
      *
-     * Physical and digital carry **different rates and separate thresholds**, so
+     * Physical and digital carry **different rates** above one threshold, so
      * a mixed basket writes two records rather than one — the split has to exist
      * in the ledger, because the ledger is what a fee is computed from and it is
      * deliberately immutable. Deriving it later from orders would mean joining
@@ -1948,7 +1948,7 @@ export const usageRecords = pgTable(
      *
      * **Null means "written before the split existed"**, and the meter reports
      * those separately rather than bucketing them. Guessing a class for
-     * historical money would silently move it between two thresholds.
+     * historical money would silently bill it at another rate.
      */
     productClass: text("product_class", { enum: ["physical", "digital"] }),
     /** As transacted. Negative for refunds and lost chargebacks. */
@@ -2851,14 +2851,19 @@ export const feeAssessments = pgTable(
     overageRateBps: integer("overage_rate_bps").notNull(),
     /**
      * Which fee schedule this assessment is for (`docs/PRICING.md` §3). Physical
-     * and digital have different rates and separate thresholds, so a period
+     * and digital have different rates above one threshold, so a period
      * closes into **one assessment per class** rather than one blended row — a
      * blended rate would be a number nobody is charged.
      *
      * Null on assessments closed before the split existed.
      */
     productClass: text("product_class", { enum: ["physical", "digital"] }),
-    t12NetSalesMinor: integer("t12_net_sales_minor").notNull(),
+    /**
+     * Everything sold from January 1 to the period's end (D120), the same on both of
+     * a period's rows. On rows closed before that change it is what the column's name
+     * says: this class's sales over the last twelve months.
+     */
+    yearNetSalesMinor: integer("t12_net_sales_minor").notNull(),
     periodNetSalesMinor: integer("period_net_sales_minor").notNull(),
     billableMinor: integer("billable_minor").notNull(),
     /** What is left to invoice — the period's fee less `takenAtSaleMinor`. */

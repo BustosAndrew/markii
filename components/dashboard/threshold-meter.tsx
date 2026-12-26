@@ -61,7 +61,7 @@ export function ThresholdMeter({
         <div>
           <h2 className="text-base font-medium text-foreground">Threshold meter</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            Trailing-12-month net sales against your plan threshold, with projections labeled separately.
+            Everything you have sold this year, against your plan’s yearly threshold.
           </p>
         </div>
         {/*
@@ -96,21 +96,20 @@ export function ThresholdMeter({
         <div>
           <div className="flex items-end justify-between gap-3 text-sm">
             <div>
-              <p className="text-muted">Trailing 12-month net sales</p>
+              <p className="text-muted">Net sales this year</p>
               <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
-                {money(usage.trailing12NetSalesMinor, usage.currency)}
+                {money(usage.yearNetSalesMinor, usage.currency)}
               </p>
               {/*
-                The T12 figure is what decides whether a class is over its
-                threshold. `t12AsOf` is null when this request summed it live;
+                This is what decides whether the fee applies. `yearAsOf` is null when this request summed it live;
                 a timestamp means the nightly rollup, at most a day old.
                 Period figures below are always live and do not get this line.
               */}
-              {usage.trailing12NetSalesMinor !== null ? (
+              {usage.yearNetSalesMinor !== null ? (
                 <p className="mt-1 text-xs text-muted">
-                  {usage.t12AsOf ? (
+                  {usage.yearAsOf ? (
                     <>
-                      As of <LocalDateTime value={usage.t12AsOf} />
+                      As of <LocalDateTime value={usage.yearAsOf} />
                     </>
                   ) : (
                     "Live figure"
@@ -119,66 +118,52 @@ export function ThresholdMeter({
               ) : null}
             </div>
             <div className="text-right">
-              <p className="text-muted">Threshold, each class</p>
+              <p className="text-muted">Yearly threshold</p>
               <p className="mt-1 font-medium text-foreground">
                 {money(usage.thresholdMinor, usage.currency)}
               </p>
             </div>
           </div>
 
-          {/*
-            One bar per fee class, never one for the sum. Physical and digital
-            run against separate thresholds (D39) — a merchant at $40k of each
-            on Growth is under the $50k line on both and owes nothing, and a
-            combined bar would show them $30k over a line neither crossed.
-          */}
-          <div className="mt-4 space-y-3">
-            {usage.byClass.map((m) => {
-              const pct = Math.min(
-                100,
-                Math.max(0, (m.trailing12NetSalesMinor / Math.max(m.thresholdMinor, 1)) * 100),
-              );
-              return (
-                <div key={m.productClass}>
-                  <div className="flex items-baseline justify-between gap-2 text-xs">
-                    <span className="text-muted">{CLASS_LABELS[m.productClass]}</span>
-                    <span className="tabular-nums text-muted">
-                      {money(m.trailing12NetSalesMinor, usage.currency)}
-                      {" · "}
-                      {m.overageRateBps / 100}%
-                      {" above"}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-3 rounded-full bg-hover">
-                    <div
-                      className={cn(
-                        "h-3 rounded-full",
-                        m.state === "above"
-                          ? "bg-brand"
-                          : m.state === "approaching"
-                            ? "bg-warning"
-                            : "bg-chart-1",
-                      )}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+          {/* One bar: physical and digital count toward the same threshold (D120). */}
+          <div className="mt-4 h-3 rounded-full bg-hover">
+            <div
+              className={cn(
+                "h-3 rounded-full",
+                usage.state === "above" ? "bg-brand" : usage.state === "approaching" ? "bg-warning" : "bg-chart-1",
+              )}
+              style={{
+                width: `${Math.min(100, Math.max(0, ((usage.yearNetSalesMinor ?? 0) / Math.max(usage.thresholdMinor, 1)) * 100))}%`,
+              }}
+            />
           </div>
+          <p className="mt-2 text-xs text-muted">Counts from January 1 to December 31 (UTC), then starts again from zero.</p>
+          {usage.byClass.length > 0 ? (
+            <dl className="mt-3 space-y-1.5 text-sm">
+              {usage.byClass.map((m) => (
+                <div key={m.productClass} className="flex items-baseline justify-between gap-2">
+                  <dt className="text-muted">{CLASS_LABELS[m.productClass]}</dt>
+                  <dd className="tabular-nums text-foreground">
+                    {money(m.yearNetSalesMinor, usage.currency)}
+                    <span className="text-muted"> · {m.overageRateBps / 100}% above the threshold</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
 
           {/*
-            Sales metered before the split belong to neither bar. Saying so is
-            the only honest option: bucketing them would move real money onto a
-            threshold on a guess, and hiding them would make the bars disagree
-            with the total above without explanation.
+            Sales metered before the split belong to neither kind. Saying so is
+            the only honest option: guessing one would give real money the wrong
+            rate, and hiding them would make the two amounts disagree with the
+            total above without explanation.
           */}
           {usage.unclassifiedRecordCount > 0 ? (
             <p className="mt-3 text-xs text-muted">
               {usage.unclassifiedRecordCount} earlier sale
               {usage.unclassifiedRecordCount === 1 ? " is" : "s are"} counted in the total above
-              but in neither meter — they were recorded before physical and digital were
-              metered separately.
+              but in neither kind, because {usage.unclassifiedRecordCount === 1 ? "it was" : "they were"} recorded
+              before physical and digital sales were told apart.
             </p>
           ) : null}
 
@@ -263,7 +248,7 @@ export function ThresholdMeter({
                   usage.upgradeSuggestion.projectedAnnualSavingMinor,
                   usage.currency,
                 )}{" "}
-                over a year.
+                over a year, going by your last 12 months of sales.
               </p>
             </div>
           ) : null}

@@ -79,6 +79,40 @@ describe("catalog agent", () => {
     expect(res.json.agents.map((a: any) => a.id)).toContain("catalog");
     expect(res.json.agents[0].beta).toBe(true);
     expect(res.json.allowance.allowed).toBe(true);
+    expect(res.json.models.map((m: any) => m.id)).toEqual(["haiku", "sonnet", "opus"]);
+    expect(res.json.models.every((m: any) => m.usage.includes("allowance"))).toBe(true);
+    expect(res.json.defaultModel).toBe("sonnet");
+  });
+
+  it("answers with the model picked, remembers it, and refuses any other (D119)", async () => {
+    const send = (model?: string) =>
+      merchant.postRaw("/api/agents/catalog/chat", { ...(model ? { model } : {}), message: userMessage(mock({ text: "Hi." })) });
+    expect((await send("claude-fable-5-2")).status).toBe(400);
+    for (const [picked, id] of [["opus", "claude-opus-5-6"], ["haiku", "claude-haiku-5-5"], [undefined, "claude-sonnet-5-6"]]) {
+      const res = await send(picked);
+      expect(res.status, res.text.slice(0, 300)).toBe(200);
+      const session = res.headers.get("x-agent-session-id")!;
+      let used: any[] = [];
+      for (let i = 0; i < 20 && !used.length; i++) {
+        used = await sql`select model from agent_usage where session_id = ${session}`;
+        if (!used.length) await new Promise((r) => setTimeout(r, 200));
+      }
+      expect(used[0]?.model).toBe(id);
+      const { messages } = (await merchant.get(`/api/agents/sessions/${session}`)).json;
+      expect(messages[0].metadata.model).toBe(picked ?? "sonnet");
+    }
+  });
+
+  it("counts Opus double and Haiku a twentieth against the allowance (D119)", async () => {
+    const used = async () => (await merchant.get("/api/agents")).json.allowance.usedTokens;
+    for (const [model, counted] of [["claude-haiku-5-5", 5_000], ["claude-sonnet-5-6", 100_000], ["claude-opus-5-6", 200_000], ["anthropic/claude-sonnet-5.5", 100_000]] as const) {
+      const before = await used();
+      const [row] = await sql`insert into agent_usage (org_id, agent, model, input_tokens, output_tokens)
+                              values (${orgId}, 'catalog', ${model}, 60000, 40000) returning id`;
+      const after = await used();
+      await sql`delete from agent_usage where id = ${row.id}`;
+      expect(after - before, model).toBe(counted);
+    }
   });
 
   /** The history is the server's. A client-sent assistant turn must not reach the model. */
@@ -253,6 +287,19 @@ describe("catalog agent", () => {
     );
     const after = await sql`select count(*)::int c from agent_proposals where session_id = ${sessionId}`;
     expect(after[0].c).toBe(before[0].c);
+  });
+
+  it("allows what the plan includes, and follows a change of plan (D119)", async () => {
+    const [{ plan_id: plan }] = await sql`select plan_id from organizations where id = ${orgId}`;
+    const [row] = await sql`insert into agent_usage (org_id, agent, model, input_tokens, output_tokens)
+                            values (${orgId}, 'catalog', 'claude-sonnet-5-6', 2000000, 0) returning id`;
+    for (const [on, cap, status] of [["starter", 1_000_000, 409], ["growth", 3_000_000, 200], ["scale", 10_000_000, 200]] as const) {
+      await sql`update organizations set plan_id = ${on} where id = ${orgId}`;
+      expect((await merchant.get("/api/agents")).json.allowance.capTokens, on).toBe(cap);
+      expect((await turn(mock({ text: "Hi." }))).status, on).toBe(status);
+    }
+    await sql`update organizations set plan_id = ${plan} where id = ${orgId}`;
+    await sql`delete from agent_usage where id = ${row.id}`;
   });
 
   it("stops at the beta allowance", async () => {
