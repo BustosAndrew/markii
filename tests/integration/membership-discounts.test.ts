@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sweepFirstChargeReminders } from "@/lib/commerce/first-charge-reminders";
+import { confirmJoining } from "@/lib/commerce/join-confirmations";
 import { Cleanup, Client, createTestStore, sql, trackCart } from "./helpers";
 import { BASE_URL } from "./setup";
 
@@ -129,6 +130,31 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
     expect(res.status, await res.clone().text()).toBe(200);
   }
 
+  /** The two emails a new member gets (D116, D117), from what Stripe really answers and with the sending left out. */
+  function memberMail(subscription: string) {
+    const texts: string[] = [];
+    const send = async (_org: string, mail: { text?: string }) => (
+      texts.push(mail.text ?? ""), { sent: true as const, provider: "ses" as const, id: "x" }
+    );
+    const row = async () => (await sql`select m.id, m.first_charge_at, m.join_mail_due_at, c.email from customer_memberships m
+      join customers c on c.id = m.customer_id where m.stripe_subscription_id = ${subscription}`)[0];
+    return {
+      texts,
+      row,
+      confirm: async () => confirmJoining((await row()).id, new Date(Date.now() + 3_600_000), { send }),
+      /** What the webhook did by itself: it tries at once, and here there is no mail service to take it. */
+      triedAtOnce: async () => {
+        const { email } = await row();
+        await expect
+          .poll(async () => (await sql`select 1 from email_deliveries where to_email = ${email} and template = 'membership_joined'`).length, { timeout: 15_000 })
+          .toBe(1);
+      },
+      remind: async (at: number) =>
+        sweepFirstChargeReminders(new Date(at), { onlyOrgId: (await sql`select org_id from sites where id = ${siteId}`)[0].org_id, send }),
+    };
+  }
+  const dollars = (minor: number) => `$${(minor / 100).toFixed(2)}`;
+
   beforeAll(async () => {
     account = (await stripe("/account")).id;
     registration = (
@@ -186,6 +212,19 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
     const once = [{ customer_id: member.id, order_id: null, stripe_subscription_id: joined.subscription, amount_minor: 380 }];
     expect([...(await used())]).toEqual(once);
 
+    const mail = memberMail(joined.subscription);
+    await mail.triedAtOnce();
+    expect(await mail.confirm()).toEqual({ result: "sent" });
+    expect(mail.texts[0]).toContain(`You paid ${dollars(first)}`);
+    expect(mail.texts[0]).toContain(`we will charge you ${dollars(later)}, and then again every month`);
+    /** Only a price that is about to go up is worth a reminder. */
+    const chargeAt = (await stripe(`/subscriptions/${joined.subscription}`)).items.data[0].current_period_end * 1000;
+    expect(await mail.remind(chargeAt - 7 * 86_400_000)).toMatchObject({ sent: renewing === "first" ? 1 : 0, problems: [] });
+    if (renewing === "first") {
+      expect(new Date((await mail.row()).first_charge_at).getTime()).toBe(chargeAt);
+      expect(mail.texts[1]).toContain(`We will then charge you ${dollars(later)}`);
+    }
+
     /** Its one use is spent, so the next shopper is refused it. */
     const next = await basket((await newMember()).id, code);
     expect(next.totalMinor).toBe(PRICE);
@@ -195,6 +234,7 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
     await deliver(renewal);
     const [after] = await sql`select ends_at from customer_memberships where customer_id = ${member.id} and tier_id = ${tierId}`;
     expect(new Date(after.ends_at).getTime()).toBeGreaterThan(new Date(before.ends_at).getTime());
+    expect((await mail.row()).first_charge_at).toBeNull();
     /** A renewal is not another use. */
     expect([...(await used())]).toEqual(once);
     const metered = await sql`select amount_minor from usage_records where site_id = ${siteId} and dedupe_key in ${sql([
@@ -276,25 +316,20 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
       expect(await sql`select 1 from usage_records where dedupe_key = ${`renewal:${invoice.id}`}`).toHaveLength(0);
 
       /** The reminder a week before (D116) must name what Stripe goes on to charge, tax included. */
-      const firstCharge = async () => (await sql`select first_charge_at from customer_memberships where stripe_subscription_id = ${made.id}`)[0].first_charge_at;
+      const mail = memberMail(made.id);
       const chargeAt = made.items.data[0].current_period_end * 1000;
-      expect(new Date(await firstCharge()).getTime()).toBe(chargeAt);
-      const [{ org_id: orgId }] = await sql`select org_id from sites where id = ${siteId}`;
-      const mails: { to: unknown; text?: string }[] = [];
-      const sweep = (daysBefore: number) =>
-        sweepFirstChargeReminders(new Date(chargeAt - daysBefore * 86_400_000), {
-          onlyOrgId: orgId,
-          send: async (_org, mail) => (mails.push(mail), { sent: true, provider: "ses", id: "x" }),
-        });
-      expect((await sweep(8)).due).toBe(0);
-      expect(await sweep(7)).toMatchObject({ due: 1, sent: 1, problems: [] });
-      expect((await sweep(6)).due).toBe(0);
-      expect(mails).toHaveLength(1);
+      expect(new Date((await mail.row()).first_charge_at).getTime()).toBe(chargeAt);
+      expect(await mail.confirm()).toEqual({ result: "sent" });
+      expect((await mail.remind(chargeAt - 8 * 86_400_000)).due).toBe(0);
+      expect(await mail.remind(chargeAt - 7 * 86_400_000)).toMatchObject({ due: 1, sent: 1, problems: [] });
+      expect((await mail.remind(chargeAt - 6 * 86_400_000)).due).toBe(0);
+      expect(mail.texts).toHaveLength(2);
+      expect(mail.texts[0]).toContain("You paid nothing when you joined");
 
       const renewal = await renew(member, made.id);
-      expect(mails[0].text).toContain(`$${(renewal.total / 100).toFixed(2)}`);
+      for (const text of mail.texts) expect(text).toContain(dollars(renewal.total));
       await deliver(renewal);
-      expect(await firstCharge()).toBeNull();
+      expect((await mail.row()).first_charge_at).toBeNull();
       expect(renewal.subtotal).toBe(PRICE);
       expect(renewal.total).toBeGreaterThan(PRICE);
       expect(renewal.amount_paid).toBe(renewal.total);

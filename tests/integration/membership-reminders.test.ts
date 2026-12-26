@@ -1,12 +1,14 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sweepFirstChargeReminders } from "@/lib/commerce/first-charge-reminders";
-import type { FirstCharge } from "@/lib/commerce/membership-billing";
+import { confirmJoining, sweepJoinConfirmations } from "@/lib/commerce/join-confirmations";
+import type { NextCharge } from "@/lib/commerce/membership-billing";
 import { Cleanup, createTestStore, sql } from "./helpers";
 import { BASE_URL } from "./setup";
 
 /**
- * The email a week before a member who started free is first charged (D116).
+ * The email a week before a member who started free, or at a lower first price, is
+ * first charged in full (D116), and the one that confirms joining (D117).
  *
  * Mail and Stripe's answer are stand-ins, so nothing is sent, and the sweep is
  * limited to this file's own organization. What Stripe really answers is checked in
@@ -27,16 +29,17 @@ let n = 0;
 let works = true;
 let mails: { to: string; subject: string; text: string }[] = [];
 let warned: { email: string; chargeAt: Date }[] = [];
+let unconfirmed: string[] = [];
 let asked = 0;
 /** What Stripe would say, by subscription. */
-const stripeSays = new Map<string, FirstCharge>();
+const stripeSays = new Map<string, NextCharge>();
 
-const due = (at = CHARGE_AT): FirstCharge => ({ state: "due", at, amountMinor: 2053, currency: "USD", interval: "month" });
+const due = (at = CHARGE_AT, over: { free?: boolean; dueMinor?: number; paidMinor?: number } = {}): NextCharge => ({
+  state: "due", at, totalMinor: 2053, dueMinor: over.dueMinor ?? 2053, currency: "USD", interval: "month",
+  free: over.free ?? true, joined: { at: new Date(START), paidMinor: over.paidMinor ?? 0 },
+});
 
-/** As if it were this many days before the first charge. Negative is after it. */
-const run = (daysBefore: number) =>
-  sweepFirstChargeReminders(new Date(CHARGE_AT.getTime() - daysBefore * DAY), {
-    onlyOrgId: orgId,
+const standIns: NonNullable<Parameters<typeof sweepFirstChargeReminders>[1]> = {
     send: async (_org, m) => {
       if (!works) return { sent: false, provider: "ses", reason: "SES is down" };
       mails.push({ to: String(m.to), subject: m.subject, text: m.text! });
@@ -44,15 +47,21 @@ const run = (daysBefore: number) =>
     },
     tell: async (row, problem) => {
       if (problem.kind === "not_reminded") warned.push({ email: row.email, chargeAt: problem.chargeAt });
+      if (problem.kind === "not_confirmed") unconfirmed.push(row.email);
     },
     read: async (_account, subscription) => {
       asked++;
       const charge = stripeSays.get(subscription);
       return charge ? { ok: true, charge } : { ok: false, code: "unavailable", message: "Stripe is down." };
     },
-  });
+  };
+/** As if it were this many days before the first charge. Negative is after it. */
+const run = (daysBefore: number) =>
+  sweepFirstChargeReminders(new Date(CHARGE_AT.getTime() - daysBefore * DAY), { onlyOrgId: orgId, ...standIns });
+/** The hourly job, this long after they joined. */
+const later = (hours: number) => sweepJoinConfirmations(new Date(START + hours * 3_600_000), { onlyOrgId: orgId, ...standIns });
 
-async function member(charge: FirstCharge | null = due()) {
+async function member(charge: NextCharge | null = due()) {
   const stamp = `${START}-${n++}`;
   const email = `remind-${stamp}@markii.shop`;
   const subscription = `sub_remind_${stamp}`;
@@ -63,6 +72,7 @@ async function member(charge: FirstCharge | null = due()) {
     values (${customer.id}, ${tier.id}, ${CHARGE_AT}, 'purchase', ${subscription}, ${ACCOUNT}, ${CHARGE_AT}) returning id`;
   if (charge) stripeSays.set(subscription, charge);
   return {
+    id: row.id as number,
     email,
     subscription,
     set: (column: string, value: Date | null) => sql`update customer_memberships set ${sql(column)} = ${value} where id = ${row.id}`,
@@ -90,17 +100,17 @@ beforeAll(async () => {
   orgId = store.orgId;
 }, 60_000);
 beforeEach(async () => {
-  [mails, warned, works, asked] = [[], [], true, 0];
+  [mails, warned, unconfirmed, works, asked] = [[], [], [], true, 0];
   stripeSays.clear();
   await sql`delete from customer_memberships where stripe_account_id = ${ACCOUNT}`;
-  await sql`delete from rate_limit_counters where key like 'first-charge%'`;
+  await sql`delete from rate_limit_counters where key like 'first-charge%' or key like 'member-joined%'`;
   await sql`delete from email_suppressions where org_id = ${orgId}`;
   await sql`update sites set status = 'live' where id = ${siteId}`;
 });
 afterAll(async () => {
   for (const id of eventIds) await sql`delete from stripe_webhook_events where id = ${id}`;
   await sql`delete from usage_records where org_id = ${orgId}`;
-  await sql`delete from rate_limit_counters where key like 'first-charge%'`;
+  await sql`delete from rate_limit_counters where key like 'first-charge%' or key like 'member-joined%'`;
   await cleanup.run();
 });
 
@@ -115,6 +125,15 @@ describe("the reminder before a member's first payment", () => {
     expect(mails[0].text).toMatch(/\/account/);
     for (const days of [6, 3, 0.1]) expect((await run(days)).sent).toBe(0);
     expect(mails).toHaveLength(1);
+  });
+
+  it("says the price is going up to one who paid less to join, and nothing to one whose credit covers it", async () => {
+    const [lower, credit] = [await member(due(CHARGE_AT, { free: false })), await member(due(CHARGE_AT, { free: false, dueMinor: 0 }))];
+    expect(await run(7)).toMatchObject({ due: 2, sent: 1, problems: [] });
+    expect(mails.map((m) => m.to)).toEqual([lower.email]);
+    expect(mails[0].subject).toContain("price goes up");
+    expect(mails[0].text).not.toMatch(/free/i);
+    expect((await credit.row()).first_charge_reminded_at).toBeNull();
   });
 
   it("goes to nobody who will not be charged", async () => {
@@ -206,5 +225,71 @@ describe("the reminder before a member's first payment", () => {
 
   it("answers only the scheduler", async () => {
     expect((await fetch(`${BASE_URL}/api/cron/membership-reminders`)).status).toBeGreaterThanOrEqual(401);
+  });
+});
+
+describe("the email that confirms joining", () => {
+  const joinedNow = async (charge?: NextCharge | null) => {
+    const m = await member(charge === undefined ? due(CHARGE_AT, { free: false, paidMinor: 1000 }) : charge);
+    await m.set("join_mail_due_at", new Date(START));
+    return m;
+  };
+  const owed = async (m: { row: () => Promise<Record<string, unknown>> }) => (await m.row()).join_mail_due_at !== null;
+
+  it("goes once, with what was paid and what comes next", async () => {
+    const m = await joinedNow();
+    expect(await confirmJoining(m.id, new Date(START), standIns)).toEqual({ result: "sent" });
+    expect(mails).toHaveLength(1);
+    expect(mails[0].to).toBe(m.email);
+    expect(mails[0].text).toContain("You paid $10.00");
+    expect(mails[0].text).toContain("$20.53");
+    expect(mails[0].text).toMatch(/\/account/);
+    expect(await owed(m)).toBe(false);
+    expect((await later(2)).due).toBe(0);
+  });
+
+  it("is not sent twice when the webhook and the job meet", async () => {
+    const m = await joinedNow();
+    const at = new Date(START + 3_600_000);
+    await Promise.all([confirmJoining(m.id, at, standIns), confirmJoining(m.id, at, standIns)]);
+    expect(mails).toHaveLength(1);
+  });
+
+  it("is tried again after a failure, and the merchant told once after four hours", async () => {
+    const m = await joinedNow();
+    works = false;
+    expect((await confirmJoining(m.id, new Date(START), standIns)).result).toBe("failed");
+    expect((await later(0.1)).due).toBe(0);
+    for (const h of [1, 2, 3]) expect((await later(h)).failed).toBe(1);
+    expect(unconfirmed).toHaveLength(0);
+    for (const h of [4, 5, 6]) await later(h);
+    expect(unconfirmed).toEqual([m.email]);
+    works = true;
+    expect((await later(7)).sent).toBe(1);
+    expect(await owed(m)).toBe(false);
+  });
+
+  it("gives up after three days, and at once on someone who has already stopped it", async () => {
+    const [old, stopped, stopping] = [await joinedNow(null), await joinedNow(), await joinedNow({ state: "none" })];
+    await stopped.set("renewal_canceled_at", new Date());
+    expect(await later(1)).toMatchObject({ due: 3, sent: 0, failed: 1 });
+    expect([await owed(old), await owed(stopped), await owed(stopping)]).toEqual([true, false, false]);
+    await later(73);
+    expect(await owed(old)).toBe(false);
+    expect(mails).toHaveLength(0);
+  });
+
+  it("waits for a store that is offline, and never writes to a suppressed address", async () => {
+    const m = await joinedNow();
+    await sql`update sites set status = 'paused' where id = ${siteId}`;
+    await later(1);
+    expect(asked).toBe(0);
+    expect(await owed(m)).toBe(true);
+    await sql`update sites set status = 'live' where id = ${siteId}`;
+    await sql`insert into email_suppressions (org_id, email, reason) values (${orgId}, ${m.email}, 'bounce')`;
+    await later(2);
+    expect(mails).toHaveLength(0);
+    expect(unconfirmed).toEqual([m.email]);
+    expect(await owed(m)).toBe(false);
   });
 });

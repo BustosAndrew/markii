@@ -126,6 +126,7 @@ export async function loadMembership(membershipId: number) {
       stripeAccountId: customerMemberships.stripeAccountId,
       firstChargeAt: customerMemberships.firstChargeAt,
       firstChargeRemindedAt: customerMemberships.firstChargeRemindedAt,
+      joinMailDueAt: customerMemberships.joinMailDueAt,
       tier: membershipTiers.name,
       customerId: customers.id,
       email: customers.email,
@@ -225,7 +226,8 @@ async function tellAboutEnd(membershipId: number): Promise<void> {
 export async function tellMerchant(
   row: LoadedMembership,
   problem:
-    | { kind: "not_reminded"; memberTold: false; amountMinor: number; currency: string; chargeAt: Date }
+    | { kind: "not_reminded"; memberTold: false; free: boolean; amountMinor: number; currency: string; chargeAt: Date }
+    | { kind: "not_confirmed"; memberTold: false }
     | { kind: "failed"; memberTold: boolean; amountMinor: number; currency: string; retryAt: Date | null }
     | { kind: "ended"; memberTold: boolean },
 ): Promise<void> {

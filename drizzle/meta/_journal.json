@@ -575,6 +575,13 @@
       "when": 1798290660547,
       "tag": "0081_first_charge_reminder",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798291723193,
+      "tag": "0082_join_confirmation",
+      "breakpoints": true
     }
   ]
 }

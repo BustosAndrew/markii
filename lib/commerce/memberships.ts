@@ -458,8 +458,8 @@ export async function grantSubscriptionMembership(
     stripeAccountId: string;
     days: number;
     invoiceId: string;
-    /** Set when it started free: the first charge is due then (D116). */
-    freeUntil?: Date | null;
+    /** Set when it started free or at a lower first price: the first full charge is due then (D117). */
+    firstChargeAt?: Date | null;
   },
   now: Date = new Date(),
 ): Promise<
@@ -518,7 +518,8 @@ export async function grantSubscriptionMembership(
       stripeSubscriptionId: input.subscriptionId,
       stripeAccountId: input.stripeAccountId,
       lastRenewalInvoiceId: input.invoiceId,
-      firstChargeAt: input.freeUntil ?? null,
+      firstChargeAt: input.firstChargeAt ?? null,
+      joinMailDueAt: now,
     })
     .onConflictDoUpdate({
       /**
@@ -541,8 +542,9 @@ export async function grantSubscriptionMembership(
         renewalCanceledAt: null,
         renewalFailedAt: null,
         renewalFailedInvoiceId: null,
-        firstChargeAt: input.freeUntil ?? null,
+        firstChargeAt: input.firstChargeAt ?? null,
         firstChargeRemindedAt: null,
+        joinMailDueAt: now,
         orderId: null,
         updatedAt: now,
       },

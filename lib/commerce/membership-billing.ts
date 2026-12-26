@@ -306,10 +306,11 @@ export function discountsNote(discounts: MembershipDiscount[]): string {
   return discounts.map((d) => `${d.discountId}:${d.amountMinor}:${d.every ? "every" : "first"}`).join(",");
 }
 
-export function readDiscountsNote(note: string | undefined): { discountId: number; amountMinor: number }[] {
-  return [...(note ?? "").matchAll(/(\d+):(\d+):(?:every|first)/g)].map((m) => ({
+export function readDiscountsNote(note: string | undefined): { discountId: number; amountMinor: number; every: boolean }[] {
+  return [...(note ?? "").matchAll(/(\d+):(\d+):(every|first)/g)].map((m) => ({
     discountId: Number(m[1]),
     amountMinor: Number(m[2]),
+    every: m[3] === "every",
   }));
 }
 
@@ -681,40 +682,57 @@ export async function readMembershipSubscription(
   return { ok: true, subscription: existingSubscription(res.data) };
 }
 
-/** What Stripe will do next with a membership that started free. */
-export type FirstCharge =
-  /** It will charge the card this, then. The amount is Stripe's own: tax in, any credit off. */
-  | { state: "due"; at: Date; amountMinor: number; currency: string; interval: "month" | "year" }
+/** What Stripe will do next with a membership. */
+export type NextCharge =
+  | {
+      state: "due";
+      at: Date;
+      /** The price as Stripe will bill it, tax included. */
+      totalMinor: number;
+      /** What the card will be charged: the same, less any credit the member has. */
+      dueMinor: number;
+      currency: string;
+      interval: "month" | "year";
+      /** Nothing was charged when they joined. */
+      free: boolean;
+      /** What they paid on joining, while that is still their latest payment. */
+      joined: { at: Date; paidMinor: number } | null;
+    }
   /** Set to stop first, or there is nothing to pay. It may still change. */
   | { state: "none" }
-  /** The free time is over: it was charged, a payment is owed, or the subscription has ended. */
+  /** It has been charged since joining, a payment is owed, or the subscription has ended. */
   | { state: "past" };
 
 /**
- * When a member who started free is first charged, and how much (D116).
+ * When a member is first charged after joining, and how much (D116, D117).
  *
  * Asked of Stripe rather than worked out here. Tax is Stripe's to add, and the date
  * moves when a store was offline as it came round, because that charge was voided.
  */
-export async function firstChargeOf(
+export async function nextChargeOf(
   accountId: string,
   subscriptionId: string,
   now: Date = new Date(),
-): Promise<{ ok: true; charge: FirstCharge } | MembershipBillingFailure> {
+): Promise<{ ok: true; charge: NextCharge } | MembershipBillingFailure> {
   const query = new URLSearchParams({ "expand[]": "latest_invoice" });
   const res = await call<{
     status?: string;
     cancel_at_period_end?: boolean;
     cancel_at?: number | null;
+    metadata?: Record<string, string>;
     items?: { data?: { current_period_end?: number | null; price?: { recurring?: { interval?: string } | null } }[] };
-    latest_invoice?: { status?: string; total?: number } | null;
+    latest_invoice?: { status?: string; total?: number; amount_paid?: number; created?: number; billing_reason?: string } | null;
   }>(accountId, `/subscriptions/${encodeURIComponent(subscriptionId)}?${query}`, { method: "GET" });
   if (!res.ok) return res;
 
-  const { status, latest_invoice: latest, items, cancel_at, cancel_at_period_end } = res.data;
+  const { status, latest_invoice: latest, items, cancel_at, cancel_at_period_end, metadata } = res.data;
   /** Drafted: it is charged within the hour, and the period has already moved on to the next. */
   if (latest?.status === "draft" && (latest.total ?? 0) > 0) return { ok: true, charge: { state: "none" } };
-  const charged = latest?.status === "open" || latest?.status === "uncollectible" || (latest?.status === "paid" && (latest.total ?? 0) > 0);
+  const joining = latest?.billing_reason === "subscription_create";
+  const charged =
+    latest?.status === "open" ||
+    latest?.status === "uncollectible" ||
+    (latest?.status === "paid" && (latest.total ?? 0) > 0 && !joining);
   if ((status !== "active" && status !== "trialing") || charged) return { ok: true, charge: { state: "past" } };
 
   const item = items?.data?.[0];
@@ -725,20 +743,24 @@ export async function firstChargeOf(
   /** The period is over and Stripe is about to charge: too late for a reminder, too early to say how it went. */
   if (end * 1000 <= now.getTime()) return { ok: true, charge: { state: "none" } };
 
-  const preview = await call<{ amount_due?: number; currency?: string }>(accountId, "/invoices/create_preview", {
+  const preview = await call<{ total?: number; amount_due?: number; currency?: string }>(accountId, "/invoices/create_preview", {
     method: "POST",
     body: new URLSearchParams({ subscription: subscriptionId }),
   });
   if (!preview.ok) return preview;
-  if (!preview.data.amount_due || !preview.data.currency) return { ok: true, charge: { state: "none" } };
+  const { total, amount_due, currency } = preview.data;
+  if (!total || !currency) return { ok: true, charge: { state: "none" } };
   return {
     ok: true,
     charge: {
       state: "due",
       at: new Date(end * 1000),
-      amountMinor: preview.data.amount_due,
-      currency: preview.data.currency.toUpperCase(),
+      totalMinor: total,
+      dueMinor: amount_due ?? total,
+      currency: currency.toUpperCase(),
       interval: item?.price?.recurring?.interval === "year" ? "year" : "month",
+      free: Boolean(metadata?.markii_setup_intent),
+      joined: joining && latest?.created ? { at: new Date(latest.created * 1000), paidMinor: latest.amount_paid ?? 0 } : null,
     },
   };
 }
@@ -764,7 +786,7 @@ export async function membershipSubscriptionOwner(
       ok: true;
       customerId: number | null;
       productId: number | null;
-      discounts: { discountId: number; amountMinor: number }[];
+      discounts: { discountId: number; amountMinor: number; every: boolean }[];
     }
   | MembershipBillingFailure
 > {

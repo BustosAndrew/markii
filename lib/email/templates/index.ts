@@ -59,7 +59,9 @@ export const TEMPLATE_IDS = [
   /** A membership renewal that failed, and one that ended unpaid (D73). */
   "membership_renewal_failed",
   "membership_ended",
-  /** A week before a member who started free is first charged (D116). */
+  /** The terms of a renewing membership, on joining (D117). */
+  "membership_joined",
+  /** A week before a member who started free, or at a lower first price, is charged in full (D116). */
   "membership_first_charge",
 ] as const;
 

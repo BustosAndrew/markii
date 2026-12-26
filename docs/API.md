@@ -3483,19 +3483,30 @@ the merchant's reputation. Three properties are load-bearing:
 The routes accept a form-encoded body and answer `303`, so the account page needs **no client
 JavaScript** — `CLAUDE.md` sanctions only three storefront islands and an account page is not one.
 
-### The email before a first payment — ✅ LIVE (2026-12-26, D116, migration 0081)
+### The email on joining — ✅ LIVE (2026-12-26, D117, migration 0082)
 
-A member who started free (D114) gets one email from the store, in their language, 7 days before they are first charged: the
-amount, the date, and a link to `/account`, where they can cancel. Sent by `GET /api/cron/membership-reminders` (§25,
+Every new member of a renewing membership gets one email from the store, in their language: what they paid, the next payment and
+its date, how often after that, and a link to `/account`, where they can cancel (`lib/commerce/join-confirmations.ts`). A
+renewing membership makes no order, so no receipt says any of this.
+
+- Sent when `invoice.paid` makes the membership. `customer_memberships.join_mail_due_at` stays set until it has gone, and
+  `GET /api/cron/membership-reminders` (§25) tries again hourly for three days.
+- The merchant is emailed once if it has not gone after four hours, or at once if the address is suppressed.
+- Dropped for a member who has already stopped it. Held while the store is offline.
+- Not sent for a renewal, a one-time membership (its order has a receipt), or one the merchant grants.
+
+### The email before a first full payment — ✅ LIVE (2026-12-26, D116, D117, migration 0081)
+
+A member who started free (D114), or paid less because of a discount on the first payment only, gets one email from the store, in
+their language, 7 days before they are first charged in full: the amount, the date, and a link to `/account`. Sent by `GET /api/cron/membership-reminders` (§25,
 `lib/commerce/first-charge-reminders.ts`).
 
-- `customer_memberships.first_charge_at` is set when Stripe reports a first invoice whose **total** is 0, and cleared by the first
-  payment that is taken or fails. It only says when to look: the amount and the date in the email come from Stripe as it is sent.
-- Nobody who cancelled, was revoked or never started free is emailed, and nobody while the store is offline. If the charge moved
+- `customer_memberships.first_charge_at` is set when Stripe reports a first invoice whose **total** is 0, or a subscription sold with a
+  `first` discount, and cleared by the next payment that is taken or fails. It only says when to look: the amount and the date in the email come from Stripe as it is sent.
+- Nobody who cancelled, was revoked or pays the same from the start is emailed, and nobody while the store is offline. If the charge moved
   because the store was offline, the member is told the new date.
 - One that fails is tried again every six hours. The merchant is emailed once if it has not gone 3 days before the charge, or at once
   if the address is suppressed.
-- **A first payment that is discounted but not free sends nothing.**
 
 ### A renewal that is not paid — ✅ LIVE (2026-12-25, D73, migration 0068)
 
@@ -4511,12 +4522,13 @@ an order that was cancelled or refunded in full, or a suspended or closed accoun
 After four hours the merchant is emailed, one email per store listing its orders, and each order is told about once.
 Only a success is added to the order's timeline. Mints no actor. Answers `{ due, sent, failed, told, problems[] }`.
 
-### `GET /api/cron/membership-reminders` — ✅ LIVE (D116, §18.9, migration 0081)
+### `GET /api/cron/membership-reminders` — ✅ LIVE (D116, D117, §18.9, migrations 0081 and 0082)
 
-Hourly at `30 * * * *`. Emails members who started free a week before their first payment. Reads each one's subscription from
-Stripe, on the merchant's account. Mints no actor. Stops starting new members after 200 seconds, soonest charge first.
+Hourly at `30 * * * *`. First sends again the joining emails that did not go out (60 seconds at most), then emails members who
+started free or at a lower first price, a week before their first full payment (200 seconds at most, soonest charge first). Reads
+each one's subscription from Stripe, on the merchant's account. Mints no actor.
 
-Answers `{ due, sent, failed, problems[] }`. `due` counts everyone looked for, including those a store being offline passes over.
+Answers `{ joined, reminders, problems[] }`, each of the first two `{ due, sent, failed }`, or null if it stopped with an error. `due` counts everyone looked for, including those a store being offline passes over.
 
 ### `GET /api/cron/low-stock` — ✅ LIVE (D81, §24, migration 0074)
 

@@ -1,0 +1,2 @@
+ALTER TABLE "customer_memberships" ADD COLUMN "join_mail_due_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "customer_memberships_join_mail_idx" ON "customer_memberships" USING btree ("join_mail_due_at") WHERE join_mail_due_at is not null;

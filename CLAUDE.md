@@ -492,8 +492,9 @@ is `unitsSold` in `lib/commerce/sales.ts`. **A postal address typed by staff use
 Find a customer's orders for the merchant through `orderIdsOf` / `guestOrderOf` (`lib/commerce/guest-customers.ts`), never `customerId` alone.
 **A renewing membership may start free** (D114): the card is saved first, then `checkout/subscription` is called again with
 `setupIntentId`. Never make a subscription with nothing to pay before a card is saved: Stripe starts it at once.
-**They are emailed a week before the first charge** (D116, `lib/commerce/first-charge-reminders.ts`, hourly; **migration 0081 must be applied
-first**). `first_charge_at` only says when to look: the date and amount come from `firstChargeOf`, never from the row.
+**Whoever starts free or at a lower first price is emailed a week before the first full charge** (D116, `lib/commerce/first-charge-reminders.ts`),
+**and every new renewing member is emailed the terms on joining** (D117, `lib/commerce/join-confirmations.ts`; **migration 0082 must be applied first**).
+`first_charge_at` and `join_mail_due_at` only say when to look: what the emails say comes from `nextChargeOf`, never from the row.
 **Every foreign key starts an index** (D115); a unit test holds it.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is

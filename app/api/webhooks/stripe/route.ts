@@ -39,6 +39,7 @@ import {
   siteForMembershipSubscription,
   siteHalted,
 } from "@/lib/billing/standing-guard";
+import { confirmJoining } from "@/lib/commerce/join-confirmations";
 import { recordRenewalFailure, recordSubscriptionEnded } from "@/lib/commerce/membership-failures";
 import { syncMembershipCollection } from "@/lib/commerce/membership-holds";
 import {
@@ -963,6 +964,7 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
   /** By its total: an invoice settled from the member's credit was not free. */
   const freeUntil = invoice.total === 0 && period?.end ? new Date(period.end * 1000) : null;
 
+  let joined: number | null = null;
   let result = await extendRenewedMembership(db, {
     subscriptionId,
     days,
@@ -1004,6 +1006,8 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
       const { customerId, productId, discounts } = owner;
       const stripeAccountId = event.account;
       const invoiceId = invoice.id;
+      /** A discount on the first payment only: the next one is higher, as it is after a free start. */
+      const lowerFirst = discounts.some((d) => !d.every) && period?.end ? new Date(period.end * 1000) : null;
       /** Together: once the membership exists a redelivery stops above, and the use would never be counted. */
       const granted = await db.transaction(async (tx) => {
         const made = await grantSubscriptionMembership(tx, {
@@ -1013,7 +1017,7 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
           stripeAccountId,
           days,
           invoiceId,
-          freeUntil,
+          firstChargeAt: freeUntil ?? lowerFirst,
         });
         if (made.ok) {
           await recordMembershipRedemptions(tx, {
@@ -1026,6 +1030,7 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
         return made;
       });
       if (granted.ok) {
+        joined = granted.membershipId;
         result = {
           ok: true,
           membershipId: granted.membershipId,
@@ -1098,12 +1103,21 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
     });
   }
 
-  return {
+  const newMember = joined;
+  return tellAfter({
     detail:
       `Membership ${result.membershipId} extended ${days} day(s) to ` +
       `${result.endsAt?.toISOString() ?? "no expiry"}; metered ${meteredMinor} ` +
       `${(invoice.currency ?? "usd").toUpperCase()} as digital.`,
-  };
+    ...(newMember === null
+      ? {}
+      : {
+          notify: async () => {
+            const told = await confirmJoining(newMember);
+            if (told.problem) console.error(`[webhook] ${told.problem}`);
+          },
+        }),
+  });
 }
 
 /**

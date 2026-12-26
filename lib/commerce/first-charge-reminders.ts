@@ -9,17 +9,18 @@ import { isSesConfigured } from "../email/ses";
 import { suppressionFor } from "../email/suppression";
 import { firstChargeMail } from "../email/templates/membership";
 import { consumeRateLimit } from "../rate-limit-store";
-import { firstChargeOf } from "./membership-billing";
+import { nextChargeOf } from "./membership-billing";
 import { loadMembership, memberLanguage, storeAddress, tellMerchant, writtenDate } from "./membership-failures";
 
 /**
- * Tells a member who started free that their first payment is coming (§18.9, D116).
+ * Tells a member who started free, or at a lower first price, that their first full
+ * payment is coming (§18.9, D116, D117).
  *
  * **Seven days before, which is the one moment both card networks accept.** Visa
  * asks for at least seven, Mastercard for three to seven. One that could not be sent
  * is tried again until the charge, because late is better than never.
  *
- * What it says comes from Stripe at the time of sending (`firstChargeOf`), and so
+ * What it says comes from Stripe at the time of sending (`nextChargeOf`), and so
  * does the date: `first_charge_at` only says when to look. A store that is offline
  * as the date comes round has that charge voided, so the date moves on a period and
  * the member is told again.
@@ -48,14 +49,14 @@ export async function sweepFirstChargeReminders(
     onlyOrgId?: string;
     send?: typeof sendMerchantMail;
     tell?: typeof tellMerchant;
-    read?: typeof firstChargeOf;
+    read?: typeof nextChargeOf;
     budgetMs?: number;
   } = {},
 ): Promise<FirstChargeReminders> {
   const result: FirstChargeReminders = { due: 0, sent: 0, failed: 0, problems: [] };
   // No merchant mail on this deployment at all, so nothing here failed.
   if (!opts.send && !isSesConfigured()) return result;
-  const [send, tell, read] = [opts.send ?? sendMerchantMail, opts.tell ?? tellMerchant, opts.read ?? firstChargeOf];
+  const [send, tell, read] = [opts.send ?? sendMerchantMail, opts.tell ?? tellMerchant, opts.read ?? nextChargeOf];
   const stopAt = Date.now() + (opts.budgetMs ?? RUN_BUDGET_MS);
 
   /** Every one of them, soonest first: a limit here would let one offline store hold back the rest (D102). */
@@ -121,10 +122,12 @@ export async function sweepFirstChargeReminders(
       const left = charge.at.getTime() - now.getTime();
       if (left > REMIND_AHEAD_MS || (row.firstChargeRemindedAt && !moved)) continue;
 
-      const { amountMinor, currency } = charge;
+      const { dueMinor: amountMinor, currency, free } = charge;
+      /** Covered by credit they have with the store, so nothing is about to be charged. */
+      if (amountMinor === 0) continue;
       const warnMerchant = async () => {
         if (!(await consumeRateLimit(`first-charge-alert:${id}`, TELL_ONCE, now)).allowed) return;
-        await tell(row, { kind: "not_reminded", memberTold: false, amountMinor, currency, chargeAt: charge.at });
+        await tell(row, { kind: "not_reminded", memberTold: false, free, amountMinor, currency, chargeAt: charge.at });
       };
       /** An address that bounced or called the store's mail spam is never written to again. */
       if (await suppressionFor(orgId, row.email)) {
@@ -142,6 +145,7 @@ export async function sweepFirstChargeReminders(
           currency,
           date: writtenDate(charge.at, lang),
           interval: charge.interval,
+          free,
           accountUrl: `${storeAddress(row, lang)}/account`,
           lang,
         });

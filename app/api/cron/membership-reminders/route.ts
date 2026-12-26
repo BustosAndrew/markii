@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { sweepFirstChargeReminders } from "@/lib/commerce/first-charge-reminders";
+import { sweepJoinConfirmations } from "@/lib/commerce/join-confirmations";
 import { authenticateCron } from "@/lib/cron/auth";
-import { recordRun } from "@/lib/cron/runs";
+import { recordRun, wordsOf } from "@/lib/cron/runs";
 
 /**
- * `GET /api/cron/membership-reminders` (§25, D116) — hourly: emails members who
- * started free, a week before their first payment. It reads Stripe and sends mail,
+ * `GET /api/cron/membership-reminders` (§25, D116, D117) — hourly: emails members who
+ * started free or at a lower first price, a week before their first full payment, and
+ * sends again the joining emails that did not go out. It reads Stripe and sends mail,
  * and moves no money, so it checks `CRON_SECRET` and mints no actor.
  *
  * Answers `200` with counts even when sends fail: the next hour tries those again.
@@ -15,6 +17,25 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+/** Each on its own, so one failing cannot silence the other. */
+async function both() {
+  const problems: string[] = [];
+  const run = async <T extends { problems: string[] }>(what: string, work: () => Promise<T>) => {
+    try {
+      const { problems: found, ...counts } = await work();
+      problems.push(...found);
+      return counts;
+    } catch (e) {
+      console.error(`[membership-reminders] ${what}`, e);
+      problems.push(`${what} stopped with an error: ${wordsOf(e)}`);
+      return null;
+    }
+  };
+  const joined = await run("Joining emails", () => sweepJoinConfirmations());
+  const reminders = await run("Payment reminders", () => sweepFirstChargeReminders());
+  return { joined, reminders, problems };
+}
+
 export async function GET(request: Request) {
   const auth = authenticateCron(request);
   if (!auth.ok) {
@@ -23,5 +44,5 @@ export async function GET(request: Request) {
       { status: auth.status },
     );
   }
-  return NextResponse.json(await recordRun("membership-reminders", request, () => sweepFirstChargeReminders(), (r) => r.problems));
+  return NextResponse.json(await recordRun("membership-reminders", request, both, (r) => r.problems));
 }
