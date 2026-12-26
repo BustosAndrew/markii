@@ -61,6 +61,7 @@ Recommended after that: fill catalog gaps (the Catalog agent can propose fixes),
 - Card, with your own Stripe account. You connect it; charges are made on it, payouts go straight to you, and your rates and dashboard are Stripe's.
 - Card, with Markii Payments, if you have no Stripe account or do not want to use it. Markii opens a Stripe account for you: you verify your details and manage payouts, disputes and tax registrations on the Payments page. Stripe charges its standard fee. You can move to your own account later; earlier orders are still refunded on the account they were paid on.
 - Either way, payments settle to your own Stripe account and Markii never holds your funds. Markii's own fee is the same for both: it starts only above your plan's sales threshold and comes out of each card payment, so you receive the rest. Shoppers pay your normal price. Stripe's processing fee is Stripe's. Stripe may ask for verification documents before it enables charges — until it does, card payments are not offered at checkout.
+- Other ways to pay, such as Klarna, Cash App, Amazon Pay or Bancontact, appear at checkout beside cards when they are switched on in your Stripe account and suit the currency and amount. Some take the shopper to another page to pay and bring them back to your store.
 - x402 (USDC) and PayPal are not available yet. x402 is on hold and cannot be switched on; there is no date for it.
 
 Markii charges no extra fee for using your own Stripe account, on any plan.

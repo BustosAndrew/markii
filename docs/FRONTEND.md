@@ -547,6 +547,15 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — paying on another page and coming back (D101, §18.4) — screens built
+
+- `components/storefront/payment-return.ts` holds both halves: `paymentReturnUrl` for Stripe's `return_url`, and reading what comes
+  back. **Every `confirmPayment` needs a `return_url`**, or Klarna, Cash App and the like are offered and then refused.
+- `/complete` refusals carry **`details.paymentStatus`** once Stripe was asked. Only `requires_payment_method` and `canceled` mean
+  nothing was charged. On anything else say wait, and show nothing that starts a second payment.
+- `/complete` also returns `membershipHeldFor`, because the page that knew it is gone by then.
+- Billing's two card forms take cards only, so they need no way back.
+
 ### 🟢 New 2026-12-26 — erasing a customer covers their orders, and guests (D100, §18.3) — screens built
 
 - **Delete customer** now also takes their details off past orders. Its dialog says how many, and has a box to keep them.

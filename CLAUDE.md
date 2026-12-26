@@ -466,6 +466,10 @@ Of one person's checkouts open on a discount with no uses to spare, only the new
 guest, `customers.eraseByOrder`. **A new column, message or log that holds a shopper's email, name, address or IP is cleared there too.** The sale
 stays, country and state included, and so do the "never email" lists. Refused while an order still needs the details, unless they are kept.
 
+**Some payments finish on another page** (D101, 2026-12-26: Klarna, Cash App, bank payments). Every storefront `confirmPayment` passes
+`paymentReturnUrl` (`components/storefront/payment-return.ts`), and the cart page settles the return through `/complete`, never from the address.
+Say "not charged" only when Stripe's status is `requires_payment_method` or `canceled`. Markii's own plan and card forms take cards only.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

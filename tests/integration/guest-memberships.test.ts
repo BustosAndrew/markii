@@ -61,7 +61,7 @@ describe("guest memberships, options and fulfilment", () => {
     });
     expect(done.status, JSON.stringify(done.json)).toBe(200);
     await trackOrderCascade(cleanup, done.json.orderId);
-    return { orderId: done.json.orderId as number, session: s.json };
+    return { orderId: done.json.orderId as number, session: s.json, done: done.json };
   };
   const order = async (id: number) => (await client.call<any>("GET", `/api/orders/${id}`, undefined, auth)).json;
   const membership = async (email: string) =>
@@ -104,6 +104,8 @@ describe("guest memberships, options and fulfilment", () => {
     expect(cart.lines[0].grantsMembership).toBe(true);
     const bought = await pay(cart.token, "Ada@Example.com");
     expect(bought.session.membershipHeldFor).toBe("ada@example.com");
+    // Again on the way out, for a shopper who left the page to pay (D101).
+    expect(bought.done.membershipHeldFor).toBe("ada@example.com");
 
     const row = await membership("ada@example.com");
     expect(row).toMatchObject({ tier_id: tierId, order_id: bought.orderId, revoked_at: null, auth_user_id: null });

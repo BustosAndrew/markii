@@ -104,7 +104,10 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Fixed, not `latest`: looking up the latest asks GitHub without a
+          # token, and shared runners are often refused (rate limit), which
+          # failed the whole job before a test ran. Raise it on purpose.
+          version: 3.8.0
 
       # Postgres **and** GoTrue, disposable and private to this run. Auth is not
       # optional here: the tenancy tests sign up real users to prove one org

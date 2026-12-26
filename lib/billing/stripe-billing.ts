@@ -657,6 +657,8 @@ export async function createSubscription(input: {
     "items[0][price]": input.priceId,
     payment_behavior: "default_incomplete",
     "payment_settings[save_default_payment_method]": "on_subscription",
+    /** Cards only, as the Billing page says (D101): it can show no other kind, and Klarna and the like need a page to come back to. */
+    "payment_settings[payment_method_types][]": "card",
     "expand[]": "latest_invoice.confirmation_secret",
     "metadata[markii_org_id]": input.orgId,
     /**
@@ -970,7 +972,8 @@ export async function createSetupIntent(
 ): Promise<{ ok: true; clientSecret: string; publishableKey: string | null } | StripeFailure> {
   const res = await call<{ client_secret?: string }>("/setup_intents", {
     method: "POST",
-    body: new URLSearchParams({ customer: customerId, usage: "off_session" }),
+    /** Cards only, for the same reasons as the plan's own payment (`createSubscription`). */
+    body: new URLSearchParams({ customer: customerId, usage: "off_session", "payment_method_types[]": "card" }),
   });
   if (!res.ok) return res;
   if (!res.data.client_secret) {

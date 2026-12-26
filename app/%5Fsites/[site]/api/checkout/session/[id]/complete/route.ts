@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handler, shopperConflict, shopperNotFound, tenantBaseUrl } from "@/lib/api";
@@ -9,7 +9,7 @@ import { deliveryForOrder } from "@/lib/commerce/delivery";
 import { completeCheckout, failCheckout } from "@/lib/commerce/orders";
 import { getIntegration } from "@/lib/integrations";
 import { retrievePaymentIntent } from "@/lib/payments/stripe-charges";
-import { checkoutSessions, db, orders } from "@/lib/db";
+import { checkoutSessions, db, orderEvents, orders } from "@/lib/db";
 import { defaultWallet } from "@/lib/integrations";
 import { verifyOnChain } from "@/lib/x402";
 import { x402Available } from "@/lib/x402-hold";
@@ -31,6 +31,16 @@ const schema = z.object({
   payerReference: z.string().max(200).nullish(),
 });
 
+/** The address a guest's membership waits for (D89), from the order's own note of it. */
+async function membershipHeldFor(orderId: number): Promise<string | null> {
+  const [note] = await db
+    .select({ email: sql<string>`${orderEvents.data}->>'membershipHeldFor'` })
+    .from(orderEvents)
+    .where(and(eq(orderEvents.orderId, orderId), sql`${orderEvents.data} ? 'membershipHeldFor'`))
+    .limit(1);
+  return note?.email ?? null;
+}
+
 export const POST = handler(async (req, { params }) => {
   const { site: slug, id } = await params;
   const site = await loadStore(slug);
@@ -42,28 +52,32 @@ export const POST = handler(async (req, { params }) => {
     .limit(1);
   if (!session) throw shopperNotFound("checkoutNotFound");
 
-  // Idempotent: a webhook and a browser redirect both land here.
-  if (session.status === "completed" && session.orderId != null) {
-    return NextResponse.json({
+  const finished = async (orderId: number, alreadyCompleted: boolean) =>
+    NextResponse.json({
       ok: true,
-      orderId: session.orderId,
-      alreadyCompleted: true,
-      // Re-returned on a retry, so a client that lost the first response can
-      // recover its download links without contacting the merchant.
-      delivery: await deliveryForOrder(db, session.orderId, tenantBaseUrl(slug)),
+      orderId,
+      alreadyCompleted,
+      /** As `checkout/session` says it, for a shopper who left the page to pay (D101). */
+      membershipHeldFor: await membershipHeldFor(orderId),
+      // On a retry too, so a client that lost the first response can recover its
+      // download links without contacting the merchant.
+      delivery: await deliveryForOrder(db, orderId, tenantBaseUrl(slug)),
     });
-  }
+
+  // Idempotent: a webhook and a browser redirect both land here.
+  if (session.status === "completed" && session.orderId != null) return finished(session.orderId, true);
   /**
    * **A closed checkout is refused only once Stripe says it was not paid** (D96).
    * Its payment outlives it: a second card after a declined one, or a shopper who
    * took longer than the hold, has been charged, and must get their order.
    */
-  const refuseIfClosed = async () => {
-    if (session.status === "expired") throw shopperConflict("checkoutExpired");
-    if (session.status === "failed") throw shopperConflict("checkoutFailed");
+  const refuseIfClosed = async (paymentStatus?: string) => {
+    const details = paymentStatus ? { paymentStatus } : undefined;
+    if (session.status === "expired") throw shopperConflict("checkoutExpired", undefined, details);
+    if (session.status === "failed") throw shopperConflict("checkoutFailed", undefined, details);
     if (session.expiresAt < new Date()) {
       await failCheckout(session.id, "expired before completion");
-      throw shopperConflict("checkoutExpired");
+      throw shopperConflict("checkoutExpired", undefined, details);
     }
   };
   if (session.provider !== "stripe") await refuseIfClosed();
@@ -71,12 +85,7 @@ export const POST = handler(async (req, { params }) => {
   /** Normally completed as it opened. This is one that was cut off in between. */
   if (session.provider === "free") {
     const done = await completeCheckout({ session, paymentReference: null, userAgent: req.headers.get("user-agent") });
-    return NextResponse.json({
-      ok: true,
-      orderId: done.orderId,
-      alreadyCompleted: done.alreadyCompleted,
-      delivery: await deliveryForOrder(db, done.orderId, tenantBaseUrl(slug)),
-    });
+    return finished(done.orderId, done.alreadyCompleted);
   }
 
   const input = schema.parse(JSON.parse((await req.text()) || "{}"));
@@ -106,8 +115,9 @@ export const POST = handler(async (req, { params }) => {
     if (!intent.ok) throw shopperConflict("paymentUnverified", { reason: intent.reason });
     if (!intent.paid) {
       // A bank debit can take days. It is not refused as expired while the money is on its way.
-      if (intent.status !== "processing") await refuseIfClosed();
-      throw shopperConflict("paymentIncomplete", { status: intent.status });
+      if (intent.status !== "processing") await refuseIfClosed(intent.status);
+      // The status too: a shopper back from their bank is told whether to wait or pay again (D101).
+      throw shopperConflict("paymentIncomplete", { status: intent.status }, { paymentStatus: intent.status });
     }
     /**
      * The amount is re-checked against the frozen quote. A PaymentIntent can be
@@ -124,12 +134,7 @@ export const POST = handler(async (req, { params }) => {
       payerReference: input.payerReference ?? null,
       userAgent: req.headers.get("user-agent"),
     });
-    return NextResponse.json({
-      ok: true,
-      orderId: done.orderId,
-      alreadyCompleted: done.alreadyCompleted,
-      delivery: await deliveryForOrder(db, done.orderId, tenantBaseUrl(slug)),
-    });
+    return finished(done.orderId, done.alreadyCompleted);
   }
 
   // One opened before the hold: nothing can be paid on it now.
@@ -199,6 +204,7 @@ export const POST = handler(async (req, { params }) => {
     rail: "x402",
     amountMinor: session.totalMinor,
     currency: session.currency,
+    membershipHeldFor: await membershipHeldFor(result.orderId),
     delivery,
   });
 });

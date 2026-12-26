@@ -34,8 +34,10 @@ import {
   setCartLanguage,
 } from "@/lib/api/storefront-cart";
 import { canDeliverTo } from "@/lib/address";
+import { ApiClientError } from "@/lib/api/types";
 import { AddOnOptionSelect, firstOption } from "./add-on-option";
 import { AddressFields, addressDraft, draftComplete, draftSaved, type AddressDraft } from "./address-fields";
+import { MEMBERSHIP_RETURN, clearPaymentReturn, paymentReturnUrl, readPaymentReturn, type PaymentReturn } from "./payment-return";
 import "./cart-island.css";
 
 /**
@@ -117,6 +119,30 @@ function stripeLocale(lang: string): "auto" | "en" | "es" | "fr" | "de" | "it" |
   return lang === "pt" ? "pt-BR" : lang === "en" || lang === "es" || lang === "fr" || lang === "de" || lang === "it" || lang === "ja" ? lang : "auto";
 }
 
+/** Stripe's status for a payment the server would not turn into an order, or null when it could not say. */
+function paymentStatusOf(err: unknown): string | null {
+  const status = err instanceof ApiClientError ? (err.details as { paymentStatus?: unknown } | undefined)?.paymentStatus : null;
+  return typeof status === "string" ? status : null;
+}
+
+type Settled =
+  | { kind: "order"; id: number; heldFor: string | null }
+  | { kind: "membership" }
+  | { kind: "waiting"; message: string }
+  | { kind: "not_paid" };
+
+/**
+ * Drops the cart that was just paid for, and only that one: a phone's payment app
+ * can return to another browser, holding another cart. A paid cart no longer opens.
+ */
+async function forgetPaidCart() {
+  const token = readCartToken();
+  if (!token) return;
+  await getCart(token).catch((err) => {
+    if (err instanceof ApiClientError) clearCartToken();
+  });
+}
+
 function StripePay({
   mode,
   sessionId,
@@ -146,8 +172,16 @@ function StripePay({
       clearCartToken();
       onOrderDone(done.orderId);
     } catch (err) {
-      // A bank debit has not arrived yet, and the server says so better than we can.
-      setError(payment.settled ? l.paidNotConfirmed : err instanceof Error ? err.message : l.paymentFailed);
+      // A bank debit has not arrived yet.
+      setError(
+        payment.settled
+          ? l.paidNotConfirmed
+          : paymentStatusOf(err) === "processing"
+            ? l.paymentProcessing
+            : err instanceof Error
+              ? err.message
+              : l.paymentFailed,
+      );
     }
   }
 
@@ -163,6 +197,11 @@ function StripePay({
       if (accepted) return await confirmOrder(accepted);
       const result = await stripe.confirmPayment({
         elements,
+        /**
+         * Klarna, Cash App, bank payments and others finish on their own page and
+         * send the shopper back here (D101). Without this Stripe refuses them.
+         */
+        confirmParams: { return_url: paymentReturnUrl(mode === "subscription" ? MEMBERSHIP_RETURN : (sessionId ?? "")) },
         redirect: "if_required",
       });
       if (result.error) {
@@ -265,10 +304,63 @@ export function CartCheckout({
   const [orderId, setOrderId] = useState<number | null>(null);
   const [membershipHeldFor, setMembershipHeldFor] = useState<string | null>(null);
   const [subscriptionStarted, setSubscriptionStarted] = useState(false);
+  /** Back from the payment's own page with no order to show yet: the reason, and what "Check again" asks about. */
+  const [waiting, setWaiting] = useState<{ back: PaymentReturn; message: string } | null>(null);
+
+  /** Said at the top of the cart, where someone who has just come back is looking. */
+  const [notPaid, setNotPaid] = useState(false);
+
+  /** What became of a payment the shopper has just come back from (D101). `not_paid` leaves the cart as it was. */
+  async function settleReturn(back: PaymentReturn): Promise<Settled> {
+    if (back.checkout === MEMBERSHIP_RETURN) {
+      // Nothing here can ask about it: access starts when Stripe reports the invoice paid.
+      return back.outcome === "failed" ? { kind: "not_paid" } : { kind: "membership" };
+    }
+    try {
+      const done = await completeCheckoutSession(back.checkout, { paymentReference: back.paymentIntentId });
+      return { kind: "order", id: done.orderId, heldFor: done.membershipHeldFor ?? null };
+    } catch (err) {
+      const status = paymentStatusOf(err);
+      // Stripe was asked, and says no money can come of it. Any other answer might still, so it never says "not charged".
+      if (status === "requires_payment_method" || status === "canceled") return { kind: "not_paid" };
+      if (status !== "processing" && back.outcome === "failed") return { kind: "not_paid" };
+      const paid = status === null && back.outcome === "succeeded";
+      return { kind: "waiting", message: paid ? l.paidNotConfirmed : l.paymentProcessing };
+    }
+  }
+
+  /** Shows it. False when the cart should be shown instead. */
+  function showSettled(back: PaymentReturn, settled: Settled): boolean {
+    setWaiting(settled.kind === "waiting" ? { back, message: settled.message } : null);
+    if (settled.kind === "order") {
+      setMembershipHeldFor(settled.heldFor);
+      setOrderId(settled.id);
+    }
+    if (settled.kind === "membership") {
+      clearCartToken();
+      setSubscriptionStarted(true);
+    }
+    setNotPaid(settled.kind === "not_paid");
+    return settled.kind !== "not_paid";
+  }
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      const back = readPaymentReturn();
+      if (back) {
+        const settled = await settleReturn(back);
+        if (cancelled) return;
+        // Only now: a reload before this point simply asks again.
+        clearPaymentReturn();
+        const shown = showSettled(back, settled);
+        if (shown) {
+          setLoading(false);
+          if (settled.kind === "order") await forgetPaidCart();
+          return;
+        }
+      }
+
       /**
        * `?recover=<token>` adopts a cart from an abandoned-cart email (§24).
        *
@@ -317,6 +409,8 @@ export function CartCheckout({
     return () => {
       cancelled = true;
     };
+    // Once, for the page as it was opened. The labels do not change under it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function run(fn: () => Promise<StorefrontCart>) {
@@ -367,10 +461,37 @@ export function CartCheckout({
     );
   }
 
+  if (waiting) {
+    return (
+      <div className="sf-cart-island">
+        <h1 className="sf-title">{l.checkout}</h1>
+        <p>{waiting.message}</p>
+        <button
+          type="button"
+          className="sf-btn"
+          disabled={busy}
+          onClick={() =>
+            void (async () => {
+              setBusy(true);
+              const settled = await settleReturn(waiting.back);
+              if (settled.kind === "order") await forgetPaidCart();
+              // Not paid after all, so the cart is theirs again.
+              if (!showSettled(waiting.back, settled)) setCart(await getCart(readCartToken() ?? "").catch(() => null));
+              setBusy(false);
+            })()
+          }
+        >
+          {l.checkAgain}
+        </button>
+      </div>
+    );
+  }
+
   if (!cart || cart.lines.length === 0) {
     return (
       <div className="sf-cart-island">
         <h1 className="sf-title">{l.yourCart}</h1>
+        {notPaid ? <p className="sf-error" role="alert">{l.paymentNotTaken}</p> : null}
         <p className="sf-muted">{l.empty}</p>
         <a className="sf-btn" href={homeHref}>
           {l.continueShopping}
@@ -469,6 +590,7 @@ export function CartCheckout({
     <div className="sf-cart-island sf-cart-layout">
       <div>
         <h1 className="sf-title">{l.yourCart}</h1>
+        {notPaid ? <p className="sf-error" role="alert">{l.paymentNotTaken}</p> : null}
         <ul className="sf-list">
           {cart.lines.map((line) => (
             <li key={line.id}>
@@ -772,6 +894,7 @@ export function CartCheckout({
               void (async () => {
                 setBusy(true);
                 setError(null);
+                setNotPaid(false);
                 try {
                   await ensureCart();
 

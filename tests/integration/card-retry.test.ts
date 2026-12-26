@@ -114,6 +114,24 @@ describe.skipIf(!STRIPE_ON)("paying by card after something went wrong", () => {
     const late = await c.complete();
     expect(late.status).toBe(409);
     expect(late.json.error.message).toMatch(/expired/);
+    // What the cart page reads to say nothing was charged, rather than "wait" (D101).
+    expect(late.json.error.details).toEqual({ paymentStatus: "requires_payment_method" });
     expect(await c.status()).toBe("failed");
+  });
+
+  /** Klarna, bank payments and the like: the shopper leaves for another page and comes back (D101). */
+  it("says where a payment made on another page stands, before and after", async () => {
+    const c = await open();
+    const left = await stripe(`/payment_intents/${c.intent}/confirm`, {
+      "payment_method_data[type]": "amazon_pay",
+      return_url: `${BASE_URL}/cart?checkout=${c.id}`,
+    });
+    expect(left.status, JSON.stringify(left.error)).toBe("requires_action");
+    expect(left.next_action.redirect_to_url.return_url).toContain(`checkout=${c.id}`);
+
+    const early = await c.complete();
+    expect(early.status).toBe(409);
+    expect(early.json.error.details).toEqual({ paymentStatus: "requires_action" });
+    expect(await c.status()).toBe("requires_payment");
   });
 });

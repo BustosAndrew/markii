@@ -374,7 +374,8 @@ export function completeCheckoutSession(
   sessionId: string,
   body: { paymentReference: string; payerReference?: string },
 ) {
-  return sfFetch<{ ok: true; orderId: number; alreadyCompleted?: boolean }>(
+  /** `membershipHeldFor`: as on `CheckoutSession`, for a shopper who comes back from paying elsewhere. */
+  return sfFetch<{ ok: true; orderId: number; alreadyCompleted?: boolean; membershipHeldFor?: string | null }>(
     `/api/checkout/session/${encodeURIComponent(sessionId)}/complete`,
     {
       method: "POST",

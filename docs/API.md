@@ -2277,7 +2277,7 @@ interface UsageRecord {            // immutable; written at event time, never de
 | `GET` | `/api/billing/invoices/:id` | ✅ One invoice, line-itemized. **The id is caller-supplied and `in_…` is a shared namespace**, so the invoice's customer is checked against the org's own and a mismatch answers `404`, not `403` — "forbidden" would confirm it exists. Threshold-fee lines carry the assessment that produced them |
 | `POST` | `/api/actions/billing.closePeriod` | ✅ Freeze a **finished** period into an assessment. Measures only. Refuses a period that has not ended — closing a live month freezes a partial one, and idempotency then means the rest is never assessed |
 | `POST` | `/api/actions/billing.invoiceAssessments` | ✅ Bill closed assessments onto the next subscription invoice. `?dryRun=1` shows what would be charged and why. **Every id is answered for, on both sides**: already-billed and unknown ids in an explicit `assessmentIds` list come back in `skipped` with a reason, and when a Stripe failure stops the run the assessments it never reached are named there too rather than silently vanishing |
-| `POST` | `/api/billing/payment-method` | ✅ Stripe SetupIntent client secret; card data never touches Markii. Must be followed by `billing.setDefaultPaymentMethod` or the card is attached but not charged |
+| `POST` | `/api/billing/payment-method` | ✅ Stripe SetupIntent client secret, cards only (D101); card data never touches Markii. Must be followed by `billing.setDefaultPaymentMethod` or the card is attached but not charged |
 | `POST` | `/api/actions/billing.updateBillingAddress` | ✅ **2026-09-13 (G3).** `{ address: { line1, line2?, city?, state?, postalCode, country } }` — where Markii invoices the org. Written to the merchant's Stripe Customer in the same call, and if a subscription is live, switches `automatic_tax` on from the next invoice. `state` required for US/CA. Medium risk, no step-up, **undoable back to a previous address only** — an org that had none cannot be put back to none |
 | `GET` | `/api/billing/addons/:addon` | ✅ What the org actually has. Reports `includedInPlan` apart from `purchased`, so a Scale merchant is never asked to buy Chargeback Assist their plan already includes |
 | `POST` · `DELETE` | `/api/billing/addons/:addon` | ⛔ **Refuses with `409`** — Agent Ops and Chargeback Assist are Phase F and do not exist, so there is nothing to sell. Not a missing-credential `503`: no configuration makes an unbuilt product exist |
@@ -2869,7 +2869,12 @@ address or a sign-in arrives, a discount limited per customer shows as applied, 
 kept on the cart, so reading it gives the new total and why, and opening checkout again goes through at that price.
 
 **`/complete` refuses a card checkout that expired or failed only after asking Stripe** (D96). One Stripe says was paid
-becomes an order, however late.
+becomes an order, however late. The refusal then has `details.paymentStatus`, Stripe's own status (D101): `requires_payment_method`
+and `canceled` mean nothing was charged, and any other may still be paid. A success has `membershipHeldFor`, as `checkout/session` does.
+
+**Give Stripe a `return_url` when confirming the payment** (D101), in a checkout of your own as well: Klarna, Cash App, Amazon Pay
+and bank payments finish on another page and are refused without one. When the shopper is back, call `/complete`; never
+trust the `redirect_status` in the address.
 
 Money is **always recomputed server-side**; no request body has a price, total, or discount field to
 supply one in. Cart tokens are 256-bit CSPRNG values — the token is the shopper's only credential,
