@@ -156,6 +156,7 @@ export default async function WebsiteDetailPage({
         site={site}
         canEdit={canEdit}
         orderEmail={me.data?.org.billingEmail ?? null}
+        maxCartDays={me.data?.entitlements.abandonedCartMaxDays ?? null}
         canChangeOrderEmail={canWriteOrg(me.data?.role) && reachesAllStores(me.data?.storeIds)}
       />
     </div>

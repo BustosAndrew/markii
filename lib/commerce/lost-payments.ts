@@ -6,6 +6,7 @@ import { sendPlatformMail } from "../email";
 import { unmatchedPaymentNotice } from "../email/templates";
 import { paymentAccount } from "../payments/accounts";
 import { retrievePaymentIntent, type IntentStatus } from "../payments/stripe-charges";
+import { PAYMENT_RECOVERY_DAYS } from "../retention";
 import { completeCheckout } from "./orders";
 
 /**
@@ -23,7 +24,7 @@ export const PAID_WITHOUT_CHECKOUT = "Paid, but its checkout is gone:";
 const MINUTE_MS = 60_000;
 /** Longer than a shopper normally takes, and than Stripe's first delivery. */
 const LEAVE_ALONE_MS = 30 * MINUTE_MS;
-const GIVE_UP_AFTER_MS = 7 * 24 * 60 * MINUTE_MS;
+const GIVE_UP_AFTER_MS = PAYMENT_RECOVERY_DAYS * 24 * 60 * MINUTE_MS;
 const RUN_BUDGET_MS = 200_000;
 const BATCH = 200;
 /** This many in a row is Stripe being down, not one bad payment. */

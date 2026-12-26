@@ -9,6 +9,7 @@ import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
 import { setPlatformEnterpriseTerms, type PlatformOrgView } from "@/lib/api/admin";
 import type { EnterpriseTerms } from "@/lib/api/billing";
 import { ApiClientError } from "@/lib/api/types";
+import { enterpriseCartMaxDays } from "@/lib/plans";
 
 const FIELDS = [
   ["price", "Monthly price (USD)", "decimal"],
@@ -18,6 +19,7 @@ const FIELDS = [
   ["stores", "Stores", "numeric"],
   ["storage", "Storage (GB)", "numeric"],
   ["egress", "Monthly delivery (GB)", "numeric"],
+  ["carts", "Keep abandoned carts for up to (days)", "numeric"],
 ] as const;
 type Values = Record<(typeof FIELDS)[number][0], string>;
 
@@ -29,6 +31,7 @@ const EMPTY: Values = {
   stores: "",
   storage: "",
   egress: "",
+  carts: "",
 };
 
 const toValues = (t: EnterpriseTerms): Values => ({
@@ -39,6 +42,7 @@ const toValues = (t: EnterpriseTerms): Values => ({
   stores: String(t.storeLimit),
   storage: String(t.media.storageGb),
   egress: String(t.media.monthlyEgressGb),
+  carts: String(enterpriseCartMaxDays(t)),
 });
 
 const whole = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : null);
@@ -51,6 +55,7 @@ function parseTerms(v: Values): EnterpriseTerms | null {
   const gmvThresholdMinor = parseDecimalToMinor(v.threshold, "USD");
   const [physical, digital] = [bps(v.physical), bps(v.digital)];
   const [storeLimit, storageGb, monthlyEgressGb] = [whole(v.stores), whole(v.storage), whole(v.egress)];
+  const abandonedCartMaxDays = whole(v.carts);
   if (
     monthlyPriceMinor === null ||
     gmvThresholdMinor === null ||
@@ -58,7 +63,8 @@ function parseTerms(v: Values): EnterpriseTerms | null {
     digital === null ||
     storeLimit === null ||
     storageGb === null ||
-    monthlyEgressGb === null
+    monthlyEgressGb === null ||
+    abandonedCartMaxDays === null
   ) {
     return null;
   }
@@ -68,6 +74,7 @@ function parseTerms(v: Values): EnterpriseTerms | null {
     overageRateBps: { physical, digital },
     storeLimit,
     media: { storageGb, monthlyEgressGb },
+    abandonedCartMaxDays,
   };
 }
 

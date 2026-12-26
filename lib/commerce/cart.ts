@@ -9,6 +9,7 @@ import { namedChoices, normalizeChoices, sameChoices } from "./add-ons";
 import { assertAccess } from "./memberships";
 import { priceCart, productOnSite, unitPriceOf, type PricedCart } from "./pricing";
 import { variants } from "../db";
+import { CART_LIFE_DAYS } from "../retention";
 import { translateCartLines } from "@/lib/i18n/cart";
 import { shopperErrorText, type ShopperErrorId } from "@/lib/i18n/errors";
 import type { DiscountRejection } from "./discounts";
@@ -25,7 +26,7 @@ import type { MoneyComponent } from "./pricing";
  */
 
 /** Carts live long enough to come back to tomorrow, not long enough to hoard stock. */
-export const CART_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export const CART_TTL_MS = CART_LIFE_DAYS * 24 * 60 * 60 * 1000;
 
 /**
  * 256 bits from a CSPRNG. This token is the shopper's only credential — it

@@ -19,10 +19,11 @@ import {
   type Site,
   type ThemeId,
 } from "@/lib/api/types";
+import { cartDaysKept, CART_LIFE_DAYS, MAX_CART_DAYS, MIN_CART_DAYS } from "@/lib/retention";
 import { THEMES } from "@markii/renderer/themes";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { FieldError, Label, Select } from "@/components/ui/field";
+import { FieldError, Input, Label, Select } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
 
 export function SiteControls({
@@ -30,6 +31,7 @@ export function SiteControls({
   canEdit,
   orderEmail,
   canChangeOrderEmail = false,
+  maxCartDays,
 }: {
   site: Site;
   /** `cms.write`, and no hold on the account. False shows the settings read-only. */
@@ -38,6 +40,8 @@ export function SiteControls({
   orderEmail: string | null;
   /** Owner or administrator with every store: the ones Billing shows the field to. */
   canChangeOrderEmail?: boolean;
+  /** The longest the plan lets abandoned carts be kept. Null when it could not be read. */
+  maxCartDays: number | null;
 }) {
   const router = useRouter();
   const [current, setCurrent] = useState(site);
@@ -225,6 +229,15 @@ export function SiteControls({
             onChange={(abandonedCartEmails) => patch({ abandonedCartEmails })}
           />
         </div>
+        <div className="border-t border-border">
+          <CartDays
+            key={`${current.abandonedCartDays}/${maxCartDays}`}
+            chosen={current.abandonedCartDays}
+            max={maxCartDays}
+            busy={busy}
+            onSave={(abandonedCartDays) => void patch({ abandonedCartDays })}
+          />
+        </div>
       </section>
 
       {/*
@@ -321,6 +334,62 @@ export function SiteControls({
         <DeletionImpact impact={impact} />
       </ConfirmDialog>
     </fieldset>
+  );
+}
+
+/** How long a cart nobody bought is kept (D80). Shows what applies, which a smaller plan can make less than was chosen. */
+function CartDays({
+  chosen,
+  max,
+  busy,
+  onSave,
+}: {
+  chosen: number;
+  max: number | null;
+  busy: boolean;
+  onSave: (days: number) => void;
+}) {
+  const applies = max === null ? chosen : cartDaysKept(chosen, max);
+  const [typed, setTyped] = useState(String(applies));
+  const most = max ?? MAX_CART_DAYS;
+  const days = /^\d+$/.test(typed.trim()) ? Number(typed) : null;
+  const allowed = days !== null && days >= MIN_CART_DAYS && days <= most;
+  return (
+    <form
+      className="py-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (allowed && days !== applies) onSave(days);
+      }}
+    >
+      <Label htmlFor="cart-days">Delete abandoned carts</Label>
+      <p id="cart-days-help" className="mt-1 text-sm leading-6 text-muted">
+        Shoppers can come back to a cart for {CART_LIFE_DAYS} days. After that, it is kept for this many more days, then
+        deleted for good with any email and address in it. Orders are not affected.
+      </p>
+      <div className="mt-2 flex items-center gap-2">
+        <Input
+          id="cart-days"
+          className="w-24"
+          inputMode="numeric"
+          value={typed}
+          disabled={busy}
+          aria-describedby="cart-days-help cart-days-range"
+          aria-invalid={!allowed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+        <span className="text-sm text-foreground">days</span>
+        <Button type="submit" variant="secondary" disabled={busy || !allowed || days === applies}>
+          Save
+        </Button>
+      </div>
+      <p id="cart-days-range" className={`mt-2 text-sm leading-6 ${allowed ? "text-muted" : "text-error-text"}`}>
+        {max === null
+          ? `${MIN_CART_DAYS} days or more, up to your plan’s limit.`
+          : `From ${MIN_CART_DAYS} to ${max} days on your plan.`}
+        {applies < chosen ? ` You chose ${chosen}, which is more than your plan allows now.` : ""}
+      </p>
+    </form>
   );
 }
 

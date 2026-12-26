@@ -1,7 +1,7 @@
 import { and, count, eq, isNotNull, ne } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
-import { conflict, notFound, slugify } from "../../api";
+import { badRequest, conflict, notFound, slugify } from "../../api";
 import { assertGrowthAllowed } from "../../billing/standing-guard";
 import { ownedSite } from "../../builder/store";
 import { syncMembershipCollection } from "../../commerce/membership-holds";
@@ -13,6 +13,7 @@ import {
   formSubmissions,
   licenceKeys,
   orders,
+  organizations,
   products,
   sites,
   type PaymentProviders,
@@ -25,6 +26,7 @@ import {
   isPlatformConfigured,
   unregisterDomain,
 } from "../../domains/platform";
+import { entitlementsFor } from "../../plans";
 import { isReservedSiteSlug, siteCreateSchema, siteUpdateSchema } from "../../validation";
 import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
@@ -62,6 +64,16 @@ async function assertSlugFree(ctx: ActionContext, slug: string, exceptSiteId?: n
     .where(and(eq(sites.slug, slug), exceptSiteId === undefined ? undefined : ne(sites.id, exceptSiteId)))
     .limit(1);
   if (taken) throw conflict(`site slug "${slug}" is already taken`);
+}
+
+/** How long abandoned carts are kept is the merchant's choice, up to what their plan allows (D80). */
+async function assertCartDaysAllowed(ctx: ActionContext, days: number): Promise<void> {
+  const [org] = await ctx.db.select().from(organizations).where(eq(organizations.id, ctx.actor.orgId!)).limit(1);
+  if (!org) throw notFound("Organization");
+  const max = entitlementsFor(org).abandonedCartMaxDays;
+  if (days > max) {
+    throw badRequest(`Your plan keeps abandoned carts for up to ${max} days. Enter ${max} or less.`, { maxDays: max });
+  }
 }
 
 /** After the response when there is one to follow, in line when there is not. */
@@ -147,6 +159,7 @@ export const createSite = defineAction({
     // A name like "Preview" slugifies onto a reserved Markii host.
     if (isReservedSiteSlug(slug)) throw conflict(`site slug "${slug}" is reserved; choose another`);
     await assertSlugFree(ctx, slug);
+    if (input.abandonedCartDays !== undefined) await assertCartDaysAllowed(ctx, input.abandonedCartDays);
 
     const [row] = await ctx.db
       .insert(sites)
@@ -175,8 +188,8 @@ export const updateSite = defineAction({
   id: "sites.update",
   description:
     "Change a storefront's settings: name, slug (its address), theme, whether it is live or paused, search " +
-    "indexing, agent documents, purchases, payment rails, abandoned cart emails to shoppers and new-order emails " +
-    "to the merchant. Only the fields supplied change. Pausing takes the store offline and stops its members being billed until it is live again.",
+    "indexing, agent documents, purchases, payment rails, abandoned cart emails to shoppers, how many days abandoned carts are kept after they stop working " +
+    "(up to the plan's limit), and new-order emails to the merchant. Only the fields supplied change. Pausing takes the store offline and stops its members being billed until it is live again.",
   input: siteUpdateSchema.extend({ siteId: z.number().int().positive() }).strict(),
   permission: "cms.write",
   riskTier: "medium",
@@ -204,6 +217,10 @@ export const updateSite = defineAction({
       await assertGrowthAllowed(ctx.actor.orgId!, "publishing a storefront");
     }
     if (input.slug && input.slug !== site.slug) await assertSlugFree(ctx, input.slug, site.id);
+    // Not when it is unchanged: after moving down a plan, a form sending every field must still save.
+    if (input.abandonedCartDays !== undefined && input.abandonedCartDays !== site.abandonedCartDays) {
+      await assertCartDaysAllowed(ctx, input.abandonedCartDays);
+    }
 
     // The column is replaced whole, so a client that sends only the rails must
     // not switch agent checkout back on for a merchant who refused it (D57).

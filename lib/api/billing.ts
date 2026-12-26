@@ -40,6 +40,8 @@ export type EnterpriseTerms = {
   overageRateBps: { physical: number; digital: number };
   storeLimit: number;
   media: { storageGb: number; monthlyEgressGb: number };
+  /** Absent on older terms. Read it with `enterpriseCartMaxDays` (`lib/plans.ts`). */
+  abandonedCartMaxDays?: number;
 };
 
 /**
@@ -56,6 +58,8 @@ export type Entitlements = {
   /** Per fee class — physical and digital bill at different rates (D39). */
   overageRateBps: { physical: number; digital: number };
   media: { storageGb: number; monthlyEgressGb: number };
+  /** The longest an abandoned cart may be kept, in days after it stops working (D80). */
+  abandonedCartMaxDays: number;
   addOns: { agentOps: boolean; chargebackAssist: boolean };
 };
 
@@ -68,6 +72,7 @@ export type PlanCatalogItem = {
   storeLimit: number;
   staffSeatLimit: number | null;
   media: Entitlements["media"];
+  abandonedCartMaxDays: number;
   includedAddOns: Partial<Entitlements["addOns"]>;
   /** Both per month; `annualPerMonth` applies when billed yearly. */
   billing: { monthly: number; annualPerMonth: number };

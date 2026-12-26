@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { badRequest } from "@/lib/api";
+import { MAX_CART_DAYS, MIN_CART_DAYS } from "@/lib/retention";
 
 // ---------- auth (§16) ----------
 
@@ -120,6 +121,8 @@ export const siteCreateSchema = z.object({
    * their customers, so it is theirs to switch on (§24).
    */
   abandonedCartEmails: z.boolean().optional(),
+  /** Days to keep a cart nobody bought once it stops working (D80). The plan's own limit is checked by the action. */
+  abandonedCartDays: z.number().int().min(MIN_CART_DAYS).max(MAX_CART_DAYS).optional(),
   /** Markii's own email to the merchant about each new order. On by default (D66). */
   newOrderEmails: z.boolean().optional(),
   googleSiteVerification: z.string().max(200).nullish(),

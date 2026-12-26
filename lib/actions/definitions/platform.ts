@@ -13,6 +13,7 @@ import { revokeAllUserSessions } from "../../auth/sessions";
 import { mfaRecoveryCodes, organizations, sql, staff, themeListings } from "../../db";
 import { sendPlatformMail } from "../../email";
 import { mfaReset } from "../../email/templates/mfa-reset";
+import { MAX_CART_DAYS, MIN_CART_DAYS } from "../../retention";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
 
@@ -427,12 +428,13 @@ const enterpriseTermsSchema = z
         monthlyEgressGb: z.number().int().min(1).max(1_000_000),
       })
       .strict(),
+    abandonedCartMaxDays: z.number().int().min(MIN_CART_DAYS).max(MAX_CART_DAYS),
   })
   .strict();
 
 /**
  * Records the Enterprise terms agreed with one merchant (D59) — price, threshold,
- * rates, stores and storage — which is what makes the plan available to them.
+ * rates, stores, storage and how long abandoned carts may be kept — which is what makes the plan available to them.
  *
  * **It offers the plan; it does not put them on it.** The merchant confirms in
  * Billing and pays, and `planId` moves when Stripe says so, as for every plan:

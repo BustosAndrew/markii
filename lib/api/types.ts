@@ -69,6 +69,11 @@ export type Site = {
   googleSiteVerification: string | null;
   /** Recovery mail for abandoned carts (§24). Opt-in; false by default. */
   abandonedCartEmails: boolean;
+  /**
+   * Days a cart nobody bought is kept after it stops working (D80), as the merchant chose it.
+   * Show `cartDaysKept(this, entitlements.abandonedCartMaxDays)` (`lib/retention.ts`): a plan can allow less.
+   */
+  abandonedCartDays: number;
   /** Email the organization's billing address about each new order. On by default. */
   newOrderEmails: boolean;
   /**

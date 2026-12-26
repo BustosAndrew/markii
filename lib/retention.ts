@@ -1,14 +1,36 @@
 /**
- * How long records that would otherwise pile up for good are kept (D77, owner).
+ * How long records that would otherwise pile up for good are kept (D77 and D80, owner).
  *
- * Pure, so the screens that count page views name the same period as the job that
- * deletes them (`lib/cron/old-records.ts`).
+ * Pure, so the screens name the same periods as the jobs that delete
+ * (`lib/cron/old-records.ts`, `lib/cron/old-carts.ts`).
  */
 
 /** A year and a month, so a month can be compared with the same one last year. */
 export const PAGE_VIEW_MONTHS = 13;
 /** What Stripe sent with an event. The event's id is kept for good: it stops a replay being acted on twice. */
 export const STRIPE_CONTENT_DAYS = 90;
+
+/** How long a shopper can come back to a cart, from when it was started. */
+export const CART_LIFE_DAYS = 14;
+/** For how long Stripe is asked whether an unfinished card checkout was paid after all (D75). */
+export const PAYMENT_RECOVERY_DAYS = 7;
+/**
+ * What a merchant may choose for a cart nobody bought, in days **after it stops
+ * working** (D80). Deleting a cart deletes its checkouts, so the least is the time a
+ * lost payment can still be found in. The most is the plan's (`lib/plans.ts`).
+ */
+export const MIN_CART_DAYS = PAYMENT_RECOVERY_DAYS;
+export const DEFAULT_CART_DAYS = 30;
+/** The most that can be agreed on Enterprise: three years. */
+export const MAX_CART_DAYS = 1_095;
+
+/**
+ * What applies: the merchant's choice, or the plan's limit if that is now lower.
+ * The choice itself is kept, so moving back up a plan restores it.
+ */
+export function cartDaysKept(chosen: number, planMax: number): number {
+  return Math.min(chosen, planMax);
+}
 
 /** The oldest page view that is kept and counted. */
 export function pageViewsKeptFrom(now: Date = new Date()): Date {

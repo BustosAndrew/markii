@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { DesignTokens } from "@markii/renderer/tokens";
 import type { FormField } from "@markii/renderer/forms";
 import type { PageNode, PageSeo } from "@markii/renderer/types";
+import { DEFAULT_CART_DAYS } from "../retention";
 import {
   bigint,
   boolean,
@@ -161,6 +162,12 @@ export const sites = pgTable(
      * would be sending on their behalf without being asked.
      */
     abandonedCartEmails: boolean("abandoned_cart_emails").notNull().default(false),
+    /**
+     * Days a cart nobody bought is kept after it stops working (D80, migration
+     * 0073). The merchant's choice as made: read it through `cartDaysKept`, which
+     * applies the plan's limit.
+     */
+    abandonedCartDays: integer("abandoned_cart_days").notNull().default(DEFAULT_CART_DAYS),
     /**
      * Whether Markii emails the merchant about each new order (D66, migration
      * 0066). On by default: it is Markii's own mail to the merchant, and a sale
@@ -620,6 +627,8 @@ export type EnterpriseTerms = {
   overageRateBps: { physical: number; digital: number };
   storeLimit: number;
   media: { storageGb: number; monthlyEgressGb: number };
+  /** Absent on terms from before 2026-12-25: `enterpriseCartMaxDays` (`lib/plans.ts`) reads it. */
+  abandonedCartMaxDays?: number;
 };
 
 /**

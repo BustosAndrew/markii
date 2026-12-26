@@ -92,7 +92,7 @@ beforeEach(() => {
 });
 
 const as = (role: string, state = "active", storeIds: number[] | "all" = "all") =>
-  server.getMe.mockResolvedValue({ role, standing: { state }, storeIds, org: { currency: "USD" } });
+  server.getMe.mockResolvedValue({ role, standing: { state }, storeIds, org: { currency: "USD" }, entitlements: { abandonedCartMaxDays: 90 } });
 const none = Promise.resolve({});
 const buttons = () => screen.queryAllByRole("button").map((b) => b.textContent);
 const links = () => screen.queryAllByRole("link").map((a) => a.textContent);
@@ -203,7 +203,7 @@ describe("store export and storefront keys, where the role and the hold are sepa
     ["developer", { state: "expired" }, { keys: true, create: false, revoke: true, exports: false }],
     ["viewer", { state: "expired" }, { keys: false, create: false, revoke: false, exports: false }],
   ])("%s, %o: %o", async (role, standing, want) => {
-    server.getMe.mockResolvedValue({ role, standing, storeIds: "all", org: { currency: "USD" } });
+    server.getMe.mockResolvedValue({ role, standing, storeIds: "all", org: { currency: "USD" }, entitlements: { abandonedCartMaxDays: 90 } });
     server.listStorefrontKeys.mockResolvedValue({
       keys: [{ id: 3, label: "Next app", prefix: "mksk_live_ab", lastUsedAt: null, revokedAt: null }],
     });
@@ -230,7 +230,7 @@ describe("a site's status while the account is on hold", () => {
     ["paused", { state: "suspended" }, "paused"],
     ["draft", { state: "expired" }, "draft"],
   ])("%s, %o reads as %s, on its page and its card", async (status, standing, label) => {
-    server.getMe.mockResolvedValue({ role: "owner", standing, storeIds: "all", org: { currency: "USD" } });
+    server.getMe.mockResolvedValue({ role: "owner", standing, storeIds: "all", org: { currency: "USD" }, entitlements: { abandonedCartMaxDays: 90 } });
     server.getSite.mockResolvedValue({ ...site, status });
     server.listSites.mockResolvedValue({
       items: [{ ...site, status, productCount: 1, categoryCount: 1 }], total: 1, page: 1, limit: 20,

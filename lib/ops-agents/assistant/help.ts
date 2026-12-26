@@ -182,7 +182,7 @@ New accounts have a daily sending limit while they build a track record: 100 a d
 
 You get an email for each new order, sent to your organization's billing email. An owner or administrator can change that email on the Billing page; it is the same for all your stores and also gets notices about your free month and failed payments. Each store has a New order emails switch on its Websites page.
 
-Abandoned-cart reminders are off by default and switched on per store — one reminder per cart. Marketing campaigns and newsletters are not offered; use a dedicated email marketing service for those.`,
+Abandoned-cart reminders are off by default and switched on per store — one reminder per cart. A shopper can come back to a cart for 14 days. After that Markii deletes it, with any email and address in it, once the days chosen under Delete abandoned carts on the store's Websites page have passed: 30 unless changed, 7 at the least, and at the most what the plan allows. Moving to a plan that allows less deletes older carts that night. Carts that became orders are not affected. Marketing campaigns and newsletters are not offered; use a dedicated email marketing service for those.`,
       links: [
         { label: "Email settings", href: "/dashboard/settings/email" },
         { label: "Billing", href: "/dashboard/billing" },

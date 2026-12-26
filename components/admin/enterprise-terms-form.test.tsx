@@ -26,6 +26,7 @@ it("turns typed dollars and percents into the terms it saves", async () => {
   type("Stores", "40");
   type(/Storage/, "1000");
   type(/Monthly delivery/, "5000");
+  type(/abandoned carts/, "730");
   const offer = screen.getByRole("button", { name: "Offer Enterprise" }) as HTMLButtonElement;
   expect(offer.disabled).toBe(true);
   type("Note", "Agreed by email on 12 January.");
@@ -46,6 +47,7 @@ it("turns typed dollars and percents into the terms it saves", async () => {
         overageRateBps: { physical: 25, digital: 50 },
         storeLimit: 40,
         media: { storageGb: 1000, monthlyEgressGb: 5000 },
+        abandonedCartMaxDays: 730,
       },
       "Agreed by email on 12 January.",
     ),

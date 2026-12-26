@@ -211,7 +211,7 @@ export function assistantTools(
     }),
     get_plans: tool({
       description:
-        "Markii's plans: price monthly and per month billed annually, storefronts, storage, and the " +
+        "Markii's plans: price monthly and per month billed annually, storefronts, storage, how long abandoned carts can be kept, and the " +
         "fee threshold and rates for physical and digital goods. The only source for these numbers.",
       inputSchema: z.object({}),
       execute: async () => ({
@@ -224,6 +224,7 @@ export function assistantTools(
           storefronts: p.storeLimit,
           staffSeats: p.staffSeatLimit ?? "unlimited",
           storageGb: p.media.storageGb,
+          abandonedCartsKeptUpTo: `${p.abandonedCartMaxDays} days after they stop working`,
           feeThreshold: `${formatMinor(p.gmvThresholdMinor, "USD")} of trailing 12-month net sales, counted separately for physical and digital`,
           feeAboveThreshold: {
             physical: percent(p.overageRateBps.physical),
@@ -231,8 +232,8 @@ export function assistantTools(
           },
         })),
         enterprise:
-          "By agreement, billed monthly, no published price: custom price, threshold, rates and " +
-          "store limit, and the choice to pay the sales fee monthly. Contact Markii.",
+          "By agreement, billed monthly, no published price: custom price, threshold, rates, " +
+          "store limit and time to keep abandoned carts, and the choice to pay the sales fee monthly. Contact Markii.",
         extraFeeForUsingYourOwnPaymentProvider: "None, on every plan",
         howTheFeeIsPaid:
           "Out of each card payment above the threshold, from the merchant's payout. Shoppers pay the normal price.",

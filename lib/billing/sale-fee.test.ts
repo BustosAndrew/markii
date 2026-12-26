@@ -137,6 +137,13 @@ describe("Enterprise terms", () => {
     expect(entitlementsFor({ ...org, planId: "growth", enterpriseTerms: terms }).storeLimit).toBe(3);
   });
 
+  it("keeps abandoned carts for as long as agreed, and as long as Scale until that is agreed", () => {
+    const max = (t: EnterpriseTerms | null) =>
+      entitlementsFor({ ...org, planId: "enterprise", enterpriseTerms: t }).abandonedCartMaxDays;
+    expect(max({ ...terms, abandonedCartMaxDays: 730 })).toBe(730);
+    expect(max(terms)).toBe(planCatalog().at(-1)!.abandonedCartMaxDays);
+  });
+
   it("is never published with a price", () => {
     expect(planCatalog().map((p) => p.planId)).toEqual(["starter", "growth", "scale"]);
   });

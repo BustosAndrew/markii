@@ -1,0 +1,1 @@
+ALTER TABLE "sites" ADD COLUMN "abandoned_cart_days" integer DEFAULT 30 NOT NULL;

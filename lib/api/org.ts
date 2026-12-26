@@ -269,6 +269,8 @@ export type Organization = {
     gmvThresholdMinor: number;
     overageRateBps: number;
     addOns: { agentOps: boolean; chargebackAssist: boolean };
+    /** The most `Site.abandonedCartDays` may be on this plan (D80). */
+    abandonedCartMaxDays: number;
   };
   createdAt: string;
 };

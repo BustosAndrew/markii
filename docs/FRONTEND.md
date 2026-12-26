@@ -547,6 +547,14 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-25 — how long abandoned carts are kept (D80, §24) — screens built
+
+- **`Site.abandonedCartDays`** is what the merchant chose; **`entitlements.abandonedCartMaxDays`** is the most their plan allows.
+  Show `cartDaysKept(chosen, max)` (`lib/retention.ts`, safe in client code), never the choice alone: a smaller plan can allow less.
+- The field is on a store's Websites page (`site-controls.tsx`). The limit is on the plan cards, the pricing page and the operator's
+  Enterprise form, where `EnterpriseTerms.abandonedCartMaxDays` is now required to save.
+- Read an Enterprise merchant's limit with `enterpriseCartMaxDays(terms)` (`lib/plans.ts`): older terms do not have the field.
+
 ### 🟢 New 2026-12-25 — the contact form can refuse with a limit (D79, §16) — nothing to build
 
 `POST /api/contact` can answer `429 RATE_LIMITED`. Its message says when to try again and names the support address, and the

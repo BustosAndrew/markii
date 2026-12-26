@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 vi.mock("@/lib/api/sites", () => ({ updateSite, deleteSite, siteDeletionImpact, deploySite: vi.fn() }));
 
 const site = (paymentProviders: Site["paymentProviders"]) =>
-  ({ id: 7, slug: "tea", name: "Tea", status: "live", newOrderEmails: true, themeId: "studio", paymentProviders }) as Site;
+  ({ id: 7, slug: "tea", name: "Tea", status: "live", newOrderEmails: true, abandonedCartDays: 30, themeId: "studio", paymentProviders }) as Site;
 
 beforeEach(() => {
   updateSite.mockImplementation(async (_slug, body) => ({ ...site({ x402: false, stripe: true }), ...body }));
@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 it("lets agents pay by card until the merchant refuses, and keeps the rails when they do", async () => {
-  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
   const toggle = screen.getByRole("switch", { name: /AI agents can pay by card/ });
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(toggle);
@@ -34,7 +34,7 @@ it("lets agents pay by card until the merchant refuses, and keeps the rails when
 });
 
 it("does not offer the choice while the store takes no cards", () => {
-  render(<SiteControls site={site({ x402: true, stripe: false })} canEdit orderEmail="orders@tea.example" />);
+  render(<SiteControls site={site({ x402: true, stripe: false })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
   expect(screen.queryByText("AI agents can pay by card")).toBeNull();
 });
 
@@ -49,7 +49,7 @@ const nothing = {
 };
 
 it("lets a store stop emailing the merchant about orders", async () => {
-  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
   const toggle = screen.getByRole("switch", { name: /New order emails/ });
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(toggle);
@@ -57,18 +57,18 @@ it("lets a store stop emailing the merchant about orders", async () => {
 });
 
 it("names the inbox order emails go to, and links to changing it only for who can", () => {
-  const { rerender } = render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
+  const { rerender } = render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
   expect(screen.getByText(/orders@tea\.example each time an order comes in/)).toBeTruthy();
   expect(screen.queryByRole("link", { name: /Change this email/ })).toBeNull();
-  rerender(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" canChangeOrderEmail />);
+  rerender(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" canChangeOrderEmail maxCartDays={180} />);
   expect(screen.getByRole("link", { name: /Change this email/ }).getAttribute("href")).toBe("/dashboard/billing#billing-email");
-  rerender(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail={null} />);
+  rerender(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail={null} maxCartDays={180} />);
   expect(screen.getByText(/your organization’s billing email each time/)).toBeTruthy();
 });
 
 it("says what deleting a website takes with it before anyone can miss it", async () => {
   siteDeletionImpact.mockResolvedValue({ ...nothing, products: 12, customers: 1, orders: 40, soldLicenceKeys: 3 });
-  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(screen.getByRole("status").textContent).toContain("Counting");
   expect(await screen.findByText("12 products")).toBeTruthy();
@@ -87,7 +87,29 @@ it("says what deleting a website takes with it before anyone can miss it", async
 
 it("names the losses in words when they could not be counted", async () => {
   siteDeletionImpact.mockRejectedValue(new Error("offline"));
-  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" />);
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(await screen.findByText(/couldn’t count/)).toBeTruthy();
+});
+
+it("lets a merchant choose how long abandoned carts are kept, within the plan's limit", async () => {
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" maxCartDays={180} />);
+  const days = screen.getByLabelText("Delete abandoned carts") as HTMLInputElement;
+  const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  expect(days.value).toBe("30");
+  expect(screen.getByText("From 7 to 180 days on your plan.")).toBeTruthy();
+  for (const refused of ["30", "6", "181", "", "60.5", "-60"]) {
+    fireEvent.change(days, { target: { value: refused } });
+    expect(save.disabled, refused).toBe(true);
+  }
+  fireEvent.change(days, { target: { value: "180" } });
+  fireEvent.click(save);
+  await waitFor(() => expect(updateSite).toHaveBeenCalledWith("tea", { abandonedCartDays: 180 }));
+});
+
+it("shows what applies when the plan now allows less than was chosen", () => {
+  const chosen = { ...site({ x402: false, stripe: true }), abandonedCartDays: 365 };
+  render(<SiteControls site={chosen} canEdit orderEmail="orders@tea.example" maxCartDays={90} />);
+  expect((screen.getByLabelText("Delete abandoned carts") as HTMLInputElement).value).toBe("90");
+  expect(screen.getByText(/You chose 365, which is more than your plan allows now/)).toBeTruthy();
 });

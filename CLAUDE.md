@@ -426,6 +426,10 @@ public surface publishes `publicStock`, which is null for a private count.
 `available - committed` in the same statement, and take `unitsInOpenCheckouts()` off `products.stock` for a product with no
 variants. The open checkout is that product's hold, so insert the session before calling `reserveForSession`.
 
+**Merchants choose how long abandoned carts are kept, up to their plan's limit** (D80, 2026-12-25, `lib/cron/old-carts.ts`; migration
+0073, applied). Read it through `cartDaysKept`, never the column alone. **Deleting a cart deletes its checkouts and the
+record of the stock they hold**, so anything else that deletes one needs the same three exceptions that file lists.
+
 **Markii's contact form is limited** (D79, 2026-12-25, `lib/contact-limits.ts`), and a customer's orders have indexes
 (migration 0072). **Never join "theirs by customer or by guest email" with `or` and a page limit**: Postgres then reads every
 order on the platform. Look up the ids of each and join them, as `lib/storefront/shopper-orders.ts` does.

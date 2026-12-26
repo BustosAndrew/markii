@@ -30,6 +30,7 @@ const TERMS = {
   overageRateBps: { physical: 100, digital: 100 },
   storeLimit: 40,
   media: { storageGb: 1000, monthlyEgressGb: 5000 },
+  abandonedCartMaxDays: 730,
 };
 
 const now = new Date();

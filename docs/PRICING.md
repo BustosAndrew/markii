@@ -90,6 +90,7 @@ commerce and $79–105 for mid-tier; Markii undercuts both, hardest in the middl
 | Staff seats | **Unlimited** | **Unlimited** | **Unlimited** |
 | Media storage | 10 GB | 50 GB | 250 GB |
 | Monthly delivery (egress) | 50 GB | 250 GB | 1 TB |
+| Abandoned carts kept for up to (D80; the merchant chooses, default 30) | 90 days | 180 days | 365 days |
 | **Markii fee threshold** (trailing 12-mo net sales, **counted separately for each class**) | $1k | $50k | $100k |
 | **Fee above threshold — physical goods** | 1.5% | 0.5% | 0.25% |
 | **Fee above threshold — digital goods & memberships** | 3% | 1.5% | 0.5% |
@@ -102,8 +103,8 @@ commerce and $79–105 for mid-tier; Markii undercuts both, hardest in the middl
 | Agent Ops add-on | available | available | available |
 | Support — first response | 2 business days | 1 business day | 8 business hours |
 
-**Enterprise (D59, owner 2026-12-21): no published price.** Price, threshold, both rates, stores and
-storage are agreed with one merchant and recorded by a Markii operator. Billed monthly. It is the only
+**Enterprise (D59, owner 2026-12-21): no published price.** Price, threshold, both rates, stores,
+storage and how long abandoned carts may be kept are agreed with one merchant and recorded by a Markii operator. Billed monthly. It is the only
 plan that may pay the sales fee on a monthly invoice instead of from each sale (§4.6). The pricing
 page says "Contact us"; never quote a figure for it.
 

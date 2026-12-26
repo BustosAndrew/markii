@@ -41,6 +41,8 @@ export type Entitlements = {
   overageRateBps: { physical: number; digital: number };
   addOns: { agentOps: boolean; chargebackAssist: boolean };
   media: { storageGb: number; monthlyEgressGb: number };
+  /** The longest a merchant may keep a cart nobody bought, in days after it stops working (D80). */
+  abandonedCartMaxDays: number;
 };
 
 type PlanSpec = Omit<Entitlements, "addOns"> & {
@@ -65,6 +67,7 @@ const PLANS: Record<PublicPlanId, PlanSpec> = {
     gmvThresholdMinor: 1_000_00,
     overageRateBps: { physical: 150, digital: 300 },
     media: { storageGb: 10, monthlyEgressGb: 50 },
+    abandonedCartMaxDays: 90,
     monthlyPriceMinor: 19_00,
     annualPerMonthMinor: 15_00,
     includedAddOns: {},
@@ -75,6 +78,7 @@ const PLANS: Record<PublicPlanId, PlanSpec> = {
     gmvThresholdMinor: 50_000_00,
     overageRateBps: { physical: 50, digital: 150 },
     media: { storageGb: 50, monthlyEgressGb: 250 },
+    abandonedCartMaxDays: 180,
     monthlyPriceMinor: 49_00,
     annualPerMonthMinor: 39_00,
     includedAddOns: {},
@@ -85,6 +89,7 @@ const PLANS: Record<PublicPlanId, PlanSpec> = {
     gmvThresholdMinor: 100_000_00,
     overageRateBps: { physical: 25, digital: 50 },
     media: { storageGb: 250, monthlyEgressGb: 1024 },
+    abandonedCartMaxDays: 365,
     monthlyPriceMinor: 129_00,
     annualPerMonthMinor: 99_00,
     // Chargeback Assist is "included" at Scale, "available" below (PRICING §3).
@@ -101,6 +106,7 @@ export type PlanCatalogEntry = {
   storeLimit: number;
   staffSeatLimit: number | null;
   media: Entitlements["media"];
+  abandonedCartMaxDays: number;
   includedAddOns: Partial<Entitlements["addOns"]>;
 };
 
@@ -129,6 +135,7 @@ export function planCatalog(): PlanCatalogEntry[] {
       storeLimit: p.storeLimit,
       staffSeatLimit: p.staffSeatLimit,
       media: p.media,
+      abandonedCartMaxDays: p.abandonedCartMaxDays,
       includedAddOns: p.includedAddOns,
     };
   });
@@ -139,10 +146,16 @@ export function planPricing(planId: PublicPlanId): { monthlyPriceMinor: number; 
   return { monthlyPriceMinor: p.monthlyPriceMinor, annualPerMonthMinor: p.annualPerMonthMinor };
 }
 
+/** The agreed limit on keeping abandoned carts, or Scale's for terms recorded before there was one. */
+export function enterpriseCartMaxDays(terms: Pick<EnterpriseTerms, "abandonedCartMaxDays">): number {
+  return terms.abandonedCartMaxDays ?? PLANS.scale.abandonedCartMaxDays;
+}
+
 /** An Enterprise merchant's own terms as a plan (D59). Billed monthly only. */
 function enterpriseSpec(terms: EnterpriseTerms): PlanSpec {
   return {
     ...terms,
+    abandonedCartMaxDays: enterpriseCartMaxDays(terms),
     staffSeatLimit: null,
     annualPerMonthMinor: terms.monthlyPriceMinor,
     includedAddOns: PLANS.scale.includedAddOns,
@@ -184,6 +197,7 @@ export function entitlementsFor(
     gmvThresholdMinor: plan.gmvThresholdMinor,
     overageRateBps: plan.overageRateBps,
     media: plan.media,
+    abandonedCartMaxDays: plan.abandonedCartMaxDays,
     addOns: {
       agentOps: plan.includedAddOns.agentOps ?? org.addOnAgentOps,
       chargebackAssist: plan.includedAddOns.chargebackAssist ?? org.addOnChargebackAssist,

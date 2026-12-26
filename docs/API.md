@@ -143,6 +143,7 @@ Mode flag with a persistent indicator, and must never be presented as production
   walletAddress: string | null,  // receiving wallet for x402 (Base Sepolia)
   googleSiteVerification: string | null,
   abandonedCartEmails: boolean,  // default false (§24)
+  abandonedCartDays: number,     // default 30: days an abandoned cart is kept after it stops working (D80, §24)
   newOrderEmails: boolean,       // default true: email the merchant about each order (D66, §24)
   productCount: number,          // computed, read-only
   categoryCount: number,         // computed, read-only
@@ -4376,7 +4377,11 @@ deleted, and the contents of Stripe events past 90 days are emptied, keeping the
 batches of 5,000 for at most a minute; the rest goes the next night. Reported as `oldRecords`
 (`{ pageViews, stripeContents, finished }`), `null` if it failed, which the daily failure email then names.
 
-Answers `200` with `{ orgsConsidered, orgsRolledUp, orgsFailed, failures[], orgsPruned, countersSwept, uploadsSwept, oldRecords }` even when
+**And abandoned carts past what their store chose** (D80, `lib/cron/old-carts.ts`, §24), as `oldCarts` (`{ deleted, finished }`,
+`null` if it failed). Deleting a cart deletes its checkouts, so one is left alone while a checkout of it was paid, was paid
+the wrong amount, or still holds stock: with the hold's record gone, the ledger would count that stock as held for good.
+
+Answers `200` with `{ orgsConsidered, orgsRolledUp, orgsFailed, failures[], orgsPruned, countersSwept, uploadsSwept, oldRecords, oldCarts }` even when
 individual orgs fail — a non-2xx would make Vercel retry the whole sweep to reach the one that
 failed. **`orgsFailed` is the number to watch**: an org that keeps failing keeps its old row until it
 ages out, after which the meter goes back to summing live, correctly and invisibly.
@@ -4718,6 +4723,17 @@ send nothing.
 merchant's own sending domain to their own customers and lands on their reputation, so switching it
 on for every store because the feature shipped would be sending on their behalf unasked.
 
+### How long abandoned carts are kept — ✅ LIVE (D80)
+
+A cart works for 14 days. After that it is kept for `sites.abandonedCartDays` more days (default 30, migration
+0073, applied), then the nightly job deletes it with its email, address and unpaid checkouts (§25).
+Set through `PATCH /api/sites/:idOrSlug`: 7 or more, and at most `entitlements.abandonedCartMaxDays`: Starter 90, Growth
+180, Scale 365, Enterprise as agreed (7 to 1,095). More answers `400` with `details.maxDays`.
+
+**What applies is `cartDaysKept(chosen, planMax)`** (`lib/retention.ts`), worked out each night. After a move to a smaller
+plan the choice is kept but the plan's limit applies, so older carts go that night. The least is 7 because that is how
+long a lost card payment is looked for (D75), and it needs the checkout.
+
 > **`GET /api/cron/trial-reminders`** (§25, `0 9 * * *`) is the third scheduled job. It mails the
 > merchants whose free month ends within three days and who have no subscription that *grants* a
 > plan — **not** merely those with a null `stripe_subscription_id`, because an `incomplete`
@@ -4928,7 +4944,7 @@ client. Built to give the sign-up review digest (§25) an action behind it.
 | `GET` | `/api/admin/orgs/:idOrSlug` | The org as an operator sees it: `{ id, slug, name, billingEmail, createdAt, planId, standing, suspension: { since, reason, by } \| null, stores[] }`. By id or slug — the digest names slugs, the audit log names ids |
 | `POST` | `/api/admin/orgs/:idOrSlug/suspend` | `{ reason }` (3–1000 chars, required) → `ActionOutcome` of **`platform.suspendOrg`**. `?dryRun=1` for the diff without the write. `409` if already suspended |
 | `DELETE` | `/api/admin/orgs/:idOrSlug/suspend` | `ActionOutcome` of **`platform.unsuspendOrg`**. `409` if not suspended |
-| `PUT` | `/api/admin/orgs/:idOrSlug/enterprise` | `{ terms: { monthlyPriceMinor, gmvThresholdMinor, overageRateBps: { physical, digital }, storeLimit, media: { storageGb, monthlyEgressGb } } \| null, note }` (note 10–1000 chars, readable by the merchant) → `ActionOutcome` of **`platform.setEnterpriseTerms`** (added 2026-12-22, D59). **Offers** the plan; nothing is charged and the plan does not move until the merchant confirms and pays. For a merchant already on Enterprise the limits apply at once and a new price starts at their next renewal. `null` withdraws the offer, `409` while they are on the plan. The org view carries `enterpriseTerms` |
+| `PUT` | `/api/admin/orgs/:idOrSlug/enterprise` | `{ terms: { monthlyPriceMinor, gmvThresholdMinor, overageRateBps: { physical, digital }, storeLimit, media: { storageGb, monthlyEgressGb }, abandonedCartMaxDays } \| null, note }` (note 10–1000 chars, readable by the merchant) → `ActionOutcome` of **`platform.setEnterpriseTerms`** (added 2026-12-22, D59). **Offers** the plan; nothing is charged and the plan does not move until the merchant confirms and pays. For a merchant already on Enterprise the limits apply at once and a new price starts at their next renewal. `null` withdraws the offer, `409` while they are on the plan. The org view carries `enterpriseTerms` |
 | `POST` | `/api/admin/orgs/:idOrSlug/staff/:userId/reset-mfa` | `{ verification }` (10–1000 chars, required) → `ActionOutcome` of **`platform.resetMfa`**: `{ userId, email, factorsRemoved, sessionsEnded, noticeTo }`. `?dryRun=1` → `factorsToRemove`. `404` if the user is not a member of that org; `403` for an operator's own account (added 2026-09-25) |
 
 **Who is an operator.** A **signed-in staff session** (so MFA and step-up apply — both actions are

@@ -21,6 +21,7 @@ function PhonePlans({ yearly }: { yearly: boolean }) {
     ...(yearly ? [["Yearly total", (p) => planPrice(expectedUnitAmountMinor(p.planId, "year"))] as [string, (plan: (typeof plans)[number]) => string]] : []),
     ["Stores", (p) => String(p.storeLimit)],
     ["Storage for files you sell", (p) => `${p.media.storageGb} GB`],
+    ["Abandoned carts kept for up to", (p) => `${p.abandonedCartMaxDays} days`],
     ["Physical goods: no fee up to", (p) => planPrice(p.gmvThresholdMinor)],
     ["Physical goods: fee after that", (p) => feePercent(p.overageRateBps.physical)],
     ["Downloads and memberships: no fee up to", (p) => planPrice(p.gmvThresholdMinor)],
@@ -87,6 +88,7 @@ export function PlanComparison() {
               <div className="my-6 flex-1 border-t border-border pt-5 text-sm leading-6">
                 <p className="font-medium">{storeLimit} {storeLimit === 1 ? "store" : "stores"}</p>
                 <p className="font-medium">{plan.media.storageGb} GB for the files you sell</p>
+                <p className="font-medium">Abandoned carts kept for up to {plan.abandonedCartMaxDays} days</p>
                 <p className="mt-5 text-foreground/75">Sales fee, counted over 12 months</p>
                 <dl className="mt-2 space-y-3">
                   {([["Physical goods", overageRateBps.physical], ["Downloads and memberships", overageRateBps.digital]] as const).map(([kind, rate]) => (

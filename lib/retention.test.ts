@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { pageViewsCountedFrom, pageViewsKeptFrom, stripeContentKeptFrom } from "./retention";
+import { planCatalog } from "./plans";
+import {
+  cartDaysKept,
+  DEFAULT_CART_DAYS,
+  MAX_CART_DAYS,
+  MIN_CART_DAYS,
+  pageViewsCountedFrom,
+  pageViewsKeptFrom,
+  PAYMENT_RECOVERY_DAYS,
+  stripeContentKeptFrom,
+} from "./retention";
 
 describe("how long records are kept", () => {
   it.each([
@@ -18,6 +28,20 @@ describe("how long records are kept", () => {
     expect(pageViewsCountedFrom(recent, now)).toBe(recent);
     expect(pageViewsCountedFrom(new Date("2020-01-01"), now)).toEqual(pageViewsKeptFrom(now));
     expect(pageViewsCountedFrom(undefined, now)).toEqual(pageViewsKeptFrom(now));
+  });
+
+  it("abandoned carts go when the merchant says, or sooner if their plan allows less", () => {
+    expect(cartDaysKept(30, 90)).toBe(30);
+    expect(cartDaysKept(365, 90)).toBe(90);
+  });
+
+  it("a bigger plan keeps abandoned carts longer, and every plan allows the default", () => {
+    const limits = planCatalog().map((p) => p.abandonedCartMaxDays);
+    expect(limits).toEqual([...new Set(limits)].sort((a, b) => a - b));
+    expect(limits[0]).toBeGreaterThanOrEqual(DEFAULT_CART_DAYS);
+    expect(limits.at(-1)).toBeLessThan(MAX_CART_DAYS);
+    // Its checkouts go with a cart, and until then Stripe is still asked whether they were paid.
+    expect(MIN_CART_DAYS).toBeGreaterThanOrEqual(PAYMENT_RECOVERY_DAYS);
   });
 
   it("Stripe's contents go back 90 days", () => {

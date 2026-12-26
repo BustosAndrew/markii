@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/billing";
 import { formatMinor } from "@markii/renderer/money";
 import { publicErrorMessage, sanitizePublicCopy } from "@/lib/api/public-copy";
+import { enterpriseCartMaxDays } from "@/lib/plans";
 import { SubscriptionPayForm } from "@/components/dashboard/subscription-pay-form";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -179,7 +180,7 @@ export function BillingPlanPicker({
       }),
     ),
     ...(terms
-      ? [{ ...terms, planId: "enterprise" as const, staffSeatLimit: null, priceMinor: terms.monthlyPriceMinor }]
+      ? [{ ...terms, planId: "enterprise" as const, staffSeatLimit: null, priceMinor: terms.monthlyPriceMinor, abandonedCartMaxDays: enterpriseCartMaxDays(terms) }]
       : []),
   ];
 
@@ -301,6 +302,7 @@ export function BillingPlanPicker({
                     ? "Unlimited seats"
                     : `${plan.staffSeatLimit} seats`}
                 </li>
+                <li>Abandoned carts kept for up to {plan.abandonedCartMaxDays} days</li>
               </ul>
 
               {showingPay && pay ? (
