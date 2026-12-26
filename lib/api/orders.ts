@@ -210,7 +210,10 @@ export type OrderLicenceKey = {
   id: number;
   key: string;
   productId: number | null;
+  /** The line it was sold on, an add-on's included. */
+  orderLineId: number | null;
   assignedAt: string | null;
+  /** Taken back by a refund or cancellation. Off sale until `resellLicenceKey`. */
   revokedAt: string | null;
 };
 
@@ -252,6 +255,8 @@ export type OrderDetail = Order & {
   timeline: OrderEvent[];
   downloads: OrderDownload[];
   licenceKeys: OrderLicenceKey[];
+  /** Paid for and not given out, because the product had none left (D97). Empty when nothing is owed. */
+  licenceKeysOwed: { orderLineId: number; productId: number; productName: string; units: number }[];
   totals: {
     subtotalMinor: number;
     discountMinor: number;

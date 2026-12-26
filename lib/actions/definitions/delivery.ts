@@ -5,13 +5,17 @@ import {
   digitalAssets,
   downloadGrants,
   licenceKeys,
+  orderEvents,
   orders,
+  owedLicenceKeys,
   productDigitalAssets,
   products,
   variants,
 } from "../../db";
 import { expiryFor } from "../../commerce/delivery";
+import { availableKeys, lockKeyPool, settleOwedKeys } from "../../commerce/licence-keys";
 import { stockNeverCounted } from "../../commerce/live-stock";
+import { sendOwedKeys } from "../../email/receipts";
 import { deleteFile, PRIVATE_BUCKET } from "../../storage";
 import { currentStoreScope } from "../../store-scope";
 import { siteScope } from "../../tenancy";
@@ -487,7 +491,8 @@ export const addLicenceKeys = defineAction({
   description:
     "Add licence keys to a product's pool. **Markii never generates keys** — a key it invented " +
     "would not validate against your software. Supply keys your own system issued; each sale " +
-    "claims one, and an empty pool means the next order is owed a key it cannot be given.",
+    "claims one. If the pool runs out the product still sells, and orders already owed a key get " +
+    "the next ones loaded, oldest first, with an email to each customer.",
   input: z
     .object({
       productId: z.number().int().positive(),
@@ -522,6 +527,7 @@ export const addLicenceKeys = defineAction({
     const unique = [...new Set(input.keys.map((k) => k.trim()).filter(Boolean))];
     if (unique.length === 0) throw badRequest("No usable keys supplied");
 
+    await lockKeyPool(ctx.db, product.id);
     const inserted = await ctx.db
       .insert(licenceKeys)
       .values(
@@ -535,6 +541,7 @@ export const addLicenceKeys = defineAction({
       // A re-submitted CSV must not double the pool.
       .onConflictDoNothing({ target: [licenceKeys.orgId, licenceKeys.key] })
       .returning({ id: licenceKeys.id });
+    const settled = await giveOwedKeys(ctx, product.id);
 
     ctx.recordDiff({
       entity: "product",
@@ -550,21 +557,104 @@ export const addLicenceKeys = defineAction({
       /** Submitted but already present — reported, not silently absorbed. */
       duplicatesIgnored: unique.length - inserted.length,
       /** Keys still unclaimed, so an exhausted pool is visible before it bites. */
-      available: await availableKeyCount(ctx, product.id),
+      available: await availableKeys(ctx.db, product.id),
+      /** Orders that were waiting for a key and now have one. */
+      ordersGivenKeys: settled.map((s) => s.orderId),
     };
   },
 });
 
-async function availableKeyCount(ctx: ActionContext, productId: number): Promise<number> {
-  const [row] = await ctx.db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(licenceKeys)
-    .where(
-      and(
-        eq(licenceKeys.productId, productId),
-        isNull(licenceKeys.assignedAt),
-        isNull(licenceKeys.revokedAt),
-      ),
+/** Orders waiting for this product's keys get the free ones, and their customers an email once this commits. */
+async function giveOwedKeys(ctx: ActionContext, productId: number) {
+  const settled = await settleOwedKeys(ctx.db, productId);
+  if (settled.length > 0) {
+    ctx.effect(`email licence keys to ${settled.length} order(s) that were owed them`, () =>
+      sendOwedKeys(settled.map((s) => s.orderId)),
     );
-  return Number(row?.n ?? 0);
+  }
+  return settled;
 }
+
+export const resellLicenceKey = defineAction({
+  id: "delivery.resellLicenceKey",
+  description:
+    "Put a licence key that a refund or cancellation took back on sale again. The next buyer gets it, or an order " +
+    "still owed one, so do this only once the key has been switched off in your own software: the first customer has seen it.",
+  input: z.object({ licenceKeyId: z.number().int().positive() }).strict(),
+  permission: "commerce.write",
+  riskTier: "medium",
+  undoable: false,
+  async run(input, ctx) {
+    if (!ctx.actor.orgId) throw notFound("Licence key");
+    const [found] = await ctx.db
+      .select({ id: licenceKeys.id, productId: licenceKeys.productId })
+      .from(licenceKeys)
+      .innerJoin(products, eq(products.id, licenceKeys.productId))
+      .where(and(eq(licenceKeys.id, input.licenceKeyId), siteScope(ctx.actor.orgId, products.siteId)))
+      .limit(1);
+    if (!found) throw notFound("Licence key");
+    await lockKeyPool(ctx.db, found.productId);
+    const [key] = await ctx.db.select().from(licenceKeys).where(eq(licenceKeys.id, found.id)).for("update");
+    if (!key?.revokedAt) throw conflict("Only a key taken back by a refund or cancellation can go back on sale");
+
+    if (key.orderId !== null) {
+      await ctx.db.insert(orderEvents).values({
+        orderId: key.orderId,
+        type: "note",
+        message: "Put a licence key this order gave back on sale again.",
+        data: { licenceKeyId: key.id },
+        visibility: "internal",
+        actorType: ctx.actor.type,
+        actorId: ctx.actor.id,
+        invocationId: ctx.invocationId,
+      });
+    }
+    await ctx.db
+      .update(licenceKeys)
+      .set({ orderId: null, orderLineId: null, customerId: null, assignedAt: null, revokedAt: null })
+      .where(eq(licenceKeys.id, key.id));
+    const settled = await giveOwedKeys(ctx, key.productId);
+    ctx.recordDiff({ entity: "licenceKey", entityId: String(key.id), path: "revokedAt", before: key.revokedAt.toISOString(), after: null });
+    return {
+      licenceKeyId: key.id,
+      productId: key.productId,
+      available: await availableKeys(ctx.db, key.productId),
+      ordersGivenKeys: settled.map((s) => s.orderId),
+    };
+  },
+});
+
+export const markOwedKeysSent = defineAction({
+  id: "delivery.markOwedKeysSent",
+  description:
+    "Stop an order waiting for licence keys, because you sent the customer theirs yourself. Markii will not give it any more. " +
+    "Nothing is sent to the customer.",
+  input: z.object({ orderId: z.number().int().positive() }).strict(),
+  permission: "commerce.write",
+  riskTier: "medium",
+  undoable: false,
+  async run(input, ctx) {
+    if (!ctx.actor.orgId) throw notFound("Order");
+    const [order] = await ctx.db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.id, input.orderId), siteScope(ctx.actor.orgId, orders.siteId)))
+      .for("update");
+    if (!order) throw notFound("Order");
+    const owed = await ctx.db.delete(owedLicenceKeys).where(eq(owedLicenceKeys.orderId, order.id)).returning({ units: owedLicenceKeys.units });
+    const units = owed.reduce((n, o) => n + o.units, 0);
+    if (units === 0) throw conflict("This order is not owed any licence keys");
+    await ctx.db.insert(orderEvents).values({
+      orderId: order.id,
+      type: "note",
+      message: `Marked ${units} owed licence ${units === 1 ? "key" : "keys"} as sent by you.`,
+      data: { licenceKeysMarkedSent: units },
+      visibility: "internal",
+      actorType: ctx.actor.type,
+      actorId: ctx.actor.id,
+      invocationId: ctx.invocationId,
+    });
+    ctx.recordDiff({ entity: "order", entityId: String(order.id), path: "licenceKeysOwed", before: units, after: 0 });
+    return { orderId: order.id, markedSent: units };
+  },
+});

@@ -50,6 +50,8 @@ export type OrderMailContext = {
   orderUrl?: string | null;
   /** Memberships a guest bought, waiting for the account with `email` (D89). */
   membership?: { tiers: string[]; email: string; accountUrl: string } | null;
+  /** Some of its licence keys had run out, and come in a later email (D97). */
+  keysOwed?: boolean;
   supportEmail?: string | null;
   /**
    * The storefront language the shopper bought in (`orders.language`, D55), or
@@ -164,6 +166,7 @@ export function orderConfirmation(ctx: OrderMailContext): RenderedEmail {
         htmlLines(ctx),
         htmlTotals(ctx),
         ...htmlAddress(ctx),
+        ...(ctx.keysOwed ? [paragraph(t.keysOwed)] : []),
         ...(ctx.orderUrl ? [button(t.viewOrder, ctx.orderUrl)] : []),
         ...(held ? [paragraph(held.text), button(t.membershipHeldCta, held.url)] : []),
       ],
@@ -179,6 +182,7 @@ export function orderConfirmation(ctx: OrderMailContext): RenderedEmail {
       ``,
       ...textTotals(ctx),
       ...textAddress(ctx),
+      ...(ctx.keysOwed ? [``, t.keysOwed] : []),
       ctx.orderUrl ? `` : null,
       ctx.orderUrl ? `${t.viewOrder}: ${ctx.orderUrl}` : null,
       ...(held ? [``, held.text, `${t.membershipHeldCta}: ${held.url}`] : []),

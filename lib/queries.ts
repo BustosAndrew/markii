@@ -235,12 +235,19 @@ export async function serializeProductDetail(p: Product) {
     .select({
       total: count(),
       available: sql<number>`count(*) filter (where ${licenceKeys.assignedAt} is null and ${licenceKeys.revokedAt} is null)::int`,
+      takenBack: sql<number>`count(*) filter (where ${licenceKeys.revokedAt} is not null)::int`,
+      owed: sql<number>`(select coalesce(sum(units), 0) from owed_licence_keys where product_id = ${p.id})::int`,
     })
     .from(licenceKeys)
     .where(eq(licenceKeys.productId, p.id));
   return {
     ...base,
-    licenceKeys: { available: Number(keys?.available ?? 0), total: Number(keys?.total ?? 0) },
+    licenceKeys: {
+      available: Number(keys?.available ?? 0),
+      total: Number(keys?.total ?? 0),
+      takenBack: Number(keys?.takenBack ?? 0),
+      owed: Number(keys?.owed ?? 0),
+    },
     digitalAssets: attachments,
     suggestedProducts: p.suggestedProductIds
       .map((id) => related.get(id))

@@ -43,6 +43,8 @@ export const TEMPLATE_IDS = [
   "refund_notice",
   "cancellation_notice",
   "digital_delivery",
+  /** Keys the store had run out of when the order was placed (D97). */
+  "licence_keys",
   /**
    * Shopper account mail (§24). Separate ids per action so "which of our emails
    * is bouncing?" stays answerable — a single `auth` id would merge a

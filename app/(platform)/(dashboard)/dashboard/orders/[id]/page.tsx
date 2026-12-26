@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { OrderActions } from "@/components/dashboard/order-actions";
 import { OrderDownloads } from "@/components/dashboard/order-downloads";
+import { OrderLicenceKeys } from "@/components/dashboard/order-licence-keys";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -17,7 +18,6 @@ import type {
   OrderDispute,
   OrderEvent,
   OrderFulfillment,
-  OrderLicenceKey,
   OrderRefund,
 } from "@/lib/api/orders";
 import { getMe, getOrder } from "@/lib/api/server";
@@ -383,32 +383,13 @@ function Fulfillments({ fulfillments }: { fulfillments: OrderFulfillment[] }) {
   );
 }
 
-function LicenceKeys({ keys }: { keys: OrderLicenceKey[] }) {
-  return (
-    <Card>
-      <ul className="space-y-2 text-sm">
-        {keys.map((k) => (
-          <li key={k.id} className="flex flex-wrap items-center justify-between gap-2">
-            <code className="font-mono text-foreground">{k.key}</code>
-            {k.revokedAt ? (
-              <Badge variant="error">Returned to pool</Badge>
-            ) : (
-              <Badge variant="success">Assigned</Badge>
-            )}
-          </li>
-        ))}
-      </ul>
-      {/* Markii never generates a key — the pool is the merchant's (§18.8). */}
-      <p className="mt-3 text-xs text-muted">
-        Keys come from the pool you uploaded. Markii never generates one.
-      </p>
-    </Card>
-  );
-}
-
-function refundMembershipNotes(e: OrderEvent): string[] {
+function refundNotes(e: OrderEvent): string[] {
   if (e.type !== "refunded" || !e.data || typeof e.data !== "object") return [];
   const notes: string[] = [];
+  const keys = e.data.licenceKeysTakenBack;
+  if (typeof keys === "number" && keys > 0) notes.push(`${keys} licence ${keys === 1 ? "key" : "keys"} taken back`);
+  const unowed = e.data.licenceKeysNoLongerOwed;
+  if (typeof unowed === "number" && unowed > 0) notes.push(`${unowed} licence ${unowed === 1 ? "key" : "keys"} no longer owed`);
 
   const shortened = Array.isArray(e.data.membershipsShortened)
     ? e.data.membershipsShortened.filter(
@@ -542,9 +523,9 @@ export default async function OrderDetailPage({
             </Section>
           ) : null}
 
-          {o.licenceKeys.length > 0 ? (
+          {o.licenceKeys.length > 0 || o.licenceKeysOwed.length > 0 ? (
             <Section title="Licence keys">
-              <LicenceKeys keys={o.licenceKeys} />
+              <OrderLicenceKeys order={o} canEdit={canEdit} />
             </Section>
           ) : null}
 
@@ -567,7 +548,7 @@ export default async function OrderDetailPage({
                       distinction is shown rather than assumed.
                     */
                     e.visibility === "customer" ? "shown to customer" : "internal",
-                    ...refundMembershipNotes(e),
+                    ...refundNotes(e),
                   ].join(" · "),
                   timestamp: new Date(e.createdAt).toLocaleString(),
                   tone: EVENT_TONES[e.type],

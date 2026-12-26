@@ -163,7 +163,19 @@ export type LicenceKeysAdded = {
   duplicatesIgnored: number;
   /** Unsold keys for the product now, every variant's included. */
   available: number;
+  /** Orders that were owed a key and have now been given one. Their customers are emailed. */
+  ordersGivenKeys: number[];
 };
+
+/** Puts a key a refund took back on sale again. Switch it off in your own software first. */
+export function resellLicenceKey(body: { licenceKeyId: number }, init?: RequestInit) {
+  return invokeAction("delivery.resellLicenceKey", body, init);
+}
+
+/** The merchant sent the owed keys themselves, so Markii must not send more. */
+export function markOwedKeysSent(body: { orderId: number }, init?: RequestInit) {
+  return invokeAction("delivery.markOwedKeysSent", body, init);
+}
 
 /**
  * Loads keys the merchant's own system issued; each unit sold claims one.

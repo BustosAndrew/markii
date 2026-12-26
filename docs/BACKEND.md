@@ -57,7 +57,7 @@ filter returns everything, which reads as a match.
 transaction; `/_sites/:site/download/:token` authorises, meters, and **302s to a five-minute signed
 URL** rather than serving bytes, because G5 forbids proxying. Licence keys come from a
 merchant-supplied pool — Markii never generates one — and a refund revokes the downloads and
-returns the keys. Storage and egress are metered against G5's quotas and reported as
+takes back a key per unit, off sale (D97). Storage and egress are metered against G5's quotas and reported as
 `advisoryOnly`, since those numbers are not signed off and blocking a merchant's customers on an
 unagreed figure is worse than not gating yet.
 

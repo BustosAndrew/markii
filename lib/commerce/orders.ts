@@ -631,21 +631,16 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       });
     }
 
-    /**
-     * An empty key pool is the merchant's problem to fix, not the shopper's to
-     * absorb — and never a reason to fail a settled payment. It is recorded
-     * loudly rather than swallowed, because the buyer is owed something the
-     * store currently cannot hand over.
-     */
-    if (delivery.exhaustedProductIds.length > 0) {
+    /** The buyer paid for keys the store does not have. They go out by themselves once it does (D97). */
+    if (delivery.owedKeys.length > 0) {
+      const units = delivery.owedKeys.reduce((n, o) => n + o.units, 0);
       await tx.insert(orderEvents).values({
         orderId: order.id,
         type: "note",
         message:
-          "Licence keys ran out — this order is owed keys that could not be issued. " +
-          `Add more keys for product(s) ${delivery.exhaustedProductIds.join(", ")}, ` +
-          "then re-issue from the order.",
-        data: { exhaustedProductIds: delivery.exhaustedProductIds },
+          `Licence keys ran out, so this order is owed ${units}. Add keys to the product and Markii ` +
+          "gives them to this order first and emails the customer.",
+        data: { licenceKeysOwed: delivery.owedKeys },
         visibility: "internal",
         actorType: "system",
       });

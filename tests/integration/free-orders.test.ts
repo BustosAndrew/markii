@@ -137,6 +137,6 @@ describe("free orders", () => {
     expect(order).toMatchObject({ status: "cancel", financial_status: "voided" });
     expect(await stockOf(stocked.id)).toBe(before);
     expect((await membership()).revoked_at).not.toBeNull();
-    expect(await sql`select 1 from licence_keys where order_id = ${res.json.orderId}`).toHaveLength(0);
+    expect((await sql`select revoked_at from licence_keys where order_id = ${res.json.orderId}`)[0].revoked_at).not.toBeNull();
   });
 });

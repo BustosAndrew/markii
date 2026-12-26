@@ -16,12 +16,18 @@ const ctx = (over: Partial<NewOrderContext> = {}): NewOrderContext => ({
   },
   provider: "stripe",
   customerEmail: "buyer@example.com",
+  keysOwed: 0,
   url: "https://markii.shop/dashboard/orders/1042",
   settingsUrl: "https://markii.shop/dashboard/websites/acme",
   ...over,
 });
 
 describe("the new-order email", () => {
+  it("says so when the customer is owed licence keys, and only then", () => {
+    expect(newOrder(ctx({ keysOwed: 2 })).text).toContain("still owed 2. Add keys to the product and Markii emails them the keys.");
+    expect(newOrder(ctx()).text).not.toContain("licence");
+  });
+
   it("says who bought what for how much, in both parts, and how to switch it off", () => {
     const mail = newOrder(ctx());
     expect(mail.subject).toBe("New order #1042 on Acme Supply: $37.40");

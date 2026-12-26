@@ -215,6 +215,7 @@ export const STORE_TABLES: StoreTable[] = [
   },
   { key: "productDigitalAssets", table: schema.productDigitalAssets, scope: { kind: "parent", column: "productId", parent: "products" } },
   { key: "licenceKeys", table: schema.licenceKeys, scope: { kind: "parent", column: "productId", parent: "products" } },
+  { key: "owedLicenceKeys", table: schema.owedLicenceKeys, scope: { kind: "parent", column: "orderId", parent: "orders" } },
   /**
    * Kept, tokens and all, so a download link a shopper already holds keeps
    * working once the store's domain points at its new home — for a digital

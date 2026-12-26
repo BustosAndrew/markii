@@ -23,7 +23,8 @@ import {
   restockRefundLines,
   type ComputedRefundLine,
 } from "../../commerce/refunds";
-import { revokeDeliveryForOrder } from "../../commerce/delivery";
+import { revokeDownloads } from "../../commerce/delivery";
+import { owedForOrder, planKeyTakeBack, takeBackKeys } from "../../commerce/licence-keys";
 import { fulfillmentStatusOf, unitsToShip } from "../../commerce/fulfillment";
 import { takeBackMembershipsForOrder } from "../../commerce/memberships";
 import { allocate } from "../../commerce/allocation";
@@ -300,6 +301,11 @@ export const refundOrder = defineAction({
         )
         .max(200)
         .optional(),
+      /**
+       * Which licence keys to take back, one per unit refunded. Any not named are
+       * chosen: keys still owed first, then the last ones given out.
+       */
+      licenceKeyIds: z.array(z.number().int().positive()).max(1000).optional(),
       /** Portion of the order's shipping to give back. */
       shippingMinor: z.number().int().min(0).optional(),
       /** Whole-amount refund, allowed only on orders with no line detail. */
@@ -361,6 +367,13 @@ export const refundOrder = defineAction({
       },
       { lines: input.lines, shippingMinor: input.shippingMinor, amountMinor: input.amountMinor },
       { restock: input.restock },
+    );
+
+    const keyPlan = await planKeyTakeBack(
+      ctx.db,
+      order.id,
+      computed.lines.map((l) => ({ line: lines.find((x) => x.id === l.orderLineId)!, units: l.quantity })),
+      input.licenceKeyIds,
     );
 
     const rail: "stripe" | "x402" | "manual" | "external" =
@@ -568,16 +581,21 @@ export const refundOrder = defineAction({
      * A refund withdraws digital access (§18.8). Not doing this is the whole
      * digital-goods fraud pattern: buy, download, refund, keep the file.
      *
-     * Scoped to the refunded lines when the refund named any, so refunding one
-     * ebook out of three does not revoke the other two. A shipping-only refund
-     * names no lines and correctly revokes nothing.
+     * Only what was refunded (D97): a licence key per unit, and a file once every
+     * copy of it is. A shipping-only refund names no lines and takes nothing back.
      */
-    const revocation =
-      computed.lines.length > 0
-        ? await revokeDeliveryForOrder(ctx.db, order.id, `refunded (refund ${refund.id})`, {
-            orderLineIds: computed.lines.map((l) => l.orderLineId),
-          })
-        : { grantsRevoked: 0, keysReturned: 0 };
+    const downloadsRevoked = await revokeDownloads(
+      ctx.db,
+      order.id,
+      `refunded (refund ${refund.id})`,
+      computed.lines
+        .filter((l) => {
+          const line = lines.find((x) => x.id === l.orderLineId)!;
+          return line.quantityRefunded + l.quantity >= line.quantity;
+        })
+        .map((l) => l.orderLineId),
+    );
+    await takeBackKeys(ctx.db, keyPlan);
 
     /**
      * The same withdrawal for memberships (§18.9). Closing the fraud pattern for
@@ -628,8 +646,9 @@ export const refundOrder = defineAction({
         shippingMinor: computed.shippingMinor,
         restockedLineIds: restocked,
         unrestockableLineIds: unrestockable,
-        downloadsRevoked: revocation.grantsRevoked,
-        licenceKeysReturned: revocation.keysReturned,
+        downloadsRevoked,
+        licenceKeysTakenBack: keyPlan.keyIds.length,
+        licenceKeysNoLongerOwed: keyPlan.owedCancelled,
         membershipsRevoked: membershipRevocation.membershipsRevoked,
         membershipTiersRevoked: membershipRevocation.tierNames,
         membershipsShortened: membershipRevocation.shortened,
@@ -770,8 +789,10 @@ export const refundOrder = defineAction({
       /** Lines whose product no longer exists — nothing to return stock to. */
       unrestockableLineIds: unrestockable,
       /** Digital access withdrawn, so a refunded buyer does not keep the file. */
-      downloadsRevoked: revocation.grantsRevoked,
-      licenceKeysReturned: revocation.keysReturned,
+      downloadsRevoked,
+      /** Off sale until `delivery.resellLicenceKey`. The merchant still has to switch them off in their own software. */
+      licenceKeyIdsTakenBack: keyPlan.keyIds,
+      licenceKeysNoLongerOwed: keyPlan.owedCancelled,
       /**
        * Stated plainly, and now it varies: `false` means Markii wrote the
        * refund down and the merchant moved the money, `true` means Markii
@@ -827,10 +848,18 @@ export const cancelOrder = defineAction({
     const lines = await linesOf(ctx, order.id);
     let restocked: number[] = [];
     let unrestockable: number[] = [];
+    let licenceKeyIdsTakenBack: number[] = [];
 
     /** What it gave is taken back with it, as a refund does: a free order gives the same things a paid one does. */
     if (lines.length > 0) {
-      await revokeDeliveryForOrder(ctx.db, order.id, "order cancelled");
+      await revokeDownloads(ctx.db, order.id, "order cancelled", lines.map((l) => l.id));
+      const keyPlan = await planKeyTakeBack(
+        ctx.db,
+        order.id,
+        lines.map((line) => ({ line, units: line.quantity - line.quantityRefunded })),
+      );
+      await takeBackKeys(ctx.db, keyPlan);
+      licenceKeyIdsTakenBack = keyPlan.keyIds;
       if (order.siteId != null) {
         await takeBackMembershipsForOrder(ctx.db, {
           orderId: order.id,
@@ -920,6 +949,7 @@ export const cancelOrder = defineAction({
       cancelledAt: cancelledAt.toISOString(),
       restockedLineIds: restocked,
       unrestockableLineIds: unrestockable,
+      licenceKeyIdsTakenBack,
     };
   },
 });
@@ -1200,6 +1230,7 @@ export const resendOrderConfirmation = defineAction({
           storeLanguage,
           orderUrl: site ? accountOrderUrl(order, site) : null,
           membership: site ? await guestMembership(order, site, ctx.db) : null,
+          keysOwed: (await owedForOrder(ctx.db, order.id)).length > 0,
         }),
       ),
     });

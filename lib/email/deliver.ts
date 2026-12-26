@@ -96,6 +96,7 @@ export async function sendDeliveryMail(input: {
   siteId?: number | null;
   /** The language the order was placed in, or the store's own (D55). */
   lang?: string | null;
+  template?: "digital_delivery" | "licence_keys";
 }, send: typeof sendMerchantMail = sendMerchantMail): Promise<SendResult | null> {
   if (input.delivery.downloads.length === 0 && input.delivery.licenceKeys.length === 0) {
     return null;
@@ -141,7 +142,7 @@ export async function sendDeliveryMail(input: {
       subject: email.subject,
       html: email.html,
       text: email.text,
-      template: "digital_delivery",
+      template: input.template ?? "digital_delivery",
       orderId: input.orderId,
     });
   } catch (e) {

@@ -3,6 +3,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { tenantBaseUrl } from "../api";
 import { deliveryForOrder } from "../commerce/delivery";
+import { owedForOrder } from "../commerce/licence-keys";
 import { db, orderEvents, orders, sites } from "../db";
 import { accountOrderUrl, guestMembership, localizedOrderLines, orderLinesFor, orderMailContext } from "./context";
 import { sendDeliveryMail } from "./deliver";
@@ -12,7 +13,8 @@ import type { SendResult } from "./types";
 
 /** What a completed checkout sends. `lib/email/receipt-retries.ts` looks for these by name. */
 export const COMPLETION_TEMPLATES = ["order_confirmation", "digital_delivery"] as const;
-export type CompletionTemplate = (typeof COMPLETION_TEMPLATES)[number];
+/** `licence_keys` is what follows later, when an order was owed some (D97). */
+export type CompletionTemplate = (typeof COMPLETION_TEMPLATES)[number] | "licence_keys";
 
 type Mailer = typeof sendMerchantMail;
 
@@ -86,7 +88,7 @@ export async function sendCompletionTemplate(
   const { order } = row;
   const to = order.email!;
 
-  let subject = "digital delivery";
+  let subject = template === "licence_keys" ? "licence keys" : "digital delivery";
   let result: SendResult | null;
   if (template === "order_confirmation") {
     const lines = await localizedOrderLines(order, await orderLinesFor(order.id));
@@ -98,6 +100,7 @@ export async function sendCompletionTemplate(
         storeLanguage: row.defaultLanguage,
         orderUrl: accountOrderUrl(order, row),
         membership: await guestMembership(order, row),
+        keysOwed: (await owedForOrder(db, order.id)).length > 0,
       }),
     );
     subject = confirmation.subject;
@@ -110,13 +113,15 @@ export async function sendCompletionTemplate(
       orderId: order.id,
     });
   } else {
+    const delivery = await deliveryForOrder(db, order.id, tenantBaseUrl(row.slug));
     result = await sendDeliveryMail(
       {
         orgId: row.orgId,
         orderId: order.id,
         to,
         storeName: row.name,
-        delivery: await deliveryForOrder(db, order.id, tenantBaseUrl(row.slug)),
+        delivery: template === "licence_keys" ? { ...delivery, downloads: [] } : delivery,
+        template,
         totalMinor: order.amountCents,
         currency: order.currency,
         siteId: order.siteId,
@@ -127,6 +132,20 @@ export async function sendCompletionTemplate(
   }
   if (result && (result.sent || !opts.retry)) await recordOutcome(order.id, subject, to, template, result);
   return result;
+}
+
+/** Orders emailed while the merchant waits. The hourly job sends the rest, and any of these that fail. */
+const OWED_KEYS_NOW = 20;
+
+/** Emails the customers whose owed keys have just been given out (D97). Never throws. */
+export async function sendOwedKeys(orderIds: number[]): Promise<void> {
+  for (const orderId of orderIds.slice(0, OWED_KEYS_NOW)) {
+    try {
+      await sendCompletionTemplate(orderId, "licence_keys");
+    } catch (e) {
+      console.error("[email] owed licence keys failed", { orderId, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
 }
 
 /** The same timeline entries `orders.resendConfirmation` writes, attributed to Markii rather than a person. */

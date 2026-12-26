@@ -547,6 +547,18 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-26 — licence keys taken back, resold and owed (D97, §18.8) — screens built
+
+- **Migration 0078 must be applied before this code runs.** Every completed order and order page reads the new table.
+- `OrderDetail.licenceKeysOwed` is new, and each `licenceKeys` entry has its `orderLineId`. `revokedAt` now means taken
+  back and **off sale**, never returned to the pool.
+- `orders.refund` takes `licenceKeyIds`. The refund form offers the choice only when the customer keeps some of the line. Its
+  result has `licenceKeyIdsTakenBack` in place of `licenceKeysReturned`.
+- `resellLicenceKey` and `markOwedKeysSent` in `lib/api/delivery.ts`. Reselling must keep asking first, and say that
+  Markii cannot switch the old key off.
+- `Product.licenceKeys` gained `takenBack` and `owed`; `addLicenceKeys` answers with `ordersGivenKeys`.
+- The checkout response's `delivery` has `licenceKeysOwed`, a count.
+
 ### 🟢 New 2026-12-26 — free orders, and a card taken on a second try (D96, §18.4) — screens built
 
 - `CheckoutSession.orderId` is new. When it is set the order is already placed: show the thank-you page and do not call
@@ -776,8 +788,8 @@ ignores it. `agent.md` and `llms.txt` now carry the card steps, so the wizard's 
 - **Licence keys** can be loaded at last: a *Licence keys* section on the product page
   (`ProductDeliveryPanel`), `addLicenceKeys` in `lib/api/delivery.ts`, and `Product.licenceKeys`
   (`{ available, total }`, detail only). `total: 0` is "sells no keys"; `available: 0` with a total is
-  **out of keys**, and the product still sells. Adding is not undoable and no read returns a key. Do not
-  say that new keys fill older orders — nothing does that.
+  **out of keys**, and the product still sells. Adding is not undoable and no read returns a key. Since
+  D97 new keys do fill orders that were owed one.
 - **Add-ons editor:** the picker held the newest 100 products and said nothing about the rest. Past that
   (`catalogTruncated`) it shows a search. `addOns[].product` gained `enabled` and `requiresTierId`.
 - **Storefront checkout:** opening checkout again replaces the cart's earlier one and takes over its

@@ -75,6 +75,13 @@ export function OrderActions({ order }: { order: OrderDetail }) {
     ),
   );
   const [refundNotify, setRefundNotify] = useState(false);
+  const [keyIds, setKeyIds] = useState<number[]>([]);
+  /** Only when some of the line's keys stay with the customer is there a choice to make. */
+  const keyChoices = (line: OrderDetail["lines"][number]) => {
+    const units = Number(lineQty[line.id] ?? 0);
+    if (!(units > 0 && units < line.quantityRefundable)) return [];
+    return order.licenceKeys.filter((k) => k.orderLineId === line.id && !k.revokedAt);
+  };
 
   // Fulfill state
   const [fulfillQty, setFulfillQty] = useState<Record<number, string>>(() =>
@@ -125,6 +132,9 @@ export function OrderActions({ order }: { order: OrderDetail }) {
         return;
       }
       body.lines = lines;
+      const offered = new Set(order.lines.flatMap(keyChoices).map((k) => k.id));
+      const licenceKeyIds = keyIds.filter((id) => offered.has(id));
+      if (licenceKeyIds.length > 0) body.licenceKeyIds = licenceKeyIds;
     } else {
       const amountMinor = parseMinorInput(refundAmount, currency);
       if (amountMinor == null) {
@@ -366,6 +376,28 @@ export function OrderActions({ order }: { order: OrderDetail }) {
                           }))
                         }
                       />
+                      {keyChoices(line).length > 0 ? (
+                        <fieldset className="w-full border-t border-border pt-2 text-xs text-muted">
+                          <legend className="sr-only">Licence keys to take back for {line.title}</legend>
+                          <p className="mb-2">
+                            Tick the licence keys to take back, or leave them and Markii takes the last ones given out.
+                          </p>
+                          <div className="max-h-40 space-y-1 overflow-y-auto">
+                            {keyChoices(line).map((k) => (
+                              <label key={k.id} className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={keyIds.includes(k.id)}
+                                  onChange={(e) =>
+                                    setKeyIds((prev) => (e.target.checked ? [...prev, k.id] : prev.filter((id) => id !== k.id)))
+                                  }
+                                />
+                                <code className="font-mono break-all text-foreground">{k.key}</code>
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      ) : null}
                     </div>
                   ))}
               </div>

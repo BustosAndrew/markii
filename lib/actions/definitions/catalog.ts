@@ -1,7 +1,8 @@
 import { and, count, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, badRequest, conflict, notFound, slugify } from "../../api";
-import { categories, licenceKeys, products, productOptions, sites, variants, type Category, type Product } from "../../db";
+import { availableKeys, keysPromised } from "../../commerce/licence-keys";
+import { categories, products, productOptions, sites, variants, type Category, type Product } from "../../db";
 import { assertTiersOnSite, uniqueCategorySlug, uniqueProductSlug } from "../../queries";
 import { ownSites, siteScope } from "../../tenancy";
 import { categoryCreateSchema, categoryUpdateSchema, productCreateSchema, productUpdateSchema } from "../../validation";
@@ -591,17 +592,17 @@ export const deleteProduct = defineAction({
   async run(input, ctx) {
     const product = await ownedProduct(ctx, input.productId);
 
-    /**
-     * A sold key is the thing the customer bought, and the delete would take
-     * it (D65). Locked, so a sale claiming one right now is waited for and
-     * counted rather than missed.
-     */
-    const keys = await ctx.db
-      .select({ assignedAt: licenceKeys.assignedAt })
-      .from(licenceKeys)
-      .where(eq(licenceKeys.productId, product.id))
-      .for("update");
-    const soldKeys = keys.filter((k) => k.assignedAt !== null).length;
+    /** A sold key is the thing the customer bought, and the delete would take it (D65). So would one still owed. */
+    const { sold: soldKeys, owed: owedKeys } = await keysPromised(ctx.db, product.id);
+    if (owedKeys > 0) {
+      throw new ApiError(
+        "CONFLICT",
+        409,
+        `Customers have paid for ${owedKeys} licence ${owedKeys === 1 ? "key" : "keys"} they have not been given. ` +
+          "Add keys, refund those orders, or mark the keys as sent before deleting this product.",
+        { reason: "licence_keys_owed", owedKeys },
+      );
+    }
     if (soldKeys > 0) {
       throw new ApiError(
         "CONFLICT",
@@ -613,6 +614,8 @@ export const deleteProduct = defineAction({
         { reason: "licence_keys_sold", soldKeys },
       );
     }
+
+    const unsoldLicenceKeys = await availableKeys(ctx.db, product.id);
 
     // Scrub references from sibling products' suggestions and add-ons.
     const siblings = await ctx.db
@@ -653,7 +656,7 @@ export const deleteProduct = defineAction({
         sku: product.sku,
         priceCents: product.priceCents,
         currency: product.currency,
-        unsoldLicenceKeys: keys.length,
+        unsoldLicenceKeys,
       },
       after: null,
     });

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrderDetail } from "@/lib/api/orders";
 
@@ -6,7 +6,9 @@ const server = vi.hoisted(() => ({
   getOrder: vi.fn(),
   getMe: vi.fn(),
 }));
+const api = vi.hoisted(() => ({ invokeAction: vi.fn() }));
 vi.mock("@/lib/api/server", () => server);
+vi.mock("@/lib/api/actions", async (real) => ({ ...(await real<object>()), ...api }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("notFound");
@@ -93,6 +95,7 @@ function sampleOrder(over: Partial<OrderDetail> = {}): OrderDetail {
     fulfillments: [],
     downloads: [],
     licenceKeys: [],
+    licenceKeysOwed: [],
     timeline: [
       {
         id: 1,
@@ -189,6 +192,50 @@ describe("OrderDetailPage", () => {
     for (const text of ["Ada Lovelace", "Flat 2", "Denver, CO 80202", "United States", "Express"]) {
       expect(document.body.textContent).toContain(text);
     }
+  });
+
+  describe("licence keys (D97)", () => {
+    const key = (id: number, over = {}) => ({ id, key: `KEY-${id}`, productId: 10, orderLineId: 101, assignedAt: "2026-12-23T12:00:00.000Z", revokedAt: null, ...over });
+    const open = async (over: Partial<OrderDetail>, role = "owner") => {
+      server.getOrder.mockResolvedValue(sampleOrder(over));
+      server.getMe.mockResolvedValue({ role, standing: { state: "active" } });
+      api.invokeAction.mockResolvedValue({ ok: true, result: {} });
+      render(await OrderDetailPage({ params: Promise.resolve({ id: "42" }) }));
+    };
+    const three = () => {
+      const [line] = sampleOrder().lines;
+      return { lines: [{ ...line, quantity: 3, quantityRefundable: 3 }], licenceKeys: [key(1), key(2), key(3, { revokedAt: "2026-12-24T12:00:00.000Z" })] };
+    };
+
+    it("lets the merchant pick the keys only while the customer keeps some, and sends the pick", async () => {
+      await open(three());
+      fireEvent.change(screen.getByLabelText("Action"), { target: { value: "refund" } });
+      const units = screen.getByRole("spinbutton");
+      expect(screen.queryByRole("checkbox", { name: "KEY-1" })).toBeNull();
+      fireEvent.change(units, { target: { value: "1" } });
+      fireEvent.click(screen.getByRole("checkbox", { name: "KEY-1" }));
+      expect(screen.queryByRole("checkbox", { name: "KEY-3" }), "already taken back").toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /refund/i }));
+      fireEvent.click(await screen.findByRole("button", { name: "Issue refund" }));
+      await waitFor(() => expect(api.invokeAction).toHaveBeenCalled());
+      expect(api.invokeAction.mock.calls[0]).toMatchObject(["orders.refund", { lines: [{ orderLineId: 101, quantity: 1 }], licenceKeyIds: [1] }]);
+    });
+
+    it("sells a taken-back key again only after asking", async () => {
+      await open(three());
+      fireEvent.click(screen.getByRole("button", { name: "Sell again" }));
+      expect(api.invokeAction).not.toHaveBeenCalled();
+      expect(screen.getByText(/Switch it off for this customer/)).toBeTruthy();
+      fireEvent.click(screen.getAllByRole("button", { name: "Sell again" }).at(-1)!);
+      await waitFor(() => expect(api.invokeAction.mock.calls[0]?.slice(0, 2)).toEqual(["delivery.resellLicenceKey", { licenceKeyId: 3 }]));
+    });
+
+    it("says what the order is owed, and offers a viewer no buttons", async () => {
+      await open({ licenceKeysOwed: [{ orderLineId: 101, productId: 10, productName: "Desk App", units: 2 }] }, "viewer");
+      expect(document.body.textContent).toContain("still owed 2 licence keys");
+      expect(screen.getByRole("link", { name: "Desk App" }).getAttribute("href")).toBe("/dashboard/products/10");
+      expect(screen.queryByRole("button", { name: "I sent them myself" })).toBeNull();
+    });
   });
 
   it("shows a dispute with its deadline, and where to reply", async () => {

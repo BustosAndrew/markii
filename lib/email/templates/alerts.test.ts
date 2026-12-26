@@ -22,7 +22,7 @@ describe("the refund emails", () => {
 });
 
 describe("the missing receipts email", () => {
-  const order = (orderId: number, over = {}) => ({ orderId, receipt: true, downloads: false, url: `https://markii.shop/dashboard/orders/${orderId}`, ...over });
+  const order = (orderId: number, over = {}) => ({ orderId, receipt: true, downloads: false, keys: false, url: `https://markii.shop/dashboard/orders/${orderId}`, ...over });
   const mail = (orders: ReturnType<typeof order>[], overDailyLimit = false) =>
     receiptsMissing({ storeName: "Acme", orders, overDailyLimit, ordersUrl: "https://markii.shop/dashboard/orders?siteId=1" });
 
@@ -33,6 +33,7 @@ describe("the missing receipts email", () => {
     expect(text).toContain("Order #2: receipt and download links:");
     expect(text).toContain("Order #3: download links:");
     expect(text).not.toContain("in a day");
+    expect(mail([order(4, { receipt: false, keys: true })]).text).toContain("Order #4: licence keys:");
   });
 
   it("links a single order, and shortens a long list", () => {

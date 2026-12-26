@@ -13,6 +13,8 @@ export type NewOrderContext = {
   provider: "x402" | "stripe" | "free";
   /** Null for an agent's purchase that left no address. */
   customerEmail: string | null;
+  /** Licence keys the store has run out of and owes this customer (D97). */
+  keysOwed: number;
   /** The order in the dashboard. */
   url: string;
   /** Where this mail is switched off. */
@@ -34,6 +36,10 @@ export function newOrder(ctx: NewOrderContext): RenderedEmail {
       : order.totalMinor === 0
         ? "Nothing was due."
         : "Paid through Stripe.";
+  const owed =
+    ctx.keysOwed > 0
+      ? `You have run out of licence keys, so this customer is still owed ${ctx.keysOwed}. Add keys to the product and Markii emails them the ${ctx.keysOwed === 1 ? "key" : "keys"}.`
+      : null;
   const reply = ctx.customerEmail ? "Reply to this email to write to the customer." : null;
   const off = `You can turn these emails off in the settings for ${store}: ${ctx.settingsUrl}`;
 
@@ -45,6 +51,7 @@ export function newOrder(ctx: NewOrderContext): RenderedEmail {
       blocks: [
         paragraph(who),
         paragraph(paid),
+        ...(owed ? [paragraph(owed)] : []),
         htmlLines(order),
         htmlTotals(order),
         ...htmlAddress(order),
@@ -58,6 +65,7 @@ export function newOrder(ctx: NewOrderContext): RenderedEmail {
       "",
       who,
       paid,
+      ...(owed ? [owed] : []),
       "",
       ...textLines(order),
       "",

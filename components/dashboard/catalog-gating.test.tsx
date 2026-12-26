@@ -51,7 +51,7 @@ const product = {
   requiresTierId: null, grantsTierId: null, grantsDurationDays: null, grantsRenewalInterval: "none",
   importSource: null, downloadLimit: null, downloadExpiryDays: null,
   digitalAssets: [{ ...asset, attachmentId: 8, assetId: 4, variantId: null }],
-  licenceKeys: { total: 5, available: 2 },
+  licenceKeys: { total: 5, available: 2, takenBack: 0, owed: 0 },
 };
 const variant = {
   id: 20, title: "Large", optionValues: { Size: "Large" }, priceMinor: 1500, sku: "Z-L",
@@ -121,7 +121,7 @@ describe.each([
     await show(ProductDetailPage({ params: Promise.resolve({ slug: "zine" }), searchParams: none }));
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Zine");
     expect((screen.getByLabelText("Price for Large") as HTMLInputElement).value).toBe("15.00");
-    expect(screen.getByText("2 of 5 left")).toBeTruthy();
+    expect(screen.getByText("2 left to sell")).toBeTruthy();
     expect(screen.getAllByText("zine.pdf").length).toBeGreaterThan(0);
     expect(links()).toContain("Translate");
     const edits = ["Save changes", "Duplicate", "Delete", "Save delivery policy", "Detach", "Attach file", "Add keys", "Save options", "Apply", "Save"];

@@ -29,6 +29,8 @@ const READ_BY: Record<string, string> = {
   eligibleCustomerIds: "read_customers",
   orderId: "read_orders",
   grantId: "read_order",
+  licenceKeyId: "read_order",
+  licenceKeyIds: "read_order",
   locationId: "read_locations",
   assetId: "read_digital_assets",
   discountId: "read_discounts",

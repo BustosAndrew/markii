@@ -238,7 +238,11 @@ Files are stored privately and each download link is signed, limited, and thrott
 
 Shoppers with an account on your store can also find their downloads and licence keys there, on the order's page, after typing their password. The same account page lists their orders with tracking, and lets them reset a forgotten password. An order bought as a guest shows up once they sign up with the same email and confirm it.
 
-Licence keys are loaded on the product's page, under Licence keys, one per line. They are keys your own system issued — Markii never generates them. Each unit sold takes one and a refund puts it back. Keys cannot be removed once added. If a product runs out it still sells, but the buyer gets no key: the order's timeline says so, and you send that key yourself, because keys added later go to new orders only.`,
+Licence keys are loaded on the product's page, under Licence keys, one per line. They are keys your own system issued — Markii never generates them. Each unit sold takes one. Keys cannot be removed once added.
+
+If a product runs out of keys it still sells. The customer's receipt says their key will follow, and the order shows what it is owed. Add more keys and Markii gives them to waiting orders first, oldest first, and emails those customers. If you send a key yourself, open the order and choose I sent them myself, so Markii does not send another.
+
+A refund takes back one key for each unit refunded. When the customer keeps some, the refund form lets you tick which to take back; otherwise Markii takes the last ones given out. A key taken back is not sold again, because the customer has seen it, and Markii cannot switch it off: do that in your own software. Then choose Sell again on the order if you want to put it back on sale. A download is taken away only once every copy of it is refunded.`,
       links: [{ label: "Digital delivery", href: "/dashboard/delivery" }],
     },
     {

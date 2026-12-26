@@ -259,6 +259,23 @@ describe("digitalDelivery", () => {
     expect(mail.text).toContain("Unlimited downloads");
   });
 
+  it("never talks about downloads when there are only licence keys", () => {
+    for (const lang of ["en", "es", "fr", "de", "it", "pt", "ja"]) {
+      const mail = digitalDelivery({ storeName: "S", orderId: 7, items: [], licenceKeys: [{ key: "K-1", productName: "App" }], lang });
+      for (const part of [mail.subject, mail.html, mail.text]) {
+        expect(part).not.toMatch(/download|descarga|téléchargement|ダウンロード/i);
+      }
+      expect(mail.text).not.toMatch(/\b0\b/);
+      expect(mail.text).toContain("K-1");
+    }
+  });
+
+  it("tells the buyer when some of their keys are still to come", () => {
+    const base = { storeName: "S", orderId: 1, currency: "USD", lines: [], subtotalMinor: 0, discountMinor: 0, taxMinor: 0, shippingMinor: 0, totalMinor: 0 };
+    expect(orderConfirmation({ ...base, keysOwed: true }).text).toContain("are not ready yet");
+    expect(orderConfirmation(base).text).not.toContain("not ready yet");
+  });
+
   it("lists licence keys with the product they belong to", () => {
     const mail = digitalDelivery({
       storeName: "Acme Supply",

@@ -280,7 +280,7 @@ describe("digital delivery", () => {
     expect((await after.json()).error.code).toBe("REVOKED");
   });
 
-  it("issues licence keys per unit and returns them to the pool on refund", async () => {
+  it("issues licence keys per unit, and takes them back off sale on refund", async () => {
     const added = await merchant.invoke("delivery.addLicenceKeys", {
       productId: digitalProduct.id,
       keys: ["KEY-AAA-111", "KEY-BBB-222", "KEY-CCC-333"],
@@ -296,13 +296,24 @@ describe("digital delivery", () => {
       orderId: paid.orderId,
       lines: [{ orderLineId: detail.json.lines[0].id, quantity: 2 }],
     });
-    // Unused keys are inventory the merchant paid for; burning them on a
-    // refunded order quietly shrinks their stock.
-    expect(refund.json.result.licenceKeysReturned).toBe(2);
+    // Off sale, not back in the pool: this customer has seen them (D97).
+    expect(refund.json.result.licenceKeyIdsTakenBack).toHaveLength(2);
 
     const free = await sql`select count(*)::int n from licence_keys
       where product_id = ${digitalProduct.id} and assigned_at is null`;
-    expect(free[0].n).toBe(3);
+    expect(free[0].n).toBe(1);
+  });
+
+  it("keeps the download while any copy is still paid for (D97)", async () => {
+    const paid = await buy(2);
+    const url = localDownload(paid.delivery.downloads[0].url);
+    const line = (await merchant.get(`/api/orders/${paid.orderId}`)).json.lines[0].id;
+    const refundOne = () => merchant.invoke("orders.refund", { orderId: paid.orderId, lines: [{ orderLineId: line, quantity: 1 }] });
+
+    expect((await refundOne()).json.result.downloadsRevoked).toBe(0);
+    expect((await fetch(url, { redirect: "manual" })).status).toBe(302);
+    expect((await refundOne()).json.result.downloadsRevoked).toBe(1);
+    expect((await fetch(url, { redirect: "manual" })).status).toBe(403);
   });
 
   it("ignores a re-submitted key list rather than doubling the pool", async () => {
@@ -316,8 +327,8 @@ describe("digital delivery", () => {
 
   it("reports the pool on the product, so a merchant can see it running out", async () => {
     const detail = await merchant.get(`/api/products/${digitalProduct.id}`);
-    // Four loaded across the tests above; the two sold were refunded back.
-    expect(detail.json.licenceKeys).toEqual({ available: 4, total: 4 });
+    // Four loaded across the tests above; the three sold were refunded, and stay off sale.
+    expect(detail.json.licenceKeys).toEqual({ available: 1, total: 4, takenBack: 3, owed: 0 });
     expect(JSON.stringify(detail.json)).not.toContain("KEY-AAA-111");
   });
 

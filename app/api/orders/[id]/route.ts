@@ -19,6 +19,7 @@ import {
   refundLines,
   refunds,
 } from "@/lib/db";
+import { owedForOrder } from "@/lib/commerce/licence-keys";
 import { getIntegration } from "@/lib/integrations";
 import { serializeDispute } from "@/lib/payments/disputes";
 import { serializeOrders } from "@/lib/queries";
@@ -129,6 +130,8 @@ export const GET = orgHandler(
       .where(eq(licenceKeys.orderId, order.id))
       .orderBy(asc(licenceKeys.id));
 
+    const owedKeys = await owedForOrder(db, order.id);
+
     /** §20. Newest first: a payment can be disputed more than once. */
     const disputeRows = await db
       .select()
@@ -212,9 +215,12 @@ export const GET = orgHandler(
         id: k.id,
         key: k.key,
         productId: k.productId,
+        orderLineId: k.orderLineId,
         assignedAt: k.assignedAt?.toISOString() ?? null,
         revokedAt: k.revokedAt?.toISOString() ?? null,
       })),
+      /** Paid for, and not given out because the product had none left (D97). */
+      licenceKeysOwed: owedKeys,
       totals: {
         subtotalMinor: order.subtotalMinor,
         discountMinor: order.discountMinor,

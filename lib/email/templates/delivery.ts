@@ -76,9 +76,16 @@ function termsFor(item: DeliveryItem, t: MailStrings): string {
 export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
   const t = mailStrings(ctx.lang);
   const one = ctx.items.length === 1;
-  const heading = one ? t.deliveryHeadingOne : t.deliveryHeadingMany;
+  /** Keys and no files: every sentence about a download would be wrong. */
+  const keysOnly = ctx.items.length === 0;
+  const heading = keysOnly ? t.keysHeading : one ? t.deliveryHeadingOne : t.deliveryHeadingMany;
   const blocks: string[] = [
-    paragraph(fillMail(one ? t.deliveryBodyOne : t.deliveryBodyMany, { id: ctx.orderId, count: ctx.items.length })),
+    paragraph(
+      fillMail(keysOnly ? t.keysBody : one ? t.deliveryBodyOne : t.deliveryBodyMany, {
+        id: ctx.orderId,
+        count: ctx.items.length,
+      }),
+    ),
   ];
 
   for (const item of ctx.items) {
@@ -105,17 +112,23 @@ export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
     );
   }
 
-  blocks.push(paragraph(t.keepEmail));
+  blocks.push(paragraph(keysOnly ? t.keysKeepEmail : t.keepEmail));
 
   const footer = [
-    ctx.supportEmail ? fillMail(t.troubleContact, { email: esc(ctx.supportEmail) }) : t.troubleReply,
+    keysOnly
+      ? ctx.supportEmail
+        ? fillMail(t.orderQuestionsContact, { email: esc(ctx.supportEmail) })
+        : t.orderQuestionsReply
+      : ctx.supportEmail
+        ? fillMail(t.troubleContact, { email: esc(ctx.supportEmail) })
+        : t.troubleReply,
   ];
   if (ctx.totalMinor != null && ctx.currency) {
     footer.unshift(`${fillMail(t.orderLine, { id: ctx.orderId })} · ${esc(money(ctx.totalMinor, ctx.currency, ctx.lang))}`);
   }
 
   return {
-    subject: fillMail(one ? t.deliverySubjectOne : t.deliverySubjectMany, { store: ctx.storeName }),
+    subject: fillMail(keysOnly ? t.keysSubject : one ? t.deliverySubjectOne : t.deliverySubjectMany, { store: ctx.storeName }),
     html: renderHtml({
       storeName: ctx.storeName,
       heading,
@@ -141,7 +154,7 @@ export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
             ``,
           ]
         : []),
-      t.keepEmailText,
+      keysOnly ? t.keysKeepEmail : t.keepEmailText,
       ``,
       fillMail(t.signoff, { store: ctx.storeName }),
     ]),

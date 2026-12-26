@@ -184,8 +184,9 @@ export type Product = {
   /**
    * The licence key pool (§18.8) — detail only. `total` 0: this product sells no
    * keys. `available` 0 with a `total`: it ran out, and the next order is owed one.
+   * `takenBack` were refunded and stay off sale; `owed` is how many customers wait for (D97).
    */
-  licenceKeys?: { available: number; total: number };
+  licenceKeys?: { available: number; total: number; takenBack: number; owed: number };
   /**
    * Where an imported product came from (§5, D49) — all null for a product
    * made in Markii. Read-only: no route accepts these.

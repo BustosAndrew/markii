@@ -14,7 +14,8 @@ import { receiptsMissing } from "./templates/receipts-missing";
  *
  * Checkout sends them once. If the mail provider was down, the store had used up its
  * emails for the day, or the function stopped before sending, this sends them again
- * for three days: about 1, 2, 4, 8, 16, 32 and 64 hours after the order.
+ * for three days: about 1, 2, 4, 8, 16, 32 and 64 hours after the order. Licence keys
+ * an order was owed (D97) count from when it was given them instead.
  *
  * **Only what never left.** Mail that was accepted is done, bounced or not, and an
  * address on the suppression list is never tried again.
@@ -54,37 +55,47 @@ type Missing = {
 async function missingMail(now: Date, onlyOrgId: string | undefined, want: "due" | "tell"): Promise<Missing[]> {
   const at = (ms: number) => sql`${new Date(now.getTime() - ms).toISOString()}::timestamptz`;
   const rows = await db.execute<Missing>(sql`
+    with owed_mail as (
+      select id as order_id, template, created_at as since
+      from orders cross join (values ('order_confirmation'), ('digital_delivery')) as v(template)
+      where created_at > ${at(GIVE_UP_AFTER_MS)} and created_at <= ${at(LEAVE_ALONE_MS)}
+      union all
+      select k.order_id, 'licence_keys', max(k.assigned_at)
+      from licence_keys k join orders o on o.id = k.order_id
+      where k.assigned_at > ${at(GIVE_UP_AFTER_MS)} and k.assigned_at <= ${at(LEAVE_ALONE_MS)}
+        and k.revoked_at is null and k.assigned_at >= o.created_at + interval '1 minute'
+      group by k.order_id
+    )
     select * from (
       select o.id as "orderId", s.id as "siteId", s.org_id as "orgId", s.name as "storeName",
-        g.billing_email as "billingEmail", t.template, last.status, last.reason, o.created_at,
-        (last.created_at is null or ${at(0)} - o.created_at >= 2 * (last.created_at - o.created_at)) as due,
-        (o.created_at <= ${at(TELL_AFTER_MS)} and not exists (
+        g.billing_email as "billingEmail", t.template, last.status, last.reason, t.since,
+        (last.created_at is null or ${at(0)} - t.since >= 2 * (last.created_at - t.since)) as due,
+        (t.since <= ${at(TELL_AFTER_MS)} and not exists (
           select 1 from order_events e where e.order_id = o.id and e.data ->> 'receiptAlert' = t.template
         )) as tell
-      from orders o
+      from owed_mail t
+      join orders o on o.id = t.order_id
       join sites s on s.id = o.site_id
       join organizations g on g.id = s.org_id
-      cross join (values ('order_confirmation'), ('digital_delivery')) as t(template)
       left join lateral (
         select d.status, d.reason, d.created_at from email_deliveries d
-        where d.order_id = o.id and d.template = t.template order by d.id desc limit 1
+        where d.order_id = o.id and d.template = t.template and d.created_at >= t.since order by d.id desc limit 1
       ) last on true
-      where o.created_at > ${at(GIVE_UP_AFTER_MS)} and o.created_at <= ${at(LEAVE_ALONE_MS)}
-        and o.status = 'success' and o.email <> ''
+      where o.status = 'success' and o.email <> ''
         and o.cancelled_at is null and o.financial_status <> 'refunded'
         and g.suspended_at is null and g.closed_at is null
         and (last.status is null or last.status in ('failed', 'capped'))
         and not exists (
           select 1 from email_deliveries d
-          where d.order_id = o.id and d.template = t.template and d.status not in ('failed', 'capped')
+          where d.order_id = o.id and d.template = t.template and d.created_at >= t.since and d.status not in ('failed', 'capped')
         )
         -- The timeline too: a store imported from another deployment brings it, and not the delivery log.
         and not exists (
           select 1 from order_events e
-          where e.order_id = o.id and e.type = 'email_sent' and e.data ->> 'template' = t.template
+          where e.order_id = o.id and e.type = 'email_sent' and e.data ->> 'template' = t.template and e.created_at >= t.since
         )
         -- Download links only for what the sale itself delivered, not for what the merchant added later.
-        and (t.template = 'order_confirmation'
+        and (t.template <> 'digital_delivery'
           or exists (select 1 from download_grants d where d.order_id = o.id and d.revoked_at is null
             and d.created_at < o.created_at + interval '1 minute')
           or exists (select 1 from licence_keys k where k.order_id = o.id and k.revoked_at is null
@@ -92,7 +103,7 @@ async function missingMail(now: Date, onlyOrgId: string | undefined, want: "due"
         ${onlyOrgId ? sql`and s.org_id = ${onlyOrgId}` : sql``}
     ) m
     where ${want === "due" ? sql`m.due` : sql`m.tell`}
-    order by m.created_at, m.template desc
+    order by m.since, m.template desc
     limit ${BATCH}`);
   return [...rows];
 }
@@ -145,6 +156,12 @@ export async function retryReceipts(
   return result;
 }
 
+const MISSING: Record<CompletionTemplate, string> = {
+  order_confirmation: "their receipt",
+  digital_delivery: "their download links",
+  licence_keys: "their licence keys",
+};
+
 /** One email per store, listing its orders. Each order is told about once. */
 async function tellMerchants(
   missing: Missing[],
@@ -166,6 +183,7 @@ async function tellMerchants(
             orderId,
             downloads: r.some((x) => x.template === "digital_delivery"),
             receipt: r.some((x) => x.template === "order_confirmation"),
+            keys: r.some((x) => x.template === "licence_keys"),
             url: `${base}/dashboard/orders/${orderId}`,
           })),
           overDailyLimit: rows.some((r) => r.status === "capped"),
@@ -184,7 +202,7 @@ async function tellMerchants(
         rows.map((r) => ({
           orderId: r.orderId,
           type: "note" as const,
-          message: `The customer has still not been sent ${r.template === "order_confirmation" ? "their receipt" : "their download links"}. We told you at ${to}, and keep trying until three days after the order.`,
+          message: `The customer has still not been sent ${MISSING[r.template]}. We told you at ${to}, and keep trying for three days.`,
           data: { receiptAlert: r.template },
           visibility: "internal" as const,
           actorType: "system" as const,

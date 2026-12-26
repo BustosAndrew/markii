@@ -60,6 +60,7 @@ export function orderMailContext(input: {
   supportEmail?: string | null;
   orderUrl?: string | null;
   membership?: OrderMailContext["membership"];
+  keysOwed?: boolean;
   /** The store's own language — what an order placed at its plain address is written in. */
   storeLanguage?: string | null;
 }): OrderMailContext {
@@ -83,6 +84,7 @@ export function orderMailContext(input: {
     totalMinor: order.amountCents,
     orderUrl: input.orderUrl ?? null,
     membership: input.membership ?? null,
+    keysOwed: input.keysOwed ?? false,
     supportEmail: input.supportEmail ?? null,
     address: order.shippingAddress ? addressLines(order.shippingAddress, lang ?? "en") : [],
     shippingMethod: order.shippingMethod,

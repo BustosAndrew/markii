@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { ShopperWording } from "../i18n/errors";
 import {
   digitalAssets,
@@ -11,6 +11,7 @@ import {
   type DbHandle,
   type DownloadGrant,
 } from "../db";
+import { issueKeys, owedForOrder } from "./licence-keys";
 
 /**
  * Digital delivery (§18.8) — the D5 beachhead.
@@ -35,7 +36,7 @@ export function newGrantToken(): string {
 }
 
 export type GrantableItem = {
-  orderLineId: number | null;
+  orderLineId: number;
   productId: number;
   variantId: number | null;
 };
@@ -103,8 +104,8 @@ export function expiryFor(downloadExpiryDays: number | null, from = new Date()):
 export type IssuedDelivery = {
   grants: { id: number; token: string; assetId: number; fileName: string }[];
   licenceKeys: { id: number; key: string; productId: number }[];
-  /** Products that should have delivered a key but had none left in the pool. */
-  exhaustedProductIds: number[];
+  /** Keys paid for that the pool did not have. The next ones loaded go to this order (D97). */
+  owedKeys: { productId: number; units: number }[];
 };
 
 /**
@@ -120,10 +121,8 @@ export type IssuedDelivery = {
  * Licence keys are the opposite — those *are* per unit, since a key is the thing
  * being sold.
  *
- * **An exhausted key pool does not fail the order.** The shopper has already
- * paid — on the x402 rail, irreversibly on-chain — so refusing here would take
- * their money and give nothing. The shortfall is returned so the caller can put
- * it on the order timeline for the merchant to resolve.
+ * **An exhausted key pool does not fail the order** (`./licence-keys`). What is
+ * missing is owed, and returned so the caller can put it on the order's timeline.
  */
 export async function issueDelivery(
   tx: DbHandle,
@@ -135,7 +134,7 @@ export async function issueDelivery(
     items: (GrantableItem & { quantity: number })[];
   },
 ): Promise<IssuedDelivery> {
-  const result: IssuedDelivery = { grants: [], licenceKeys: [], exhaustedProductIds: [] };
+  const result: IssuedDelivery = { grants: [], licenceKeys: [], owedKeys: [] };
   if (input.items.length === 0) return result;
 
   const now = new Date();
@@ -193,57 +192,11 @@ export async function issueDelivery(
         fileName: asset.fileName,
       });
     }
-
-    /**
-     * Keys are claimed one per unit, and the claim is a conditional UPDATE
-     * rather than a select-then-write: two concurrent orders for the last key
-     * would otherwise both read it as free and both be handed it. `for update
-     * skip locked` lets the second order move straight to the next key instead
-     * of blocking behind the first.
-     */
-    for (let unit = 0; unit < item.quantity; unit++) {
-      const claimed = await tx
-        .update(licenceKeys)
-        .set({
-          orderId: input.orderId,
-          orderLineId: item.orderLineId,
-          customerId: input.customerId,
-          assignedAt: now,
-        })
-        .where(
-          sql`${licenceKeys.id} = (
-            select id from ${licenceKeys}
-            where product_id = ${item.productId}
-              and assigned_at is null
-              and revoked_at is null
-              and (variant_id is null or variant_id = ${item.variantId})
-            order by id
-            for update skip locked
-            limit 1
-          )`,
-        )
-        .returning({ id: licenceKeys.id, key: licenceKeys.key });
-
-      if (claimed.length === 0) {
-        // Only report a shortfall for products that actually sell keys.
-        const [anyKey] = await tx
-          .select({ id: licenceKeys.id })
-          .from(licenceKeys)
-          .where(eq(licenceKeys.productId, item.productId))
-          .limit(1);
-        if (anyKey && !result.exhaustedProductIds.includes(item.productId)) {
-          result.exhaustedProductIds.push(item.productId);
-        }
-        break;
-      }
-      result.licenceKeys.push({
-        id: claimed[0].id,
-        key: claimed[0].key,
-        productId: item.productId,
-      });
-    }
   }
 
+  const { keys, owed } = await issueKeys(tx, input, input.items.map((i) => ({ ...i, units: i.quantity })), now);
+  result.licenceKeys = keys;
+  result.owedKeys = owed;
   return result;
 }
 
@@ -261,7 +214,7 @@ export async function issueDelivery(
 export async function deliverableItems(
   tx: DbHandle,
   orderId: number,
-): Promise<(GrantableItem & { orderLineId: number; quantity: number })[]> {
+): Promise<(GrantableItem & { quantity: number })[]> {
   const lines = await tx
     .select({
       id: orderLines.id,
@@ -292,6 +245,8 @@ export type DeliveryPayload = {
     expiresAt: string | null;
   }[];
   licenceKeys: { key: string; productId: number }[];
+  /** Keys paid for that the store has run out of. They are emailed once it has more (D97). */
+  licenceKeysOwed: number;
 };
 
 /**
@@ -321,7 +276,9 @@ export async function deliveryForOrder(
   const keys = await tx
     .select({ key: licenceKeys.key, productId: licenceKeys.productId })
     .from(licenceKeys)
-    .where(and(eq(licenceKeys.orderId, orderId), isNull(licenceKeys.revokedAt)));
+    .where(and(eq(licenceKeys.orderId, orderId), isNull(licenceKeys.revokedAt)))
+    .orderBy(licenceKeys.id);
+  const owed = await owedForOrder(tx, orderId);
 
   return {
     downloads: grants.map(({ grant, asset }) => ({
@@ -333,53 +290,34 @@ export async function deliveryForOrder(
       expiresAt: grant.expiresAt?.toISOString() ?? null,
     })),
     licenceKeys: keys.map((k) => ({ key: k.key, productId: k.productId })),
+    licenceKeysOwed: owed.reduce((n, o) => n + o.units, 0),
   };
 }
 
 /**
- * Withdraws downloads and returns licence keys to the pool after a refund.
- *
- * Keys go back rather than being destroyed: an unused key is inventory the
- * merchant paid for, and burning it on a refunded order quietly shrinks their
- * stock. Grants are revoked **softly** so the record of what was bought and
+ * Withdraws an order's downloads. Softly, so the record of what was bought and
  * downloaded survives a dispute.
+ *
+ * **Pass only lines with every unit refunded.** A line's file is one download
+ * however many were bought, so someone who paid for any of them keeps it (D97).
  */
-export async function revokeDeliveryForOrder(
+export async function revokeDownloads(
   tx: DbHandle,
   orderId: number,
   reason: string,
-  opts: { orderLineIds?: number[] } = {},
-): Promise<{ grantsRevoked: number; keysReturned: number }> {
-  const scoped = opts.orderLineIds;
-
-  const grantWhere =
-    scoped && scoped.length > 0
-      ? and(
-          eq(downloadGrants.orderId, orderId),
-          isNull(downloadGrants.revokedAt),
-          sql`${downloadGrants.orderLineId} = any(${sql.raw(`array[${scoped.join(",")}]`)})`,
-        )
-      : and(eq(downloadGrants.orderId, orderId), isNull(downloadGrants.revokedAt));
-
+  orderLineIds: number[],
+): Promise<number> {
+  if (orderLineIds.length === 0) return 0;
   const revoked = await tx
     .update(downloadGrants)
     .set({ revokedAt: new Date(), revokedReason: reason })
-    .where(grantWhere)
+    .where(
+      and(
+        eq(downloadGrants.orderId, orderId),
+        isNull(downloadGrants.revokedAt),
+        inArray(downloadGrants.orderLineId, orderLineIds),
+      ),
+    )
     .returning({ id: downloadGrants.id });
-
-  const keyWhere =
-    scoped && scoped.length > 0
-      ? and(
-          eq(licenceKeys.orderId, orderId),
-          sql`${licenceKeys.orderLineId} = any(${sql.raw(`array[${scoped.join(",")}]`)})`,
-        )
-      : eq(licenceKeys.orderId, orderId);
-
-  const returned = await tx
-    .update(licenceKeys)
-    .set({ orderId: null, orderLineId: null, customerId: null, assignedAt: null })
-    .where(keyWhere)
-    .returning({ id: licenceKeys.id });
-
-  return { grantsRevoked: revoked.length, keysReturned: returned.length };
+  return revoked.length;
 }

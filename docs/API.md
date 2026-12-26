@@ -696,7 +696,7 @@ Only `siteId`, `name`, `priceCents` required. → `201` **Product**.
 
 ### `GET /api/products/:idOrSlug`
 → **Product** with `site`, `category`, expanded `suggestedProducts`, and expanded add-on
-products (with `enabled` and `requiresTierId`), and `licenceKeys: { available, total }` — counts
+products (with `enabled` and `requiresTierId`), and `licenceKeys: { available, total, takenBack, owed }` — counts
 only; `total` 0 means the product sells no keys (2026-12-18). (`?siteId=` to disambiguate slug collisions.)
 
 ### `PATCH /api/products/:idOrSlug`
@@ -710,7 +710,8 @@ sent in the same request.
 Also removes it from other products' `suggestedProductIds`/`addOns`. → `{ "deleted": true, "id": 11 }`
 
 **`409 CONFLICT`, `details.reason: "licence_keys_sold"`, once it has sold a licence key** (2026-12-25, D65):
-the buyer's key would be deleted too. Set `enabled: false` instead.
+the buyer's key would be deleted too. Set `enabled: false` instead. A key a refund took back does not count. **`"licence_keys_owed"`**
+while a customer still waits for one (D97).
 
 ### `POST /api/products/:idOrSlug/duplicate`
 Optional body: `{ "siteId": 2, "categoryId": 8 }`. Slug gets `-copy` suffix, SKU cleared,
@@ -3160,7 +3161,7 @@ Extends §13. Reads are REST; **every mutation is an action** (§22 rule 1), so 
 
 | Action | Risk | Notes |
 |---|---|---|
-| `orders.refund` | high | Partial or full, by line (+ optional shipping) or by amount on un-itemised orders. `method: "processor"` issues it on the card rail; `"manual"` records one the merchant issued |
+| `orders.refund` | high | Partial or full, by line (+ optional shipping) or by amount on un-itemised orders. `method: "processor"` issues it on the card rail; `"manual"` records one the merchant issued. Takes back licence keys (`licenceKeyIds`), downloads and membership for the units refunded: `licenceKeyIdsTakenBack`, `licenceKeysNoLongerOwed` |
 | `orders.cancel` | high | Unpaid orders, and free ones (`provider: "free"`, D96), which have nothing to refund. Returns stock not yet sent out, and takes back downloads, licence keys and membership |
 | `orders.fulfill` | medium | **Manual only**: status, tracking number, carrier, notify |
 | `orders.addNote` | low | Append-only timeline entry, `internal` or `customer` |
@@ -3288,7 +3289,9 @@ is irrelevant for this segment.
 | `delivery.setDownloadPolicy` | low | Per-product download cap and expiry. Null means unlimited |
 | `delivery.reissueDownload` | medium | Reset the counter, extend expiry, un-revoke |
 | `delivery.revokeDownload` | medium | Withdraw access — fraud, chargebacks |
-| `delivery.addLicenceKeys` | medium | Load keys into a product's pool. Input is **redacted** from the audit log. A `variantId` must belong to the product (2026-12-18). Counts are `licenceKeys: { available, total }` on product detail; no read returns a key |
+| `delivery.addLicenceKeys` | medium | Load keys into a product's pool. Input is **redacted** from the audit log. A `variantId` must belong to the product (2026-12-18). Orders owed a key get the new ones first, oldest order first, and are listed in `ordersGivenKeys` (D97). Counts are `licenceKeys: { available, total, takenBack, owed }` on product detail; no read returns an unsold key |
+| `delivery.resellLicenceKey` | medium | **D97.** `{ licenceKeyId }`: put a key a refund took back on sale again. `409` for any other key. An order still owed one gets it |
+| `delivery.markOwedKeysSent` | medium | **D97.** `{ orderId }`: the merchant sent the owed keys themselves, so Markii stops waiting to |
 
 **Upload is a set of routes, not an action.** Actions take JSON and write their input to an audit
 table, which is no place for a course file. Everything a merchant then *does* with the asset goes
@@ -3340,10 +3343,18 @@ download limit. It keys on the grant id, never the token.
 **Markii never generates licence keys.** A key it invented would not validate against the merchant's
 software. Merchants load their own pool; each sale claims one with `for update skip locked`, so two
 concurrent orders cannot be handed the same key. An **exhausted pool does not fail the order** — the
-shopper has already paid, irreversibly on the x402 rail — so the shortfall goes on the order timeline
-for the merchant to resolve. A refund returns unused keys to the pool rather than burning them.
+shopper has already paid, irreversibly on the x402 rail.
 
-**A refund revokes the downloads it paid for**, scoped to the refunded lines. Buy, download, refund,
+**What the pool could not cover is owed** (D97, `owed_licence_keys`, migration 0078). The order says so on its timeline, on
+`GET /api/orders/:id` (`licenceKeysOwed: [{ orderLineId, productId, productName, units }]`) and in the new-order email, and the
+customer's receipt says the keys will follow. The next keys loaded go to waiting orders first, oldest first, and each
+customer is emailed (`licence_keys`, retried like a receipt). An hourly run gives out any free key an order still waits for.
+
+**A refund takes back one key per unit refunded, and keeps it off sale** (D97): the customer has seen it. Which ones:
+`licenceKeyIds` on `orders.refund`, else units still owed, then the last keys given out. A wrong choice is a `400` before any
+money moves. Markii cannot switch a key off, so the merchant does that in their own software.
+
+**A refund revokes the downloads it paid for**, once every copy on the line is refunded (D97): one download serves them all. Buy, download, refund,
 keep the file is the whole digital-goods fraud pattern, and it is closed by default.
 
 **Membership gating is now built — see §18.9.** Subscription-style **recurring** access still is

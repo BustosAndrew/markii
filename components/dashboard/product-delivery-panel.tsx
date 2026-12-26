@@ -68,11 +68,14 @@ function LicenceKeysSection({
         setError("The keys could not be added.");
         return;
       }
-      const { added, duplicatesIgnored, available } = outcome.result;
+      const { added, duplicatesIgnored, available, ordersGivenKeys } = outcome.result;
       setText("");
       setNotice(
         `${added} added, ${available} left to sell.` +
-          (duplicatesIgnored > 0 ? ` ${duplicatesIgnored} skipped — already loaded.` : ""),
+          (duplicatesIgnored > 0 ? ` ${duplicatesIgnored} skipped — already loaded.` : "") +
+          (ordersGivenKeys.length > 0
+            ? ` ${ordersGivenKeys.length} waiting ${ordersGivenKeys.length === 1 ? "order was" : "orders were"} given theirs.`
+            : ""),
       );
       router.refresh();
     } catch (err) {
@@ -89,7 +92,8 @@ function LicenceKeysSection({
           <h2 className="text-base font-medium text-foreground">Licence keys</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             Load keys your own system issued — Markii never makes them up. Each unit sold takes one,
-            and a refund puts it back.
+            and a refund takes one back for each unit. A key taken back is not sold again unless you say
+            so on the order.
           </p>
         </div>
         {pool ? (
@@ -97,7 +101,7 @@ function LicenceKeysSection({
             <Badge variant="neutral">No keys loaded</Badge>
           ) : (
             <Badge variant={pool.available === 0 ? "error" : "neutral"}>
-              {pool.available === 0 ? "Out of keys" : `${pool.available} of ${pool.total} left`}
+              {pool.available === 0 ? "Out of keys" : `${pool.available} left to sell`}
             </Badge>
           )
         ) : null}
@@ -105,8 +109,15 @@ function LicenceKeysSection({
 
       {pool && pool.total > 0 && pool.available === 0 ? (
         <p className="mt-3 rounded-[var(--radius-control)] bg-warning-bg px-3 py-2 text-sm leading-6 text-warning-text">
-          This product still sells, but buyers get no key. Keys you add go to new orders only — an
-          order already missing one shows it on its timeline, and you send that key yourself.
+          This product still sells, but buyers get no key until you add more.
+          {pool.owed > 0
+            ? ` Customers are waiting for ${pool.owed}. Keys you add go to them first, oldest order first, and Markii emails them.`
+            : " Keys you add then go to those buyers first, and Markii emails them."}
+        </p>
+      ) : pool && pool.owed > 0 ? (
+        <p className="mt-3 rounded-[var(--radius-control)] bg-warning-bg px-3 py-2 text-sm leading-6 text-warning-text">
+          Customers are waiting for {pool.owed} {pool.owed === 1 ? "key" : "keys"} that none of these fit. Add keys for
+          the variant they bought.
         </p>
       ) : null}
 

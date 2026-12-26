@@ -155,6 +155,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
           </>
         ) : null}
 
+        {delivery.licenceKeysOwed > 0 ? <p>{a.licenceKeysOwed}</p> : null}
+
         {hasGoods ? (
           <>
             <h2 id="downloads">{delivery.downloads.length > 0 ? a.downloads : a.licenceKeys}</h2>

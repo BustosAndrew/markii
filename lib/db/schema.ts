@@ -7,6 +7,7 @@ import { DEFAULT_CART_DAYS } from "../retention";
 import {
   bigint,
   boolean,
+  check,
   customType,
   index,
   integer,
@@ -2708,7 +2709,10 @@ export const licenceKeys = pgTable(
     }),
     customerId: integer("customer_id").references(() => customers.id, { onDelete: "set null" }),
     assignedAt: timestamp("assigned_at", { withTimezone: true }),
-    /** Returned to the pool after a refund, so the merchant does not lose stock. */
+    /**
+     * Taken back by a refund or a cancellation (D97). It keeps its order and is **not
+     * sold again**: the customer has seen it. `delivery.resellLicenceKey` puts it back.
+     */
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -2719,6 +2723,42 @@ export const licenceKeys = pgTable(
     // must be an index seek rather than a scan of an exhausted pool.
     index("licence_keys_pool_idx").on(t.productId, t.assignedAt),
     uniqueIndex("licence_keys_org_key_uq").on(t.orgId, t.key),
+  ],
+);
+
+/**
+ * Keys an order paid for that the pool did not have (D97, migration 0078). The
+ * next keys loaded go here first, oldest order first, and the row goes once
+ * nothing is owed. Written and settled only in `lib/commerce/licence-keys.ts`.
+ */
+export const owedLicenceKeys = pgTable(
+  "owed_licence_keys",
+  {
+    id: serial("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    orderLineId: integer("order_line_id")
+      .notNull()
+      .references(() => orderLines.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    /** The option bought. Null takes only a key good for any option. */
+    variantId: integer("variant_id").references(() => variants.id, { onDelete: "set null" }),
+    units: integer("units").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("owed_licence_keys_product_idx").on(t.productId, t.orderId),
+    index("owed_licence_keys_order_idx").on(t.orderId),
+    index("owed_licence_keys_line_idx").on(t.orderLineId),
+    index("owed_licence_keys_variant_idx").on(t.variantId),
+    index("owed_licence_keys_org_idx").on(t.orgId),
+    check("owed_licence_keys_units_positive", sql`${t.units} > 0`),
   ],
 );
 

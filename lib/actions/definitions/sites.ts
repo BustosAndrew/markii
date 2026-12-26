@@ -1,4 +1,4 @@
-import { and, count, eq, isNotNull, ne } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
 import { badRequest, conflict, notFound, slugify } from "../../api";
@@ -363,7 +363,7 @@ export const deleteSite = defineAction({
         .select(n)
         .from(licenceKeys)
         .innerJoin(products, eq(products.id, licenceKeys.productId))
-        .where(and(eq(products.siteId, site.id), isNotNull(licenceKeys.assignedAt))),
+        .where(and(eq(products.siteId, site.id), isNotNull(licenceKeys.assignedAt), isNull(licenceKeys.revokedAt))),
     ];
     /**
      * Customers and their memberships cascade too, so recurring ones are ended

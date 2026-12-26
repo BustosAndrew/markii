@@ -109,7 +109,7 @@ describe("what an add-on delivers", () => {
     expect(await stockOf(ebook.id)).toBe(before.ebook - 2);
 
     const refund = await refundAll(paid.orderId, 2);
-    expect(refund.licenceKeysReturned).toBe(2);
+    expect(refund.licenceKeyIdsTakenBack).toHaveLength(2);
     const live = await sql`select count(*)::int n from download_grants where order_id = ${paid.orderId} and revoked_at is null`;
     expect(live[0].n).toBe(0);
     expect(await meter(paid.orderId, "refund")).toEqual({ physical: -2800, digital: -3800 });

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { eq } from "drizzle-orm";
+import { owedForOrder } from "../commerce/licence-keys";
 import { db, orderEvents, orders, organizations, sites } from "../db";
 import { consumeRateLimit } from "../rate-limit-store";
 import { orderLinesFor, orderMailContext } from "./context";
@@ -64,6 +65,7 @@ export async function sendNewOrderMail(orderId: number): Promise<void> {
       order: { ...orderMailContext({ order, lines: await orderLinesFor(order.id), storeName: row.storeName }), lang: null },
       provider: order.provider,
       customerEmail: order.email,
+      keysOwed: (await owedForOrder(db, order.id)).reduce((n, o) => n + o.units, 0),
       url: `${base}/dashboard/orders/${order.id}`,
       settingsUrl: `${base}/dashboard/websites/${row.slug}`,
     });

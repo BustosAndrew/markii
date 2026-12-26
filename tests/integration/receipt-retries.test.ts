@@ -133,9 +133,12 @@ describe("order emails that did not go out", () => {
     expect(await run()).toMatchObject({ sent: 1 });
     expect(shopper).toEqual([{ orderId: id, template: "digital_delivery" }]);
 
-    const addedLater = await order(3);
-    await deliver(addedLater, "order_confirmation", "sent", 3);
-    await sql`update licence_keys set order_id = ${addedLater} where key = ${key}`;
+    // Given a key it was owed an hour ago (D97), long after the order: counted from then, and once.
+    const owedOne = await order(200);
+    await sql`update licence_keys set order_id = ${owedOne} where key = ${key}`;
+    await deliver(owedOne, "licence_keys", "failed", 1);
+    expect(await run()).toMatchObject({ due: 1, sent: 1 });
+    expect(shopper.at(-1)).toEqual({ orderId: owedOne, template: "licence_keys" });
     expect((await run(1)).due).toBe(0);
     await sql`delete from licence_keys where key = ${key}`;
   });

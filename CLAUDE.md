@@ -451,6 +451,10 @@ which a rule-based collection has no rows in: discounts on those never applied.
 payment can be made with another card. **An order can cost nothing** (`provider: "free"`, no migration): `checkout/session` places it at once, and
 `assertStillFree` re-checks the cart and the code's limits under a lock, as no payment stands in the way. It is undone by `orders.cancel`, never a refund.
 
+**Who holds a licence key is decided only in `lib/commerce/licence-keys.ts`** (D97, 2026-12-26; **migration 0078 must be applied first**).
+A refund takes back one key per unit, and `revoked_at` means off sale until `delivery.resellLicenceKey`. What the pool could not cover is a row
+in `owed_licence_keys`, so **anything that frees or loads keys calls `settleOwedKeys`**. Keep that file's lock order.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.
