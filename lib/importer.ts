@@ -4,7 +4,7 @@ import { badRequest } from "@/lib/api";
 import { isPublicAddress } from "@/lib/http/public-address";
 import { publicFetch } from "@/lib/http/public-fetch";
 import { slugPart, slugify } from "@/lib/slug";
-import { currencyExponent } from "@markii/renderer/money";
+import { currencyExponent, isChargeable } from "@markii/renderer/money";
 
 /**
  * The importer (§5) — parse a CSV, or read a Shopify / WooCommerce / JSON-LD
@@ -156,6 +156,18 @@ export function parsePriceToMinor(value: unknown, exponent = 2): number | null {
   }
   const minor = Number(whole) * 10 ** exponent + Number(frac.padEnd(exponent, "0") || "0");
   return Number.isSafeInteger(minor) ? minor : null;
+}
+
+/** `parsePriceToMinor` for a currency: null too for a fraction of one that has none to charge, like the króna (D136). */
+function priceIn(value: unknown, currency: string): number | null {
+  const minor = parsePriceToMinor(value, currencyExponent(currency));
+  return minor != null && isChargeable(minor, currency) ? minor : null;
+}
+
+/** `convertExponent` to a currency's own, under the same rule. */
+function convertTo(currency: string, raw: number, from: number): number | null {
+  const minor = convertExponent(raw, from, currencyExponent(currency));
+  return minor != null && isChargeable(minor, currency) ? minor : null;
 }
 
 /**
@@ -335,7 +347,7 @@ export function importFromCsv(text: string, opts: { defaultCurrency: string }): 
       failed.push({ row: rowNum, name, reason: unsupportedCurrencyReason(currency) });
       return;
     }
-    const priceCents = parsePriceToMinor(col(row, "price"), currencyExponent(currency));
+    const priceCents = priceIn(col(row, "price"), currency);
     if (priceCents == null) {
       failed.push({
         row: rowNum,
@@ -745,7 +757,7 @@ export function wooVariants(
     if (String(v.prices?.currency_code ?? "").toUpperCase() !== currency) return null;
     const minor = Number.isInteger(v.prices?.currency_minor_unit) ? v.prices.currency_minor_unit : 2;
     const read = (raw: unknown) =>
-      /^\d+$/.test(String(raw ?? "")) ? convertExponent(Number(raw), minor, currencyExponent(currency)) : null;
+      /^\d+$/.test(String(raw ?? "")) ? convertTo(currency, Number(raw), minor) : null;
     const price = read(v.prices?.price);
     if (price == null) return null;
     const regular = read(v.prices?.regular_price);
@@ -801,7 +813,7 @@ export function fromWoo(
     const raw = /^\d+$/.test(String(p.prices?.price ?? "")) ? Number(p.prices.price) : NaN;
     const minorUnit = Number.isInteger(p.prices?.currency_minor_unit) ? p.prices.currency_minor_unit : 2;
     const priceCents = Number.isFinite(raw)
-      ? convertExponent(raw, minorUnit, currencyExponent(currency))
+      ? convertTo(currency, raw, minorUnit)
       : null;
     if (priceCents == null) {
       failed.push({ name, reason: "no readable price" });
@@ -950,7 +962,7 @@ export function productsFromJsonLd(html: string, pageUrl: string | null = null):
           failed.push({ name, reason: unsupportedCurrencyReason(currency) });
           continue;
         }
-        const priceCents = parsePriceToMinor(rawPrice, currencyExponent(currency));
+        const priceCents = priceIn(rawPrice, currency);
         if (priceCents == null) {
           failed.push({ name, reason: "no readable price" });
           continue;

@@ -1573,11 +1573,18 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-27 — decimals are Stripe's (D136); screens built
+
+- **Read and show every price through `@markii/renderer/money`.** `currencyExponent` no longer asks `Intl`: HUF, IDR, COP, ISK
+  and UGX have two decimals, as Stripe charges them. `parseDecimalToMinor` refuses a fraction of ISK or UGX.
+- Ask `hasNoFractions(currency)`, not `currencyExponent(currency) === 0`, to choose a placeholder or a hint.
+- `formatMinor` shows a whole amount in those five without decimals, as before.
+
 ### 🟢 Changed 2026-12-27 — the threshold is in US dollars (D134); screens built
 
 - `GET /api/billing/usage` is always in `USD`, whatever the organization's currency. Format with its own `currency`, as before.
 - `unconvertedRecordCount` now means sales in a currency with no published exchange rate. They carry no fee.
-- `updateOrg({ currency })` works at any time. No screen offers it yet.
+- `updateOrg({ currency })` works at any time, on Settings → Account (`CurrencyForm`, D135). Offer only `ACCOUNT_CURRENCIES` (`lib/currencies.ts`).
 - **Home and pricing headlines have no red underline.** `BrushUnderline` is gone; do not bring it back.
 
 ### 🟢 Changed 2026-12-27 — sign-in, downloads and team (D129–D133); screens built

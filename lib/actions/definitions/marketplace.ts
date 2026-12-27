@@ -1,6 +1,7 @@
 import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, appUrl, conflict, notFound } from "../../api";
+import { assertChargeable } from "../../commerce/chargeable";
 import { ownedSite } from "../../builder/store";
 import { ownImagePath } from "../../builder/theme-assets";
 import { organizations, themeLicenceSites, themeListings, themeListingVersions, themePurchases } from "../../db";
@@ -146,6 +147,8 @@ export const createListing = defineAction({
     const [taken] = await ctx.db.select({ id: themeListings.id }).from(themeListings).where(eq(themeListings.slug, slug)).limit(1);
     if (taken) throw new ApiError("CONFLICT", 409, `Another theme already uses the address ${slug}.`, { reason: "slug_taken" });
     const [org] = await ctx.db.select({ currency: organizations.currency }).from(organizations).where(eq(organizations.id, orgId)).limit(1);
+    const currency = org?.currency ?? "USD";
+    assertChargeable(currency, ...input.licenceOptions.map((o) => o.priceMinor));
 
     const [row] = await ctx.db
       .insert(themeListings)
@@ -159,7 +162,7 @@ export const createListing = defineAction({
         previewImages: input.previewImages,
         licenceOptions: input.licenceOptions,
         priceMinor: lowestPrice(input.licenceOptions),
-        currency: org?.currency ?? "USD",
+        currency,
         createdBy: `${ctx.actor.type}:${ctx.actor.id}`,
       })
       .returning();
@@ -198,7 +201,10 @@ export const updateListing = defineAction({
     if (row.status === "delisted") throw conflict("This theme was taken down by Markii. Submit a new version for review to bring it back.");
     if (input.sourceSiteId !== undefined) await ownedSite(ctx.db, orgId, input.sourceSiteId);
     if (input.previewImages) assertOwnImages(input.previewImages, orgId);
-    if (input.licenceOptions !== undefined) await assertCanSell(orgId, input.licenceOptions);
+    if (input.licenceOptions !== undefined) {
+      await assertCanSell(orgId, input.licenceOptions);
+      assertChargeable(row.currency, ...input.licenceOptions.map((o) => o.priceMinor));
+    }
     const current = row as Record<string, unknown>;
     const changed: Record<string, unknown> = {};
     for (const key of editable) {

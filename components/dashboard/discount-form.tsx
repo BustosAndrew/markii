@@ -9,7 +9,7 @@ import {
   type Discount,
   type DiscountInput,
 } from "@/lib/api/commerce";
-import { currencyExponent, decimalMinor, formatMinor } from "@markii/renderer/money";
+import { decimalMinor, formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
 import { ApiClientError, type Site } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -24,11 +24,7 @@ function toDateInput(iso: string | null): string {
 }
 
 function parseMinorInput(value: string, currency: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.round(n * 10 ** currencyExponent(currency));
+  return parseDecimalToMinor(value, currency) || null;
 }
 
 export function DiscountForm({

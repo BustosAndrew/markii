@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, conflict, notFound } from "../../api";
 import { discounts, sites } from "../../db";
+import { assertChargeable } from "../../commerce/chargeable";
 import { mainCurrency } from "../../commerce/store-currency";
 import { ownSites, siteScope } from "../../tenancy";
 import { patchInverse } from "../inverse";
@@ -125,6 +126,8 @@ export const createDiscount = defineAction({
     if (!site) throw notFound("Store");
 
     assertCoherent(d);
+    const currency = d.currency ?? (await mainCurrency(siteId, ctx.db));
+    assertChargeable(currency, d.valueMinor);
 
     // Stored upper-cased so matching is case-insensitive without a functional
     // index, and so the unique key actually prevents "SAVE10" and "save10".
@@ -146,7 +149,7 @@ export const createDiscount = defineAction({
         title: d.title,
         type: d.type,
         percentageBps: d.percentageBps ?? null,
-        currency: d.currency ?? (await mainCurrency(siteId, ctx.db)),
+        currency,
         valueMinor: d.valueMinor ?? null,
         appliesToScope: d.appliesToScope,
         appliesToIds: d.appliesToIds,
@@ -219,7 +222,9 @@ export const updateDiscount = defineAction({
     // Validate the discount as it will be, not just the fields that moved —
     // switching type without clearing the old value is the common way to end up
     // with an ambiguous discount.
-    assertCoherent({ ...existing, ...changes } as Parameters<typeof assertCoherent>[0]);
+    const next = { ...existing, ...changes } as typeof existing;
+    assertCoherent(next);
+    assertChargeable(next.currency, next.valueMinor);
 
     if (changes.code && changes.code !== existing.code) {
       const [taken] = await ctx.db

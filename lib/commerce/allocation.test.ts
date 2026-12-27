@@ -162,3 +162,32 @@ describe("ownOrAllocated", () => {
     expect(ownOrAllocated(500, [400, 0], [1000, 1000])).toEqual([250, 250]);
   });
 });
+
+/** Stripe refuses to charge or refund a fraction of a króna (D136), so no share may be one. */
+describe("amounts in steps", () => {
+  it("shares out whole steps, and still loses nothing", () => {
+    const shares = allocate(1000, [100, 100, 100], 100);
+    expect(shares).toEqual([400, 300, 300]);
+    for (const [amount, weights] of [[12_300, [7, 11, 13]], [500, [0, 0]], [100, [5, 5, 5]]] as const) {
+      const split = allocate(amount, [...weights], 100);
+      expect(split.reduce((s, n) => s + n, 0)).toBe(amount);
+      expect(split.every((n) => n % 100 === 0)).toBe(true);
+    }
+  });
+
+  it("splits to the unit an amount that is not a whole step, rather than drop some", () => {
+    expect(allocate(150, [1, 1], 100)).toEqual([75, 75]);
+  });
+
+  it("refunds a line one unit at a time in whole steps that add up to it", () => {
+    const parts = [0, 1, 2].map((already) => shareOfUnits(1000, already, 1, 3, 100));
+    expect(parts.every((n) => n % 100 === 0)).toBe(true);
+    expect(parts.reduce((s, n) => s + n, 0)).toBe(1000);
+    expect(shareOfUnits(1050, 0, 3, 3, 100)).toBe(1050);
+  });
+
+  it("keeps a discount on each line whole", () => {
+    const shares = spreadDiscounts([{ amountMinor: 1000, applies: [true, true, true] }], [30_000, 30_000, 30_000], 100);
+    expect(shares).toEqual([400, 300, 300]);
+  });
+});

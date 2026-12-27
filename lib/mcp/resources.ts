@@ -102,7 +102,9 @@ same reason.
 
 Integer minor units, always, with an explicit currency. Read markii://store for
 the organization's currency before formatting anything: not every currency has
-two decimal places, and dividing by 100 is wrong in JPY and KRW.
+two decimal places, and dividing by 100 is wrong in JPY and KRW. Decimals are
+Stripe's: HUF, IDR, COP, ISK and UGX take two, so 1,500 kr is 150000, and ISK and
+UGX amounts must end in 00.
 `;
 
 type StaticResource = McpResource & {

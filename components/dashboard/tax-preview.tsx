@@ -2,27 +2,15 @@
 
 import { useState } from "react";
 import { previewTax, type TaxPreview } from "@/lib/api/tax-shipping";
-import { currencyExponent, formatMinor } from "@markii/renderer/money";
+import { formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label } from "@/components/ui/field";
 
-function parseDecimalToMinor(value: string, currency: string): number | null {
-  const trimmed = value.trim().replace(/,/g, "");
-  if (!trimmed) return null;
-  const exponent = currencyExponent(currency);
-  if (exponent === 0) {
-    const n = Number(trimmed);
-    return Number.isFinite(n) && n >= 0 && Number.isInteger(n) ? n : null;
-  }
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
-  const [whole, frac = ""] = trimmed.split(".");
-  if (frac.length > exponent) return null;
-  const minor =
-    Number(whole) * 10 ** exponent + Number(frac.padEnd(exponent, "0").slice(0, exponent));
-  if (!Number.isFinite(minor) || minor < 0) return null;
-  return minor;
+/** The shared parser, with the thousands separators a merchant may paste. */
+function parsePrice(value: string, currency: string): number | null {
+  return parseDecimalToMinor(value.replace(/,/g, ""), currency);
 }
 
 function previewBadge(state: TaxPreview["state"]): {
@@ -82,14 +70,14 @@ export function TaxPreviewPanel({
         onSubmit={async (event) => {
           event.preventDefault();
           const code = previewCurrency.trim().toUpperCase() || currency;
-          const amountMinor = parseDecimalToMinor(amount, code);
+          const amountMinor = parsePrice(amount, code);
           if (amountMinor === null) {
             setError("Enter a valid amount.");
             return;
           }
           const shippingTrimmed = shipping.trim();
           const shippingMinor = shippingTrimmed
-            ? parseDecimalToMinor(shippingTrimmed, code)
+            ? parsePrice(shippingTrimmed, code)
             : undefined;
           if (shippingTrimmed && shippingMinor === null) {
             setError("Enter a valid shipping amount, or leave it blank.");

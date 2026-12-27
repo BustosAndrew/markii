@@ -141,6 +141,32 @@ describe("catalogue rules", () => {
     await sql`update products set currency = 'USD' where id = ${products[2].id}`;
   }, 60_000);
 
+  /** Stripe takes no fraction of a króna, so one is refused when saved and never worked out at checkout (D136). */
+  it("saves and prices only whole amounts in a currency with no fractions", async () => {
+    const site = await merchant.post("/api/sites", { name: `Krona ${stamp}`, slug: `krona-${stamp}` });
+    expect(site.status, JSON.stringify(site.json)).toBe(201);
+    const id = site.json.id;
+    cleanup.siteIds.push(id);
+    const bad = await merchant.post("/api/products", { siteId: id, name: "Half", priceCents: 150_050, currency: "ISK" });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(bad.json)).toContain("have to be whole");
+    const made = await merchant.post("/api/products", { siteId: id, name: "Lopapeysa", priceCents: 333_300, currency: "ISK", requiresShipping: false, trackStock: false });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    expect((await merchant.patch(`/api/products/${made.json.id}`, { priceCents: 333_350 })).status).toBe(400);
+    const fraction = await product({ name: `Cents ${stamp}`, priceCents: 1_999 });
+    expect((await merchant.patch(`/api/products/${fraction.json.id}`, { currency: "ISK" })).status).toBe(400);
+
+    const off = { siteId: id, title: "Off", combinesWithOrder: true };
+    expect((await merchant.invoke("discounts.create", { ...off, type: "fixed", valueMinor: 1_050 })).status).toBe(400);
+    expect((await merchant.invoke("discounts.create", { ...off, type: "percentage", percentageBps: 1_500 })).status).toBe(200);
+    await sql`update sites set status = 'live' where id = ${id}`;
+    const buyer = new Client();
+    const cart = await buyer.post(`/_sites/krona-${stamp}/api/cart`, { productId: made.json.id, quantity: 1 });
+    await trackCart(cleanup, cart.json.token);
+    // 15% of 3,333 is 499.95.
+    expect(cart.json, JSON.stringify(cart.json)).toMatchObject({ currency: "ISK", subtotalMinor: 333_300, totalMinor: 283_300 });
+  }, 60_000);
+
   it("prices a product in what the store sells in when nobody says", async () => {
     const site = await merchant.post("/api/sites", { name: `Euro ${stamp}`, slug: `euro-${stamp}` });
     expect(site.status, JSON.stringify(site.json)).toBe(201);

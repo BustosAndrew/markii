@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, notFound } from "../../api";
 import { shippingRates, shippingZones, sites, taxSettings } from "../../db";
+import { assertChargeable } from "../../commerce/chargeable";
 import { mainCurrency } from "../../commerce/store-currency";
 import { ownSites, siteScope } from "../../tenancy";
 import { patchInverse } from "../inverse";
@@ -235,6 +236,8 @@ export const createShippingRate = defineAction({
     const { zoneId, ...rate } = input;
     const zone = await ownedZone(ctx, zoneId);
     assertCoherent(rate);
+    const currency = rate.currency ?? (await mainCurrency(zone.siteId, ctx.db));
+    assertChargeable(currency, rate.priceMinor);
 
     const [row] = await ctx.db
       .insert(shippingRates)
@@ -243,7 +246,7 @@ export const createShippingRate = defineAction({
         name: rate.name,
         description: rate.description ?? null,
         type: rate.type,
-        currency: rate.currency ?? (await mainCurrency(zone.siteId, ctx.db)),
+        currency,
         priceMinor: rate.priceMinor,
         minWeightGrams: rate.minWeightGrams ?? null,
         maxWeightGrams: rate.maxWeightGrams ?? null,
@@ -309,7 +312,9 @@ export const updateShippingRate = defineAction({
     if (Object.keys(changes).length === 0) throw badRequest("No changes supplied");
 
     // Validate the rate as it will be, not just the fields that changed.
-    assertCoherent({ ...existing.rate, ...changes } as Parameters<typeof assertCoherent>[0]);
+    const next = { ...existing.rate, ...changes } as typeof existing.rate;
+    assertCoherent(next);
+    assertChargeable(next.currency, next.priceMinor);
 
     for (const [key, value] of Object.entries(changes)) {
       ctx.recordDiff({

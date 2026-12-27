@@ -32,46 +32,53 @@ const discount = (over: Partial<Discount> & { type: Discount["type"] }): Discoun
 });
 
 describe("amountOf", () => {
+  it("takes off a whole amount where a fraction cannot be charged (D136)", () => {
+    const d = discount({ type: "percentage", percentageBps: 1500 });
+    expect(amountOf(d, 333_300, "ISK")).toBe(50_000); // 499.95 króna
+    expect(amountOf(d, 333_300, "HUF")).toBe(49_995);
+    expect(amountOf(discount({ type: "percentage", percentageBps: 10_000 }), 333_300, "ISK")).toBe(333_300);
+  });
+
   it("takes a percentage, rounded half-up in integer arithmetic", () => {
     const d = discount({ type: "percentage", percentageBps: 1500 });
-    expect(amountOf(d, 2800)).toBe(420);
+    expect(amountOf(d, 2800, "USD")).toBe(420);
     // 1999 * 15% = 299.85 -> 300
-    expect(amountOf(d, 1999)).toBe(300);
+    expect(amountOf(d, 1999, "USD")).toBe(300);
   });
 
   it("takes a fixed amount", () => {
-    expect(amountOf(discount({ type: "fixed", valueMinor: 1000 }), 5000)).toBe(1000);
+    expect(amountOf(discount({ type: "fixed", valueMinor: 1000 }), 5000, "USD")).toBe(1000);
   });
 
   it("caps a fixed discount at what it applies to", () => {
     // A £500 code on a £14 cart takes off £14, never £500.
-    expect(amountOf(discount({ type: "fixed", valueMinor: 50000 }), 1400)).toBe(1400);
+    expect(amountOf(discount({ type: "fixed", valueMinor: 50000 }), 1400, "USD")).toBe(1400);
   });
 
   it("never returns more than the base, at any percentage", () => {
     for (const bps of [1, 5000, 10000]) {
       const d = discount({ type: "percentage", percentageBps: bps });
       for (const base of [1, 99, 1400, 999999]) {
-        expect(amountOf(d, base)).toBeLessThanOrEqual(base);
+        expect(amountOf(d, base, "USD")).toBeLessThanOrEqual(base);
       }
     }
   });
 
   it("takes nothing off the subtotal for free shipping", () => {
     // Free shipping acts on the shipping component, not the goods.
-    expect(amountOf(discount({ type: "free_shipping" }), 5000)).toBe(0);
+    expect(amountOf(discount({ type: "free_shipping" }), 5000, "USD")).toBe(0);
   });
 
   it("is zero on an empty base", () => {
-    expect(amountOf(discount({ type: "percentage", percentageBps: 2000 }), 0)).toBe(0);
-    expect(amountOf(discount({ type: "fixed", valueMinor: 500 }), 0)).toBe(0);
+    expect(amountOf(discount({ type: "percentage", percentageBps: 2000 }), 0, "USD")).toBe(0);
+    expect(amountOf(discount({ type: "fixed", valueMinor: 500 }), 0, "USD")).toBe(0);
   });
 
   it("never returns a fraction", () => {
     for (const bps of [1, 333, 875, 1500, 9999]) {
       const d = discount({ type: "percentage", percentageBps: bps });
       for (const base of [1, 7, 99, 1234, 99999]) {
-        expect(Number.isInteger(amountOf(d, base))).toBe(true);
+        expect(Number.isInteger(amountOf(d, base, "USD"))).toBe(true);
       }
     }
   });

@@ -21,7 +21,7 @@ import {
   type ThemeId,
 } from "@/lib/api/types";
 import { THEMES } from "@markii/renderer/themes";
-import { currencyExponent, formatCents, parseDecimalToMinor } from "@markii/renderer/money";
+import { formatCents, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
 import {
   commitImport,
   type ImportedCategory,
@@ -235,8 +235,8 @@ export function CreateWebsiteWizard({
     const priceCents = parseDecimalToMinor(productPrice, orgCurrency);
     if (!name || priceCents == null) {
       setError(
-        currencyExponent(orgCurrency) === 0
-          ? `Product name and a valid price are required — ${orgCurrency} has no decimal places.`
+        hasNoFractions(orgCurrency)
+          ? `Product name and a valid price are required — ${orgCurrency} prices are whole numbers.`
           : "Product name and a valid price are required.",
       );
       return;
@@ -495,7 +495,7 @@ export function CreateWebsiteWizard({
               <Input
                 value={productPrice}
                 onChange={(e) => setProductPrice(e.target.value)}
-                placeholder={`Price (${orgCurrency}) e.g. ${currencyExponent(orgCurrency) === 0 ? "1500" : "19.99"}`}
+                placeholder={`Price (${orgCurrency}) e.g. ${hasNoFractions(orgCurrency) ? "1500" : "19.99"}`}
                 inputMode="decimal"
               />
               <Textarea

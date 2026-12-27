@@ -393,6 +393,34 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
     expect(await ledgerFee(orderId)).toBe(210 - 84);
   }, 60_000);
 
+  /** The price typed is the price charged (D136): it was a hundredth in these, and a fraction of a króna is refused. */
+  it.each([
+    ["ISK", 333_300, [283_300, 283_300, 283_300]],
+    ["HUF", 333_333, [283_333, 283_333, 283_333]],
+  ])("charges %s for what the price says, and gives it back a unit at a time", async (currency, price, units) => {
+    await resetLedger();
+    const productId = store.products[2].id;
+    const [was] = await sql`select price_cents, currency from products where id = ${productId}`;
+    await sql`update products set currency = ${currency}, price_cents = ${price} where id = ${productId}`;
+    const off = await merchant.invoke("discounts.create", { siteId: store.site.id, title: `Off ${currency}`, type: "percentage", percentageBps: 1_500 });
+    expect(off.status, JSON.stringify(off.json)).toBe(200);
+    try {
+      const { orderId, intent, totalMinor } = await buy(3);
+      expect(intent).toMatchObject({ currency: currency.toLowerCase(), amount: totalMinor });
+      expect(Math.abs(totalMinor - units.reduce((n, u) => n + u, 0))).toBeLessThanOrEqual(100);
+      const [line] = await sql`select id from order_lines where order_id = ${orderId}`;
+      for (let i = 0; i < 3; i++) {
+        const refund = await merchant.invoke("orders.refund", { orderId, lines: [{ orderLineId: line.id, quantity: 1 }], method: "processor" });
+        expect(refund.status, JSON.stringify(refund.json)).toBe(200);
+      }
+      const after = await charge(intent.latest_charge);
+      expect(after).toMatchObject({ amount_refunded: totalMinor, refunded: true });
+    } finally {
+      await sql`update products set currency = ${was.currency}, price_cents = ${was.price_cents} where id = ${productId}`;
+      await sql`delete from discounts where id = ${off.json.result.id}`;
+    }
+  }, 90_000);
+
   it("counts a sale in euros as dollars, and takes the fee in euros", async () => {
     await resetLedger();
     const productId = store.products[2].id;

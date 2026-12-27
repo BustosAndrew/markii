@@ -27,12 +27,17 @@
  *
  * `amountMinor` must be non-negative; weights must be non-negative.
  *
+ * `step` is the currency's `chargeStep` (D136): shares are multiples of it, so a
+ * króna line never gets half a króna off that could not be refunded. An amount that
+ * is not itself a multiple is split to the unit, since losing none of it comes first.
+ *
  * When every weight is zero there is no proportion to respect — a fully
  * discounted order with tax on shipping, say. The amount is then spread as
  * evenly as it divides, remainder to the earliest lines, rather than dropped:
  * money that vanishes here reappears as an order whose lines do not sum to it.
  */
-export function allocate(amountMinor: number, weights: number[]): number[] {
+export function allocate(amountMinor: number, weights: number[], step = 1): number[] {
+  if (step > 1 && amountMinor % step === 0) return allocate(amountMinor / step, weights).map((n) => n * step);
   if (!Number.isInteger(amountMinor) || amountMinor < 0) {
     throw new Error(`allocate: amountMinor must be a non-negative integer, got ${amountMinor}`);
   }
@@ -84,18 +89,21 @@ export function allocate(amountMinor: number, weights: number[]): number[] {
  * subtracting what was already paid makes the final refund pick up the residue,
  * so refunding every unit of a line — in any number of steps, in any order —
  * always returns exactly the line's amount.
+ *
+ * `step` as in `allocate`: what one refund returns has to be an amount Stripe will send.
  */
 export function shareOfUnits(
   lineAmountMinor: number,
   alreadyRefunded: number,
   units: number,
   lineQuantity: number,
+  step = 1,
 ): number {
   if (lineQuantity <= 0) return 0;
   const cumulative = Math.min(alreadyRefunded + units, lineQuantity);
-  const before = Math.floor((lineAmountMinor * Math.min(alreadyRefunded, lineQuantity)) / lineQuantity);
-  const after = Math.floor((lineAmountMinor * cumulative) / lineQuantity);
-  return after - before;
+  const by = lineAmountMinor % step === 0 ? step : 1;
+  const upTo = (n: number) => Math.floor((lineAmountMinor * n) / (lineQuantity * by)) * by;
+  return upTo(cumulative) - upTo(Math.min(alreadyRefunded, lineQuantity));
 }
 
 /**
@@ -113,6 +121,7 @@ export function shareOfUnits(
 export function spreadDiscounts(
   discounts: { amountMinor: number; applies: boolean[] }[],
   lineTotals: number[],
+  step = 1,
 ): number[] {
   const left = [...lineTotals];
   const place = (amountMinor: number, on: (i: number) => boolean): number => {
@@ -120,7 +129,7 @@ export function spreadDiscounts(
       const weights = lineTotals.map((t, i) => (on(i) && left[i] > 0 ? t : 0));
       if (weights.every((w) => w === 0)) break;
       // Each pass either places everything or fills a line, so this ends.
-      allocate(amountMinor, weights).forEach((share, i) => {
+      allocate(amountMinor, weights, step).forEach((share, i) => {
         const taken = Math.min(share, left[i]);
         left[i] -= taken;
         amountMinor -= taken;
@@ -141,9 +150,9 @@ export function spreadDiscounts(
  * the total. Otherwise the total spread by weight, which is all a checkout opened
  * before 2026-12-23, or one built outside `priceCart`, can say.
  */
-export function ownOrAllocated(totalMinor: number, own: (number | undefined)[], weights: number[]): number[] {
+export function ownOrAllocated(totalMinor: number, own: (number | undefined)[], weights: number[], step = 1): number[] {
   const known = own.filter((n): n is number => n !== undefined);
   return known.length === weights.length && known.reduce((s, n) => s + n, 0) === totalMinor
     ? known
-    : allocate(totalMinor, weights);
+    : allocate(totalMinor, weights, step);
 }

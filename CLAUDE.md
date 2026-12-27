@@ -516,7 +516,9 @@ password or email, to a session that has not. Anything changing how a merchant s
 signs in with a fresh client, since one that just enrolled has passed. **Only a `POST` uses a download** (D133): mail scanners open every
 link, so no `GET` may spend, confirm or cancel anything. **Every threshold is in US dollars** (D134; migration 0084,
 applied): count and bill from `usage_records.convertedMinor`, US cents at the day's rate (`lib/billing/usd.ts`), never `amountMinor`, and give
-anything that takes a sale back that sale's `fxRate`. No rate is null, uncounted and free of the fee. `exchange_rates` never sets a price. **A webhook that cannot read Stripe after a payment throws** (D130), so Stripe sends it again; `ignored` is for an answer.
+anything that takes a sale back that sale's `fxRate`. No rate is null, uncounted and free of the fee. `exchange_rates` never sets a price. A screen that lets
+someone choose a currency offers `ACCOUNT_CURRENCIES` (D135, `lib/currencies.ts`). **A currency's decimals are Stripe's, from the table in `@markii/renderer/money`, never `Intl`** (D136): ISK and UGX
+take no fraction, so a worked-out amount goes through `roundToCharge` or a `chargeStep`, and an action that saves a price calls `assertChargeable`. **A webhook that cannot read Stripe after a payment throws** (D130), so Stripe sends it again; `ignored` is for an answer.
 **API tokens outlive whoever made them** (D132): `team.removeMember` lists them, and revokes them only when asked.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
@@ -1255,7 +1257,7 @@ beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
   (`docs/API.md` §22, `docs/BACKEND.md` §1).
 - **Money:** integer minor units, explicit currency, no float math. New fields use a `Minor`
   suffix; the older `Cents` fields in `docs/API.md` §1–8 stay as they are. **Formatters derive the
-  decimal exponent from the currency** — never hardcode `/100` or two fraction digits, since JPY and
+  decimal exponent from the currency** (`currencyExponent`, never `Intl`) — never hardcode `/100` or two fraction digits, since JPY and
   KRW have none and billing currency is merchant-set (D31).
 - **Never hold merchant funds** and never mark up processor fees. Markii's fee is separate, named,
   and visible; Stripe's is Stripe's (`docs/PRICING.md`).

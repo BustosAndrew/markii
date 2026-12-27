@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { invokeAction } from "@/lib/api/actions";
-import { currencyExponent, formatMinor } from "@markii/renderer/money";
+import { formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
 import type { OrderDetail } from "@/lib/api/orders";
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,7 @@ const REFUND_REASONS = [
 ] as const;
 
 function parseMinorInput(value: string, currency: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  const exponent = currencyExponent(currency);
-  return Math.round(n * 10 ** exponent);
+  return parseDecimalToMinor(value, currency) || null;
 }
 
 export function OrderActions({ order }: { order: OrderDetail }) {

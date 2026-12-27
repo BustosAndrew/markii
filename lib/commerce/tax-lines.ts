@@ -51,8 +51,8 @@ export function manualTaxBase(lines: TaxableLine[], shippingMinor: number): numb
 }
 
 /** A manual rate's tax by line: on the lines it was charged for, and none on the untaxed ones. */
-export function manualLineTaxes(taxMinor: number, lines: TaxableLine[]): Record<string, number> {
-  const shares = allocate(taxMinor, lines.map((l) => (untaxed(l) ? 0 : l.amountMinor)));
+export function manualLineTaxes(taxMinor: number, lines: TaxableLine[], step = 1): Record<string, number> {
+  const shares = allocate(taxMinor, lines.map((l) => (untaxed(l) ? 0 : l.amountMinor)), step);
   return Object.fromEntries(lines.map((l, i) => [l.reference, shares[i]]));
 }
 
@@ -72,6 +72,8 @@ export function taxableParts(line: {
   discountMinor: number;
   taxCode: string | null;
   addOns: { productId: number; unitPriceMinor: number; taxCode: string | null }[];
+  /** The currency's `chargeStep`. */
+  step?: number;
 }): TaxableLine[] {
   const addOns = line.addOns.map((a) => ({
     reference: `line:${line.id}:${a.productId}`,
@@ -84,7 +86,7 @@ export function taxableParts(line: {
     taxCode: line.taxCode,
   };
   const parts = [own, ...addOns];
-  const discounts = allocate(line.discountMinor, parts.map((p) => p.amountMinor));
+  const discounts = allocate(line.discountMinor, parts.map((p) => p.amountMinor), line.step);
 
   const byCode = new Map<string | null, TaxableLine>();
   parts.forEach((p, i) => {
@@ -101,8 +103,8 @@ export function taxableParts(line: {
  * its own, so it goes with the tax on the goods; when no line was taxed, or the
  * engine did not itemise its answer, it follows the price.
  */
-export function taxByLine(taxMinor: number, lineTaxes: number[] | null, netTotals: number[]): number[] {
-  return allocate(taxMinor, lineTaxes?.some((t) => t > 0) ? lineTaxes : netTotals);
+export function taxByLine(taxMinor: number, lineTaxes: number[] | null, netTotals: number[], step = 1): number[] {
+  return allocate(taxMinor, lineTaxes?.some((t) => t > 0) ? lineTaxes : netTotals, step);
 }
 
 /** What Stripe filed for a sale. Amounts are as listed: tax is inside them only on a tax-inclusive store. */

@@ -18,7 +18,7 @@ import {
   type CheckoutSession,
   type DbHandle,
 } from "../db";
-import { formatMinor } from "@markii/renderer/money";
+import { chargeStep, formatMinor } from "@markii/renderer/money";
 import { collectsPerSale, describeSaleFee } from "../billing/sale-fee";
 import { BILLING_CURRENCY, perUsd, toUsdMinor } from "../billing/usd";
 import { ownOrAllocated } from "./allocation";
@@ -198,8 +198,9 @@ async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession
   if (snapshot.length === 0) return;
 
   const weights = snapshot.map((l) => l.subtotalMinor);
-  const lineDiscounts = ownOrAllocated(session.discountMinor, snapshot.map((l) => l.discountMinor), weights);
-  const taxes = ownOrAllocated(session.taxMinor, snapshot.map((l) => l.taxMinor), weights);
+  const step = chargeStep(session.currency);
+  const lineDiscounts = ownOrAllocated(session.discountMinor, snapshot.map((l) => l.discountMinor), weights, step);
+  const taxes = ownOrAllocated(session.taxMinor, snapshot.map((l) => l.taxMinor), weights, step);
 
   /**
    * Where each variant's stock actually left from, so a restock returns it to

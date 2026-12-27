@@ -3,6 +3,7 @@ import { loadOrError } from "@/lib/api/load";
 import { canWriteOrg, reachesAllStores } from "@/lib/api/org";
 import { SettingsShell } from "@/components/dashboard/settings-shell";
 import { CloseAccount } from "@/components/dashboard/close-account";
+import { CurrencyForm } from "@/components/dashboard/currency-form";
 import { EmailChangeForm } from "@/components/dashboard/email-change-form";
 import { OrgNameForm } from "@/components/dashboard/org-name-form";
 import { SessionsPanel } from "@/components/dashboard/sessions-panel";
@@ -14,8 +15,8 @@ import { FetchError } from "@/components/dashboard/fetch-error";
  * Settings → Account (§16).
  *
  * Personal identity and security: username, email, the caller's own devices.
- * Organization name is here too when the role can write it — it is the company
- * name, not a second username. Staff and tokens stay on Team. The color theme
+ * Organization name and currency (D135) are here too when the role can write
+ * them — it is the company name, not a second username. Staff and tokens stay on Team. The color theme
  * is this browser's, not the account's, so nothing about it is saved here.
  * Closing the whole account is last, and only its owner sees it (D70).
  */
@@ -28,13 +29,19 @@ export default async function SettingsAccountPage() {
   return (
     <SettingsShell
       title="Account"
-      description="Your username, login address, color theme, and the browsers you are signed in on."
+      description="Your username, login address, currency, color theme, and the browsers you are signed in on."
     >
       <div className="space-y-6">
         <UsernameForm currentName={me.data?.user.name ?? null} />
 
         {me.data && canWriteOrg(me.data.role) && reachesAllStores(me.data.storeIds) ? (
-          <OrgNameForm currentName={me.data.org.name} />
+          <>
+            <OrgNameForm currentName={me.data.org.name} />
+            <CurrencyForm
+              currentCurrency={me.data.org.currency}
+              held={me.data.standing.state === "suspended" || me.data.standing.state === "closed"}
+            />
+          </>
         ) : null}
 
         <EmailChangeForm currentEmail={me.data?.user.email ?? null} />

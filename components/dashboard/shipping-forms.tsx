@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import type { ShippingRate, ShippingZone } from "@/lib/api/tax-shipping";
-import { currencyExponent } from "@markii/renderer/money";
+import { hasNoFractions } from "@markii/renderer/money";
 import { draftOf, readDraft, type RateDraft, type RateInput } from "./shipping-rate";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label, Select } from "@/components/ui/field";
@@ -163,7 +163,7 @@ export function RateForm({
       />
     </div>
   );
-  const price = currencyExponent(currency) === 0 ? "500" : "5.99";
+  const price = hasNoFractions(currency) ? "500" : "5.99";
 
   return (
     <form

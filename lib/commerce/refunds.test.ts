@@ -45,6 +45,7 @@ function ctx(over: Partial<RefundContext> = {}): RefundContext {
     shippingAlreadyRefundedMinor: 0,
     ...over,
     order: {
+      currency: "USD",
       amountCents: subtotal - discount + tax + shipping,
       refundedMinor: 0,
       subtotalMinor: subtotal,
@@ -175,11 +176,34 @@ describe("computeRefund — refusals", () => {
   });
 });
 
+/** Stripe refuses to send back a fraction of a króna (D136). */
+describe("computeRefund — in a currency with no fractions", () => {
+  const króna = (over: Partial<OrderLine> = {}): RefundContext => {
+    const base = ctx({ lines: [line({ id: 1, subtotalMinor: 300_000, discountMinor: 10_000, taxMinor: 7_000, ...over })] });
+    return { ...base, order: { ...base.order, currency: "ISK" } };
+  };
+
+  it("returns whole amounts one unit at a time, and all of it in the end", () => {
+    const parts = [0, 1, 2].map((quantityRefunded) =>
+      computeRefund(króna({ quantityRefunded }), { lines: [{ orderLineId: 1, quantity: 1 }] }, { restock: true }),
+    );
+    for (const p of parts) expect([p.amountMinor, p.taxMinor, p.discountMinor].every((n) => n % 100 === 0)).toBe(true);
+    expect(parts.reduce((n, p) => n + p.amountMinor, 0)).toBe(297_000);
+  });
+
+  it("refuses a fraction of delivery, saying why", () => {
+    const c = króna();
+    const order = { ...c.order, shippingMinor: 5_000 };
+    expect(() => computeRefund({ ...c, order }, { shippingMinor: 1_050 }, { restock: true })).toThrow(/whole/);
+  });
+});
+
 describe("computeRefund — amount refunds on un-itemised orders", () => {
   const legacy = (): RefundContext => ({
     lines: [],
     shippingAlreadyRefundedMinor: 0,
     order: {
+      currency: "USD",
       amountCents: 2500,
       refundedMinor: 0,
       subtotalMinor: 2500,

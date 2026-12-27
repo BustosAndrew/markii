@@ -85,8 +85,10 @@ Mode flag with a persistent indicator, and must never be presented as production
 - **Minor units are currency-defined (D31).** New fields carry a `Minor` suffix and their exponent
   comes from the currency, not from a constant: USD has 2 decimals, **JPY and KRW have 0**, BHD and
   KWD have 3. Any formatter that hardcodes `/100` or forces two fraction digits renders JPY 100×
-  wrong. Derive it — `Intl.NumberFormat(locale, { style: "currency", currency })` already knows the
-  exponent when you don't override `minimumFractionDigits`. **The legacy `Cents` fields in §1–8
+  wrong. **The decimals are Stripe's** (D136, `currencyExponent` in `@markii/renderer/money`), because the
+  amount stored is the amount charged. Never take them from `Intl`, which gives HUF, IDR, COP, ISK and UGX
+  none: here they have 2, so 1,500 króna is `150000`. **ISK and UGX take no fraction**: an amount not ending in
+  `00` is refused with `400`, and discounts, tax and part refunds in them are worked out whole. **The legacy `Cents` fields in §1–8
   keep their names but are minor units too** (D49, 2026-10-29): checkout always charged
   `priceCents` as the currency's own minor unit, and display now agrees, so ¥1,500 is
   `priceCents: 1500`. They were described as "USD-shaped" until then, and every reader that
@@ -2092,7 +2094,7 @@ whose window ended more than a day ago are swept by the nightly cron (§25).
 `429 RATE_LIMITED`, and its message always names `support@markii.shop`, so show it as it is. Overridable
 by env (`CONTACT_RATE_LIMIT_*`). A body that is not JSON is `400`.
 | `GET` | `/api/me` | Current user, org, role, entitlements — one call to boot the dashboard. **Cookie-only: answers `401` to an API token**, since a token has no user and no org switcher. Programmatic callers want `GET /api/org` |
-| `GET`/`PATCH` | `/api/org` | Org profile, billing email, currency. `currency` can change at any time (D134): it is what new products start in, and the threshold is in US dollars whatever it is. `GET` also returns `billingAddress` (G3, 2026-09-13) — **read-only here**; it moves through `billing.updateBillingAddress` because the write also goes to Stripe |
+| `GET`/`PATCH` | `/api/org` | Org profile, billing email, currency. `currency` can change at any time (D134): it is what products added in the dashboard start in (one added through the API with no currency takes its store's main one), and the threshold is in US dollars whatever it is. `GET` also returns `billingAddress` (G3, 2026-09-13) — **read-only here**; it moves through `billing.updateBillingAddress` because the write also goes to Stripe |
 | `GET` | `/api/org/staff` | List staff |
 | `POST` | `/api/org` | Makes a first organization for a signed-in person who has none → `201`. `403` if they already belong to one, or their access was turned off. Cookie-only |
 | `POST` | `/api/org/staff/invite` | `{ email, role, storeIds }` → `201`, `status: "invited"`, `inviteUrl`, `invitationEmail`. `409` when already invited or a member |

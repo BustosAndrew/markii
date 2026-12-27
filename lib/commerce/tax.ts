@@ -14,6 +14,7 @@ import { getIntegration } from "../integrations";
 import type { ShopperWording } from "../i18n/errors";
 import { stripeConfigured } from "../payments";
 import { createTaxCalculation, type StripeTaxLine } from "../payments/stripe-tax";
+import { chargeStep, roundToCharge } from "@markii/renderer/money";
 import { manualLineTaxes, manualTaxBase, nothingTaxable, type TaxableLine } from "./tax-lines";
 
 /**
@@ -440,9 +441,10 @@ export async function calculateTax(input: {
    * `p × r / (1 + r)`. Adding it instead would charge the shopper twice.
    */
   const baseMinor = manualTaxBase(input.lines, input.shippingMinor ?? 0);
-  const amountMinor = settings.pricesIncludeTax
+  const exactMinor = settings.pricesIncludeTax
     ? Math.floor((baseMinor * rate.rateBps + (10000 + rate.rateBps) / 2) / (10000 + rate.rateBps))
     : taxOn(baseMinor, rate.rateBps);
+  const amountMinor = input.currency ? roundToCharge(exactMinor, input.currency) : exactMinor;
 
   return {
     // An included tax is not added to the total — it is already in it.
@@ -450,7 +452,7 @@ export async function calculateTax(input: {
     state: "calculated",
     included: settings.pricesIncludeTax,
     breakdown: [{ name: rate.name, rateBps: rate.rateBps, amountMinor }],
-    lineTaxes: input.lines.length > 0 ? manualLineTaxes(settings.pricesIncludeTax ? 0 : amountMinor, input.lines) : null,
+    lineTaxes: input.lines.length > 0 ? manualLineTaxes(settings.pricesIncludeTax ? 0 : amountMinor, input.lines, input.currency ? chargeStep(input.currency) : 1) : null,
     note: settings.pricesIncludeTax
       ? `Includes ${rate.name} of ${amountMinor} (prices are tax-inclusive).`
       : undefined,

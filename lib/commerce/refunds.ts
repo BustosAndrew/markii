@@ -1,4 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
+import { chargeStep } from "@markii/renderer/money";
 import { badRequest, conflict } from "../api";
 import {
   inventoryLedger,
@@ -10,6 +11,7 @@ import {
 } from "../db";
 import { returnAddOnStock, returnToProduct } from "./add-ons";
 import { shareOfUnits } from "./allocation";
+import { assertChargeable } from "./chargeable";
 
 /**
  * Refund arithmetic (§18.7) — pure, so it can be tested without a database.
@@ -68,7 +70,7 @@ export type ComputedRefund = {
 export type RefundContext = {
   order: Pick<
     Order,
-    "amountCents" | "refundedMinor" | "shippingMinor" | "subtotalMinor" | "discountMinor" | "taxMinor"
+    "currency" | "amountCents" | "refundedMinor" | "shippingMinor" | "subtotalMinor" | "discountMinor" | "taxMinor"
   >;
   lines: OrderLine[];
   shippingAlreadyRefundedMinor: number;
@@ -89,6 +91,8 @@ export function computeRefund(
 ): ComputedRefund {
   const byId = new Map(ctx.lines.map((l) => [l.id, l]));
   const requested = request.lines ?? [];
+  const step = chargeStep(ctx.order.currency);
+  assertChargeable(ctx.order.currency, request.amountMinor, request.shippingMinor);
 
   /**
    * Orders placed before §18.7 have no itemisation, and orders on the direct
@@ -169,14 +173,16 @@ export function computeRefund(
         line.quantityRefunded,
         req.quantity,
         line.quantity,
+        step,
       ),
       discountMinor: shareOfUnits(
         line.discountMinor,
         line.quantityRefunded,
         req.quantity,
         line.quantity,
+        step,
       ),
-      taxMinor: shareOfUnits(line.taxMinor, line.quantityRefunded, req.quantity, line.quantity),
+      taxMinor: shareOfUnits(line.taxMinor, line.quantityRefunded, req.quantity, line.quantity, step),
       restock: req.restock ?? defaults.restock,
       variantId: line.variantId,
       productId: line.productId,

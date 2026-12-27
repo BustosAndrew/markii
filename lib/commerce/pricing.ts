@@ -18,6 +18,7 @@ import { evaluateDiscounts, type DiscountEvaluation } from "./discounts";
 import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
 import { selectedRate, type QuotedRate, type ShippingQuote } from "./shipping";
 import { calculateTax } from "./tax";
+import { chargeStep, roundToCharge } from "@markii/renderer/money";
 import { nothingTaxable, stripeTaxCode, taxableParts, taxByLine } from "./tax-lines";
 import { offered } from "./offered";
 
@@ -573,6 +574,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
    * merchant's filing.
    */
   const lineDiscounts = evaluation.lineDiscountsMinor;
+  const step = chargeStep(cart.currency);
   // A line whose product is gone costs nothing, so how it is taxed does not matter.
   const lineTaxCodes = priced.map((l) =>
     stripeTaxCode(byVariant.get(l.variantId ?? -1) ?? byProduct.get(l.productId) ?? { taxable: true }),
@@ -589,6 +591,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
         unitPriceMinor: a.unitPriceMinor,
         taxCode: addOnTaxCode(catalog, byProduct.get(a.productId)!, a.variantId),
       })),
+      step,
     }),
   );
 
@@ -601,13 +604,16 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     currency: cart.currency,
   });
   const { lineTaxes } = taxResult;
+  /** Stripe Tax may answer with a fraction of a króna, which could not then be charged (D136). */
+  const taxMinor = roundToCharge(taxResult.amountMinor, cart.currency);
   const taxes = taxByLine(
-    taxResult.amountMinor,
+    taxMinor,
     lineTaxes ? taxable.map((parts) => parts.reduce((n, p) => n + (lineTaxes[p.reference] ?? 0), 0)) : null,
     priced.map((l, i) => l.lineTotalMinor - lineDiscounts[i]),
+    step,
   );
   const tax: TaxComponent = {
-    amountMinor: taxResult.amountMinor,
+    amountMinor: taxMinor,
     state: taxResult.state,
     note: taxResult.note,
     noteWording: taxResult.noteWording,

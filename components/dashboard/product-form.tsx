@@ -12,7 +12,7 @@ import {
   updateProduct,
 } from "@/lib/api/products";
 import type { TaxProvider } from "@/lib/api/tax-shipping";
-import { currencyExponent, decimalMinor, parseDecimalToMinor } from "@markii/renderer/money";
+import { decimalMinor, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
 import { uploadProductImage } from "@/lib/api/uploads";
 import { PHOTO_LIMIT_TEXT } from "@/lib/upload-limits";
 import { publicErrorMessage } from "@/lib/api/public-copy";
@@ -202,8 +202,8 @@ export function ProductForm({
     const priceCents = parseDecimalToMinor(price, currency);
     if (!siteId || !name.trim() || priceCents === null) {
       setError(
-        currencyExponent(currency) === 0
-          ? `Site, name, and a valid price are required — ${currency} has no decimal places.`
+        hasNoFractions(currency)
+          ? `Site, name, and a valid price are required — ${currency} prices are whole numbers.`
           : "Site, name, and a valid price are required.",
       );
       return;
@@ -368,7 +368,7 @@ export function ProductForm({
               inputMode="decimal"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              placeholder={currencyExponent(currency) === 0 ? "1500" : "19.99"}
+              placeholder={hasNoFractions(currency) ? "1500" : "19.99"}
               required
             />
           </div>

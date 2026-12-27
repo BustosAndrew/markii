@@ -9,6 +9,7 @@ import {
   orders,
   type Discount,
 } from "../db";
+import { chargeStep, roundToCharge } from "@markii/renderer/money";
 import { spreadDiscounts } from "./allocation";
 import { membersAmong } from "./collection-queries";
 import { couldStillBePaid, pricedWith } from "./payable-checkouts";
@@ -251,11 +252,11 @@ async function applicableBase(
   return { baseMinor, matched: baseMinor > 0, applies };
 }
 
-/** What a discount takes off its applicable base. Integer, half-up, never a float. */
-export function amountOf(d: Discount, baseMinor: number): number {
+/** What a discount takes off its applicable base. Integer, half-up, never a float, and an amount that can be charged (D136). */
+export function amountOf(d: Discount, baseMinor: number, currency: string): number {
   if (d.type === "free_shipping") return 0;
   if (d.type === "percentage") {
-    return Math.floor((baseMinor * (d.percentageBps ?? 0) + 5000) / 10000);
+    return roundToCharge(Math.floor((baseMinor * (d.percentageBps ?? 0) + 5000) / 10000), currency);
   }
   // A fixed discount never exceeds what it applies to — a £20 code on a £5 cart
   // takes off £5, not £20, and certainly never turns the order negative.
@@ -494,7 +495,7 @@ export async function evaluateDiscounts(input: {
       }
     }
 
-    const amountMinor = amountOf(discount, verdict.baseMinor);
+    const amountMinor = amountOf(discount, verdict.baseMinor, input.currency);
     if (amountMinor > 0 && input.lines.some((l) => l.renews)) {
       const all = [...applied, { discountId: discount.id, amountMinor, renewingMemberships: discount.renewingMemberships }];
       const reason = await freeMembershipRefusal(all, input);
@@ -522,7 +523,7 @@ export async function evaluateDiscounts(input: {
     rejected,
     // Belt and braces: even with stacking, a discount can never exceed the cart.
     totalDiscountMinor: Math.min(totalDiscountMinor, input.subtotalMinor),
-    lineDiscountsMinor: spreadDiscounts(spread, input.lines.map((l) => l.lineTotalMinor)),
+    lineDiscountsMinor: spreadDiscounts(spread, input.lines.map((l) => l.lineTotalMinor), chargeStep(input.currency)),
     freeShipping: applied.some((a) => a.freeShipping),
   };
 }

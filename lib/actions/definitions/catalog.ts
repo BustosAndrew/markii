@@ -1,5 +1,6 @@
 import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { hasNoFractions } from "@markii/renderer/money";
 import { ApiError, badRequest, conflict, notFound } from "../../api";
 import { availableKeys, keysPromised } from "../../commerce/licence-keys";
 import {
@@ -18,6 +19,7 @@ import { ownSites, siteScope } from "../../tenancy";
 import { categoryCreateSchema, categoryUpdateSchema, productCreateSchema, productUpdateSchema } from "../../validation";
 import { stockNeverCounted } from "../../commerce/live-stock";
 import { ensureLocation } from "../../commerce/locations";
+import { assertChargeable } from "../../commerce/chargeable";
 import { mainCurrency } from "../../commerce/store-currency";
 import { offered } from "../../commerce/offered";
 import { optionKey, planMatrix, type OptionSpec } from "../../commerce/variants";
@@ -102,6 +104,7 @@ export const setProductOptions = defineAction({
   undoable: false,
   async run(input, ctx) {
     const product = await ownedProduct(ctx, input.productId);
+    assertChargeable(product.currency, input.defaultPriceMinor, ...(input.initialValues ?? []).flatMap((v) => [v.priceMinor, v.compareAtMinor]));
 
     // Duplicate option names would make `optionValues` ambiguous.
     const names = input.options.map((o) => o.name.trim());
@@ -345,12 +348,13 @@ export const updateVariant = defineAction({
     if (!ctx.actor.orgId) throw notFound("Variant");
 
     const [existing] = await ctx.db
-      .select({ variant: variants })
+      .select({ variant: variants, currency: products.currency })
       .from(variants)
       .innerJoin(products, eq(products.id, variants.productId))
       .where(and(eq(variants.id, variantId), siteScope(ctx.actor.orgId, products.siteId)))
       .limit(1);
     if (!existing) throw notFound("Variant");
+    assertChargeable(existing.currency, patch.priceMinor, patch.compareAtMinor);
 
     const changes = Object.entries(patch).filter(([, v]) => v !== undefined);
     if (changes.length === 0) throw badRequest("No changes supplied");
@@ -558,6 +562,17 @@ export const updateProduct = defineAction({
 
     const currency = input.currency?.toUpperCase() ?? product.currency;
     const newCurrency = !siteChanged && currency !== product.currency;
+    if (input.priceCents !== undefined || currency !== product.currency) {
+      assertChargeable(currency, input.priceCents ?? product.priceCents);
+    }
+    // Its variants keep their numbers, so those have to be ones the new currency can charge.
+    if (currency !== product.currency && hasNoFractions(currency)) {
+      const own = await ctx.db
+        .select({ priceMinor: variants.priceMinor, compareAtMinor: variants.compareAtMinor })
+        .from(variants)
+        .where(eq(variants.productId, product.id));
+      assertChargeable(currency, ...own.flatMap((v) => [v.priceMinor, v.compareAtMinor]));
+    }
     await assertRelatedProducts(
       ctx,
       { siteId: targetSiteId, currency },
@@ -696,6 +711,7 @@ export const createProduct = defineAction({
 
     // Not a fixed default: it was USD, so a store selling in euros was given a dollar price (D126).
     const currency = input.currency?.toUpperCase() ?? (await mainCurrency(input.siteId, ctx.db));
+    assertChargeable(currency, input.priceCents);
     await assertRelatedProducts(ctx, { siteId: input.siteId, currency }, input);
 
     const slug = input.slug ?? (await newAddress("product", input.siteId, input.name, ctx.db));

@@ -32,7 +32,7 @@ export const updateProfile = defineAction({
   id: "org.updateProfile",
   description:
     "Change the organization's name, billing email, currency (three letters) or country (two letters). " +
-    "Only the fields supplied change. The currency is the one new products start in: prices already set keep theirs, " +
+    "Only the fields supplied change. The currency is the one products added in the dashboard start in: prices already set keep theirs, " +
     "and Markii's sales threshold is counted in US dollars whatever it is. The plan is not here; that is billing.changePlan.",
   input: orgProfileSchema.strict(),
   permission: "org.write",

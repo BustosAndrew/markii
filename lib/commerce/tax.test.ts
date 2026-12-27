@@ -353,6 +353,14 @@ describe("calculateTax with the merchant's own rates", () => {
     expect(await run([shirt])).toMatchObject({ amountMinor: 180 });
   });
 
+  it("charges whole tax where a fraction cannot be charged, on every line too (D136)", async () => {
+    const lines = [{ ...shirt, amountMinor: 33_300 }, { ...shirt, reference: "line:3", amountMinor: 66_600 }];
+    const input = { siteId: 1, settings, address: addr("US", "CO"), lines, shippingMinor: 0 };
+    expect(await calculateTax({ ...input, currency: "HUF" })).toMatchObject({ amountMinor: 9_990 });
+    const krona = await calculateTax({ ...input, currency: "ISK" });
+    expect(krona).toMatchObject({ amountMinor: 10_000, lineTaxes: { "line:1": 3_300, "line:3": 6_700 } });
+  });
+
   it("counts only taxed goods as holding tax when prices include it", async () => {
     const result = await run([shirt, loaf], { pricesIncludeTax: true });
     expect(result.amountMinor).toBe(0);

@@ -14,7 +14,7 @@ import {
   type Variant,
   type VariantMatrix,
 } from "@/lib/api/commerce";
-import { currencyExponent, decimalMinor, formatMinor } from "@markii/renderer/money";
+import { decimalMinor, formatMinor, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -50,23 +50,9 @@ function optionsToDrafts(options: ProductOption[]): OptionDraft[] {
   return drafts.slice(0, 3);
 }
 
-function parseDecimalToMinor(value: string, currency: string): number | null {
-  const trimmed = value.trim().replace(/,/g, "");
-  if (!trimmed) return null;
-  const exponent = currencyExponent(currency);
-  if (exponent === 0) {
-    const n = Number(trimmed);
-    return Number.isFinite(n) && n >= 0 && Number.isInteger(n) ? n : null;
-  }
-  if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return null;
-  const negative = trimmed.startsWith("-");
-  const unsigned = negative ? trimmed.slice(1) : trimmed;
-  const [whole, frac = ""] = unsigned.split(".");
-  if (frac.length > exponent) return null;
-  const minor =
-    Number(whole) * 10 ** exponent + Number(frac.padEnd(exponent, "0").slice(0, exponent));
-  if (!Number.isFinite(minor) || minor < 0) return null;
-  return negative ? -minor : minor;
+/** The shared parser, with the thousands separators a merchant may paste. */
+function parsePrice(value: string, currency: string): number | null {
+  return parseDecimalToMinor(value.replace(/,/g, ""), currency);
 }
 
 function variantDraftFromRow(v: Variant, currency: string): VariantDraft {
@@ -248,7 +234,7 @@ export function VariantEditor({
             id="default-price"
             value={defaultPriceInput}
             inputMode="decimal"
-            placeholder={currencyExponent(currency) === 0 ? "1000" : "19.99"}
+            placeholder={hasNoFractions(currency) ? "1000" : "19.99"}
             disabled={busy !== null}
             onChange={(e) => setDefaultPriceInput(e.target.value)}
             className="mt-1.5"
@@ -275,7 +261,7 @@ export function VariantEditor({
                   const defaultPriceMinor =
                     defaultPriceInput.trim() === ""
                       ? undefined
-                      : parseDecimalToMinor(defaultPriceInput, currency) ?? undefined;
+                      : parsePrice(defaultPriceInput, currency) ?? undefined;
 
                   if (defaultPriceInput.trim() !== "" && defaultPriceMinor === undefined) {
                     throw new ApiClientError(400, "VALIDATION_ERROR", "Enter a valid default price.");
@@ -327,7 +313,7 @@ export function VariantEditor({
             <h2 className="text-base font-medium text-foreground">Variants</h2>
             <p className="mt-1 text-sm leading-6 text-muted">
               Edit price, SKU, and inventory policy per combination. Prices use{" "}
-              {currencyExponent(currency) === 0 ? "whole units" : "decimal amounts"} for{" "}
+              {hasNoFractions(currency) ? "whole units" : "decimal amounts"} for{" "}
               {currency}.
             </p>
           </div>
@@ -529,7 +515,7 @@ export function VariantEditor({
                             disabled={busy !== null}
                             onClick={() =>
                               void run(`variant-${v.id}`, async () => {
-                                const priceMinor = parseDecimalToMinor(draft.priceInput, currency);
+                                const priceMinor = parsePrice(draft.priceInput, currency);
                                 if (priceMinor === null) {
                                   throw new ApiClientError(
                                     400,

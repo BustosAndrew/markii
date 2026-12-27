@@ -1,5 +1,60 @@
 import { describe, expect, it } from "vitest";
-import { currencyExponent, decimalMinor, formatCents, parseDecimalToMinor } from "./money";
+import {
+  chargeStep,
+  currencyExponent,
+  decimalMinor,
+  formatCents,
+  hasNoFractions,
+  isChargeable,
+  parseDecimalToMinor,
+  roundToCharge,
+} from "./money";
+
+/**
+ * The amount stored is the amount sent to Stripe, so these are Stripe's decimals and
+ * nobody else's (D136). `Intl` gives the forint, rupiah, króna, shilling and peso
+ * none: a 5,000 Ft product was charged as 50 Ft.
+ */
+describe("a currency's decimals", () => {
+  it("are the ones Stripe reads an amount by", () => {
+    for (const c of ["USD", "EUR", "HUF", "IDR", "ISK", "UGX", "COP", "TWD", "USDC"]) expect(currencyExponent(c), c).toBe(2);
+    for (const c of ["BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "VND", "VUV", "XAF", "XOF", "XPF"]) {
+      expect(currencyExponent(c), c).toBe(0);
+    }
+    for (const c of ["BHD", "JOD", "KWD", "OMR", "TND"]) expect(currencyExponent(c), c).toBe(3);
+    expect(currencyExponent("huf")).toBe(2);
+  });
+
+  it("charges a typed price for what it says", () => {
+    expect(parseDecimalToMinor("5000", "HUF")).toBe(500_000);
+    expect(parseDecimalToMinor("5000.50", "HUF")).toBe(500_050);
+    expect(parseDecimalToMinor("5000", "ISK")).toBe(500_000);
+    expect(parseDecimalToMinor("5000.00", "ISK")).toBe(500_000);
+  });
+
+  /** Stripe refuses a charge or refund of a fraction of these. */
+  it("allows no fraction of a króna or a shilling", () => {
+    for (const c of ["ISK", "UGX"]) {
+      expect(parseDecimalToMinor("5000.50", c), c).toBeNull();
+      expect(chargeStep(c)).toBe(100);
+      expect(isChargeable(500_050, c)).toBe(false);
+      expect(roundToCharge(500_050, c)).toBe(500_100);
+      expect(roundToCharge(500_049, c)).toBe(500_000);
+    }
+    for (const c of ["USD", "HUF", "JPY", "KWD"]) {
+      expect(isChargeable(1, c), c).toBe(true);
+      expect(roundToCharge(333, c), c).toBe(333);
+    }
+    expect(["JPY", "ISK", "HUF", "USD"].map(hasNoFractions)).toEqual([true, true, false, false]);
+  });
+
+  it("shows a whole amount without decimals where that is how it is written", () => {
+    expect(formatCents(500_000, "HUF")).toMatch(/5,000$/);
+    expect(formatCents(500_050, "HUF")).toMatch(/5,000\.50$/);
+    expect(formatCents(500_000, "ISK")).toMatch(/5,000$/);
+    expect(formatCents(500_000, "USD")).toBe("$5,000.00");
+  });
+});
 
 /**
  * `decimalMinor` is what writes money into a CSV a merchant hands their
