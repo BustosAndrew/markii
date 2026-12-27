@@ -12,7 +12,7 @@ const product = (over: Partial<Product>): Product =>
     sku: "T-1", requiresTierId: null, costMinor: 400, continueSelling: false, ...over,
   }) as unknown as Product;
 
-const prods = [product({ suggestedProductIds: [2, 3] }), product({ id: 2, slug: "mug" }), product({ id: 3, slug: "old", enabled: false })];
+const prods = [product({ suggestedProductIds: [2] }), product({ id: 2, slug: "mug" }), product({ id: 3, slug: "old", enabled: false })];
 
 const data = {
   site: { name: "Leaf", slug: "leaf", themeId: "atlas", agentDiscovery: true, purchasesEnabled: true, paymentProviders: { stripe: true, x402: false } },
@@ -21,13 +21,13 @@ const data = {
   lang: "en",
   defaultLanguage: "en",
   languages: ["en"],
-  prods,
+  productCount: 2,
   cats: [{ id: 7, parentId: null, name: "Teas", slug: "teas", description: null, enabled: true }, { id: 8, name: "Hidden", slug: "h", enabled: false }] as Category[],
   colls: [{ id: 4, handle: "new", title: "New", description: null, imageUrl: null }] as Collection[],
 } as unknown as SiteData;
 
 describe("the storefront read API's shapes (D53)", () => {
-  it("a product is what its page already shows — minor units, no cost, enabled suggestions only", () => {
+  it("a product is what its page already shows — minor units, no cost", () => {
     const json = productJson(data, prods[0]);
     expect(json).toMatchObject({ priceMinor: 1500, currency: "JPY", url: "https://leaf.test/p/tea", summary: "Loose leaf", inStock: true, membersOnly: false });
     expect(json.suggestedProductIds).toEqual([2]);

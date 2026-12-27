@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { DataValues } from "@markii/renderer/bindings";
+import { productsFrom } from "@markii/renderer/catalog";
 import { LanguageAlternates } from "@markii/renderer/language-switcher";
 import { DEFAULT_REGION_TREES } from "@markii/renderer/presets";
 import { BuilderPage, BuilderRegion, type RenderContext } from "@markii/renderer/render";
@@ -45,7 +46,7 @@ export async function renderContext(store: StoreJson, lang: string, path: string
   const baseUrl = siteBase(lang);
   return {
     baseUrl,
-    products,
+    productsOf: productsFrom(products),
     categories: store.categories,
     collections: store.collections,
     membersOf: (handle, limit) => getCollectionProducts(lang, handle, limit),
@@ -58,7 +59,7 @@ export async function renderContext(store: StoreJson, lang: string, path: string
     formAction: (handle) => formAction(lang, handle),
     // Only fetched when a page holds a latest-posts block; a store with no blog lists nothing.
     postsOf: async (limit) => (await getPosts(lang, 1, limit))?.posts.map(toRenderPost) ?? [],
-    values: { store: storeView(store.store, { baseUrl, products, collections: store.collections }) },
+    values: { store: storeView(store.store, { baseUrl, productCount: products.length, collections: store.collections }) },
     labels: labelsOf(store.store),
     locale: localeOf(store.store),
     languageLinks: languageLinks(store.store, path, siteUrl()),

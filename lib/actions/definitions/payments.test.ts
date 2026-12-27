@@ -34,7 +34,7 @@ describe("payment rail writes", () => {
     read.mockResolvedValue(null);
     await expect(connectRail.run({ rail: "x402", config: { walletAddress: `0x${"a".repeat(40)}` } }, ctx)).rejects.toThrow(/not available yet/);
     expect(upsert).not.toHaveBeenCalled();
-    await disconnectRail.run({ rail: "x402" }, ctx);
+    await disconnectRail.run({ rail: "x402", renewals: "keep" }, ctx);
     expect(upsert).toHaveBeenCalledTimes(1);
   });
 
@@ -46,7 +46,7 @@ describe("payment rail writes", () => {
   it("happen on the action's own transaction", async () => {
     read.mockResolvedValue(null);
     await connectRail.run({ rail: "x402", config: { walletAddress: `0x${"a".repeat(40)}` } }, ctx);
-    await disconnectRail.run({ rail: "x402" }, ctx);
+    await disconnectRail.run({ rail: "x402", renewals: "keep" }, ctx);
     expect(upsert).toHaveBeenCalledTimes(2);
     for (const call of upsert.mock.calls) expect(call[5]).toBe(tx);
   });

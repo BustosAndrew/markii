@@ -5,7 +5,7 @@ import { LanguageAlternates } from "@markii/renderer/language-switcher";
 import { cssProblems } from "@markii/renderer/sanitize";
 import { storeView } from "@markii/renderer/views";
 import { contentLanguage, regionsFor, type SiteData } from "@/lib/storefront";
-import { membersByHandle } from "@/lib/storefront/collections";
+import { membersByHandle, productsOf } from "@/lib/storefront/catalogue";
 import { renderFormByHandle } from "@/lib/forms/submit";
 import { postsOfSite } from "@/lib/blog/queries";
 
@@ -22,19 +22,19 @@ import { postsOfSite } from "@/lib/blog/queries";
 
 /** The render context every builder document on a page shares — store data, links, catalogue. */
 export function builderContext(data: SiteData, extra: Partial<RenderContext> = {}): RenderContext {
-  const { baseUrl, prods, cats, colls, preview, site } = data;
+  const { baseUrl, cats, colls, preview, site } = data;
   return {
     baseUrl,
-    products: prods,
+    productsOf: productsOf(data),
     categories: cats,
     collections: colls,
-    membersOf: membersByHandle(colls),
+    membersOf: membersByHandle(data),
     // Looked up only when a page holds a form block.
     formOf: (handle) => renderFormByHandle(site.id, handle, contentLanguage(data)),
     // Likewise only when a page holds a latest-posts block.
     postsOf: postsOfSite(site.id, contentLanguage(data)),
     preview,
-    values: { store: storeView(site, { baseUrl, products: prods, collections: colls }) },
+    values: { store: storeView(site, { baseUrl, productCount: data.productCount, collections: colls }) },
     labels: data.labels,
     locale: data.locale,
     languageLinks: data.languageLinks,
@@ -58,8 +58,8 @@ export async function StoreTop({
   minimal?: boolean;
 }) {
   const regions = await regionsFor(data);
-  const { site, bundle, colls, baseUrl } = data;
-  const topCategories = bundle.categories.filter((c) => !c.parentSlug);
+  const { site, cats, colls, baseUrl } = data;
+  const topCategories = cats.filter((c) => c.enabled && c.parentId == null);
   return (
     <>
       {/* M6 custom scripts: never where shoppers type secrets, never in the preview (`headHtml` is "" there). */}

@@ -3,6 +3,7 @@ import { orgHandler } from "@/lib/auth/handler";
 import { db, sites } from "@/lib/db";
 import { getIntegration, integrationStatus, PAYMENT_RAILS } from "@/lib/integrations";
 import { eq } from "drizzle-orm";
+import { renewingOutsideManaged } from "@/lib/payments/account-alerts";
 import { x402Available } from "@/lib/x402-hold";
 
 /**
@@ -50,6 +51,10 @@ export const GET = orgHandler(
               : x402Available() && status.status === "connected" && Boolean(status.walletAddress),
           /** Nobody can use it for now, whatever is connected (D87). */
           ...(rail === "x402" && !x402Available() ? { onHold: true } : {}),
+          /** Members still renewing on the merchant's own account, connected or not (D138). */
+          ...(rail === "stripe"
+            ? { renewingMembers: await renewingOutsideManaged(orgId, row?.config.managedAccountId) }
+            : {}),
         };
       }),
     );

@@ -16,6 +16,7 @@ import {
 } from "@/lib/api/commerce";
 import { decimalMinor, formatMinor, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
 import { amountHelp } from "@/lib/amount-help";
+import { smallPriceNote } from "@/lib/minimum-charge";
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -349,6 +350,7 @@ export function VariantEditor({
                 {matrix.variants.map((v) => {
                   const draft = variantDrafts[v.id] ?? variantDraftFromRow(v, currency);
                   const onHand = inventoryAvailable(v);
+                  const smallNote = smallPriceNote(parseDecimalToMinor(draft.priceInput, currency), currency);
                   return (
                     <tr key={v.id} className="border-b border-border last:border-0 align-top">
                       <td className="py-3 pr-4">
@@ -371,6 +373,7 @@ export function VariantEditor({
                           aria-label={`Price for ${v.title}`}
                         />
                         <p className="mt-1 text-xs text-muted">{formatMinor(v.priceMinor, currency)}</p>
+                        {smallNote ? <p className="mt-1 max-w-56 text-xs text-muted">{smallNote}</p> : null}
                       </td>
                       <td className="py-3 pr-4">
                         <Input

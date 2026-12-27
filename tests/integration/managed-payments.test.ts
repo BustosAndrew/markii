@@ -116,7 +116,10 @@ describe("rails", () => {
     });
 
     await accountUpdated(own, false);
-    expect((await stripeRow()).config.chargesEnabled).toBe("false");
+    expect((await stripeRow()).config).toMatchObject({ chargesEnabled: "false", chargesOffSince: expect.any(String) });
+    await accountUpdated(own, true);
+    expect((await stripeRow()).config.chargesEnabled).toBe("true");
+    expect((await stripeRow()).config).not.toHaveProperty("chargesOffSince");
   });
 
   it("a disconnect stops card payments and keeps the account that may hold a balance", async () => {

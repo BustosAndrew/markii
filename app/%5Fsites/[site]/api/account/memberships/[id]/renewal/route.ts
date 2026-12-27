@@ -7,7 +7,8 @@ import { cancelMembershipRenewal, endMembershipSubscription } from "@/lib/commer
 import { customerMemberships, customers, db, membershipTiers } from "@/lib/db";
 import { shopperLanguage } from "@/lib/i18n/cart";
 import { shopperDate, shopperWords } from "@/lib/i18n/error-language";
-import { paymentAccount } from "@/lib/payments/accounts";
+import { getIntegration } from "@/lib/integrations";
+import { accountToStop } from "@/lib/payments/accounts";
 import { storefrontUrl } from "@/lib/queries";
 
 /**
@@ -67,7 +68,7 @@ async function cancelRenewal(slug: string, id: string) {
     };
   }
 
-  const accountId = await paymentAccount(site.orgId, membership.stripeAccountId);
+  const accountId = accountToStop(await getIntegration(site.orgId, "stripe"), membership.stripeAccountId);
   if (!accountId) {
     return NextResponse.json(
       {

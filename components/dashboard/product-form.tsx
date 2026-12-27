@@ -14,6 +14,7 @@ import {
 import type { TaxProvider } from "@/lib/api/tax-shipping";
 import { decimalMinor, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
 import { amountHelp } from "@/lib/amount-help";
+import { smallPriceNote } from "@/lib/minimum-charge";
 import { uploadProductImage } from "@/lib/api/uploads";
 import { PHOTO_LIMIT_TEXT } from "@/lib/upload-limits";
 import { publicErrorMessage } from "@/lib/api/public-copy";
@@ -80,6 +81,7 @@ export function ProductForm({
   const [price, setPrice] = useState(
     product ? decimalMinor(product.priceCents, currency) : "",
   );
+  const smallNote = smallPriceNote(parseDecimalToMinor(price, currency), currency);
   const [sku, setSku] = useState(product?.sku ?? "");
   const [stock, setStock] = useState(String(product?.stock ?? 0));
   // Once there are variants, stock is theirs (the ledger); the product's own field moves nothing.
@@ -370,6 +372,7 @@ export function ProductForm({
               placeholder={hasNoFractions(currency) ? "1500" : "19.99"}
               required
             />
+            {smallNote ? <p className="mt-1.5 text-xs leading-5 text-muted">{smallNote}</p> : null}
           </div>
           <div>
             <Label htmlFor="sku">SKU</Label>

@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { prerender } from "react-dom/static";
 import { describe, expect, it } from "vitest";
+import { productsFrom } from "@markii/renderer/catalog";
 import { BuilderPage, leadImageId, type RenderContext } from "@markii/renderer/render";
 import type { PageNode } from "@markii/renderer/types";
 
@@ -16,7 +17,7 @@ const page = (children: PageNode[]): PageNode => ({ id: "n_000000root", type: "r
 
 const ctx: RenderContext = {
   baseUrl: "https://tea.markii.shop",
-  products: [],
+  productsOf: productsFrom([]),
   categories: [],
   collections: [],
   membersOf: async () => [],

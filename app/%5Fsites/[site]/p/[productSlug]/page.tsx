@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { redirectOrNotFound } from "@/lib/storefront/redirects";
+import { productBySlug, productsById } from "@/lib/storefront/catalogue";
 import { AddToCart } from "@/components/storefront/add-to-cart";
 import { addToCartLabels } from "@/components/storefront/island-labels";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
@@ -12,7 +13,7 @@ import { variantStockJson } from "@/lib/commerce/live-stock";
 import { levelsForVariants } from "@/lib/commerce/queries";
 import { membershipGateFor } from "@/lib/commerce/memberships";
 import { db, productOptions, variants } from "@/lib/db";
-import { formatPriceRange, productJsonLd } from "@/lib/generators";
+import { bundleFromDb, formatPriceRange, productJsonLd } from "@/lib/generators";
 import { x402SettlesCurrency } from "@/lib/x402";
 import { productView } from "@markii/renderer/views";
 import { stockLine } from "@markii/renderer/stock";
@@ -34,7 +35,7 @@ function stripHtml(html: string | null | undefined) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { site: siteSlug, productSlug } = await params;
   const data = await loadSite(siteSlug);
-  const product = data?.bundle.products.find((p) => p.slug === productSlug);
+  const product = data && (await productBySlug(data, productSlug));
   if (!data || !product) return {};
   return {
     title: `${product.name} — ${data.site.name}`,
@@ -50,12 +51,12 @@ export default async function ProductPage({ params }: Props) {
   const { site: siteSlug, productSlug } = await params;
   const data = await loadSite(siteSlug);
   if (!data) notFound();
-  const { site, bundle, cats, prods, baseUrl } = data;
-  const dbProduct = prods.find((p) => p.slug === productSlug && p.enabled);
-  const product = bundle.products.find((p) => p.slug === productSlug);
+  const { site, cats, baseUrl } = data;
   if (storefrontHalted(data)) notFound();
+  const dbProduct = await productBySlug(data, productSlug);
   // A product that is gone (or renamed) may have a redirect waiting — only now, never ahead of a live one.
-  if (!dbProduct || !product) return redirectOrNotFound(data, `/p/${productSlug}`);
+  if (!dbProduct) return redirectOrNotFound(data, `/p/${productSlug}`);
+  const product = bundleFromDb(site, cats, [dbProduct]).products[0];
 
   await logTraffic({
     siteId: site.id,
@@ -68,9 +69,7 @@ export default async function ProductPage({ params }: Props) {
     dbProduct.categoryId != null
       ? cats.find((c) => c.id === dbProduct.categoryId)
       : undefined;
-  const suggested = prods.filter(
-    (p) => dbProduct.suggestedProductIds.includes(p.id) && p.enabled,
-  );
+  const suggested = await productsById(data, dbProduct.suggestedProductIds);
   const themeId = site.themeId ?? "studio";
   const description = stripHtml(product.description);
 
@@ -92,7 +91,8 @@ export default async function ProductPage({ params }: Props) {
    * beside the button, and the JSON-LD prices them in — without them both
    * quoted less than checkout charges. Named in the shopper's language.
    */
-  const addOns = await addOnsFor(site.id, dbProduct, prods, contentLanguage(data));
+  const addOnNames = contentLanguage(data) ? await productsById(data, dbProduct.addOns.map((a) => a.productId)) : undefined;
+  const addOns = await addOnsFor(site.id, dbProduct, addOnNames, contentLanguage(data));
   const requiredAddOns: RequiredAddOn[] = addOns.required.map((a) => ({
     productId: a.productId,
     name: a.name,
@@ -113,7 +113,7 @@ export default async function ProductPage({ params }: Props) {
   );
   // Each variant at its own price — what the cart and the agent checkout charge.
   const jsonLd = productJsonLd(
-    bundle,
+    { site },
     addOns.blocked ? { ...product, inStock: false } : product,
     baseUrl,
     variantRows.map((v) => ({
@@ -210,7 +210,7 @@ export default async function ProductPage({ params }: Props) {
         tree={template.tree}
         documentId={template.id}
         before={productLd}
-        scope={{ product: productView(dbProduct, { baseUrl, categories: cats, products: prods, locale: data.locale, labels: data.labels.product }) }}
+        scope={{ product: productView(dbProduct, { baseUrl, categories: cats, locale: data.locale, labels: data.labels.product }) }}
         extra={{
           product: {
             record: dbProduct,

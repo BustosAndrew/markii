@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { formatMinor } from "@markii/renderer/money";
+import { smallestCharge, tooSmallForCard } from "../minimum-charge";
 import type { ComponentKey, Severity } from "./types";
 
 /**
@@ -63,7 +65,14 @@ export type ProductFacts = {
   images: string[];
   enabled: boolean;
   /** Variants, when the product has migrated to them. */
-  variants: { id: number; sku: string | null; barcode: string | null; weightGrams: number | null; requiresShipping: boolean }[];
+  variants: {
+    id: number;
+    sku: string | null;
+    barcode: string | null;
+    weightGrams: number | null;
+    requiresShipping: boolean;
+    priceMinor: number;
+  }[];
   /** Without variants, whether it is delivered. Null: the merchant has not said. */
   requiresShipping: boolean | null;
   weightGrams: number | null;
@@ -156,6 +165,30 @@ export function productFindings(p: ProductFacts): RuleFinding[] {
       evidence: [{ field: "priceCents", current: String(p.priceCents), expected: "greater than 0" }],
       recommendation: "Set a price, or disable the product until it has one.",
       expectedImpact: "An agent cannot quote or buy this, and it may be filtered out as invalid.",
+      scope,
+    });
+  }
+
+  // Never critical: a cart holding more than this one item can still be paid for (D143).
+  const prices = p.variants.length > 0 ? p.variants.map((v) => v.priceMinor) : [p.priceCents];
+  const small = prices.filter((price) => tooSmallForCard(price, p.currency));
+  const smallest = smallestCharge(p.currency);
+  if (small.length > 0 && smallest !== null) {
+    findings.push({
+      code: "PRICE_TOO_SMALL_FOR_CARD",
+      severity: "warning",
+      component: "product_data",
+      title: `"${p.name}" costs too little to be paid for by card on its own`,
+      affectedFields: ["priceCents"],
+      evidence: [
+        {
+          field: "priceCents",
+          current: formatMinor(Math.min(...small), p.currency),
+          expected: `about ${formatMinor(smallest, p.currency)} or more`,
+        },
+      ],
+      recommendation: "Raise the price, or sell several together as one product.",
+      expectedImpact: "Stripe refuses card payments this small, so someone buying only this cannot pay.",
       scope,
     });
   }

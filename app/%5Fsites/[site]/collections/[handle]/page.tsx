@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { redirectOrNotFound } from "@/lib/storefront/redirects";
 import type { CollectionPage as SchemaCollectionPage, WithContext } from "schema-dts";
+import { PageLinks } from "@/components/storefront/page-links";
 import { ProductCard } from "@/components/storefront/product-card";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
@@ -11,9 +12,13 @@ import { StorefrontBuilderPage } from "@/components/storefront/builder-page";
 import { collectionStructuredData } from "@markii/renderer/structured-data";
 import { collectionView } from "@markii/renderer/views";
 import { documentFor, loadSite, storefrontHalted } from "@/lib/storefront";
-import { publishedCollectionByHandle, storefrontMembersOf } from "@/lib/storefront/collections";
+import { collectionListSize, collectionPage, pageAsked } from "@/lib/storefront/catalogue";
+import { fill } from "@markii/renderer/i18n";
 
-type Props = { params: Promise<{ site: string; handle: string }> };
+type Props = {
+  params: Promise<{ site: string; handle: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
+};
 
 /**
  * `/collections/{handle}` — one published collection (§18.2), rendered as the
@@ -31,26 +36,38 @@ function strip(html: string | null | undefined) {
   return (html ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { site: siteSlug, handle } = await params;
   const data = await loadSite(siteSlug);
   const collection = data?.colls.find((c) => c.handle === handle);
   if (!data || !collection) return {};
+  const title = `${collection.title} — ${data.site.name}`;
+  const page = pageAsked((await searchParams).page) ?? 1;
   return {
-    title: `${collection.title} — ${data.site.name}`,
+    title: page > 1 ? fill(data.labels.blog.pageTitle, { title, page }) : title,
     description: strip(collection.description).slice(0, 160) || undefined,
     robots: data.site.indexed ? undefined : { index: false },
   };
 }
 
-export default async function CollectionPage({ params }: Props) {
+export default async function CollectionPage({ params, searchParams }: Props) {
   const { site: siteSlug, handle } = await params;
   const data = await loadSite(siteSlug);
   if (!data || storefrontHalted(data)) notFound();
   const { site, baseUrl } = data;
 
-  const collection = await publishedCollectionByHandle(site.id, handle);
+  // From `data`, which has it in the shopper's language.
+  const collection = data.colls.find((c) => c.handle === handle);
   if (!collection) return redirectOrNotFound(data, `/collections/${handle}`);
+  const page = pageAsked((await searchParams).page);
+  if (page === null) notFound();
+
+  /** A published collection template wins (M4), and its own listing block says how many go on a page. */
+  const template = await documentFor(data, "template", "collection");
+  const at = await collectionPage(data, collection, page, template ? collectionListSize(template.tree) : undefined);
+  if (page > at.pages) notFound();
+  const { items } = at;
+  const path = `/collections/${collection.handle}`;
 
   await logTraffic({
     siteId: site.id,
@@ -58,12 +75,11 @@ export default async function CollectionPage({ params }: Props) {
     userAgent: (await headers()).get("user-agent"),
   });
 
-  const items = await storefrontMembersOf(collection);
   const themeId = site.themeId ?? "studio";
   const description = strip(collection.description);
 
   // The renderer's, so an exported store emits the same structured data (D53).
-  const jsonLd = collectionStructuredData(collection, items, baseUrl) as WithContext<SchemaCollectionPage>;
+  const jsonLd = collectionStructuredData(collection, items, baseUrl, at) as WithContext<SchemaCollectionPage>;
 
   const collectionLd = (
     <script
@@ -73,8 +89,7 @@ export default async function CollectionPage({ params }: Props) {
     />
   );
 
-  /** A published collection template wins (M4); the CollectionPage JSON-LD stays the route's. */
-  const template = await documentFor(data, "template", "collection");
+  /** The CollectionPage JSON-LD stays the route's. */
   if (template) {
     return (
       <StorefrontBuilderPage
@@ -82,8 +97,9 @@ export default async function CollectionPage({ params }: Props) {
         tree={template.tree}
         documentId={template.id}
         before={collectionLd}
-        scope={{ collection: collectionView(collection, { baseUrl, productCount: items.length }) }}
+        scope={{ collection: collectionView(collection, { baseUrl, productCount: at.total }) }}
         extra={{ collectionProducts: items }}
+        after={<PageLinks data={data} path={path} at={at} />}
       />
     );
   }
@@ -120,6 +136,7 @@ export default async function CollectionPage({ params }: Props) {
             ))}
           </ul>
         ) : null}
+        <PageLinks data={data} path={path} at={at} />
       </main>
       <StoreFooter data={data} />
     </ThemeRoot>

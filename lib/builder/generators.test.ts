@@ -8,6 +8,7 @@ import {
   websiteJsonLd,
   type Bundle,
 } from "@/lib/generators";
+import { productsFrom } from "@markii/renderer/catalog";
 import { documentJsonLd, type RenderContext } from "@markii/renderer/render";
 import { pageToMarkdown, type MarkdownContext } from "@markii/renderer/to-markdown";
 import { emptyRoot, insertNodes, type IdGenerator, type NodeInput } from "@markii/renderer/tree";
@@ -43,7 +44,7 @@ const store = { name: "Leaf & Co", url: "https://leaf.test/", copyright: "© 202
 
 const mdCtx: MarkdownContext = {
   baseUrl: "https://leaf.test",
-  products,
+  productsOf: productsFrom(products),
   categories,
   collections: [],
   values: { store },
@@ -187,7 +188,7 @@ describe("the discovery documents list the store's pages", () => {
 describe("a builder page's structured data", () => {
   const ctx: RenderContext = {
     baseUrl: "https://leaf.test",
-    products,
+    productsOf: productsFrom(products),
     categories,
     collections: [],
     membersOf: async () => [],

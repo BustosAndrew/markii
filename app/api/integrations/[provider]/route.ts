@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { badRequest } from "@/lib/api";
+import { badRequest, enumParam } from "@/lib/api";
 import { invokeAction } from "@/lib/actions";
 import { orgHandler } from "@/lib/auth/handler";
 import { isPaymentRail, type Provider } from "@/lib/integrations";
@@ -50,11 +50,16 @@ export const PUT = orgHandler(async (req, { params, session }) => {
   return NextResponse.json(outcome.result);
 });
 
-export const DELETE = orgHandler(async (_req, { params, session }) => {
+/** `?renewals=end` also stops memberships that renew on the merchant's own Stripe account (D138). */
+export const DELETE = orgHandler(async (req, { params, session }) => {
   const provider = parseProvider((await params).provider);
 
   const outcome = isPaymentRail(provider)
-    ? await invokeAction("payments.disconnectRail", { rail: provider }, { actor: session.actor })
+    ? await invokeAction(
+        "payments.disconnectRail",
+        { rail: provider, renewals: enumParam(new URL(req.url).searchParams, "renewals", ["keep", "end"] as const) },
+        { actor: session.actor },
+      )
     : await invokeAction("integrations.disconnect", { provider }, { actor: session.actor });
 
   return NextResponse.json(outcome.result);

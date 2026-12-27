@@ -53,6 +53,12 @@ export type RailStatus = {
    */
   managed?: ManagedAccount | null;
   message?: string;
+  /**
+   * Stripe only: members whose membership renews on the merchant's **own** account.
+   * Say the number before disconnecting, and while disconnected: Stripe goes on
+   * charging them (D138). Ones on the account Markii opened are not counted.
+   */
+  renewingMembers?: number;
 };
 
 export type ManagedAccount = {
@@ -109,9 +115,14 @@ export function connectRail(
   return apiPut<RailStatus>(`/api/integrations/${rail}`, config, init);
 }
 
-/** Stop accepting payments on a rail. **Requires step-up MFA.** */
-export function disconnectRail(rail: PaymentRail, init?: RequestInit) {
-  return apiDelete<RailStatus>(`/api/integrations/${rail}`, init);
+/**
+ * Stop accepting payments on a rail. **Requires step-up MFA.** `renewals: "end"`
+ * also stops every membership renewing on the merchant's own Stripe account, for
+ * good; `409` with `details.reason: "renewal_not_stopped"` when Stripe did not
+ * confirm all of them, and then Stripe is still connected. Safe to try again.
+ */
+export function disconnectRail(rail: PaymentRail, renewals: "keep" | "end" = "keep", init?: RequestInit) {
+  return apiDelete<RailStatus & { renewalsEnded: number }>(`/api/integrations/${rail}?renewals=${renewals}`, init);
 }
 
 /**

@@ -71,6 +71,8 @@ export type SiteDomain = {
    * pending claim would read as a failure when it is the correct state.
    */
   platform: PlatformStatus | null;
+  /** Not verified here, and another Markii store answers on it today. Verifying moves it (D140). */
+  inUseElsewhere?: boolean;
   /** The CNAME target for this deployment, so a screen can show it up front. */
   expectedTarget: string;
 };
@@ -131,9 +133,9 @@ export function getOrgDomains(init?: RequestInit) {
  * routes nothing until `verifyDomain` finds the TXT record — so do not show a
  * success state that implies the storefront is reachable there yet.
  *
- * `409` means another Markii storefront has already *verified* that hostname.
- * A pending claim elsewhere is not a conflict: several merchants may be mid-setup
- * on the same domain, and only proof is exclusive.
+ * A domain another Markii store already uses is **not refused** (D140): the claim
+ * waits as `pending` with `inUseElsewhere: true`, the other store keeps answering,
+ * and verifying moves the domain here and disconnects it there.
  */
 export function connectDomain(body: { siteId: number; domain: string }, init?: RequestInit) {
   return invokeAction<{
@@ -142,6 +144,7 @@ export function connectDomain(body: { siteId: number; domain: string }, init?: R
     status: DomainStatus;
     /** True when the domain was already verified here and nothing changed. */
     alreadyVerified: boolean;
+    inUseElsewhere: boolean;
     records: DomainRecord[];
     note: string;
   }>("domains.connect", body, init);

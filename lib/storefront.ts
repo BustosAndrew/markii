@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull } from "drizzle-orm";
 import { cache } from "react";
 import { accountStanding, storefrontHeld, type AccountStanding } from "@/lib/billing/standing";
 import {
@@ -18,25 +18,25 @@ import { resolveTheme } from "@markii/renderer/tokens";
 import { REGION_HANDLES, type DocumentKind, type PageNode, type PageSeo, type RegionHandle } from "@markii/renderer/types";
 import { publishedCollectionsFor } from "@/lib/storefront/collections";
 import type { ThemeTokens } from "@markii/renderer/themes";
-import { bundleFromDb, type Bundle } from "@/lib/generators";
 import { storefrontUrl } from "@/lib/queries";
 import { isLanguageCode, languageInfo, languagePath } from "@markii/renderer/languages";
 import type { LanguageLink } from "@markii/renderer/language-switcher";
 import { labelsFor, type StoreLabels } from "@markii/renderer/i18n";
-import { applyCollection, applyDocument, applyProduct } from "@/lib/i18n/content";
+import { applyCollection, applyDocument } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
-import { withLiveStock, type StorefrontProduct } from "@/lib/commerce/live-stock";
 import { requestedLanguage, requestedPath } from "@/lib/i18n/request";
 import { withoutHeldRails } from "./x402-hold";
 
 export type SiteData = {
   site: Site;
   cats: Category[];
-  /** Stock read from the ledger where a product has variants (`lib/commerce/live-stock.ts`). */
-  prods: StorefrontProduct[];
+  /**
+   * How many products a shopper can see. **The products themselves are not here**
+   * (D142): a page asks `lib/storefront/catalogue.ts` for the ones it draws.
+   */
+  productCount: number;
   /** Published only. Membership is resolved per page, not here — rules are evaluated at read time. */
   colls: Collection[];
-  bundle: Bundle;
   baseUrl: string;
   /**
    * Multi-language content (migration 0057). `lang` is the language this
@@ -44,7 +44,7 @@ export type SiteData = {
    * one of its further `languages`, asked for by a `/{code}/` path prefix.
    * `baseUrl` carries that prefix, so every link a page builds stays in the
    * shopper's language; `rootUrl` never does (alternate links, the sitemap).
-   * `prods` and `colls` arrive translated; anything untranslated is the
+   * `colls` arrives translated, as products do from `lib/storefront/catalogue.ts`; anything untranslated is the
    * store's own text.
    */
   lang: string;
@@ -125,8 +125,11 @@ export function storefrontHalted(data: SiteData): boolean {
   return data.site.status === "paused" || data.billingHold;
 }
 
-/** Everything a storefront page/route needs, from the [site] slug segment. */
-export async function loadSite(siteSlug: string): Promise<SiteData | null> {
+/**
+ * Everything a storefront page/route needs, from the [site] slug segment. Once per
+ * request: a page and its metadata both ask, and each used to load it all.
+ */
+export const loadSite = cache(async (siteSlug: string): Promise<SiteData | null> => {
   const [stored] = await db.select().from(sites).where(eq(sites.slug, siteSlug)).limit(1);
   if (!stored) return null;
   const site = { ...stored, paymentProviders: withoutHeldRails(stored.paymentProviders) };
@@ -165,16 +168,12 @@ export async function loadSite(siteSlug: string): Promise<SiteData | null> {
   const lang = requested ?? defaultLanguage;
   const translated = lang !== defaultLanguage;
 
-  const cats = await db.select().from(categories).where(eq(categories.siteId, site.id));
-  let rows = await db.select().from(products).where(eq(products.siteId, site.id));
-  let colls = await publishedCollectionsFor(site.id);
-  if (translated) {
-    const [pt, ct] = await Promise.all([translationsFor(site.id, lang, "product"), translationsFor(site.id, lang, "collection")]);
-    rows = rows.map((p) => applyProduct(p, pt.get(p.id)));
-    colls = colls.map((c) => applyCollection(c, ct.get(c.id)));
-  }
-  const prods = await withLiveStock(rows);
-  const [design] = await db
+  const [cats, published, [visible], collectionText, [design]] = await Promise.all([
+    db.select().from(categories).where(eq(categories.siteId, site.id)).orderBy(asc(categories.id)),
+    publishedCollectionsFor(site.id),
+    db.select({ n: count() }).from(products).where(and(eq(products.siteId, site.id), eq(products.enabled, true))),
+    translated ? translationsFor(site.id, lang, "collection") : null,
+    db
     .select({
       publishedTokens: siteDesigns.publishedTokens,
       draftThemeId: siteDesigns.draftThemeId,
@@ -185,7 +184,9 @@ export async function loadSite(siteSlug: string): Promise<SiteData | null> {
     })
     .from(siteDesigns)
     .where(eq(siteDesigns.siteId, site.id))
-    .limit(1);
+    .limit(1),
+  ]);
+  const colls = collectionText ? published.map((c) => applyCollection(c, collectionText.get(c.id))) : published;
   /**
    * A preview that was asked for but does not hold — expired, revoked, or a
    * token for another site — is a 404, not a quiet fall-back to the live store:
@@ -209,9 +210,8 @@ export async function loadSite(siteSlug: string): Promise<SiteData | null> {
   return {
     site,
     cats,
-    prods,
+    productCount: Number(visible?.n ?? 0),
     colls,
-    bundle: bundleFromDb(site, cats, prods, colls),
     baseUrl: translated ? `${rootUrl}/${lang}` : rootUrl,
     rootUrl,
     lang,
@@ -230,7 +230,7 @@ export async function loadSite(siteSlug: string): Promise<SiteData | null> {
     /** A lapsed trial, the last rung of dunning (D10), or a platform suspension (G12) — Markii's hold, not the merchant's. */
     billingHold: storefrontHeld(standing),
   };
-}
+});
 
 /**
  * `requiresTierId` (§18.9, migration 0054): a members-only page — only holders

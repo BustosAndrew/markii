@@ -1,3 +1,4 @@
+import { brokenUniqueRule } from "@/lib/db/conflict";
 import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { ApiError } from "@/lib/api";
@@ -245,7 +246,7 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
         })
         .returning();
     } catch (e) {
-      if (!isUniqueViolation(e)) throw e;
+      if (brokenUniqueRule(e) === null) throw e;
       failed.push({
         tempId: alloc.tempId,
         reason: `already imported, or slug "${slug}" taken, on site ${alloc.siteId} by a concurrent import`,
@@ -325,10 +326,3 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
     { status: 201 },
   );
 }, { permission: "catalog.write" });
-
-/** Postgres unique violation (23505) — Drizzle wraps the driver's error, so look at both. */
-function isUniqueViolation(e: unknown): boolean {
-  const code = (x: unknown) =>
-    typeof x === "object" && x !== null ? (x as { code?: string }).code : undefined;
-  return code(e) === "23505" || code((e as { cause?: unknown } | null)?.cause) === "23505";
-}

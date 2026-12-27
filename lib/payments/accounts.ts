@@ -36,6 +36,16 @@ export function accountForPayment(connection: Connection, recorded: string | nul
   return recorded ?? connection.config.accountId ?? null;
 }
 
+/**
+ * The account to ask when a **renewal is being stopped** (D138): the one it runs on,
+ * even after the merchant disconnected it in Markii. That leaves Markii's access at
+ * Stripe in place, and nobody should be charged for something they cannot stop. If
+ * the access was removed at Stripe, Stripe says so. Never use this to charge.
+ */
+export function accountToStop(connection: Connection, recorded: string | null): string | null {
+  return accountForPayment(connection, recorded) ?? recorded;
+}
+
 export async function paymentAccount(orgId: string, recorded: string | null): Promise<string | null> {
   return accountForPayment(await getIntegration(orgId, "stripe"), recorded);
 }
@@ -64,7 +74,8 @@ export function withAccountState(row: Row, account: ConnectAccount): Row | null 
     config.managedPayoutsEnabled = String(account.payoutsEnabled);
     config.managedRequirementsDue = due;
   }
-  if (!active) return { ...row, config };
+  /** Late news about an account since disconnected in Stripe must not connect it again. */
+  if (!active || row.status === "not_connected") return { ...row, config };
 
   config.chargesEnabled = String(account.chargesEnabled);
   config.payoutsEnabled = String(account.payoutsEnabled);
@@ -78,10 +89,14 @@ export function withActiveAccount(
   account: ConnectAccount,
   now: Date = new Date(),
 ): Row {
+  /** What the last account was doing says nothing about this one (`cardPaymentsChange`). */
+  const kept = { ...config };
+  delete kept.chargesEnabled;
+  delete kept.chargesOffSince;
   const next = withAccountState(
     {
       status: "connected",
-      config: { ...config, accountId: account.accountId, connectedAt: now.toISOString() },
+      config: { ...kept, accountId: account.accountId, connectedAt: now.toISOString() },
       message: null,
     },
     account,

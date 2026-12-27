@@ -33,6 +33,7 @@ export type RenderProduct = {
   /** The store's own answer (`./stock`), in an exported store. */
   inStock?: boolean;
   images: string[];
+  /** Related products, in the merchant's order. **Only ones that can be shown**: the caller leaves out the rest. */
   suggestedProductIds: number[];
 };
 
@@ -62,6 +63,30 @@ export type RenderCollection = {
  * asks for a collection it found in the `collections` list it was given.
  */
 export type MembersOf = (handle: string, limit: number) => Promise<RenderProduct[]>;
+
+/** Which products a block wants: every filter given applies, oldest first. */
+export type ProductQuery = { ids?: number[]; slug?: string; categoryId?: number; limit: number };
+
+/**
+ * The store's products, enabled only. **A lookup rather than a list** (D142): a
+ * page draws a few dozen at most, and handing every page the whole catalogue made
+ * the cart of a store with a thousand products load all thousand.
+ */
+export type ProductsOf = (which: ProductQuery) => Promise<RenderProduct[]>;
+
+/** `ProductsOf` over a list already in hand. */
+export function productsFrom(products: RenderProduct[]): ProductsOf {
+  return async ({ ids, slug, categoryId, limit }) =>
+    products
+      .filter(
+        (p) =>
+          p.enabled &&
+          (ids === undefined || ids.includes(p.id)) &&
+          (slug === undefined || p.slug === slug) &&
+          (categoryId === undefined || p.categoryId === categoryId),
+      )
+      .slice(0, limit);
+}
 
 /**
  * A blog post as a listing draws it — `/blog` and the `blogPosts` block. Markii

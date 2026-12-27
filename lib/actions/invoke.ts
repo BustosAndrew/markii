@@ -2,6 +2,7 @@ import { ApiError, forbidden, notFound } from "../api";
 import { assertStepUp } from "../auth/mfa";
 import { assertAccountStanding } from "../billing/standing-guard";
 import { actionInvocations, db, type DiffEntry } from "../db";
+import { asSaveConflict } from "../db/conflict";
 import { assertOrgWideReach } from "../auth/reach";
 import { withStoreScope } from "../store-scope";
 import { authorize, getAction, resolveStoreScope } from "./registry";
@@ -288,6 +289,8 @@ export async function invokeAction<TResult = unknown>(
     }));
   } catch (e) {
     if (!(e instanceof DryRunRollback)) {
+      /** Lost a race to save the same thing (D141): a refusal, not a failure of ours. */
+      const refusal = asSaveConflict(e);
       /**
        * The failure audit is written outside the rolled-back transaction — "who
        * tried what and was refused" is the half of an audit log that matters
@@ -303,9 +306,9 @@ export async function invokeAction<TResult = unknown>(
        * the real refusals it exists to show.
        */
       if (!dryRun) {
-        await recordFailure(invocationId, def.id, actor, def.riskTier, auditInput, e, undoOf);
+        await recordFailure(invocationId, def.id, actor, def.riskTier, auditInput, refusal, undoOf);
       }
-      throw e;
+      throw refusal;
     }
   }
 

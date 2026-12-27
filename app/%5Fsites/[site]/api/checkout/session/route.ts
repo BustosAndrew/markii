@@ -236,6 +236,10 @@ export const POST = handler(async (req, { params }) => {
           email: cart.email,
         },
       });
+  // Only Stripe knows the smallest payment this store can take, so it is asked and its answer is worded (D143).
+  if (payment && !payment.ok && payment.code === "amount_too_small") {
+    throw shopperConflict("totalTooSmall", {}, { reason: "amount_too_small" });
+  }
   if (payment && !payment.ok) {
     // Refused before anything is reserved — a shopper who cannot pay must not
     // be holding the last unit of someone else's order.

@@ -27,6 +27,7 @@ import { X402_ON_HOLD_MESSAGE, x402Available } from "@/lib/x402-hold";
 import { checkoutSchema } from "@/lib/validation";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { addOnsFor } from "@/lib/storefront/add-ons";
+import { productBySlug, productsById } from "@/lib/storefront/catalogue";
 import {
   addOnCatalog,
   addOnName,
@@ -73,9 +74,8 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
 
   const { productId, productSlug, variantId, quantity, addOnIds, addOnVariantIds } = checkoutSchema.parse(input);
   if (productId == null && !productSlug) throw badRequest("productId or productSlug is required");
-  const product = data.prods.find(
-    (p) => (productId != null ? p.id === productId : p.slug === productSlug) && p.enabled,
-  );
+  const product =
+    productId != null ? (await productsById(data, [productId]))[0] : await productBySlug(data, productSlug!);
   if (!product) throw notFound("Product");
 
   /**
@@ -263,8 +263,8 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
     mandatory: a.mandatory,
   }));
   // Nobody is signed in here and no address is asked for, so a membership would have no one to belong to (D89).
-  const membership = [product, ...addOns.map((a) => data.prods.find((p) => p.id === a.productId))].find(
-    (p) => p?.grantsTierId != null,
+  const membership = [product, ...(await productsById(data, addOns.map((a) => a.productId)))].find(
+    (p) => p.grantsTierId != null,
   );
   if (membership) {
     return NextResponse.json(

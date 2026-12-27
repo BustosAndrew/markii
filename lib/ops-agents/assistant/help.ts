@@ -64,6 +64,12 @@ Recommended after that: fill catalog gaps (the Catalog agent can propose fixes),
 - Other ways to pay, such as Klarna, Cash App, Amazon Pay or Bancontact, appear at checkout beside cards when they are switched on in your Stripe account and suit the currency and amount. Some take the shopper to another page to pay and bring them back to your store.
 - x402 (USDC) and PayPal are not available yet. x402 is on hold and cannot be switched on; there is no date for it.
 
+If Stripe turns off your card payments, Markii emails your billing address with what Stripe still needs, and again when they are back on.
+
+If you disconnect Stripe while members have memberships that renew, Markii says how many and asks whether to keep them renewing or end them. Kept, Stripe goes on charging them on your account. Ended, nobody is charged again and each member keeps access until the date they have paid for. If you remove Markii inside Stripe instead, Markii can no longer stop those renewals, so cancel them in Stripe or connect the same account again.
+
+Stripe refuses very small card payments, about 50 US cents or less in most currencies, and the product form warns you about them. A product that costs less can only be bought along with something else.
+
 Markii charges no extra fee for using your own Stripe account, on any plan.
 
 Connecting or changing a payment method moves where money goes, so it needs the owner or an administrator (billing permission) and a fresh MFA code from the last 15 minutes.`,
@@ -161,7 +167,9 @@ To use your own domain:
 2. Publish the TXT record shown, at _markii-verify.{your-domain}. This proves you own it.
 3. Point the domain at Markii with the CNAME or A record shown.
 
-Verification is what makes Markii serve the domain; pointing is reported separately and can take time to propagate. Once verified, a later DNS hiccup does not take the store offline.`,
+Verification is what makes Markii serve the domain; pointing is reported separately and can take time to propagate. Once verified, a later DNS hiccup does not take the store offline.
+
+If another Markii store already uses the domain, you can still add it. Once your TXT record is found, the domain moves to your store, and the other store is disconnected from it and its owner emailed.`,
       links: [{ label: "Domains", href: "/dashboard/settings/domains" }],
     },
     {

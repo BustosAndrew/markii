@@ -523,6 +523,12 @@ take no fraction and a dinar two decimals of its three, so a worked-out amount g
 round; `rateBps` on a tax rate may be 887.5, so print it with `percentText`. **A webhook that cannot read Stripe after a payment throws** (D130), so Stripe sends it again; `ignored` is for an answer.
 **API tokens outlive whoever made them** (D132): `team.removeMember` lists them, and revokes them only when asked.
 
+**A storefront page asks `lib/storefront/catalogue.ts` for the products it draws** (D142, 2026-12-27); `SiteData` has none, and only a document that
+lists everything calls `catalogueOf`. A list that can be long takes `?page=` and draws `PageLinks`. **Stopping a renewal asks `accountToStop`** (D138),
+which still works after a disconnect in Markii; anything that charges or refunds asks `accountForPayment` or `paymentAccount`. Disconnecting Stripe ends renewals only when told to.
+**A write that breaks a unique rule answers `409` through `asSaveConflict`** (D141, `lib/db/conflict.ts`): give a new unique index its sentence there.
+**Stripe's smallest payment is only ever a warning here** (D143, `lib/minimum-charge.ts`): Stripe decides, and its `amount_too_small` is what refuses a shopper.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.
@@ -1072,7 +1078,8 @@ host pointed here. There was no uniqueness either, so two sites holding one host
 whichever row the planner returned. Ownership is now a DNS **TXT** nonce at `_markii-verify.{domain}`
 (`lib/domains/`), the field is refused **by name** on both site routes, and it moves only through
 `domains.connect` / `verify` / `disconnect`. **Only a `verified` row resolves**, and the exclusivity
-index is **partial** so a pending claim cannot lock the real owner out — only proof is exclusive.
+index is **partial** so a pending claim cannot lock the real owner out. **The latest proof wins** (D140, 2026-12-27): `verifyDomain` disconnects
+whichever store held the hostname in the same transaction and emails its owner; neither is ever told who the other is.
 **Ownership gates, pointing does not**: the CNAME/A record is reported (`pointsToMarkii`), never
 required, because it propagates on its own schedule. Nothing ever un-verifies — a failed DNS read is
 recorded, not applied, or a resolver blip would take a live store offline. `storefrontUrl` ignores an

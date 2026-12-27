@@ -185,22 +185,21 @@ describe("binding values", () => {
     expect(boundProps(node, { store, product: { ...v.product!, title: "Real" } }).text).toBe("Real");
   });
 
-  it("product views carry text only, and count enabled related products", () => {
+  it("product views carry text only, and count the related products they are given", () => {
     const base = { categoryId: 1, currency: "USD", sku: null, images: [], enabled: true } as unknown as Product;
     const a = { ...base, id: 1, slug: "a", name: "A", description: "<p>Soft <b>wool</b></p>", priceCents: 1500, stock: 3, suggestedProductIds: [2, 3] } as Product;
     const b = { ...base, id: 2, slug: "b", name: "B", description: null, priceCents: 100, stock: 0, suggestedProductIds: [] } as unknown as Product;
-    const c = { ...b, id: 3, slug: "c", enabled: false } as Product;
     const cats = [{ id: 1, name: "Knits" } as Category];
-    const view = productView(a, { baseUrl: "https://s.test/", categories: cats, products: [a, b, c] });
+    const view = productView(a, { baseUrl: "https://s.test/", categories: cats });
     expect(view.description).toBe("Soft wool");
     expect(view.price).toBe("$15.00");
     expect(view.stockStatus).toBe("3 in stock");
     expect(view.url).toBe("https://s.test/p/a");
     expect(view.category).toBe("Knits");
-    expect(view.relatedCount).toBe(1);
-    expect(productView(b, { baseUrl: "https://s.test", categories: [], products: [a, b] }).stockStatus).toBe("Out of stock");
+    expect(view.relatedCount).toBe(2);
+    expect(productView(b, { baseUrl: "https://s.test", categories: [] }).stockStatus).toBe("Out of stock");
     expect(plainText("<script>x</script>y")).toBe("x y");
-    expect(storeView({ name: "Shop" }, { baseUrl: "https://s.test", products: [a, c], collections: [] }, new Date("2026-03-01")).copyright).toBe("© 2026 Shop");
+    expect(storeView({ name: "Shop" }, { baseUrl: "https://s.test", productCount: 1, collections: [] }, new Date("2026-03-01")).copyright).toBe("© 2026 Shop");
   });
 });
 

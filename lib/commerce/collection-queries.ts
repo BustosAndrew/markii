@@ -25,7 +25,13 @@ import { unitsSold } from "./sales";
  * order they were put in for a hand-picked one, and the order they were added to
  * the store for a rule-based one.
  */
-export async function membersOf(collection: Collection, limit = 100, offset = 0): Promise<Product[]> {
+export async function membersOf(
+  collection: Collection,
+  limit = 100,
+  offset = 0,
+  /** What a shopper may see. Asked of the database, so a page of a long list is never short. */
+  { enabledOnly = false }: { enabledOnly?: boolean } = {},
+): Promise<Product[]> {
   const { siteId, sortOrder } = collection;
   const picked = collection.type === "manual";
   const { condition } = picked ? { condition: null } : rulesToCondition(collection.rules, collection.rulesMatch);
@@ -47,8 +53,9 @@ export async function membersOf(collection: Collection, limit = 100, offset = 0)
       ? collectionOrderBy(sortOrder)
       : [...(picked ? [asc(collectionProducts.position)] : []), asc(products.id)];
   const rows = await query
-    .where(and(eq(products.siteId, siteId), condition ?? undefined))
-    .orderBy(...order)
+    .where(and(eq(products.siteId, siteId), condition ?? undefined, enabledOnly ? eq(products.enabled, true) : undefined))
+    /** The id last, so equal prices or names cannot move a product between pages. */
+    .orderBy(...order, asc(products.id))
     .limit(limit)
     .offset(offset);
   return rows.map((r) => r.product);
@@ -94,7 +101,11 @@ export async function membersAmong(
 }
 
 /** Member counts for a page of collections, in as few queries as the two types allow. */
-export async function countMembers(list: Collection[]): Promise<Map<number, number>> {
+export async function countMembers(
+  list: Collection[],
+  { enabledOnly = false }: { enabledOnly?: boolean } = {},
+): Promise<Map<number, number>> {
+  const visible = enabledOnly ? eq(products.enabled, true) : undefined;
   const counts = new Map<number, number>();
   const manual = list.filter((c) => c.type === "manual");
   const automated = list.filter((c) => c.type === "automated");
@@ -103,7 +114,8 @@ export async function countMembers(list: Collection[]): Promise<Map<number, numb
     const rows = await db
       .select({ collectionId: collectionProducts.collectionId, c: count() })
       .from(collectionProducts)
-      .where(inArray(collectionProducts.collectionId, manual.map((c) => c.id)))
+      .innerJoin(products, eq(products.id, collectionProducts.productId))
+      .where(and(inArray(collectionProducts.collectionId, manual.map((c) => c.id)), visible))
       .groupBy(collectionProducts.collectionId);
     for (const r of rows) counts.set(r.collectionId, Number(r.c));
   }
@@ -119,7 +131,7 @@ export async function countMembers(list: Collection[]): Promise<Map<number, numb
     const [row] = await db
       .select({ c: count() })
       .from(products)
-      .where(and(eq(products.siteId, c.siteId), condition));
+      .where(and(eq(products.siteId, c.siteId), condition, visible));
     counts.set(c.id, Number(row?.c ?? 0));
   }
 

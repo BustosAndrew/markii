@@ -22,11 +22,10 @@ function trimBase(baseUrl: string) {
 
 export function productView(
   p: Product,
-  ctx: { baseUrl: string; categories: Category[]; products: Product[]; locale?: string; labels?: StoreLabels["product"] },
+  ctx: { baseUrl: string; categories: Category[]; locale?: string; labels?: StoreLabels["product"] },
 ): ProductView {
   const labels = ctx.labels ?? labelsFor(undefined).product;
   const category = p.categoryId != null ? ctx.categories.find((c) => c.id === p.categoryId) : undefined;
-  const enabled = new Set(ctx.products.filter((x) => x.enabled).map((x) => x.id));
   return {
     slug: p.slug,
     title: p.name,
@@ -42,7 +41,7 @@ export function productView(
     inStock: isSellable(p),
     stockStatus: stockLine(p, labels),
     category: category?.name ?? "",
-    relatedCount: p.suggestedProductIds.filter((id) => enabled.has(id)).length,
+    relatedCount: p.suggestedProductIds.length,
   };
 }
 
@@ -57,13 +56,13 @@ export function collectionView(c: Collection, ctx: { baseUrl: string; productCou
   };
 }
 
-export function storeView(site: { name: string }, ctx: { baseUrl: string; products: Product[]; collections: Collection[] }, now = new Date()): StoreView {
+export function storeView(site: { name: string }, ctx: { baseUrl: string; productCount: number; collections: Collection[] }, now = new Date()): StoreView {
   return {
     name: site.name,
     url: `${trimBase(ctx.baseUrl)}/`,
     copyright: `© ${now.getUTCFullYear()} ${site.name}`,
     hasCollections: ctx.collections.length > 0,
-    productCount: ctx.products.filter((p) => p.enabled).length,
+    productCount: ctx.productCount,
   };
 }
 

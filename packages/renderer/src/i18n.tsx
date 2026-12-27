@@ -48,6 +48,9 @@ const EN = {
     collections: "Collections",
     categories: "Categories",
     languages: "Language",
+    pages: "Product pages",
+    previousPage: "← Previous page",
+    nextPage: "Next page →",
   },
   product: {
     addToCart: "Add to cart",
@@ -297,6 +300,9 @@ const ES: Catalogue = {
     collections: "Colecciones",
     categories: "Categorías",
     languages: "Idioma",
+    pages: "Páginas de productos",
+    previousPage: "← Página anterior",
+    nextPage: "Página siguiente →",
   },
   product: {
     addToCart: "Añadir al carrito",
@@ -543,6 +549,9 @@ const FR: Catalogue = {
     collections: "Collections",
     categories: "Catégories",
     languages: "Langue",
+    pages: "Pages de produits",
+    previousPage: "← Page précédente",
+    nextPage: "Page suivante →",
   },
   product: {
     addToCart: "Ajouter au panier",
@@ -789,6 +798,9 @@ const DE: Catalogue = {
     collections: "Kollektionen",
     categories: "Kategorien",
     languages: "Sprache",
+    pages: "Produktseiten",
+    previousPage: "← Vorherige Seite",
+    nextPage: "Nächste Seite →",
   },
   product: {
     addToCart: "In den Warenkorb",
@@ -1035,6 +1047,9 @@ const IT: Catalogue = {
     collections: "Collezioni",
     categories: "Categorie",
     languages: "Lingua",
+    pages: "Pagine dei prodotti",
+    previousPage: "← Pagina precedente",
+    nextPage: "Pagina successiva →",
   },
   product: {
     addToCart: "Aggiungi al carrello",
@@ -1281,6 +1296,9 @@ const PT: Catalogue = {
     collections: "Coleções",
     categories: "Categorias",
     languages: "Idioma",
+    pages: "Páginas de produtos",
+    previousPage: "← Página anterior",
+    nextPage: "Próxima página →",
   },
   product: {
     addToCart: "Adicionar ao carrinho",
@@ -1527,6 +1545,9 @@ const JA: Catalogue = {
     collections: "コレクション",
     categories: "カテゴリー",
     languages: "言語",
+    pages: "商品ページ",
+    previousPage: "← 前のページ",
+    nextPage: "次のページ →",
   },
   product: {
     addToCart: "カートに追加",

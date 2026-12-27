@@ -5,7 +5,7 @@ import { productStructuredData } from "@markii/renderer/structured-data";
 import { plainText, productView } from "@markii/renderer/views";
 import { BuyForm } from "../../../../components/buy-form";
 import { labelsOf, localeOf } from "../../../../lib/language";
-import { getProduct, getProducts, getStore, memberTierIds, siteBase, toRenderProduct } from "../../../../lib/markii";
+import { getProduct, getStore, memberTierIds, siteBase, toRenderProduct } from "../../../../lib/markii";
 import { documentOf, JsonLd, StorePage } from "../../../../lib/page";
 
 type Props = { params: Promise<{ lang: string; slug: string }>; searchParams: Promise<{ cart_error?: string }> };
@@ -23,7 +23,6 @@ export default async function ProductPage({ params, searchParams }: Props) {
   if (!store || !product) notFound();
 
   const record = toRenderProduct(product);
-  const products = await getProducts(lang);
   const baseUrl = siteBase(lang);
   const labels = labelsOf(store.store);
   const tiers = product.requiresTier ? await memberTierIds() : new Set<number>();
@@ -42,7 +41,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       // Variants carry the prices checkout charges, so they are offered at those.
       before={<JsonLd data={productStructuredData({ ...record, variants: product.variants.map((v) => ({ ...v, continueSelling: v.continueSelling ?? false })), requiredAddOns, optionalAddOns: product.optionalAddOns ?? [] }, store.store.name, baseUrl)} />}
       scope={{
-        product: productView(record, { baseUrl, categories: store.categories, products, locale: localeOf(store.store), labels: labels.product }),
+        product: productView(record, { baseUrl, categories: store.categories, locale: localeOf(store.store), labels: labels.product }),
       }}
       extra={{
         product: {

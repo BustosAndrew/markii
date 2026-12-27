@@ -21,6 +21,7 @@ export function StorefrontBuilderPage({
   scope,
   extra,
   before,
+  after,
 }: {
   data: SiteData;
   tree: PageNode;
@@ -30,6 +31,8 @@ export function StorefrontBuilderPage({
   extra?: Omit<Partial<RenderContext>, "values">;
   /** Route-level structured data that no design may remove (a template's Product or CollectionPage JSON-LD). */
   before?: ReactNode;
+  /** Route-level links under the design: the other pages of a long collection. */
+  after?: ReactNode;
 }) {
   const ctx = builderContext(data, { documentId, ...extra });
   ctx.values = { ...ctx.values, ...scope };
@@ -38,6 +41,7 @@ export function StorefrontBuilderPage({
       {before}
       <StoreTop data={data} />
       <BuilderPage tree={tree} ctx={ctx} />
+      {after ? <div className="sf-main">{after}</div> : null}
       <StoreFooter data={data} />
     </ThemeRoot>
   );

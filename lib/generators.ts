@@ -65,7 +65,7 @@ export type Bundle = {
 export function bundleFromDb(
   site: Site,
   cats: Category[],
-  prods: (Product & { continueSelling?: boolean; priceMaxCents?: number | null })[],
+  prods: (Omit<Product, "searchVector"> & { continueSelling?: boolean; priceMaxCents?: number | null })[],
   /** Published collections only — the caller applies that filter (`lib/storefront/collections.ts`). */
   colls: Collection[] = [],
 ): Bundle {
@@ -369,7 +369,7 @@ ${products
 // ---------- JSON-LD ----------
 
 export function productJsonLd(
-  bundle: Bundle,
+  bundle: { site: { name: string } },
   product: Bundle["products"][number],
   baseUrl: string,
   /** The product's variants in store order — they, not the product, carry the price checkout charges. */
@@ -416,7 +416,7 @@ export function sitemapTree(bundle: Bundle): { pages: SitemapNode[] } {
  * address. Rendered by the caller (`packages/renderer/src/to-markdown.ts`).
  */
 export function generateLlmsFullTxt(
-  bundle: Bundle,
+  bundle: { site: { name: string } },
   baseUrl: string,
   pages: (DiscoveryPage & { markdown: string })[],
   posts: (DiscoveryPage & { markdown: string; publishedAt: string })[] = [],
@@ -472,7 +472,12 @@ export function websiteJsonLd(siteName: string, baseUrl: string) {
  */
 export type SitemapLanguages = { codes: string[]; defaultLanguage: string; rootUrl: string };
 
-export function generateSitemapXml(bundle: Bundle, baseUrl: string, pagePaths: string[] = [], languages?: SitemapLanguages): string {
+export function generateSitemapXml(
+  bundle: Pick<Bundle, "categories" | "collections"> & { products: { slug: string }[] },
+  baseUrl: string,
+  pagePaths: string[] = [],
+  languages?: SitemapLanguages,
+): string {
   const paths = [
     "/",
     // Published builder pages (M5); the home page is the line above.

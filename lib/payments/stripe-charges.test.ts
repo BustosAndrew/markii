@@ -103,4 +103,13 @@ describe("createPaymentIntent", () => {
     /** Stripe refuses one key sent with two bodies. */
     expect(calls[1].key).not.toBe(calls[0].key);
   });
+
+  it("tells a payment that is too small apart from any other refusal (D143)", async () => {
+    reply(
+      [400, { error: { code: "amount_too_small", message: "Amount must be at least $0.50 usd" } }],
+      [400, { error: { code: "account_invalid", message: "No such account" } }],
+    );
+    expect(await createPaymentIntent({ ...charge, amountMinor: 20, salesFeeMinor: 0 })).toMatchObject({ ok: false, tooSmall: true });
+    expect(await createPaymentIntent({ ...charge, salesFeeMinor: 0 })).toMatchObject({ ok: false, tooSmall: false });
+  });
 });

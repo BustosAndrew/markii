@@ -5,6 +5,7 @@ import { variantStockJson } from "@/lib/commerce/live-stock";
 import { levelsForVariants } from "@/lib/commerce/queries";
 import { db, membershipTiers, productOptions, variants } from "@/lib/db";
 import { productJson, READ_API_HEADERS, type StorefrontProductDetailJson } from "@/lib/storefront/read-api";
+import { productBySlug, productsById } from "@/lib/storefront/catalogue";
 import { loadReadableSite } from "@/lib/storefront/read-api-server";
 import { contentLanguage } from "@/lib/storefront";
 import { addOnsFor } from "@/lib/storefront/add-ons";
@@ -20,7 +21,7 @@ import { offered } from "@/lib/commerce/offered";
 export const GET = handler(async (_req, { params }) => {
   const { site, slug } = await params;
   const data = await loadReadableSite(site);
-  const product = data.prods.find((p) => p.slug === slug && p.enabled);
+  const product = await productBySlug(data, slug);
   if (!product) throw notFound("Product");
 
   const [options, variantRows] = await Promise.all([
@@ -44,8 +45,9 @@ export const GET = handler(async (_req, { params }) => {
     options.map((o) => ({ name: o.name, position: o.position, values: o.values })),
     fields,
   );
-  // What the cart charges with it, named as `data.prods` is — in the request's language.
-  const addOns = await addOnsFor(data.site.id, product, data.prods, language);
+  // What the cart charges with it, named in the request's language.
+  const names = language ? await productsById(data, product.addOns.map((a) => a.productId)) : undefined;
+  const addOns = await addOnsFor(data.site.id, product, names, language);
   const body: StorefrontProductDetailJson = {
     ...productJson(data, product),
     ...(addOns.blocked ? { inStock: false } : {}),

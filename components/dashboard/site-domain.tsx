@@ -208,6 +208,12 @@ function DomainState({ state }: { state: SiteDomain }) {
           <span className="text-muted">{platformNote(state.platform)}</span>
         </p>
       ) : null}
+      {state.inUseElsewhere ? (
+        <p className="text-warning-text">
+          Another Markii store uses this domain today. Once your TXT record is found, the domain moves here and
+          that store is disconnected from it.
+        </p>
+      ) : null}
       {state.problem ? <p className="text-muted">{state.problem}</p> : null}
       {state.lookupProblem ? (
         <p className="text-muted">

@@ -43,6 +43,7 @@ export function PaymentsPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [disconnectTarget, setDisconnectTarget] = useState<"x402" | "stripe" | null>(null);
+  const [endRenewals, setEndRenewals] = useState(false);
 
   const x402 = railById(rails, "x402") ?? {
     rail: "x402" as const,
@@ -57,6 +58,7 @@ export function PaymentsPanel({
 
   /** The card account in use is the one Markii opened (D56). */
   const managedInUse = stripe.managed?.active === true;
+  const renewing = stripe.renewingMembers ?? 0;
 
   async function refresh() {
     router.refresh();
@@ -186,10 +188,20 @@ export function PaymentsPanel({
                 setBusy(false);
               }
             }}
-            onDisconnect={() => setDisconnectTarget("stripe")}
+            onDisconnect={() => {
+              setEndRenewals(false);
+              setDisconnectTarget("stripe");
+            }}
           />
         ) : canEdit ? (
           <>
+            {renewing > 0 ? (
+              <p className="mb-3 rounded-[var(--radius-control)] bg-warning-bg px-4 py-3 text-sm leading-6 text-warning-text">
+                {membershipsStillRenew(renewing)} on the Stripe account you disconnected, and Stripe is
+                still charging for {renewing === 1 ? "it" : "them"}. Connect the same account again, or end{" "}
+                {renewing === 1 ? "it" : "them"} under Memberships.
+              </p>
+            ) : null}
             <p className="mb-3 text-sm leading-6 text-muted">
               Already use Stripe? You will be sent there to authorise. Markii never asks for your
               secret key.
@@ -311,7 +323,10 @@ export function PaymentsPanel({
           setBusy(true);
           setError(null);
           try {
-            const next = await disconnectRail(disconnectTarget);
+            const next = await disconnectRail(
+              disconnectTarget,
+              disconnectTarget === "stripe" && renewing > 0 && endRenewals ? "end" : "keep",
+            );
             setRails((prev) =>
               prev.map((r) =>
                 r.rail === disconnectTarget
@@ -325,6 +340,7 @@ export function PaymentsPanel({
                       payoutsEnabled: false,
                       requirementsDue: [],
                       managed: next.managed ?? null,
+                      renewingMembers: next.renewingMembers ?? 0,
                     }
                   : r,
               ),
@@ -338,9 +354,48 @@ export function PaymentsPanel({
             setBusy(false);
           }
         }}
-      />
+      >
+        {disconnectTarget === "stripe" && renewing > 0 ? (
+          <fieldset className="mt-4 space-y-3 text-sm leading-6">
+            <legend className="font-medium text-foreground">
+              {membershipsStillRenew(renewing)} on your own Stripe account
+            </legend>
+            {[
+              {
+                end: false,
+                label: "Keep them renewing",
+                hint: "Stripe goes on charging members on your account. They can still cancel from their account page.",
+              },
+              {
+                end: true,
+                label: "End them",
+                hint: "Nobody is charged again. Members keep access until the date they have paid for, are not emailed, and would have to join again.",
+              },
+            ].map((choice) => (
+              <label key={choice.label} className="flex items-start gap-2.5">
+                <input
+                  type="radio"
+                  name="renewals"
+                  className="mt-1.5 accent-brand"
+                  checked={endRenewals === choice.end}
+                  disabled={busy}
+                  onChange={() => setEndRenewals(choice.end)}
+                />
+                <span>
+                  <span className="text-foreground">{choice.label}</span>
+                  <span className="block text-muted">{choice.hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+      </ConfirmDialog>
     </div>
   );
+}
+
+function membershipsStillRenew(n: number) {
+  return n === 1 ? "1 membership still renews" : `${n} memberships still renew`;
 }
 
 function StripeConnectedBody({

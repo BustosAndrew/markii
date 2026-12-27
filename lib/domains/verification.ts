@@ -1,7 +1,8 @@
 import "server-only";
 
 import { Resolver } from "node:dns/promises";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
+import { conflict } from "../api";
 import { db, sites, type DbHandle, type Site } from "../db";
 import { normalizeDomain } from "./normalize";
 import {
@@ -119,17 +120,29 @@ export async function observeDns(domain: string): Promise<DnsObservation> {
   return { txt, cname, a, targetIps, problem: problems.length > 0 ? problems.join("; ") : null };
 }
 
+/** The other store this hostname answers for today, if any. */
+export async function verifiedElsewhere(siteId: number, domain: string, handle: DbHandle = db): Promise<Site | null> {
+  const [holder] = await handle
+    .select()
+    .from(sites)
+    .where(and(eq(sites.customDomain, domain), eq(sites.domainStatus, "verified"), ne(sites.id, siteId)))
+    .limit(1);
+  return holder ?? null;
+}
+
 export type ConnectResult =
-  | { ok: true; site: Site; records: DnsRecord[]; unchanged: boolean }
-  | { ok: false; code: "invalid_domain" | "taken" | "reserved"; message: string };
+  /** `inUse`: another Markii store answers there today, and will until this claim is proved (D140). */
+  | { ok: true; site: Site; records: DnsRecord[]; unchanged: boolean; inUse: boolean }
+  | { ok: false; code: "invalid_domain" | "reserved"; message: string };
 
 /**
  * Claim a hostname for a site and hand back the records to publish.
  *
  * Connecting is not routing: the row lands as `pending` and stays inert until
- * `verifyDomain` finds the TXT record. A **verified** claim elsewhere blocks
- * this; a pending one does not, so a squatter cannot park a claim to lock the
- * real owner out. Only proof is exclusive.
+ * `verifyDomain` finds the TXT record. **Nothing elsewhere blocks it**, verified
+ * or not (D140): a domain that was sold, or left behind on an old account, used
+ * to be refused to its new owner for good. The store that holds it keeps
+ * answering until the new claim is proved.
  */
 export async function connectDomain(
   input: { site: Site; domain: string },
@@ -167,29 +180,11 @@ export async function connectDomain(
       site: input.site,
       records: dnsRecordsFor(domain, input.site.domainVerificationToken ?? "", targetIps),
       unchanged: true,
+      inUse: false,
     };
   }
 
-  const [heldElsewhere] = await handle
-    .select({ id: sites.id })
-    .from(sites)
-    .where(
-      and(
-        eq(sites.customDomain, domain),
-        eq(sites.domainStatus, "verified"),
-        ne(sites.id, input.site.id),
-      ),
-    )
-    .limit(1);
-  if (heldElsewhere) {
-    return {
-      ok: false,
-      code: "taken",
-      // Deliberately does not say which site or which org holds it: who else
-      // sells from a given domain is not this caller's business to learn.
-      message: `${domain} has already been verified by another Markii storefront.`,
-    };
-  }
+  const holder = await verifiedElsewhere(input.site.id, domain, handle);
 
   const token = generateVerificationToken();
   const [row] = await handle
@@ -211,6 +206,7 @@ export async function connectDomain(
     site: row,
     records: dnsRecordsFor(domain, token, targetIps),
     unchanged: false,
+    inUse: holder !== null,
   };
 }
 
@@ -222,12 +218,9 @@ export type VerifyResult = {
   pointsToMarkii: boolean;
   problem: string | null;
   records: DnsRecord[];
+  /** The store that answered on this domain until now, as it was (D140). Whoever holds it must be told. */
+  takenFrom?: Site;
 };
-
-/** Postgres unique violation — here, the partial index on verified domains. */
-function isUniqueViolation(e: unknown): boolean {
-  return typeof e === "object" && e !== null && (e as { code?: string }).code === "23505";
-}
 
 /**
  * Re-read DNS and record what it says.
@@ -236,8 +229,16 @@ function isUniqueViolation(e: unknown): boolean {
  * evidence that a verified domain stopped being owned, and downgrading on it
  * would take a live storefront offline over a network hiccup. For the same
  * reason nothing here ever moves a domain from `verified` back to `pending`.
+ *
+ * **Fresh proof wins** (D140). The token is made for this store's claim, so finding
+ * it means whoever is asking controls the domain's DNS today. The store that had it
+ * is disconnected in the same transaction, so one hostname never has two answers.
  */
-export async function verifyDomain(site: Site, handle: DbHandle = db): Promise<VerifyResult> {
+export async function verifyDomain(
+  site: Site,
+  handle: DbHandle = db,
+  observe: typeof observeDns = observeDns,
+): Promise<VerifyResult> {
   const domain = site.customDomain;
   if (!domain || site.domainStatus === "none") {
     return {
@@ -264,7 +265,7 @@ export async function verifyDomain(site: Site, handle: DbHandle = db): Promise<V
     site = row;
   }
 
-  const observed = await observeDns(domain);
+  const observed = await observe(domain);
   // Instruction and check derive from the same live resolution, so they cannot
   // tell a merchant to publish one address and then reject it.
   const records = dnsRecordsFor(domain, token, observed.targetIps);
@@ -299,53 +300,41 @@ export async function verifyDomain(site: Site, handle: DbHandle = db): Promise<V
     };
   }
 
-  try {
-    const [row] = await handle
-      .update(sites)
-      .set({
-        domainStatus: "verified",
-        domainVerifiedAt: site.domainVerifiedAt ?? new Date(),
-        domainCheckedAt: new Date(),
-        domainLastError: null,
-        updatedAt: new Date(),
-      })
-      .where(eq(sites.id, site.id))
-      .returning();
+  /** One at a time per hostname, so two proofs at the same moment cannot meet at the unique index. */
+  await handle.execute(sql`select pg_advisory_xact_lock(hashtext(${`custom-domain:${domain}`}))`);
+  const holder = await verifiedElsewhere(site.id, domain, handle);
+  if (holder) await disconnectDomain(holder, handle);
 
-    return {
-      site: row,
-      verified: true,
-      checked: true,
-      pointsToMarkii: pointing,
-      /**
-       * Owned but not yet pointed is a real, common, and temporary state. It is
-       * reported so the dashboard can say "verified — DNS is not pointing here
-       * yet" instead of showing a storefront URL that does not answer.
-       */
-      problem: pointing
-        ? null
-        : `${domain} is verified, but its DNS does not point to Markii yet, so the storefront will not answer there.`,
-      records,
-    };
-  } catch (e) {
-    if (!isUniqueViolation(e)) throw e;
-    // Lost a race, or the domain was verified elsewhere between the ownership
-    // check and this write. The index is what makes that impossible to miss.
-    const problem = `${domain} has already been verified by another Markii storefront.`;
-    const [row] = await handle
-      .update(sites)
-      .set({ domainCheckedAt: new Date(), domainLastError: problem })
-      .where(eq(sites.id, site.id))
-      .returning();
-    return {
-      site: row,
-      verified: false,
-      checked: true,
-      pointsToMarkii: pointing,
-      problem,
-      records,
-    };
-  }
+  const [row] = await handle
+    .update(sites)
+    .set({
+      domainStatus: "verified",
+      domainVerifiedAt: site.domainVerifiedAt ?? new Date(),
+      domainCheckedAt: new Date(),
+      domainLastError: null,
+      updatedAt: new Date(),
+    })
+    /** Still this claim: it may have been moved or taken since it was read. */
+    .where(and(eq(sites.id, site.id), eq(sites.customDomain, domain), eq(sites.domainVerificationToken, token)))
+    .returning();
+  if (!row) throw conflict("This store's domain changed while it was being checked. Reload the page and check again.");
+
+  return {
+    site: row,
+    verified: true,
+    checked: true,
+    pointsToMarkii: pointing,
+    /**
+     * Owned but not yet pointed is a real, common, and temporary state. It is
+     * reported so the dashboard can say "verified — DNS is not pointing here
+     * yet" instead of showing a storefront URL that does not answer.
+     */
+    problem: pointing
+      ? null
+      : `${domain} is verified, but its DNS does not point to Markii yet, so the storefront will not answer there.`,
+    records,
+    ...(holder ? { takenFrom: holder } : {}),
+  };
 }
 
 /** Release the domain. The site keeps serving on its `{slug}.{ROOT_DOMAIN}` host. */

@@ -5,7 +5,7 @@ import { FormView } from "./forms-view";
 import { fill, fillNodes, labelsFor, type StoreLabels } from "./i18n";
 import { LanguageSwitcher, type LanguageLink } from "./language-switcher";
 import { PostList } from "./post-list";
-import type { MembersOf, PostsOf, RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
+import type { MembersOf, PostsOf, ProductsOf, RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
 import { REPEATER_SOURCES, boundProps, evaluateCondition, type DataValues, type RepeaterSource } from "./bindings";
 import { markdownText, parseMarkdown, safeHref, type Inline } from "./markdown";
 import { ProductCard } from "./product-card";
@@ -56,7 +56,8 @@ export type ProductPurchase = {
 export type RenderContext = {
   /** Where site-relative links point — the storefront, or the preview host in preview. */
   baseUrl: string;
-  products: Product[];
+  /** The store's products, asked for by the blocks that draw them (`./catalog`). */
+  productsOf: ProductsOf;
   categories: Category[];
   /** Published collections only. */
   collections: Collection[];
@@ -274,12 +275,11 @@ function ProductItems({ items, ctx, showPrice }: { items: Product[]; ctx: Render
 
 async function ProductGrid({ node, ctx, p }: { node: PageNode; ctx: RenderContext; p: Record<string, unknown> }) {
   const props = p as { source: string; categorySlug?: string; collectionHandle?: string; limit: number; showPrice: boolean };
-  const enabled = ctx.products.filter((x) => x.enabled);
   let items: Product[] = [];
-  if (props.source === "all") items = enabled;
+  if (props.source === "all") items = await ctx.productsOf({ limit: props.limit });
   else if (props.source === "category") {
     const cat = ctx.categories.find((c) => c.slug === props.categorySlug);
-    items = cat ? enabled.filter((x) => x.categoryId === cat.id) : [];
+    items = cat ? await ctx.productsOf({ categoryId: cat.id, limit: props.limit }) : [];
   } else if (props.source === "current") {
     if (!ctx.collectionProducts) return <Empty node={node} ctx={ctx} what="collection — shown on collection pages" />;
     items = ctx.collectionProducts;
@@ -295,25 +295,36 @@ async function ProductGrid({ node, ctx, p }: { node: PageNode; ctx: RenderContex
 }
 
 /** A repeater's items, or null when its source does not exist on this document. */
-function repeaterItems(source: RepeaterSource, ctx: RenderContext): Product[] | null {
+async function repeaterItems(source: RepeaterSource, ctx: RenderContext, limit: number): Promise<Product[] | null> {
   switch (source) {
     case "store.products":
-      return ctx.products.filter((x) => x.enabled);
+      return ctx.productsOf({ limit });
     case "collection.products":
-      return ctx.collectionProducts ?? null;
+      return ctx.collectionProducts?.slice(0, limit) ?? null;
     case "product.related": {
       if (!ctx.product) return null;
-      const byId = new Map(ctx.products.filter((x) => x.enabled).map((x) => [x.id, x]));
-      return ctx.product.record.suggestedProductIds.map((id) => byId.get(id)).filter((x): x is Product => Boolean(x));
+      const ids = ctx.product.record.suggestedProductIds;
+      if (ids.length === 0) return [];
+      const byId = new Map((await ctx.productsOf({ ids, limit: ids.length })).map((x) => [x.id, x]));
+      return ids.map((id) => byId.get(id)).filter((x): x is Product => Boolean(x)).slice(0, limit);
     }
   }
 }
 
-function Repeater({ node, ctx, p }: { node: PageNode; ctx: RenderContext; p: Record<string, unknown> }) {
+async function ProductCardBlock({ node, ctx, p }: { node: PageNode; ctx: RenderContext; p: Record<string, unknown> }) {
+  const items = await ctx.productsOf({ slug: String(p.productSlug ?? ""), limit: 1 });
+  if (items.length === 0) return <Empty node={node} ctx={ctx} what="product" />;
+  return (
+    <ul {...attrs(node, ctx, "sf-grid")}>
+      <ProductItems items={items} ctx={ctx} showPrice />
+    </ul>
+  );
+}
+
+async function Repeater({ node, ctx, p }: { node: PageNode; ctx: RenderContext; p: Record<string, unknown> }) {
   const source = p.source as RepeaterSource;
-  const items = repeaterItems(source, ctx);
-  if (items === null) return <Empty node={node} ctx={ctx} what={`${REPEATER_SOURCES[source]?.label.toLowerCase() ?? "items"}`} />;
-  const shown = items.slice(0, Number(p.limit ?? 12));
+  const shown = await repeaterItems(source, ctx, Number(p.limit ?? 12));
+  if (shown === null) return <Empty node={node} ctx={ctx} what={`${REPEATER_SOURCES[source]?.label.toLowerCase() ?? "items"}`} />;
   if (shown.length === 0) {
     return p.emptyText ? <p {...attrs(node, ctx, "sf-muted")}>{String(p.emptyText)}</p> : <Empty node={node} ctx={ctx} what="products — none to show" />;
   }
@@ -322,7 +333,7 @@ function Repeater({ node, ctx, p }: { node: PageNode; ctx: RenderContext; p: Rec
       {shown.map((item) => {
         const itemCtx: RenderContext = {
           ...ctx,
-          values: { ...ctx.values, item: productView(item, { baseUrl: ctx.baseUrl, categories: ctx.categories, products: ctx.products, locale: ctx.locale, labels: labelsOf(ctx).product }) },
+          values: { ...ctx.values, item: productView(item, { baseUrl: ctx.baseUrl, categories: ctx.categories, locale: ctx.locale, labels: labelsOf(ctx).product }) },
         };
         return (
           <li key={item.id}>
@@ -519,15 +530,8 @@ function Node({ node, ctx }: { node: PageNode; ctx: RenderContext }): ReactNode 
     }
     case "productGrid":
       return <ProductGrid node={node} ctx={ctx} p={p} />;
-    case "productCard": {
-      const product = ctx.products.find((x) => x.enabled && x.slug === p.productSlug);
-      if (!product) return <Empty node={node} ctx={ctx} what="product" />;
-      return (
-        <ul {...attrs(node, ctx, "sf-grid")}>
-          <ProductItems items={[product]} ctx={ctx} showPrice />
-        </ul>
-      );
-    }
+    case "productCard":
+      return <ProductCardBlock node={node} ctx={ctx} p={p} />;
     case "collectionList": {
       const items = ctx.collections.slice(0, Number(p.limit ?? 6));
       return (
@@ -671,7 +675,6 @@ export async function documentJsonLd(tree: PageNode, ctx: RenderContext): Promis
   }
   const faqs: { question: string; answer: string }[] = [];
   const lists: Promise<object | null>[] = [];
-  const enabled = ctx.products.filter((x) => x.enabled);
 
   const walk = (n: PageNode) => {
     if (!visibleTo(n, ctx)) return;
@@ -682,26 +685,23 @@ export async function documentJsonLd(tree: PageNode, ctx: RenderContext): Promis
         break;
       case "productGrid": {
         const limit = Number(p.limit ?? 12);
-        if (p.source === "all") lists.push(Promise.resolve(itemList(enabled.slice(0, limit), ctx)));
+        if (p.source === "all") lists.push(ctx.productsOf({ limit }).then((m) => itemList(m, ctx)));
         else if (p.source === "category") {
           const cat = ctx.categories.find((c) => c.slug === p.categorySlug);
-          if (cat) lists.push(Promise.resolve(itemList(enabled.filter((x) => x.categoryId === cat.id).slice(0, limit), ctx, cat.name)));
+          if (cat) lists.push(ctx.productsOf({ categoryId: cat.id, limit }).then((m) => itemList(m, ctx, cat.name)));
         } else if (p.source === "collection") {
           const coll = ctx.collections.find((c) => c.handle === p.collectionHandle);
           if (coll) lists.push(ctx.membersOf(coll.handle, limit).then((m) => itemList(m.filter((x) => x.enabled).slice(0, limit), ctx, coll.title)));
         }
         break;
       }
-      case "productCard": {
-        const product = enabled.find((x) => x.slug === p.productSlug);
-        if (product) lists.push(Promise.resolve(itemList([product], ctx)));
+      case "productCard":
+        lists.push(ctx.productsOf({ slug: String(p.productSlug ?? ""), limit: 1 }).then((m) => itemList(m, ctx)));
         break;
-      }
       case "repeater": {
         const source = p.source as RepeaterSource;
         if (source === "collection.products") break;
-        const items = repeaterItems(source, ctx);
-        if (items?.length) lists.push(Promise.resolve(itemList(items.slice(0, Number(p.limit ?? 12)), ctx)));
+        lists.push(repeaterItems(source, ctx, Number(p.limit ?? 12)).then((m) => (m?.length ? itemList(m, ctx) : null)));
         return; // its children are the per-item design, not more listings
       }
     }

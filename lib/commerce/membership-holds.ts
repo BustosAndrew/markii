@@ -4,7 +4,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { siteHalted } from "../billing/standing-guard";
 import { customerMemberships, customers, db, sites } from "../db";
 import { getIntegration } from "../integrations";
-import { accountForPayment } from "../payments/accounts";
+import { accountToStop } from "../payments/accounts";
 import {
   pauseMembershipCollection,
   resumeMembershipCollection,
@@ -115,7 +115,7 @@ export async function syncMembershipCollection(orgId: string): Promise<Collectio
   for (const row of rows) {
     const shouldPause = haltBySite.get(row.siteId) === true;
     /** The account this one renews on, not the one in use now (D56). */
-    const accountId = accountForPayment(connection, row.stripeAccountId);
+    const accountId = accountToStop(connection, row.stripeAccountId);
     if (!accountId) {
       result.failed += 1;
       result.problems.push(`${row.subscriptionId}: its Stripe account is no longer connected.`);

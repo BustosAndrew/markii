@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { prerender } from "react-dom/static";
 import { describe, expect, it, vi } from "vitest";
 import { BLOCKS } from "@markii/renderer/blocks";
-import type { RenderPost } from "@markii/renderer/catalog";
+import { productsFrom, type RenderPost } from "@markii/renderer/catalog";
 import { BuilderPage, type RenderContext } from "@markii/renderer/render";
 import { pageToMarkdown, type MarkdownContext } from "@markii/renderer/to-markdown";
 import type { PageNode } from "@markii/renderer/types";
@@ -29,7 +29,7 @@ const node = (props: Record<string, unknown> = {}): PageNode => ({ id: "n_00000p
 const page = (child: PageNode): PageNode => ({ id: "n_000000root", type: "root", props: {}, children: [child] });
 
 const store = { name: "Tea", url: "https://tea.markii.shop", copyright: "Tea", hasCollections: false, productCount: 0 };
-const base = { baseUrl: "https://tea.markii.shop", products: [], categories: [], collections: [], membersOf: async () => [], values: { store } };
+const base = { baseUrl: "https://tea.markii.shop", productsOf: productsFrom([]), categories: [], collections: [], membersOf: async () => [], values: { store } };
 
 async function html(tree: PageNode, ctx: Partial<RenderContext> = {}): Promise<string> {
   const { prelude } = await prerender(createElement(BuilderPage, { tree, ctx: { ...base, ...ctx } }));

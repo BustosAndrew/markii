@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { db, sites } from "@/lib/db";
+import { verifyDomain, type DnsObservation } from "@/lib/domains/verification";
 import { Cleanup, Client, createTestStore, signUpMerchant, sql } from "./helpers";
 
 /**
@@ -213,7 +216,7 @@ describe("custom domain verification", () => {
     expect(holders.length, "both claims coexist").toBe(2);
   }, 60_000);
 
-  it("refuses a connect once another storefront has verified the hostname", async () => {
+  it("accepts a claim on a hostname another storefront has verified, and says it is in use (D140)", async () => {
     /**
      * Verified directly, because a test cannot publish a TXT record. This is
      * exactly the row state a successful `domains.verify` writes.
@@ -225,7 +228,14 @@ describe("custom domain verification", () => {
       siteId: rivalSite.id,
       domain: hostname,
     });
-    expect(res.status, "a verified holder makes the hostname exclusive").toBe(409);
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    expect(res.json.result).toMatchObject({ status: "pending", inUseElsewhere: true });
+    const shown = await rival.get(`/api/sites/${rivalSite.id}/domain`);
+    expect(shown.json).toMatchObject({ status: "pending", inUseElsewhere: true });
+    /** A claim changes nothing for the store that holds it. */
+    const [holder] = await sql`select custom_domain, domain_status from sites where id = ${site.id}`;
+    expect(holder).toMatchObject({ custom_domain: hostname, domain_status: "verified" });
+    expect((await merchant.get(`/api/sites/${site.id}/domain`)).json.inUseElsewhere).toBe(false);
     // Deliberately does not name the holder: who else sells from a domain is not
     // this caller's business to learn.
     expect(JSON.stringify(res.json)).not.toContain(site.slug);
@@ -233,7 +243,7 @@ describe("custom domain verification", () => {
 
   it("enforces exclusivity in the database, not only in the action", async () => {
     /**
-     * The check-then-write in `connectDomain` can lose a race; the index cannot.
+     * `verifyDomain` disconnects the holder first; the index is what makes sure of it.
      * Two storefronts answering for one hostname is the failure this prevents,
      * so it is asserted against Postgres directly.
      */
@@ -364,6 +374,56 @@ describe("custom domain verification", () => {
     const site_ = await merchant.get(`/api/sites/${site.id}`);
     expect(site_.json.storefrontUrl).toContain(site.slug);
   }, 60_000);
+
+  describe("a domain that changes hands (D140)", () => {
+    const row = async (id: number) =>
+      (await sql`select custom_domain, domain_status, domain_verified_at from sites where id = ${id}`)[0];
+    const load = async (id: number) => (await db.select().from(sites).where(eq(sites.id, id)))[0];
+    /** DNS as it would read once this store's record was published. */
+    const published = (token: string | null) => async (): Promise<DnsObservation> => ({
+      txt: [[`markii-domain-verification=${token}`]], cname: [], a: [], targetIps: [], problem: null,
+    });
+    const prove = async (id: number) => {
+      const claim = await load(id);
+      return db.transaction((tx) => verifyDomain(claim, tx, published(claim.domainVerificationToken)));
+    };
+    const claimBoth = async (domain: string) => {
+      for (const [client, id] of [[merchant, site.id], [rival, rivalSite.id]] as const) {
+        expect((await client.invoke("domains.connect", { siteId: id, domain })).status).toBe(200);
+      }
+    };
+
+    it("goes to whoever proves it, and leaves the old store without it", async () => {
+      const domain = `sold-${Date.now()}.example.com`;
+      await claimBoth(domain);
+      expect((await prove(site.id)).takenFrom).toBeUndefined();
+
+      const moved = await prove(rivalSite.id);
+      expect(moved).toMatchObject({ verified: true, takenFrom: { id: site.id, customDomain: domain } });
+      expect(await row(rivalSite.id)).toMatchObject({ custom_domain: domain, domain_status: "verified" });
+      expect(await row(site.id)).toMatchObject({ custom_domain: null, domain_status: "none", domain_verified_at: null });
+    }, 60_000);
+
+    it("never answers for two stores, even when both prove it at once", async () => {
+      const domain = `both-${Date.now()}.example.com`;
+      await claimBoth(domain);
+      const done = await Promise.allSettled([prove(site.id), prove(rivalSite.id)]);
+      expect(done.map((d) => d.status)).toEqual(["fulfilled", "fulfilled"]);
+      expect(await sql`select id from sites where custom_domain = ${domain} and domain_status = 'verified'`).toHaveLength(1);
+      expect(await sql`select id from sites where custom_domain = ${domain}`).toHaveLength(1);
+    }, 60_000);
+
+    it("is not given to a claim that changed while its DNS was being read", async () => {
+      const domain = `late-${Date.now()}.example.com`;
+      expect((await rival.invoke("domains.connect", { siteId: rivalSite.id, domain })).status).toBe(200);
+      const claim = await load(rivalSite.id);
+      const other = `other-${Date.now()}.example.com`;
+      expect((await rival.invoke("domains.connect", { siteId: rivalSite.id, domain: other })).status).toBe(200);
+      const late = db.transaction((tx) => verifyDomain(claim, tx, published(claim.domainVerificationToken)));
+      await expect(late).rejects.toThrow(/changed while it was being checked/);
+      expect(await row(rivalSite.id)).toMatchObject({ custom_domain: other, domain_status: "pending" });
+    }, 60_000);
+  });
 
   it("refuses a Markii hostname as a custom domain", async () => {
     /**

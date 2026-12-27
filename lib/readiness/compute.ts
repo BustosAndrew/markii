@@ -156,6 +156,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
         sku: v.sku,
         barcode: v.barcode,
         weightGrams: v.weightGrams,
+        priceMinor: v.priceMinor,
         // What checkout goes by, files attached or not: a book can come with its PDF.
         requiresShipping: v.requiresShipping,
       })),

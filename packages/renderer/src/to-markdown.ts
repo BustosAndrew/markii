@@ -1,4 +1,4 @@
-import type { MembersOf, PostsOf, RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
+import type { MembersOf, PostsOf, ProductsOf, RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
 import { formatPriceRange } from "./format";
 import { isSellable } from "./stock";
 import { REPEATER_SOURCES, boundProps, evaluateCondition, type DataValues, type RepeaterSource } from "./bindings";
@@ -26,7 +26,7 @@ import type { PageNode } from "./types";
 
 export type MarkdownContext = {
   baseUrl: string;
-  products: Product[];
+  productsOf: ProductsOf;
   categories: Category[];
   /** Published collections only. */
   collections: Collection[];
@@ -101,7 +101,6 @@ async function block(node: PageNode, ctx: MarkdownContext): Promise<string[]> {
   if (node.visibleWhen && evaluateCondition(node.visibleWhen, ctx.values) !== true) return [];
   const p = boundProps(node, ctx.values);
   const children = async () => (await Promise.all((node.children ?? []).map((c) => block(c, ctx)))).flat();
-  const enabled = () => ctx.products.filter((x) => x.enabled);
 
   switch (node.type) {
     case "heading": {
@@ -139,10 +138,10 @@ async function block(node: PageNode, ctx: MarkdownContext): Promise<string[]> {
     case "productGrid": {
       const limit = Number(p.limit ?? 12);
       let items: Product[] = [];
-      if (p.source === "all") items = enabled();
+      if (p.source === "all") items = await ctx.productsOf({ limit });
       else if (p.source === "category") {
         const cat = ctx.categories.find((c) => c.slug === p.categorySlug);
-        items = cat ? enabled().filter((x) => x.categoryId === cat.id) : [];
+        items = cat ? await ctx.productsOf({ categoryId: cat.id, limit }) : [];
       } else if (p.source === "collection") {
         const coll = ctx.collections.find((c) => c.handle === p.collectionHandle);
         items = coll ? (await ctx.membersOf(coll.handle, limit)).filter((x) => x.enabled) : [];
@@ -151,13 +150,13 @@ async function block(node: PageNode, ctx: MarkdownContext): Promise<string[]> {
       return lines ? [lines] : [];
     }
     case "productCard": {
-      const product = enabled().find((x) => x.slug === p.productSlug);
-      return product ? [productLines([product], ctx)] : [];
+      const items = await ctx.productsOf({ slug: String(p.productSlug ?? ""), limit: 1 });
+      return items.length ? [productLines(items, ctx)] : [];
     }
     case "repeater": {
       // On a page only the store's own products exist; other sources belong to templates.
       if ((p.source as RepeaterSource) !== "store.products" || !REPEATER_SOURCES[p.source as RepeaterSource]) return [];
-      const lines = productLines(enabled().slice(0, Number(p.limit ?? 12)), ctx);
+      const lines = productLines(await ctx.productsOf({ limit: Number(p.limit ?? 12) }), ctx);
       return lines ? [lines] : [];
     }
     case "collectionList": {

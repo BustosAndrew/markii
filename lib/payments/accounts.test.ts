@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountForPayment, disconnectedConfig, withAccountState, withActiveAccount } from "./accounts";
+import { accountForPayment, accountToStop, disconnectedConfig, withAccountState, withActiveAccount } from "./accounts";
 
 const OWN = "acct_own";
 const MANAGED = "acct_managed";
@@ -37,7 +37,27 @@ describe("which account a past payment is on", () => {
   });
 });
 
+describe("which account to ask when a renewal is being stopped (D138)", () => {
+  it("is still the one it runs on after a disconnect, though nothing may be charged there", () => {
+    const gone = { status: "not_connected" as const, config: disconnectedConfig(onOwn.config) };
+    expect(accountForPayment(gone, OWN)).toBeNull();
+    expect(accountToStop(gone, OWN)).toBe(OWN);
+    expect(accountToStop(gone, null)).toBeNull();
+    expect(accountToStop(onOwn, null)).toBe(OWN);
+  });
+});
+
 describe("news about an account", () => {
+  it("that is late never connects one disconnected since", () => {
+    const gone = { ...onOwn, status: "not_connected" as const };
+    expect(withAccountState(gone, state(OWN, true))?.status).toBe("not_connected");
+  });
+
+  it("starts afresh when another account is connected", () => {
+    const off = { ...onOwn.config, chargesEnabled: "false", chargesOffSince: "2026-12-27T10:00:00.000Z" };
+    expect(withActiveAccount(off, state("acct_new", true)).config).not.toHaveProperty("chargesOffSince");
+  });
+
   it("about the unused account never changes whether the store can take cards", () => {
     const next = withAccountState(onOwn, state(MANAGED, false));
     expect(next?.config).toMatchObject({

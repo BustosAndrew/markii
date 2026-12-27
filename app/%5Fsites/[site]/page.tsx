@@ -4,15 +4,20 @@ import { notFound } from "next/navigation";
 import { StorefrontBuilderPage } from "@/components/storefront/builder-page";
 import { ProductCard } from "@/components/storefront/product-card";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
+import { PageLinks } from "@/components/storefront/page-links";
 import { StorePaused } from "@/components/storefront/paused";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
 import { websiteJsonLd } from "@/lib/generators";
 import { loadSite, pageFor, storefrontHalted } from "@/lib/storefront";
+import { pageAsked, productPage } from "@/lib/storefront/catalogue";
 import { pageSocialMetadata } from "@/lib/storefront-meta";
 import { fill, fillNodes } from "@markii/renderer/i18n";
 
-type Props = { params: Promise<{ site: string }> };
+type Props = {
+  params: Promise<{ site: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
+};
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const data = await loadSite((await params).site);
@@ -33,10 +38,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function StorePage({ params }: Props) {
+export default async function StorePage({ params, searchParams }: Props) {
   const data = await loadSite((await params).site);
   if (!data) notFound();
-  const { site, bundle, baseUrl } = data;
+  const { site, baseUrl } = data;
   const themeId = site.themeId ?? "studio";
 
   /**
@@ -82,6 +87,11 @@ export default async function StorePage({ params }: Props) {
   }
 
 
+  const page = pageAsked((await searchParams).page);
+  if (page === null) notFound();
+  const at = await productPage(data, page);
+  if (page > at.pages) notFound();
+
   return (
     <ThemeRoot themeId={themeId} theme={data.theme} preview={data.preview} lang={data.lang}>
       {websiteLd}
@@ -101,7 +111,7 @@ export default async function StorePage({ params }: Props) {
           )}
         </header>
         <ul className="sf-grid">
-          {bundle.products.map((p) => (
+          {at.items.map((p) => (
             <ProductCard
               labels={data.labels.product}
               locale={data.locale}
@@ -116,6 +126,7 @@ export default async function StorePage({ params }: Props) {
             />
           ))}
         </ul>
+        <PageLinks data={data} path="/" at={at} />
       </main>
       <StoreFooter data={data} />
     </ThemeRoot>

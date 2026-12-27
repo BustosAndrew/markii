@@ -83,6 +83,19 @@ describe.skipIf(!STRIPE_ON)("paying by card after something went wrong", () => {
     await cleanup.run();
   });
 
+  /** Stripe's own sentence, in English, used to reach the shopper (D143). */
+  it("says a total is too small for a card in Markii's own words, and holds nothing", async () => {
+    const [cheap] = await sql`insert into products (site_id, name, slug, price_cents, currency, stock, enabled)
+      select site_id, 'Sticker', 'sticker', 20, 'USD', 5, true from products where id = ${productId} returning id, site_id`;
+    const made = await shopper.post(`/_sites/${slug}/api/cart`, { productId: cheap.id, quantity: 1 });
+    await trackCart(cleanup, made.json.token);
+    const res = await shopper.post(`/_sites/${slug}/api/checkout/session`, { cartToken: made.json.token, rail: "stripe", email: "small@example.com" });
+    expect(res.status, JSON.stringify(res.json)).toBe(409);
+    expect(res.json.error.details).toMatchObject({ reason: "amount_too_small" });
+    expect(res.json.error.message).toBe("This total is too small to pay by card. Add something else to your cart.");
+    expect(await sql`select 1 from checkout_sessions s join carts c on c.id = s.cart_id where c.token = ${made.json.token}`).toHaveLength(0);
+  });
+
   it("gives the order to a shopper whose second card worked", async () => {
     const c = await open();
     expect((await pay(c.intent, "pm_card_visa_chargeDeclined")).error.code).toBe("card_declined");

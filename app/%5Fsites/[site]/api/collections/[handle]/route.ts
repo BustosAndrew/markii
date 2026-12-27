@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { handler, notFound } from "@/lib/api";
-import { storefrontMembersOf } from "@/lib/storefront/collections";
+import { storefrontMembersOf } from "@/lib/storefront/catalogue";
 import { collectionJson, PRODUCT_PAGE_MAX, productJson, READ_API_HEADERS } from "@/lib/storefront/read-api";
 import { loadReadableSite } from "@/lib/storefront/read-api-server";
 
@@ -18,7 +18,7 @@ export const GET = handler(async (req, { params }) => {
   if (!collection) throw notFound("Collection");
   const raw = Number.parseInt(new URL(req.url).searchParams.get("limit") ?? "", 10);
   const limit = Number.isFinite(raw) && raw > 0 ? Math.min(raw, PRODUCT_PAGE_MAX) : PRODUCT_PAGE_MAX;
-  const members = await storefrontMembersOf(collection, limit);
+  const members = await storefrontMembersOf(data, collection, limit);
   return NextResponse.json(
     { collection: collectionJson(data, collection), products: members.map((p) => productJson(data, p)) },
     { headers: READ_API_HEADERS },

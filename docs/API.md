@@ -119,7 +119,7 @@ Mode flag with a persistent indicator, and must never be presented as production
 
   Codes: `VALIDATION_ERROR` (400, includes `details` array from zod), `UNAUTHORIZED` (401,
   no session), `FORBIDDEN` (403, session lacks the permission), `NOT_FOUND` (404),
-  `CONFLICT` (409, e.g. duplicate slug), `IMPORT_FAILED` (422), `INTERNAL` (500).
+  `CONFLICT` (409, e.g. duplicate slug, also when two identical saves arrive together, D141), `IMPORT_FAILED` (422), `INTERNAL` (500).
   `UNAUTHORIZED` and `FORBIDDEN` exist in the envelope from now on but are only *returned*
   once §16 lands — today no route authenticates. The distinction matters to the UI:
   401 means "sign in", 403 means "signing in again will not help".
@@ -308,7 +308,8 @@ time: older page views are deleted (D77, §25).
 >
 > Ownership is a DNS **TXT** nonce at `_markii-verify.{domain}`. A partial unique index makes
 > `verified` exclusive; **pending claims are not exclusive**, so a squatter cannot park a claim to
-> lock the real owner out. Only proof is exclusive.
+> lock the real owner out. **The latest proof wins** (D140, 2026-12-27): a hostname another store holds can be claimed, and
+> finding this store's TXT record moves it here and disconnects the other store in the same transaction.
 >
 > **Ownership and pointing are separate facts and are never merged into one tick.** Ownership is
 > what Markii gates routing on; pointing (CNAME/A) is what actually delivers traffic. A domain can
@@ -390,6 +391,7 @@ where being wrong means telling a merchant their storefront is reachable when it
   ],
   "pointsToMarkii": false,        // read live: does DNS send traffic to Vercel's edge?
   "lookupProblem": null,          // set only when DNS itself was unreachable
+  "inUseElsewhere": false,        // another Markii store answers on it until this claim is proved (D140)
   "platform": null,               // null until verified — see below
   "expectedTarget": "cname.vercel-dns.com"
 }
@@ -461,8 +463,8 @@ anyone must act on.
 
 | Action | Permission | Risk | Notes |
 |---|---|---|---|
-| `domains.connect` | `cms.write` | medium | Claims the hostname and returns the records. **Connecting is not connecting traffic** — the row lands `pending` and routes nothing. `409` only when another storefront has *verified* it; a pending claim elsewhere is not a conflict. Re-connecting an already-verified domain is a no-op rather than a token reset, which would take a live storefront offline. **Replacing a verified domain detaches the old one from the platform** — the row stops naming it, so nothing later could. A dry run shows the records with a placeholder token and writes nothing |
-| `domains.verify` | `cms.write` | low | Re-reads DNS. **Pull, not push** — **nothing re-reads DNS on a schedule**, so this is what advances a claim. A DNS failure is *reported*, never applied: nothing ever moves a domain from `verified` back down, or a resolver blip would take a live store offline. A dry run still reads DNS — reads leave nothing behind, and refusing to look would make the proposal useless. On success it queues platform registration as a post-commit effect, so `platformRegistration: "queued"` means **attempted, not done** — re-read the domain endpoint for the outcome |
+| `domains.connect` | `cms.write` | medium | Claims the hostname and returns the records. **Connecting is not connecting traffic** — the row lands `pending` and routes nothing. **A hostname another storefront holds is accepted** (D140), with `inUseElsewhere: true`; that store keeps it until this claim is verified. Re-connecting an already-verified domain is a no-op rather than a token reset, which would take a live storefront offline. **Replacing a verified domain detaches the old one from the platform** — the row stops naming it, so nothing later could. A dry run shows the records with a placeholder token and writes nothing |
+| `domains.verify` | `cms.write` | low | Re-reads DNS. **Pull, not push** — **nothing re-reads DNS on a schedule**, so this is what advances a claim. A DNS failure is *reported*, never applied: nothing ever moves a domain from `verified` back down, or a resolver blip would take a live store offline. A dry run still reads DNS — reads leave nothing behind, and refusing to look would make the proposal useless. **Finding the record takes the hostname from whichever store held it** (D140): that store goes back to its Markii address, its audit log says so (`domains.disconnect` by `domains:proved-elsewhere`), and its billing address is emailed. Neither is told who the other is. `409` if this store's claim changed while DNS was being read. On success it queues platform registration as a post-commit effect, so `platformRegistration: "queued"` means **attempted, not done** — re-read the domain endpoint for the outcome |
 | `domains.disconnect` | `cms.write` | **high** | Nothing errors; traffic simply stops arriving and every inbound link, search result, and agent citation on that domain breaks at once. `stoppedServing` distinguishes a live removal from an abandoned claim. Also detaches from the platform — a hostname left attached blocks the merchant from using it anywhere else |
 
 None requires MFA step-up. Step-up guards money and access (D40), and taking over a hostname
@@ -472,7 +474,7 @@ barrier, and a prompt that fires on routine work is one people learn to click th
 **Verified end to end** — `tests/integration/domains.test.ts` (13 tests): the by-name refusal on
 both site routes with the row asserted unchanged in the database, a real DNS lookup that finds
 nothing and leaves the status alone, a verified domain that survives that same failed lookup, two
-orgs holding pending claims on one hostname, a `409` once one of them verifies, and a `23505` raised
+orgs holding pending claims on one hostname, a verified one changing hands (D140), and a `23505` raised
 by Postgres when a second row tries to verify the same host.
 
 ### `DELETE /api/sites/:idOrSlug`
@@ -501,7 +503,7 @@ the deletion really did happen, and reporting it as failed would be worse than a
 
 **Three paths drop a verified domain and all three detach it** — `domains.disconnect`,
 `domains.connect` replacing one, and this. That set is the invariant worth re-checking if a fourth
-is ever added.
+is ever added. (`domains.verify` taking a domain from another store is not one: the hostname stays in use, for its new store.)
 
 ### `GET /api/sites/:idOrSlug/summary`
 Cards for the website slug page. `traffic.total` and `byDay` cover the last 13 months (D77):
@@ -1113,6 +1115,9 @@ created with `Stripe-Account`.
 from their own dashboard — which under Standard they can do at any time without telling Markii.
 Both are ✅ LIVE (§17).
 
+**The merchant is emailed when that takes card payments away or gives them back** (D139, 2026-12-27), with what Stripe still
+needs, and when access is revoked in Stripe (D138), with how many memberships still renew there. At most ten a day per organization.
+
 Markii takes **only its sales fee**, as `application_fee_amount` on a card sale above the merchant's
 threshold (§17 *The sales fee*, D59). The rest settles to the merchant's own account. Credentials are
 write-only — never echoed by `GET /api/integrations`, never logged, never placed in a prompt.
@@ -1179,6 +1184,11 @@ and the sales meter. Disputes are answered there.
 
 ### `DELETE /api/integrations/:provider`
 Disconnect. → `{ "status": "not_connected" }`. The account Markii opened stays listed under `managed`.
+
+**Memberships that renew on the merchant's own Stripe account go on renewing** unless `?renewals=end` (or `renewals: "end"` on
+`payments.disconnectRail`; default `keep`) (D138, 2026-12-27). The answer has `renewingMembers` (still renewing) and
+`renewalsEnded`; the Stripe rail on `GET /api/payments` carries `renewingMembers` before and after. Ending keeps each member's
+access until the date they have paid for. If Stripe does not confirm every one, it answers `409` and stays connected.
 
 ---
 
@@ -2428,8 +2438,8 @@ money, on the platform account):
 
 | Event | What it does |
 |---|---|
-| `account.updated` | Writes `chargesEnabled`, `payoutsEnabled`, and `requirements.currently_due` onto the merchant's integration row |
-| `account.application.deauthorized` | Turns the card rail off the moment a merchant revokes access from their own dashboard |
+| `account.updated` | Writes `chargesEnabled`, `payoutsEnabled`, and `requirements.currently_due` onto the merchant's integration row. A change that would switch cards on or off is read back from Stripe first, and emailed (D139) |
+| `account.application.deauthorized` | Turns the card rail off the moment a merchant revokes access from their own dashboard, and emails every organization with members still renewing on that account (D138) |
 | `payment_intent.succeeded` | **The authoritative completion signal** — completes the checkout idempotently, whether or not the shopper's browser ever came back. Re-checks the amount against the frozen quote |
 | `payment_intent.payment_failed` | **Changes nothing (D96)**: one card was declined, and the same payment can still be made with another. The checkout and its stock hold run out by themselves |
 | `payment_intent.canceled` | Releases the stock reservation. The expiry sweep is a backstop, not the mechanism |
@@ -2945,6 +2955,9 @@ them it answers `409`. A rate is still quoted from less.
 
 **A cart with a one-time membership needs an email address or a signed-in shopper** (D89), or `checkout/session` answers `409`.
 Its response carries `membershipHeldFor`: the address a guest's membership will wait for, else `null`.
+
+**A total too small for a card answers `409`** with `details.reason: "amount_too_small"` (D143, 2026-12-27), worded in the shopper's
+language. Stripe decides: about $0.50, and it depends on the currency the merchant is paid out in.
 
 **A cart with nothing to pay becomes an order as `checkout/session` opens** (D96): a code for the whole price, or items
 priced at zero. The answer is `201` with `status: "completed"`, `rail: "free"`, `orderId`, an empty `payment` and
@@ -4763,7 +4776,7 @@ preview tabs):
 | URL (on the site's domain) | What it serves | Status |
 |---|---|---|
 | `/` | server-rendered HTML catalog | ✅ LIVE |
-| `/c/{categorySlug}` | category page | ✅ LIVE |
+| `/c/{categorySlug}` | category page. **`/`, categories and collections show 48 products a page** (`?page=2`, D142); `404` past the last | ✅ LIVE |
 | `/p/{productSlug}` | product page + JSON-LD | ✅ LIVE |
 | `/search?q=…` | search results page — a plain `GET` form in the header, no island; `noindex` regardless of the site setting | ✅ LIVE (2026-09-13, G6) |
 | `/api/search?q=…` | the same search as JSON, for agents (§18.4 table) | ✅ LIVE (2026-09-13, G6) |

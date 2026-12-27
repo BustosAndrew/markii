@@ -4,6 +4,7 @@ import { articleToMarkdown } from "@markii/renderer/article";
 import { pageToMarkdown } from "@markii/renderer/to-markdown";
 import { storeView } from "@markii/renderer/views";
 import {
+  bundleFromDb,
   generateAgentMd,
   generateLlmsFullTxt,
   generateLlmsTxt,
@@ -13,7 +14,7 @@ import {
 import { defaultWallet } from "./integrations";
 import { usableRails } from "./payments";
 import { contentLanguage, publishedPages, translateDocument, type SiteData } from "./storefront";
-import { membersByHandle } from "./storefront/collections";
+import { bundleOf, membersByHandle, productAddresses, productsOf } from "@/lib/storefront/catalogue";
 import { livePostsForDocs, postsOfSite } from "./blog/queries";
 import { descriptionOf } from "./blog/rules";
 
@@ -100,7 +101,7 @@ async function advertisedPages(data: SiteData): Promise<DiscoveryPage[]> {
 }
 
 export async function renderLlmsTxt(data: SiteData): Promise<string> {
-  const text = generateLlmsTxt(data.bundle, data.baseUrl, {
+  const text = generateLlmsTxt(await bundleOf(data), data.baseUrl, {
     rails: await usableRails(data.site),
     purchasesEnabled: data.site.purchasesEnabled,
     pages: await advertisedPages(data),
@@ -115,7 +116,7 @@ export async function renderAgentMd(data: SiteData): Promise<string> {
     usableRails(data.site),
     advertisedPages(data),
   ]);
-  return generateAgentMd(data.bundle, data.baseUrl, {
+  return generateAgentMd(await bundleOf(data), data.baseUrl, {
     payTo,
     rails,
     purchasesEnabled: data.site.purchasesEnabled,
@@ -135,14 +136,14 @@ export async function renderLlmsFullTxt(data: SiteData): Promise<string | null> 
   const pages = allPages.filter((p) => p.requiresTierId == null);
   const posts = allPosts.filter((p) => p.requiresTierId == null);
   if (pages.length === 0 && posts.length === 0) return null;
-  const { baseUrl, prods, cats, colls, site } = data;
+  const { baseUrl, cats, colls, site } = data;
   const ctx = {
     baseUrl,
-    products: prods,
+    productsOf: productsOf(data),
     categories: cats,
     collections: colls,
-    values: { store: storeView(site, { baseUrl, products: prods, collections: colls }) },
-    membersOf: membersByHandle(colls),
+    values: { store: storeView(site, { baseUrl, productCount: data.productCount, collections: colls }) },
+    membersOf: membersByHandle(data),
     postsOf: postsOfSite(site.id, contentLanguage(data)),
     // The document's title is the h1; each page's own h1 sits under its ## section.
     headingOffset: 2,
@@ -155,13 +156,17 @@ export async function renderLlmsFullTxt(data: SiteData): Promise<string | null> 
     publishedAt: p.publishedAt!.toISOString(),
     markdown: articleToMarkdown(p.body, baseUrl),
   }));
-  return generateLlmsFullTxt(data.bundle, baseUrl, rendered, postSections) + otherLanguages(data, "llms-full.txt");
+  return generateLlmsFullTxt({ site: { name: site.name } }, baseUrl, rendered, postSections) + otherLanguages(data, "llms-full.txt");
 }
 
 export async function renderSitemapXml(data: SiteData): Promise<string> {
   const [pages, posts] = await Promise.all([listedPages(data), listedPosts(data)]);
   const blog = posts.length > 0 ? ["/blog", ...posts.map((p) => `/blog/${p.handle}`)] : [];
-  return generateSitemapXml(data.bundle, data.baseUrl, [...pages.map((p) => p.path), ...blog], {
+  const addresses = {
+    ...bundleFromDb(data.site, data.cats, [], data.colls),
+    products: (await productAddresses(data)).map((slug) => ({ slug })),
+  };
+  return generateSitemapXml(addresses, data.baseUrl, [...pages.map((p) => p.path), ...blog], {
     codes: data.languages,
     defaultLanguage: data.defaultLanguage,
     rootUrl: data.rootUrl,

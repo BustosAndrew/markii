@@ -34,8 +34,11 @@ export type PaymentStart =
   | {
       ok: false;
       rail: PaymentRail;
-      /** `configuration_required` is a merchant task; `unavailable` is ours. */
-      code: "configuration_required" | "unavailable";
+      /**
+       * `configuration_required` is a merchant task; `unavailable` is ours.
+       * `amount_too_small` is neither: Stripe takes no payment of this size (D143).
+       */
+      code: "configuration_required" | "unavailable" | "amount_too_small";
       message: string;
       /** What the merchant has to do, when it is their side that is missing. */
       resolution?: string;
@@ -140,7 +143,12 @@ async function startStripe(
     email: charge.email,
   });
   if (!intent.ok) {
-    return { ok: false, rail: "stripe", code: "unavailable", message: intent.reason };
+    return {
+      ok: false,
+      rail: "stripe",
+      code: intent.tooSmall ? "amount_too_small" : "unavailable",
+      message: intent.reason,
+    };
   }
   if (!intent.publishableKey) {
     /**

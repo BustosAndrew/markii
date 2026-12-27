@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { orgHandler } from "@/lib/auth/handler";
 import { platformStatus } from "@/lib/domains/platform";
 import { cnameTarget, dnsRecordsFor, pointsHere } from "@/lib/domains/records";
-import { observeDns } from "@/lib/domains/verification";
+import { observeDns, verifiedElsewhere } from "@/lib/domains/verification";
 import { resolveSite } from "@/lib/queries";
 
 /**
@@ -92,6 +92,9 @@ export const GET = orgHandler(
        */
       platform,
       expectedTarget: cnameTarget(),
+      /** Another Markii store answers there today; verifying moves it here (D140). */
+      inUseElsewhere:
+        site.domainStatus !== "verified" && (await verifiedElsewhere(site.id, site.customDomain)) !== null,
     });
   },
   { permission: "cms.read" },

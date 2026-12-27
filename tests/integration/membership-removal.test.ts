@@ -111,6 +111,30 @@ describe("when Stripe cannot confirm the renewal stopped", () => {
     expect((await rowOf(m.id)).renewal_canceled_at).toBeNull();
   });
 
+  /** Disconnecting used to say nothing about members, who went on being charged (D138). */
+  it("disconnecting Stripe says who still renews, and refuses when asked to end one it cannot reach", async () => {
+    await sql`delete from customers where site_id in (select id from sites where org_id = ${orgId})`;
+    await sql`insert into integrations (id, org_id, provider, status, config)
+      values (${`int_mrd_${Date.now()}`}, ${orgId}, 'stripe', 'connected', ${sql.json({ accountId: ACCOUNT, chargesEnabled: "true" })})`;
+    const m = await member(unreachable());
+    const rail = async () => (await merchant.get("/api/payments")).json.rails.find((r: any) => r.rail === "stripe");
+    expect(await rail()).toMatchObject({ status: "connected", renewingMembers: 1 });
+
+    const dry = await act("payments.disconnectRail", { rail: "stripe", renewals: "end" }, "?dryRun=1");
+    expect(dry.status, JSON.stringify(dry.json)).toBe(200);
+    expect(await rail()).toMatchObject({ status: "connected", renewingMembers: 1 });
+
+    const end = await merchant.del("/api/integrations/stripe?renewals=end");
+    expect(end.status, JSON.stringify(end.json)).toBe(409);
+    expect(await rail()).toMatchObject({ status: "connected", renewingMembers: 1 });
+
+    const kept = await merchant.del("/api/integrations/stripe");
+    expect(kept.status, JSON.stringify(kept.json)).toBe(200);
+    expect(kept.json).toMatchObject({ status: "not_connected", renewingMembers: 1, renewalsEnded: 0 });
+    expect(await rail()).toMatchObject({ status: "not_connected", renewingMembers: 1 });
+    expect((await rowOf(m.id)).renewal_canceled_at).toBeNull();
+  });
+
   it("still removes a membership that never renewed", async () => {
     const m = await member(null);
     const revoked = await act("memberships.revoke", { customerId: m.customerId, tierId: m.tierId });
@@ -220,6 +244,24 @@ describe.skipIf(!STRIPE_ON)("against real Stripe", () => {
 
     for (const sub of subs) expect(await statusOf(sub)).toBe("canceled");
     for (const m of [byTier, byCustomer, byStore]) expect(await rowOf(m.id)).toBeUndefined();
+  }, 90_000);
+
+  it("disconnecting Stripe ends the renewals when asked to, and access runs on", async () => {
+    await sql`delete from customers where site_id in (select id from sites where org_id = ${orgId})`;
+    const subs = [await subscribe(), await subscribe()];
+    const members = [await member(subs[0]), await member(subs[1])];
+    const res = await merchant.del("/api/integrations/stripe?renewals=end");
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    expect(res.json).toMatchObject({ status: "not_connected", renewingMembers: 0, renewalsEnded: 2 });
+    for (const sub of subs) expect(await statusOf(sub)).toBe("canceled");
+    for (const m of members) {
+      const row = await rowOf(m.id);
+      expect(row.renewal_canceled_at).not.toBeNull();
+      expect(row.revoked_at).toBeNull();
+      expect(new Date(row.ends_at).getTime()).toBeGreaterThan(Date.now());
+    }
+    await sql`update integrations set status = 'connected', config = ${sql.json({ accountId: ACCOUNT, chargesEnabled: "true" })}
+      where org_id = ${orgId} and provider = 'stripe'`;
   }, 90_000);
 
   it("finishes a removal whose subscription Stripe already cancelled", async () => {

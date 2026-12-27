@@ -183,6 +183,8 @@ export function collectionStructuredData(
   collection: { title: string; handle: string; description?: string | null },
   items: { name: string; slug: string }[],
   baseUrl: string,
+  /** When `items` is one page of a longer list: how many came before, and how many there are in all. */
+  { offset = 0, total = items.length }: { offset?: number; total?: number } = {},
 ) {
   return {
     "@context": "https://schema.org" as const,
@@ -192,10 +194,10 @@ export function collectionStructuredData(
     url: `${baseUrl}/collections/${collection.handle}`,
     mainEntity: {
       "@type": "ItemList" as const,
-      numberOfItems: items.length,
+      numberOfItems: total,
       itemListElement: items.map((p, i) => ({
         "@type": "ListItem" as const,
-        position: i + 1,
+        position: offset + i + 1,
         url: `${baseUrl}/p/${p.slug}`,
         name: p.name,
       })),

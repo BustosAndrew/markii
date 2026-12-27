@@ -440,7 +440,7 @@ New service `lib/api/domains.ts` (`DOMAINS_API_LIVE = true`) and a new server lo
 |---|---|
 | `getSiteDomain(slug)` | Status + the records to publish. **Reads DNS live**, so fetch it on the server and pass it down — do not poll it from a client effect |
 | `getOrgDomains()` | Every storefront's domain, org-wide. **Reads no DNS** — backs Settings → Domains |
-| `connectDomain({ siteId, domain })` | Claims it. `409` only if another storefront **verified** it |
+| `connectDomain({ siteId, domain })` | Claims it. `inUseElsewhere: true` when another store holds it until this claim is verified (D140); show the warning |
 | `verifyDomain({ siteId })` | The "Check DNS" button. Pull, not push — nothing polls for the merchant |
 | `disconnectDomain({ siteId })` | High risk. `stoppedServing` tells a live removal from an abandoned claim |
 
@@ -1572,6 +1572,17 @@ made two small changes to your components so nothing regressed — review them.
 - **Draft list and allocate table (2026-10-23):** each imported row shows its own currency
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
+
+### 🟢 Changed 2026-12-27 — disconnecting, domains, long lists and small prices (D138–D143); screens built
+
+- `RailStatus.renewingMembers` (Stripe): memberships still renewing on the merchant's own account. `disconnectRail("stripe", "keep" | "end")`
+  decides what happens to them, and answers `renewingMembers` and `renewalsEnded`. The dialog must offer both, with keep as the default.
+- `SiteDomain.inUseElsewhere`: another Markii store answers on this domain today. Never say or guess which.
+- **`SiteData` has no product list.** A storefront page asks `lib/storefront/catalogue.ts` for what it draws: `productBySlug`, `productsById`,
+  `productPage`, `collectionPage`. Draw `PageLinks` (`components/storefront/page-links.tsx`) under a list that can be long. In the renderer package a
+  block asks `ctx.productsOf({ ids, slug, categoryId, limit })`; `ctx.products` is gone.
+- Show `smallPriceNote(amountMinor, currency)` (`lib/minimum-charge.ts`) beside a price field. It is a warning: never block the save.
+- Health has a new code, `PRICE_TOO_SMALL_FOR_CARD`. A clash between two saves is a `409` with a sentence to show, no longer a `500`.
 
 ### 🟢 Changed 2026-12-27 — amounts and rates as people write them (D137); screens built
 

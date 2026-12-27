@@ -34,7 +34,12 @@ export type ChargeStart =
       /** False when Stripe would not carry Markii's sales fee and the payment was opened without it. */
       salesFeeTaken: boolean;
     }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      /** Stripe takes no payment this small. The shopper is told so in their own language (D143). */
+      tooSmall?: boolean;
+    };
 
 /**
  * Opens a PaymentIntent for a checkout.
@@ -119,6 +124,7 @@ export async function createPaymentIntent(input: {
     return {
       ok: false,
       reason: json.error?.message ?? `Stripe returned ${res.status}.`,
+      tooSmall: json.error?.code === "amount_too_small",
     };
   }
 

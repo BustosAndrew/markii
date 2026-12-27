@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { badRequest, conflict, notFound } from "../../api";
+import { badRequest, notFound } from "../../api";
 import { sites } from "../../db";
 import { invalidateCustomDomain } from "../../domains";
 import { normalizeDomain } from "../../domains/normalize";
@@ -10,6 +10,7 @@ import {
   unregisterDomain,
 } from "../../domains/platform";
 import { dnsRecordsFor } from "../../domains/records";
+import { recordDomainTaken, tellDomainTaken } from "../../domains/taken";
 import { connectDomain, disconnectDomain, verifyDomain } from "../../domains/verification";
 import { ownSites } from "../../tenancy";
 import { defineAction } from "../registry";
@@ -104,10 +105,7 @@ export const connectCustomDomain = defineAction({
     }
 
     const result = await connectDomain({ site, domain: input.domain }, ctx.db);
-    if (!result.ok) {
-      if (result.code === "taken") throw conflict(result.message);
-      throw badRequest(result.message);
-    }
+    if (!result.ok) throw badRequest(result.message);
 
     ctx.recordDiff({
       entity: "site",
@@ -152,9 +150,14 @@ export const connectCustomDomain = defineAction({
       status: result.site.domainStatus,
       alreadyVerified: result.unchanged,
       records: result.records,
+      /** Another Markii store answers there today, and will until this one is verified (D140). */
+      inUseElsewhere: result.inUse,
       note: result.unchanged
         ? "This domain is already verified for this storefront. Nothing changed."
-        : "Publish these records, then run domains.verify. Until it verifies, the domain does " +
+        : result.inUse
+          ? "Another Markii store uses this domain today. Publish these records, then run domains.verify: " +
+            "that proves the domain is yours, moves it here, and disconnects it from the other store."
+          : "Publish these records, then run domains.verify. Until it verifies, the domain does " +
           "not serve this storefront.",
     };
   },
@@ -164,7 +167,8 @@ export const verifyCustomDomain = defineAction({
   id: "domains.verify",
   description:
     "Re-read a custom domain's DNS and update its status. Verification is the merchant's DNS " +
-    "propagating, so this is a pull — nothing here polls on their behalf.",
+    "propagating, so this is a pull — nothing here polls on their behalf. If another Markii store was using the " +
+    "domain, finding the record moves it here and disconnects it there.",
   input: z.object({ siteId: z.number().int().positive() }).strict(),
   permission: "cms.write",
   riskTier: "low",
@@ -193,6 +197,17 @@ export const verifyCustomDomain = defineAction({
       ctx.effect("invalidate custom-domain cache", async () => {
         invalidateCustomDomain(result.site.customDomain);
       });
+    }
+
+    /**
+     * The store that had it (D140). Its own log says why the domain went, and the
+     * merchant is emailed. It is not detached from Vercel: the same project goes on
+     * serving that hostname, for this store.
+     */
+    const taken = result.takenFrom;
+    if (taken) {
+      await recordDomainTaken(ctx.db, taken);
+      ctx.effect("tell the store that had the domain", () => tellDomainTaken(taken));
     }
 
     /**

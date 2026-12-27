@@ -42,7 +42,7 @@ export type LiveStock = {
 export type WithLiveStock<P> = P & { continueSelling: boolean; priceMaxCents: number | null };
 
 /** A product row as every storefront surface reads it (`loadSite`, collections, search). */
-export type StorefrontProduct = WithLiveStock<Product>;
+export type StorefrontProduct = WithLiveStock<Omit<Product, "searchVector">>;
 
 /** One variant's position, as the ledger answers it. */
 export type VariantStockRow = { productId: number; inventoryPolicy: "deny" | "continue"; available: number; priceMinor?: number };

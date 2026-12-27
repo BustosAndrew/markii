@@ -227,8 +227,8 @@ export function collectionJson(data: Pick<SiteData, "baseUrl">, c: Collection): 
   };
 }
 
-export function productJson(data: Pick<SiteData, "baseUrl" | "prods">, p: StorefrontProduct): StorefrontProductJson {
-  const enabledIds = new Set(data.prods.filter((x) => x.enabled).map((x) => x.id));
+/** `p` comes from `lib/storefront/catalogue.ts`, which leaves out related products that cannot be shown. */
+export function productJson(data: Pick<SiteData, "baseUrl">, p: StorefrontProduct): StorefrontProductJson {
   const summary = strip(p.description).slice(0, 160);
   return {
     id: p.id,
@@ -247,7 +247,7 @@ export function productJson(data: Pick<SiteData, "baseUrl" | "prods">, p: Storef
     trackStock: p.trackStock,
     images: p.images ?? [],
     categoryId: p.categoryId ?? null,
-    suggestedProductIds: (p.suggestedProductIds ?? []).filter((id) => enabledIds.has(id)),
+    suggestedProductIds: p.suggestedProductIds ?? [],
     membersOnly: p.requiresTierId != null,
     requiresTierId: p.requiresTierId ?? null,
   };

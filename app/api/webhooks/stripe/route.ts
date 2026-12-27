@@ -52,7 +52,13 @@ import {
 import { retrieveSubscription, toSnapshot } from "@/lib/billing/stripe-billing";
 import { upsertIntegration } from "@/lib/integrations";
 import { withAccountState } from "@/lib/payments/accounts";
-import { readAccount, type StripeAccountBody } from "@/lib/payments/connect";
+import { fetchAccount, readAccount, type StripeAccountBody } from "@/lib/payments/connect";
+import {
+  cardPaymentsChange,
+  renewingOnAccount,
+  tellCardPayments,
+  tellStripeDisconnected,
+} from "@/lib/payments/account-alerts";
 import { isFullRefund, markPurchasePaid } from "@/lib/marketplace/purchases";
 import {
   diagnoseSignatureFailure,
@@ -205,14 +211,32 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
      * An org may hold a second, inactive account (D56). News about that one is
      * recorded without touching whether the store can take cards.
      */
-    const next = withAccountState(row, readAccount(account, accountId));
-    if (!next) return { changed: false, detail: `${accountId} is not in use by org ${row.orgId}.` };
-    await upsertIntegration(row.orgId, "stripe", next.status, next.config, next.message);
-    return {
-      detail: `charges_enabled=${Boolean(account.charges_enabled)} payouts_enabled=${Boolean(
-        account.payouts_enabled,
-      )}`,
-    };
+    const told = readAccount(account, accountId);
+    /**
+     * An event carries the account as it was when it was sent, and they can
+     * arrive late or out of order. One that would switch cards on or off is
+     * checked with Stripe first; if Stripe cannot be asked, the event stands.
+     */
+    const switches = row.config.accountId === accountId && row.config.chargesEnabled !== String(told.chargesEnabled);
+    const state = (switches && (await fetchAccount(accountId))) || told;
+    /** Locked, so two events at once cannot both see the switch and email twice. */
+    const moved = await db.transaction(async (tx) => {
+      const [now] = await tx.select().from(integrations).where(eq(integrations.id, row.id)).limit(1).for("update");
+      /** A disconnect since the read above stands. */
+      const next = now && withAccountState(now, state);
+      if (!next) return null;
+      const { change, config } = cardPaymentsChange(now.config, next.config);
+      await upsertIntegration(row.orgId, "stripe", next.status, config, next.message, tx);
+      return { change, config };
+    });
+    if (!moved) return { changed: false, detail: `${accountId} is not in use by org ${row.orgId}.` };
+    const { change, config } = moved;
+    return tellAfter({
+      detail: `charges_enabled=${state.chargesEnabled} payouts_enabled=${state.payoutsEnabled}`,
+      ...(change
+        ? { notify: () => tellCardPayments(row.orgId, change, config, { livemode: event.livemode === true }) }
+        : {}),
+    });
   },
 
   /**
@@ -538,12 +562,32 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
       return { changed: false, detail: "Event carried no account id; nothing to disconnect." };
     }
 
+    /**
+     * Asked by account as well as by connection (D138): members can still be
+     * renewing on an account the merchant has moved off or disconnected here.
+     */
+    const livemode = event.livemode === true;
+    const members = await renewingOnAccount(accountId);
+    const tell = async (inUseBy: string | null) => {
+      for (const orgId of new Set([...(inUseBy ? [inUseBy] : []), ...members.keys()])) {
+        await tellStripeDisconnected(orgId, {
+          accountId,
+          takingCards: orgId === inUseBy,
+          renewingMembers: members.get(orgId) ?? 0,
+          livemode,
+        });
+      }
+    };
+
     const row = await integrationForAccount(accountId);
-    if (!row) {
-      return { changed: false, detail: `No connected account ${accountId} in this deployment.` };
-    }
-    if (row.config.accountId !== accountId) {
-      return { changed: false, detail: `${accountId} is not the account org ${row.orgId} uses.` };
+    if (!row || row.config.accountId !== accountId) {
+      return tellAfter({
+        changed: false,
+        detail: row
+          ? `${accountId} is not the account org ${row.orgId} uses.`
+          : `No connected account ${accountId} in this deployment.`,
+        ...(members.size > 0 ? { notify: () => tell(null) } : {}),
+      });
     }
 
     /**
@@ -563,7 +607,10 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
       },
       "This Stripe account was disconnected from Markii in the Stripe dashboard.",
     );
-    return { detail: `Disconnected ${accountId}; card rail is off for org ${row.orgId}.` };
+    return tellAfter({
+      detail: `Disconnected ${accountId}; card rail is off for org ${row.orgId}.`,
+      notify: () => tell(row.orgId),
+    });
   },
 };
 

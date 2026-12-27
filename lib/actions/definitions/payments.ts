@@ -17,6 +17,8 @@ import {
 } from "../../payments/accounts";
 import { fetchAccount } from "../../payments/connect";
 import { createManagedAccount, createManagedSession } from "../../payments/managed";
+import { renewingOutsideManaged } from "../../payments/account-alerts";
+import { endRenewals } from "../../commerce/membership-renewals";
 import { matchedPublishableKey } from "../../stripe-mode";
 import { defineAction } from "../registry";
 import { X402_ON_HOLD_MESSAGE, x402Available } from "../../x402-hold";
@@ -122,8 +124,18 @@ export const disconnectRail = defineAction({
   orgWide: true,
   description:
     "Stop accepting payments on a rail. For x402 this removes the wallet revenue is paid to, so " +
-    "the store can no longer take payment that way.",
-  input: z.object({ rail: railSchema }).strict(),
+    "the store can no longer take payment that way. For stripe, members whose membership renews go on being " +
+    "charged on the merchant's own Stripe account unless renewals is \"end\", which stops them for good: each " +
+    "keeps access until the date already paid for, and would have to join again. A dry run says how many there are.",
+  input: z
+    .object({
+      rail: railSchema,
+      renewals: z
+        .enum(["keep", "end"])
+        .default("keep")
+        .describe("What happens to memberships that renew on the merchant's own Stripe account."),
+    })
+    .strict(),
   permission: "billing.write",
   /** Turning a rail off stops money arriving — the same decision reversed. */
   riskTier: "high",
@@ -142,6 +154,27 @@ export const disconnectRail = defineAction({
     });
 
     /**
+     * Said, and ended only when asked (D138). Before this a merchant could
+     * disconnect without learning that members were still being charged. The
+     * ones on the account Markii opened are untouched: that access stays.
+     */
+    const managedId = existing?.config.managedAccountId ?? null;
+    const renewingMembers = input.rail === "stripe" ? await renewingOutsideManaged(orgId, managedId, ctx.db) : 0;
+    const { renewalsEnded } =
+      renewingMembers > 0 && input.renewals === "end"
+        ? await endRenewals(orgId, { everyStoreExceptAccount: managedId }, ctx)
+        : { renewalsEnded: 0 };
+    if (renewingMembers > 0) {
+      ctx.recordDiff({
+        entity: "paymentRail",
+        entityId: `${orgId}:stripe`,
+        path: "renewingMembers",
+        before: renewingMembers,
+        after: renewingMembers - renewalsEnded,
+      });
+    }
+
+    /**
      * Config is cleared rather than kept. A disconnected rail still holding a
      * wallet address would quietly resume paying an old destination if it were
      * ever reconnected without a new one being supplied.
@@ -158,7 +191,7 @@ export const disconnectRail = defineAction({
       null,
       ctx.db,
     );
-    return integrationStatus(input.rail, row);
+    return { ...integrationStatus(input.rail, row), renewingMembers: renewingMembers - renewalsEnded, renewalsEnded };
   },
 });
 

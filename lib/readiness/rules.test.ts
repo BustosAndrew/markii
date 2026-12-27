@@ -22,7 +22,7 @@ const product = (over: Partial<ProductFacts> = {}): ProductFacts => ({
   sku: "TEE-BLUE",
   images: ["https://example.test/tee.jpg"],
   enabled: true,
-  variants: [{ id: 10, sku: "TEE-BLUE-M", barcode: "5012345678900", weightGrams: 180, requiresShipping: true }],
+  variants: [{ id: 10, sku: "TEE-BLUE-M", barcode: "5012345678900", weightGrams: 180, requiresShipping: true, priceMinor: 2500 }],
   requiresShipping: null,
   weightGrams: null,
   stock: 0,
@@ -119,6 +119,18 @@ describe("productFindings", () => {
     expect(found).toContain("PRICE_NOT_SET");
   });
 
+  it("warns about a price too small to be paid by card, from the variants when there are any (D143)", () => {
+    const variant = product().variants[0];
+    const of = (over: Partial<ProductFacts>) => productFindings(product(over)).find((f) => f.code === "PRICE_TOO_SMALL_FOR_CARD");
+    const small = of({ variants: [variant, { ...variant, id: 11, priceMinor: 30 }] });
+    expect(small?.severity).toBe("warning");
+    expect(small?.evidence[0]).toMatchObject({ current: "$0.30", expected: "about $0.50 or more" });
+    expect(of({ priceCents: 30 }), "with variants, the product's own price sells nothing").toBeUndefined();
+    expect(of({ priceCents: 30, variants: [] })).toBeTruthy();
+    expect(of({ priceCents: 0, variants: [] })).toBeUndefined();
+    expect(of({ priceCents: 30, variants: [], currency: "KWD" })).toBeUndefined();
+  });
+
   it("accepts a product SKU when there are no variants", () => {
     const found = codes(productFindings(product({ variants: [], sku: "ABC", variantStock: null, stock: 5 })));
     expect(found).not.toContain("MISSING_SKU");
@@ -129,8 +141,8 @@ describe("productFindings", () => {
       productFindings(
         product({
           variants: [
-            { id: 1, sku: "A", barcode: null, weightGrams: 100, requiresShipping: true },
-            { id: 2, sku: null, barcode: null, weightGrams: 100, requiresShipping: true },
+            { id: 1, sku: "A", barcode: null, weightGrams: 100, requiresShipping: true, priceMinor: 2500 },
+            { id: 2, sku: null, barcode: null, weightGrams: 100, requiresShipping: true, priceMinor: 2500 },
           ],
         }),
       ),
@@ -164,14 +176,14 @@ describe("productFindings", () => {
     // Nothing about a download has a weight, and asking for one is noise that
     // makes the whole list less credible.
     const digital = product({
-      variants: [{ id: 10, sku: "EBOOK", barcode: null, weightGrams: null, requiresShipping: false }],
+      variants: [{ id: 10, sku: "EBOOK", barcode: null, weightGrams: null, requiresShipping: false, priceMinor: 2500 }],
     });
     expect(codes(productFindings(digital))).not.toContain("MISSING_WEIGHT");
   });
 
   it("asks a shippable product for a weight", () => {
     const noWeight = product({
-      variants: [{ id: 10, sku: "TEE", barcode: "1", weightGrams: null, requiresShipping: true }],
+      variants: [{ id: 10, sku: "TEE", barcode: "1", weightGrams: null, requiresShipping: true, priceMinor: 2500 }],
     });
     expect(codes(productFindings(noWeight))).toContain("MISSING_WEIGHT");
   });

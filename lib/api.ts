@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { sanitizePublicCopy, sanitizePublicValue } from "@/lib/api/public-copy";
+import { asSaveConflict, brokenUniqueRule } from "@/lib/db/conflict";
 import { shopperErrorText, type ErrorVars, type ShopperErrorId, type ShopperWording } from "@/lib/i18n/errors";
 
 export class ApiError extends Error {
@@ -232,6 +233,7 @@ export function handler(fn: (req: Request, ctx: RouteCtx) => Promise<Response>) 
         return errorResponse(e);
       }
       if (isFrameworkSignal(e)) throw e;
+      if (brokenUniqueRule(e) !== null && !(await ctx.params)?.site) return errorResponse(asSaveConflict(e));
       // zod's refusal and an unexpected failure have no wording of their own;
       // on a storefront they get Markii's sentence in the shopper's language.
       // zod's `details` stay as they are — machine-readable, never translated.
