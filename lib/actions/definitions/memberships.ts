@@ -10,6 +10,7 @@ import {
 } from "../../db";
 import { accessEndsAt, contentGatedByTier, extendedEndsAt, membershipStatus } from "../../commerce/memberships";
 import { endRenewals } from "../../commerce/membership-renewals";
+import { newAddress } from "../../queries";
 import { ownSites, siteScope } from "../../tenancy";
 import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
@@ -75,13 +76,15 @@ export const createTier = defineAction({
       .limit(1);
     if (!site) throw notFound("Site");
 
-    const handle = slugify(input.handle ?? input.name);
+    const handle = input.handle ? slugify(input.handle, "tier") : await newAddress("tier", site.id, input.name, ctx.db);
 
-    const [existing] = await ctx.db
-      .select({ id: membershipTiers.id })
-      .from(membershipTiers)
-      .where(and(eq(membershipTiers.siteId, site.id), eq(membershipTiers.handle, handle)))
-      .limit(1);
+    const [existing] = input.handle
+      ? await ctx.db
+          .select({ id: membershipTiers.id })
+          .from(membershipTiers)
+          .where(and(eq(membershipTiers.siteId, site.id), eq(membershipTiers.handle, handle)))
+          .limit(1)
+      : [];
     if (existing) throw conflict(`A tier with the handle "${handle}" already exists.`);
 
     const [row] = await ctx.db

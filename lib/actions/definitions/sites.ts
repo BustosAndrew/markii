@@ -1,7 +1,8 @@
-import { and, count, eq, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
-import { badRequest, conflict, notFound, slugify } from "../../api";
+import { badRequest, conflict, notFound } from "../../api";
+import { freeSlug, slugPart } from "../../slug";
 import { assertGrowthAllowed } from "../../billing/standing-guard";
 import { ownedSite } from "../../builder/store";
 import { syncMembershipCollection } from "../../commerce/membership-holds";
@@ -28,7 +29,7 @@ import {
 } from "../../domains/platform";
 import { ensureLocation } from "../../commerce/locations";
 import { entitlementsFor } from "../../plans";
-import { isReservedSiteSlug, siteCreateSchema, siteUpdateSchema } from "../../validation";
+import { SITE_SLUG_MAX, siteCreateSchema, siteSlugProblem, siteUpdateSchema } from "../../validation";
 import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
@@ -66,6 +67,15 @@ async function assertSlugFree(ctx: ActionContext, slug: string, exceptSiteId?: n
     .where(and(eq(sites.slug, slug), exceptSiteId === undefined ? undefined : ne(sites.id, exceptSiteId)))
     .limit(1);
   if (taken) throw conflict(`site slug "${slug}" is already taken`);
+}
+
+/**
+ * An address for a store whose name has no letters one can hold, like "東京" (D125).
+ * A name that does make one is never numbered: that address is the merchant's to choose.
+ */
+async function numberedSiteSlug(ctx: ActionContext): Promise<string> {
+  const rows = await ctx.db.select({ slug: sites.slug }).from(sites).where(sql`${sites.slug} ~ '^store(-[0-9]+)?$'`);
+  return freeSlug("store", new Set(rows.map((r) => r.slug)));
 }
 
 /** How long abandoned carts are kept is the merchant's choice, up to what their plan allows (D80). */
@@ -157,9 +167,10 @@ export const createSite = defineAction({
     /** A new storefront is growth on an unpaid plan — the day-7 rung of dunning (D10). */
     if (!ctx.dryRun) await assertGrowthAllowed(orgId, "creating a storefront");
 
-    const slug = input.slug ?? slugify(input.name);
-    // A name like "Preview" slugifies onto a reserved Markii host.
-    if (isReservedSiteSlug(slug)) throw conflict(`site slug "${slug}" is reserved; choose another`);
+    const slug = input.slug ?? (slugPart(input.name, SITE_SLUG_MAX) || (await numberedSiteSlug(ctx)));
+    // A name like "Preview" makes a reserved address, which a typed one was already refused for.
+    const problem = siteSlugProblem(slug);
+    if (problem) throw conflict(`"${slug}" cannot be the store's address. ${problem} Choose another.`);
     await assertSlugFree(ctx, slug);
     if (input.abandonedCartDays !== undefined) await assertCartDaysAllowed(ctx, input.abandonedCartDays);
     if (input.paymentProviders?.x402 && !x402Available()) throw conflict(X402_ON_HOLD_MESSAGE);
@@ -221,7 +232,11 @@ export const updateSite = defineAction({
     if (input.status === "live" && site.status !== "live" && !ctx.dryRun) {
       await assertGrowthAllowed(ctx.actor.orgId!, "publishing a storefront");
     }
-    if (input.slug && input.slug !== site.slug) await assertSlugFree(ctx, input.slug, site.id);
+    if (input.slug && input.slug !== site.slug) {
+      const problem = siteSlugProblem(input.slug);
+      if (problem) throw badRequest(problem);
+      await assertSlugFree(ctx, input.slug, site.id);
+    }
     // Not when it is unchanged: after moving down a plan, a form sending every field must still save.
     if (input.abandonedCartDays !== undefined && input.abandonedCartDays !== site.abandonedCartDays) {
       await assertCartDaysAllowed(ctx, input.abandonedCartDays);

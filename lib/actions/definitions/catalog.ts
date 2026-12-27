@@ -1,6 +1,6 @@
 import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { ApiError, badRequest, conflict, notFound, slugify } from "../../api";
+import { ApiError, badRequest, conflict, notFound } from "../../api";
 import { availableKeys, keysPromised } from "../../commerce/licence-keys";
 import {
   categories,
@@ -13,11 +13,12 @@ import {
   type Product,
   type Variant,
 } from "../../db";
-import { assertTiersOnSite, uniqueCategorySlug, uniqueProductSlug } from "../../queries";
+import { assertTiersOnSite, newAddress, uniqueCategorySlug, uniqueProductSlug } from "../../queries";
 import { ownSites, siteScope } from "../../tenancy";
 import { categoryCreateSchema, categoryUpdateSchema, productCreateSchema, productUpdateSchema } from "../../validation";
 import { stockNeverCounted } from "../../commerce/live-stock";
 import { ensureLocation } from "../../commerce/locations";
+import { mainCurrency } from "../../commerce/store-currency";
 import { offered } from "../../commerce/offered";
 import { optionKey, planMatrix, type OptionSpec } from "../../commerce/variants";
 import { movedPathDiffs, redirectMovedPath } from "../../storefront/redirect-moves";
@@ -384,6 +385,42 @@ function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
+/**
+ * Refuses suggestions and add-ons that are not this store's own products, and
+ * add-ons priced in another currency (D124, D126).
+ *
+ * The ids were stored unchecked, and reading the product back showed whatever
+ * they named: another merchant's product, its price and whether it is on sale.
+ * One that is not yours and one that does not exist get the same answer.
+ *
+ * `keep` is what the product already lists. A form sends that back whole, so one
+ * that has since moved store or changed currency must not stop it saving. The
+ * storefront leaves such a one out (`addOnsFor`, `priceCart`).
+ */
+async function assertRelatedProducts(
+  ctx: ActionContext,
+  store: { siteId: number; currency: string },
+  input: { suggestedProductIds?: number[]; addOns?: { productId: number }[] },
+  keep?: Pick<Product, "suggestedProductIds" | "addOns">,
+): Promise<void> {
+  const suggested = (input.suggestedProductIds ?? []).filter((id) => !keep?.suggestedProductIds.includes(id));
+  const addOns = (input.addOns ?? []).map((a) => a.productId).filter((id) => !keep?.addOns.some((a) => a.productId === id));
+  const ids = [...new Set([...suggested, ...addOns])];
+  if (ids.length === 0) return;
+  const rows = await ctx.db
+    .select({ id: products.id, name: products.name, currency: products.currency })
+    .from(products)
+    .where(and(inArray(products.id, ids), eq(products.siteId, store.siteId)));
+  const missing = ids.filter((id) => !rows.some((r) => r.id === id));
+  if (missing.length > 0) throw badRequest(`Not a product in this store: ${missing.join(", ")}.`);
+  const other = rows.find((r) => addOns.includes(r.id) && r.currency !== store.currency);
+  if (other) {
+    throw badRequest(
+      `"${other.name}" is priced in ${other.currency}, so it cannot be an add-on for something priced in ${store.currency}.`,
+    );
+  }
+}
+
 export const updateProduct = defineAction({
   id: "catalog.updateProduct",
   description:
@@ -488,6 +525,13 @@ export const updateProduct = defineAction({
       input.grantsTierId !== undefined ? input.grantsTierId : product.grantsTierId,
     ], ctx.db);
 
+    const currency = input.currency?.toUpperCase() ?? product.currency;
+    await assertRelatedProducts(ctx, { siteId: targetSiteId, currency }, input, siteChanged ? undefined : product);
+    /** What it was sold with stays behind in the store it left, unless new ones were sent. */
+    const left = siteChanged
+      ? { suggestedProductIds: input.suggestedProductIds ?? [], addOns: input.addOns ?? [] }
+      : {};
+
     /** Becoming a membership stops a count nobody ever set (D61). In the diff, so an undo turns it back on. */
     const becomesMembership = input.grantsTierId != null && product.grantsTierId == null;
     const trackStock =
@@ -512,10 +556,12 @@ export const updateProduct = defineAction({
 
     const next: Record<string, unknown> = {
       ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)),
+      ...left,
       siteId: targetSiteId,
       categoryId,
       slug,
       trackStock,
+      currency,
     };
 
     const current = product as Record<string, unknown>;
@@ -589,8 +635,8 @@ async function categoryInScope(ctx: ActionContext, categoryId: number, what = "C
 export const createProduct = defineAction({
   id: "catalog.createProduct",
   description:
-    "Add a product to a store. priceCents is in minor units of its currency. Without a slug, one is made from " +
-    "the name. Set requiresShipping: true for something delivered, false for a download, service or membership. " +
+    "Add a product to a store. priceCents is in minor units of its currency. Without a currency, it is the one " +
+    "the store sells in. Without a slug, one is made from the name. Set requiresShipping: true for something delivered, false for a download, service or membership. " +
     "Give it options and variants afterwards with catalog.setProductOptions.",
   input: productCreateSchema,
   permission: "catalog.write",
@@ -609,19 +655,26 @@ export const createProduct = defineAction({
     // Cross-tenant guard: the FK proves a tier exists, not that it is yours.
     await assertTiersOnSite(orgId, input.siteId, [input.requiresTierId, input.grantsTierId], ctx.db);
 
-    const slug = input.slug ?? slugify(input.name);
-    const [taken] = await ctx.db
-      .select({ id: products.id })
-      .from(products)
-      .where(and(eq(products.siteId, input.siteId), eq(products.slug, slug)))
-      .limit(1);
-    if (taken) throw conflict(`product slug "${slug}" already exists on this site`);
+    // Not a fixed default: it was USD, so a store selling in euros was given a dollar price (D126).
+    const currency = input.currency?.toUpperCase() ?? (await mainCurrency(input.siteId, ctx.db));
+    await assertRelatedProducts(ctx, { siteId: input.siteId, currency }, input);
+
+    const slug = input.slug ?? (await newAddress("product", input.siteId, input.name, ctx.db));
+    if (input.slug) {
+      const [taken] = await ctx.db
+        .select({ id: products.id })
+        .from(products)
+        .where(and(eq(products.siteId, input.siteId), eq(products.slug, slug)))
+        .limit(1);
+      if (taken) throw conflict(`product slug "${slug}" already exists on this site`);
+    }
 
     const [row] = await ctx.db
       .insert(products)
       .values({
         ...input,
         slug,
+        currency,
         // A membership has nothing to run out of, unless the merchant gave it a number (D61).
         trackStock: input.trackStock ?? !(input.grantsTierId != null && !input.stock),
       })
@@ -849,8 +902,8 @@ export const createCategory = defineAction({
       const parent = await categoryInScope(ctx, input.parentId, "Parent category");
       if (parent.siteId !== input.siteId) throw badRequest("parent category belongs to a different site");
     }
-    const slug = input.slug ?? slugify(input.name);
-    await assertCategorySlugFree(ctx, input.siteId, slug);
+    const slug = input.slug ?? (await newAddress("category", input.siteId, input.name, ctx.db));
+    if (input.slug) await assertCategorySlugFree(ctx, input.siteId, slug);
 
     const [row] = await ctx.db.insert(categories).values({ ...input, slug }).returning();
     ctx.recordDiff({

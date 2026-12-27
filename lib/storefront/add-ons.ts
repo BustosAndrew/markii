@@ -35,6 +35,9 @@ export type AddOnRow = {
  * **A sold-out one is not offered either**, for the same reason: the cart would
  * refuse it. A required one stays listed, and the cart says what is missing.
  *
+ * **Nor is one priced in another currency** (D126), required or not: its number
+ * would be charged in the item's.
+ *
  * **A renewing membership is never an add-on and has none** (`renews`).
  *
  * One reader for every surface that quotes a price: the product page, its
@@ -46,7 +49,7 @@ export type AddOnRow = {
  */
 export async function addOnsFor(
   siteId: number,
-  product: Pick<Product, "addOns" | "grantsRenewalInterval">,
+  product: Pick<Product, "addOns" | "grantsRenewalInterval" | "currency">,
   names?: { id: number; name: string }[],
   language: string | null = null,
 ): Promise<{ required: AddOnRow[]; optional: AddOnRow[] }> {
@@ -61,6 +64,7 @@ export async function addOnsFor(
       enabled: products.enabled,
       requiresTierId: products.requiresTierId,
       grantsRenewalInterval: products.grantsRenewalInterval,
+      currency: products.currency,
     })
     .from(products)
     .where(and(inArray(products.id, ids), eq(products.siteId, siteId)));
@@ -69,7 +73,7 @@ export async function addOnsFor(
   const optional: AddOnRow[] = [];
   for (const spec of product.addOns) {
     const r = rows.find((row) => row.id === spec.productId);
-    if (!r || !r.enabled || renews(r)) continue;
+    if (!r || !r.enabled || renews(r) || r.currency !== product.currency) continue;
     if (!spec.mandatory && (r.requiresTierId != null || !inStock(catalog, r.id))) continue;
     const options = optionsToChoose(catalog, r.id);
     const priceMinor = pickAddOn(catalog, r, null).priceMinor;

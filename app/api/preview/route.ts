@@ -10,11 +10,11 @@ import { previewSchema } from "@/lib/validation";
  */
 export const POST = orgHandler(async (req) => {
   const input = previewSchema.parse(await req.json());
-  const siteSlug = input.site.slug ?? slugify(input.site.name);
+  const siteSlug = input.site.slug ?? slugify(input.site.name, "store");
   const bundle: Bundle = {
     site: { ...input.site, slug: siteSlug },
-    categories: input.categories.map((c) => ({ ...c, slug: c.slug ?? slugify(c.name) })),
-    products: input.products.map((p) => ({ ...p, slug: p.slug ?? slugify(p.name) })),
+    categories: input.categories.map((c) => ({ ...c, slug: c.slug ?? slugify(c.name, "category") })),
+    products: input.products.map((p) => ({ ...p, slug: p.slug ?? slugify(p.name, "product") })),
   };
   return NextResponse.json(generatePreview(bundle));
 }, { permission: "cms.read" });

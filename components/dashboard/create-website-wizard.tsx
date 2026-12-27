@@ -36,15 +36,11 @@ import { Toggle } from "@/components/ui/toggle";
 import { PageHeader } from "@/components/ui/page-header";
 import { ImportDialog, ImportWarnings } from "@/components/dashboard/import-dialog";
 import { PreviewPanes } from "@/components/dashboard/preview-panes";
+import { categorySlugOf, newProductSlug, withCategories, withImported } from "@/lib/draft-catalog";
+import { slugPart, slugify } from "@/lib/slug";
 
-function slugify(value: string) {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 64);
-}
+/** A subdomain holds 63 characters. */
+const siteSlugOf = (value: string) => slugPart(value, 63);
 
 const emptyDraft: PreviewDraft = {
   site: { name: "", slug: "", indexed: true, themeId: "studio" },
@@ -119,7 +115,7 @@ export function CreateWebsiteWizard({
       ...draft,
       site: {
         name,
-        slug: draft.site.slug?.trim() || slugify(name),
+        slug: siteSlugOf(draft.site.slug ?? "") || siteSlugOf(name) || "store",
         indexed: draft.site.indexed ?? true,
         themeId: draft.site.themeId ?? "studio",
       },
@@ -166,19 +162,13 @@ export function CreateWebsiteWizard({
     const prefix = `b${importBatch.current}_`;
     const items = payload.items.map((item) => ({ ...item, tempId: `${prefix}${item.tempId}` }));
 
-    const categories = payload.categories.map((c) => ({
-      name: c.name,
-      slug: slugify(c.name),
-    }));
-    const products: PreviewDraftProduct[] = items.map((item) => ({
+    const products = items.map((item) => ({
       name: item.name,
-      slug: item.slug || slugify(item.name),
+      slug: item.slug,
       priceCents: item.priceCents,
       currency: item.currency,
       description: item.description ?? undefined,
-      categorySlug: item.categoryName
-        ? slugify(item.categoryName)
-        : undefined,
+      categoryName: item.categoryName,
       stock: item.stock,
       stockKnown: item.stockKnown,
       images: item.images,
@@ -192,11 +182,20 @@ export function CreateWebsiteWizard({
       failed: [...prev.failed, ...payload.failed],
       warnings: [...prev.warnings, ...payload.warnings],
     }));
-    setDraft((prev) => ({
-      ...prev,
-      categories: mergeBySlug(prev.categories, categories),
-      products: [...prev.products, ...products],
-    }));
+    setDraft((prev) => {
+      const categories = withCategories(prev.categories, payload.categories.map((c) => c.name));
+      return {
+        ...prev,
+        categories,
+        products: withImported<PreviewDraftProduct>(
+          prev.products,
+          products.map(({ categoryName, ...p }) => ({
+            ...p,
+            categorySlug: categoryName ? categorySlugOf(categories, categoryName) : undefined,
+          })),
+        ),
+      };
+    });
   }
 
   async function autofillTemplate() {
@@ -225,9 +224,7 @@ export function CreateWebsiteWizard({
     if (!name) return;
     setDraft((prev) => ({
       ...prev,
-      categories: mergeBySlug(prev.categories, [
-        { name, slug: slugify(name) },
-      ]),
+      categories: withCategories(prev.categories, [name]),
     }));
     setCategoryName("");
   }
@@ -251,7 +248,7 @@ export function CreateWebsiteWizard({
         ...prev.products,
         {
           name,
-          slug: slugify(name),
+          slug: newProductSlug(prev.products, name),
           priceCents,
           description: productDesc.trim() || undefined,
           categorySlug: prev.categories[0]?.slug,
@@ -277,7 +274,8 @@ export function CreateWebsiteWizard({
 
       const site = await createSite({
         name,
-        slug: draft.site.slug?.trim() || slugify(name),
+        // Left out when the name makes none, and the server picks one that is free (D125).
+        slug: siteSlugOf(draft.site.slug ?? "") || siteSlugOf(name) || undefined,
         themeId: draft.site.themeId ?? "studio",
         indexed: draft.site.indexed ?? true,
         agentDiscovery: true,
@@ -311,7 +309,7 @@ export function CreateWebsiteWizard({
         const created = await createCategory({
           siteId: site.id,
           name: cat.name,
-          slug: cat.slug || slugify(cat.name),
+          slug: cat.slug || slugify(cat.name, "category"),
           enabled: true,
         });
         categoryIdBySlug.set(created.slug, created.id);
@@ -334,7 +332,7 @@ export function CreateWebsiteWizard({
           items: fromImport.map((p) => ({
             ...importedItems[p.importTempId!],
             name: p.name,
-            slug: p.slug || slugify(p.name),
+            slug: p.slug || slugify(p.name, "product"),
             priceCents: p.priceCents,
             description: p.description ?? null,
             images: p.images ?? [],
@@ -360,7 +358,7 @@ export function CreateWebsiteWizard({
         await createProduct({
           siteId: site.id,
           name: product.name,
-          slug: product.slug || slugify(product.name),
+          slug: product.slug || slugify(product.name, "product"),
           description: product.description ?? null,
           priceCents: product.priceCents,
           currency: product.currency ?? orgCurrency,
@@ -639,9 +637,11 @@ export function CreateWebsiteWizard({
                   site: {
                     ...prev.site,
                     name,
-                    slug: prev.site.slug?.trim()
-                      ? prev.site.slug
-                      : slugify(name),
+                    // Follows the name until the merchant types an address of their own.
+                    slug:
+                      !prev.site.slug || prev.site.slug === siteSlugOf(prev.site.name)
+                        ? siteSlugOf(name)
+                        : prev.site.slug,
                   },
                 }));
               }}
@@ -656,13 +656,16 @@ export function CreateWebsiteWizard({
               onChange={(e) =>
                 setDraft((prev) => ({
                   ...prev,
-                  site: { ...prev.site, slug: slugify(e.target.value) },
+                  // Not tidied until it is saved, or a dash could never be typed.
+                  site: { ...prev.site, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 63) },
                 }))
               }
               placeholder="demo-store"
             />
             <p className="mt-1.5 text-xs text-muted">
-              Address: {addressTemplate.replace(SLUG_MARK, draft.site.slug || "your-site")}
+              {draft.site.name.trim() && !siteSlugOf(draft.site.slug ?? "")
+                ? "Use letters a to z, numbers and dashes. Leave it empty and Markii picks one, like store-2."
+                : `Address: ${addressTemplate.replace(SLUG_MARK, siteSlugOf(draft.site.slug ?? "") || "your-site")}`}
             </p>
           </div>
           <fieldset>
@@ -832,17 +835,4 @@ export function CreateWebsiteWizard({
       />
     </div>
   );
-}
-
-function mergeBySlug<T extends { name: string; slug?: string }>(
-  existing: T[],
-  incoming: T[],
-) {
-  const map = new Map(
-    existing.map((c) => [c.slug || slugify(c.name), c] as const),
-  );
-  for (const item of incoming) {
-    map.set(item.slug || slugify(item.name), item);
-  }
-  return [...map.values()];
 }

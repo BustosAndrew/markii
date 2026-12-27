@@ -1,12 +1,13 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { badRequest, conflict, notFound, slugify } from "../../api";
+import { badRequest, conflict, notFound } from "../../api";
 import {
   collectionProducts,
   collections,
   products,
   sites,
 } from "../../db";
+import { newAddress } from "../../queries";
 import { ownSites, siteScope } from "../../tenancy";
 import {
   rulesToCondition,
@@ -107,12 +108,14 @@ export const createCollection = defineAction({
 
     if (input.type === "automated") assertRulesUsable(input.rules, input.rulesMatch);
 
-    const handle = input.handle ?? slugify(input.title);
-    const [taken] = await ctx.db
-      .select({ id: collections.id })
-      .from(collections)
-      .where(and(eq(collections.siteId, input.siteId), eq(collections.handle, handle)))
-      .limit(1);
+    const handle = input.handle ?? (await newAddress("collection", input.siteId, input.title, ctx.db));
+    const [taken] = input.handle
+      ? await ctx.db
+          .select({ id: collections.id })
+          .from(collections)
+          .where(and(eq(collections.siteId, input.siteId), eq(collections.handle, handle)))
+          .limit(1)
+      : [];
     if (taken) throw conflict(`collection handle "${handle}" already exists on this store`);
 
     const [row] = await ctx.db

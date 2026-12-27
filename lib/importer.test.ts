@@ -417,6 +417,17 @@ describe("fetching a store", () => {
   });
 });
 
+describe("addresses (D125)", () => {
+  it("does not call every product in another script the same thing by accident", async () => {
+    const woo = (slug: string, name: string) =>
+      fromWoo([{ id: 1, name, slug, type: "simple", prices: { price: "500", currency_code: "EUR", currency_minor_unit: 2 } }]).items[0].slug;
+    expect(woo("%e6%8a%b9%e8%8c%b6", "抹茶")).toBe("product");
+    expect(woo("%e6%8a%b9%e8%8c%b6", "Matcha")).toBe("matcha");
+    expect(woo("green-tea", "緑茶")).toBe("green-tea");
+    expect(woo("100%", "Full")).toBe("100");
+  });
+});
+
 // ---------- WooCommerce variations and provenance (2026-10-23) ----------
 
 /** A variable WooCommerce product, as the Store API lists it: ids and picks, no prices. */

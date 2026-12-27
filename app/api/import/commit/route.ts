@@ -1,6 +1,6 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { ApiError, slugify } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { invokeAction } from "@/lib/actions";
 import { orgHandler } from "@/lib/auth/handler";
 import { categories, db, products, sites, type Category, type Product } from "@/lib/db";
@@ -8,7 +8,9 @@ import { copyPhotos } from "@/lib/import-photos";
 import { extraVariantsWarning, photosNotCopiedWarning, type PhotoNotCopied } from "@/lib/import-warnings";
 import { importableCurrency } from "@/lib/importer";
 import { ownSites } from "@/lib/tenancy";
-import { serializeCategories, serializeProducts, uniqueCategorySlug } from "@/lib/queries";
+import { addressFor, sameName, serializeCategories, serializeProducts, uniqueCategorySlug } from "@/lib/queries";
+import { mainCurrency } from "@/lib/commerce/store-currency";
+import { slugSaysItAll, slugify } from "@/lib/slug";
 import { importCommitSchema } from "@/lib/validation";
 
 /**
@@ -66,12 +68,18 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
     const existing = createdCategoryIds.get(key);
     if (existing != null) return existing;
 
-    // reuse a same-named category already on the site rather than duplicating it
-    const slug = slugify(staged.name);
+    /**
+     * Reuse a same-named category already on the site rather than duplicating
+     * it. By address too, unless the address lost letters: "衣類" and "雑貨" both
+     * come to "category", and every product went into the first of them (D125).
+     */
+    const slug = slugify(staged.name, "category");
+    const named = sameName(categories.name, staged.name);
     const [present] = await db
       .select({ id: categories.id })
       .from(categories)
-      .where(and(eq(categories.siteId, siteId), eq(categories.slug, slug)))
+      .where(and(eq(categories.siteId, siteId), slugSaysItAll(staged.name) ? or(named, eq(categories.slug, slug)) : named))
+      .orderBy(desc(named), asc(categories.id))
       .limit(1);
     if (present) {
       createdCategoryIds.set(key, present.id);
@@ -153,8 +161,9 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
     }
 
     /** Re-checked here, not only at parse: this route accepts items from the client. */
-    if (!importableCurrency(item.currency)) {
-      failed.push({ tempId: alloc.tempId, reason: `"${item.currency}" is not a currency code` });
+    const currency = item.currency ?? (await mainCurrency(alloc.siteId));
+    if (!importableCurrency(currency)) {
+      failed.push({ tempId: alloc.tempId, reason: `"${currency}" is not a currency code` });
       continue;
     }
 
@@ -184,7 +193,13 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
       }
     }
 
-    const slug = item.slug ?? slugify(item.name);
+    /**
+     * One the source gave is kept, or refused when it is taken. One made from
+     * the name is numbered when another product has it, and refused when that
+     * product has the same name, which is this import being run again (D125).
+     */
+    const own = item.slug && item.slug !== slugify(item.name, "product") ? item.slug : null;
+    const slug = own ?? (await addressFor("product", alloc.siteId, item.name)) ?? slugify(item.name, "product");
     const [taken] = await db
       .select({ id: products.id })
       .from(products)
@@ -211,7 +226,7 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
           slug,
           description: item.description ?? null,
           priceCents: item.priceCents,
-          currency: item.currency,
+          currency,
           sku: item.sku ?? null,
           stock: item.stock,
           requiresShipping: item.requiresShipping ?? null,

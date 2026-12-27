@@ -84,7 +84,7 @@ export type LineIssue =
    * `reason` is English and stays for API callers; `cause` is what a storefront
    * words from its own labels in the shopper's language (D55).
    */
-  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" | "option_needed" }
+  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" | "option_needed" | "currency_changed" }
   /** `addOnId`: the line itself is in stock and this add-on on it is not. */
   | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }
   /** An add-on that comes in several options, with none chosen. Its options are on the line. */
@@ -333,6 +333,30 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       continue;
     }
 
+    /**
+     * Priced in another currency since it was added. Its number would be charged
+     * in the cart's: ¥1,500 as $15.00 (D126). Added again, it is priced afresh.
+     */
+    if (product.currency !== cart.currency) {
+      priced.push({
+        id: line.id,
+        productId: line.productId,
+        variantId: line.variantId,
+        title: product.name,
+        variantTitle: null,
+        sku: product.sku,
+        quantity: line.quantity,
+        unitPriceMinor: 0,
+        addOns: [],
+        optionalAddOns: [],
+        lineTotalMinor: 0,
+        currency: cart.currency,
+        grantsMembership: false,
+        issues: [{ code: "unavailable", reason: `now priced in ${product.currency}; remove it and add it again`, cause: "currency_changed" }],
+      });
+      continue;
+    }
+
     const unitPriceMinor = unitPriceOf(product, variant ?? null);
     if (unitPriceMinor !== line.unitPriceMinorAtAdd) {
       issues.push({
@@ -353,7 +377,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       .map(([id, variantId]) => {
         const spec = listed.find((a) => a.productId === id);
         const p = byProduct.get(id);
-        if (!spec || !p || !p.enabled || renews(p)) return null;
+        if (!spec || !p || !p.enabled || renews(p) || p.currency !== product.currency) return null;
         const picked = pickAddOn(catalog, p, variantId);
         // Sold with every unit of the line, so a line needs as many of each as of itself.
         if (picked.needsOption) issues.push({ code: "add_on_option", addOnId: id });
@@ -382,6 +406,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
           p !== undefined &&
           p.enabled &&
           p.siteId === cart.siteId &&
+          p.currency === product.currency &&
           p.requiresTierId == null &&
           !renews(p) &&
           (chosen.has(p.id) || inStock(catalog, p.id)),

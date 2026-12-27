@@ -183,6 +183,8 @@ export type Product = {
       priceCents: number;
       images: string[];
       enabled: boolean;
+      /** Not the product's own: it is not sold as an add-on (D126). */
+      currency: string;
       requiresTierId: number | null;
       /** Not `"none"`: a renewing membership, which is never sold as an add-on. */
       grantsRenewalInterval: "none" | "month" | "year";

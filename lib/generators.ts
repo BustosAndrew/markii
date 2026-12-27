@@ -560,7 +560,7 @@ ${cards}
 
 /** Everything the create-site wizard's live preview panes need, in one object. */
 export function generatePreview(bundle: Bundle) {
-  const slug = bundle.site.slug || slugify(bundle.site.name);
+  const slug = bundle.site.slug || slugify(bundle.site.name, "store");
   const withSlug: Bundle = { ...bundle, site: { ...bundle.site, slug } };
   const baseUrl = tenantBaseUrl(slug);
   return {

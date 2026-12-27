@@ -1,9 +1,10 @@
-import { and, asc, count, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
-import { badRequest, dateRange, enumParam, intParam, notFound, tenantBaseUrl } from "@/lib/api";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { badRequest, conflict, dateRange, enumParam, intParam, notFound, tenantBaseUrl } from "@/lib/api";
 import {
   licenceKeys,
   agentTraffic,
   categories,
+  collections,
   db,
   digitalAssets,
   membershipTiers,
@@ -24,6 +25,8 @@ import { hasItemLike, orderIdsWithProduct } from "@/lib/commerce/order-items";
 import { salesTotals } from "@/lib/commerce/sales";
 import { storeCurrencies } from "@/lib/commerce/store-currency";
 import { pageViewsCountedFrom } from "@/lib/retention";
+import { freeSlug, slugify } from "@/lib/slug";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 // ---------- URLs ----------
 
@@ -45,7 +48,8 @@ export function storefrontUrl(site: Pick<Site, "slug" | "customDomain" | "domain
 
 // ---------- resolvers (id or slug) ----------
 
-const isNumeric = (s: string) => /^\d+$/.test(s);
+/** Null when it cannot be an id: not all digits, or more than the column holds. */
+const asId = (s: string): number | null => (/^\d{1,10}$/.test(s) && Number(s) <= 2_147_483_647 ? Number(s) : null);
 
 /**
  * Resolvers take `orgId` as a **required** argument. There is no unscoped
@@ -54,17 +58,36 @@ const isNumeric = (s: string) => /^\d+$/.test(s);
  * All three answer `404`, never `403`, for a row belonging to another org.
  * A 403 would confirm the id exists, turning these into an enumeration oracle
  * across tenants.
+ *
+ * **"1984" can be an id or the address of a product with that name** (D125). A
+ * caller that names the store is following a link, so the address wins there;
+ * one that does not is using an id, so the id wins. It was always read as an id,
+ * so such a product could not be opened, or another one opened in its place.
  */
 
 export async function resolveSite(idOrSlug: string, orgId: OrgId): Promise<Site> {
-  const cond = isNumeric(idOrSlug) ? eq(sites.id, Number(idOrSlug)) : eq(sites.slug, idOrSlug);
+  const id = asId(idOrSlug);
   const [row] = await db
     .select()
     .from(sites)
-    .where(and(cond, ownSites(orgId)))
+    .where(and(id === null ? eq(sites.slug, idOrSlug) : or(eq(sites.id, id), eq(sites.slug, idOrSlug)), ownSites(orgId)))
+    .orderBy(desc(sql`${sites.id} = ${id ?? 0}`))
     .limit(1);
   if (!row) throw notFound("Site");
   return row;
+}
+
+/** The rows `idOrSlug` could mean, and which of them it does (above). */
+function idOrSlugMatches(t: typeof products | typeof categories, idOrSlug: string, siteId?: number): SQL {
+  const id = asId(idOrSlug);
+  const bySlug = and(eq(t.slug, idOrSlug), siteId != null ? eq(t.siteId, siteId) : undefined)!;
+  return id === null ? bySlug : or(eq(t.id, id), bySlug)!;
+}
+
+function idOrSlugOrder(t: typeof products | typeof categories, idOrSlug: string, siteId?: number): SQL[] {
+  const id = asId(idOrSlug);
+  if (id === null) return [];
+  return [desc(siteId != null ? sql`${t.slug} = ${idOrSlug} and ${t.siteId} = ${siteId}` : sql`${t.id} = ${id}`)];
 }
 
 export async function resolveCategory(
@@ -72,15 +95,11 @@ export async function resolveCategory(
   orgId: OrgId,
   siteId?: number,
 ): Promise<Category> {
-  const cond = isNumeric(idOrSlug)
-    ? eq(categories.id, Number(idOrSlug))
-    : siteId != null
-      ? and(eq(categories.slug, idOrSlug), eq(categories.siteId, siteId))
-      : eq(categories.slug, idOrSlug);
   const [row] = await db
     .select()
     .from(categories)
-    .where(and(cond, siteScope(orgId, categories.siteId)))
+    .where(and(idOrSlugMatches(categories, idOrSlug, siteId), siteScope(orgId, categories.siteId)))
+    .orderBy(...idOrSlugOrder(categories, idOrSlug, siteId))
     .limit(1);
   if (!row) throw notFound("Category");
   return row;
@@ -91,15 +110,11 @@ export async function resolveProduct(
   orgId: OrgId,
   siteId?: number,
 ): Promise<Product> {
-  const cond = isNumeric(idOrSlug)
-    ? eq(products.id, Number(idOrSlug))
-    : siteId != null
-      ? and(eq(products.slug, idOrSlug), eq(products.siteId, siteId))
-      : eq(products.slug, idOrSlug);
   const [row] = await db
     .select()
     .from(products)
-    .where(and(cond, siteScope(orgId, products.siteId)))
+    .where(and(idOrSlugMatches(products, idOrSlug, siteId), siteScope(orgId, products.siteId)))
+    .orderBy(...idOrSlugOrder(products, idOrSlug, siteId))
     .limit(1);
   if (!row) throw notFound("Product");
   return row;
@@ -134,9 +149,9 @@ async function categoriesById(ids: number[]): Promise<Map<number, Category>> {
   return new Map(rows.map((c) => [c.id, c]));
 }
 
-async function productsById(ids: number[]): Promise<Map<number, Product>> {
+async function productsById(ids: number[], where?: SQL): Promise<Map<number, Product>> {
   if (ids.length === 0) return new Map();
-  const rows = await db.select().from(products).where(sql`${products.id} in ${ids}`);
+  const rows = await db.select().from(products).where(and(sql`${products.id} in ${ids}`, where));
   return new Map(rows.map((p) => [p.id, p]));
 }
 
@@ -220,7 +235,8 @@ export async function serializeProducts(list: Product[]) {
 export async function serializeProductDetail(p: Product) {
   const [base] = await serializeProducts([p]);
   const relatedIds = uniq([...p.suggestedProductIds, ...p.addOns.map((a) => a.productId)]);
-  const related = await productsById(relatedIds);
+  // This store's only: the ids are whatever was sent, and used to show any merchant's product (D124).
+  const related = await productsById(relatedIds, eq(products.siteId, p.siteId));
   const attachments = await db
     .select({
       attachmentId: productDigitalAssets.id,
@@ -267,6 +283,7 @@ export async function serializeProductDetail(p: Product) {
           ? {
               ...productRef(prod),
               enabled: prod.enabled,
+              currency: prod.currency,
               requiresTierId: prod.requiresTierId,
               grantsRenewalInterval: prod.grantsRenewalInterval,
             }
@@ -564,6 +581,48 @@ export async function uniqueCategorySlug(siteId: number, base: string, handle: D
   );
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+const NAMED = {
+  product: { table: products, name: products.name, slug: products.slug, siteId: products.siteId },
+  category: { table: categories, name: categories.name, slug: categories.slug, siteId: categories.siteId },
+  collection: { table: collections, name: collections.title, slug: collections.handle, siteId: collections.siteId },
+  tier: { table: membershipTiers, name: membershipTiers.name, slug: membershipTiers.handle, siteId: membershipTiers.siteId },
+} as const;
+
+/**
+ * The address for something new that was given a name and no address (D125).
+ *
+ * Two different names can come to the same address, and in many scripts all of
+ * them do, so one that is taken is numbered. **Null when what holds it has this
+ * very name, or something else on the store does**: that is the same thing being
+ * added again, by a repeated request or a repeated import.
+ */
+export async function addressFor(
+  kind: keyof typeof NAMED,
+  siteId: number,
+  name: string,
+  handle: DbHandle = db,
+): Promise<string | null> {
+  const t = NAMED[kind];
+  const base = slugify(name, kind);
+  const rows = await handle
+    .select({ slug: t.slug, name: t.name })
+    .from(t.table)
+    .where(and(eq(t.siteId, siteId), or(sql`${t.slug} like ${base + "%"}`, sameName(t.name, name))));
+  const taken = new Set(rows.map((r) => r.slug));
+  if (!taken.has(base)) return base;
+  if (rows.some((r) => r.name.trim().toLowerCase() === name.trim().toLowerCase())) return null;
+  return freeSlug(base, taken);
+}
+
+export const sameName = (column: AnyPgColumn, name: string): SQL => sql`lower(trim(${column})) = lower(trim(${name}))`;
+
+/** As `addressFor`, for an action: the same thing again is refused. */
+export async function newAddress(kind: keyof typeof NAMED, siteId: number, name: string, handle: DbHandle): Promise<string> {
+  const slug = await addressFor(kind, siteId, name, handle);
+  if (slug === null) throw conflict(`This store already has a ${kind} called "${name}". Give this one another name, or its own address.`);
+  return slug;
 }
 
 export async function pendingCountsBySite(orgId: OrgId): Promise<Map<number, number>> {

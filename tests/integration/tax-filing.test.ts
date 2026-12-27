@@ -14,6 +14,8 @@ import { BASE_URL } from "./setup";
 const cleanup = new Cleanup();
 const HOUR = 3_600_000;
 const DAY = 24;
+/** Midnight UTC, where the hourly and daily limits start counting: from any other time, two runs an hour apart can fall on different days. */
+const NOW = Math.floor(Date.now() / (DAY * HOUR)) * DAY * HOUR;
 let siteId: number;
 let orgId: string;
 let answer: StripeTaxFailure | null = null;
@@ -40,7 +42,7 @@ const tell = (async (m: Parameters<typeof sendPlatformMail>[0]) => {
   return { sent: true, provider: "resend", id: "y" };
 }) as typeof sendPlatformMail;
 
-const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
+const ago = (hours: number) => new Date(NOW - hours * HOUR);
 
 async function sale(hoursAgo: number, over: { calculation?: string | null; filed?: string | null; status?: string; financial?: string } = {}) {
   const [o] = await sql`insert into orders (site_id, status, amount_cents, currency, provider, financial_status, tax_transaction_id, created_at)
@@ -56,7 +58,7 @@ async function refund(orderId: number, hoursAgo: number, reversal: string | null
   return r.id as number;
 }
 const run = (laterHours = 0) =>
-  retryTaxFilings(new Date(Date.now() + laterHours * HOUR), { onlyOrgId: orgId, record, reverse, tell });
+  retryTaxFilings(new Date(NOW + laterHours * HOUR), { onlyOrgId: orgId, record, reverse, tell });
 const notes = async (id: number) =>
   (await sql`select message, visibility from order_events where order_id = ${id} order by id`).map((e) => e.message as string);
 

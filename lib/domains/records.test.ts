@@ -3,6 +3,8 @@ import { normalizeDomain } from "./normalize";
 import {
   dnsRecordsFor,
   generateVerificationToken,
+  isPlatformHost,
+  isReservedHost,
   looksLikeApex,
   ownershipRecordName,
   ownershipRecordValue,
@@ -170,5 +172,32 @@ describe("instruction and check agree", () => {
 describe("ownershipRecordName", () => {
   it("is underscore-prefixed so it cannot collide with a real host", () => {
     expect(ownershipRecordName("acme.com")).toBe("_markii-verify.acme.com");
+  });
+});
+
+describe("which hosts are Markii's own (D125)", () => {
+  it("counts app. only in front of Markii's own domain", () => {
+    process.env = { ...env, ROOT_DOMAIN: "markii.shop", NEXT_PUBLIC_APP_URL: "https://admin.markii.example" };
+    for (const own of ["markii.shop", "www.markii.shop", "app.markii.shop", "admin.markii.example", "x-git-main.vercel.app", "localhost", "127.0.0.1"]) {
+      expect(isPlatformHost(own), own).toBe(true);
+    }
+    for (const store of ["app.example.com", "app.acme.co.uk", "acme.com", "aurora.markii.shop", "aurora.localhost"]) {
+      expect(isPlatformHost(store), store).toBe(false);
+    }
+  });
+
+  it("does not let a merchant connect the host the dashboard is on", () => {
+    process.env = { ...env, ROOT_DOMAIN: "markii.shop", NEXT_PUBLIC_APP_URL: "https://admin.markii.example" };
+    expect(isReservedHost("admin.markii.example")).toBe(true);
+    expect(isReservedHost("app.example.com")).toBe(false);
+  });
+
+  it("needs neither setting", () => {
+    process.env = { ...env };
+    delete process.env.ROOT_DOMAIN;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    expect(isPlatformHost("localhost")).toBe(true);
+    expect(isPlatformHost("app.localhost")).toBe(true);
+    expect(isPlatformHost("app.example.com")).toBe(false);
   });
 });

@@ -12,7 +12,7 @@ export function newId(prefix: string) {
 }
 
 async function uniqueOrgSlug(base: string): Promise<string> {
-  const root = slugify(base) || "org";
+  const root = slugify(base, "org");
   for (let attempt = 0; attempt < 25; attempt++) {
     const candidate = attempt === 0 ? root : `${root}-${attempt + 1}`;
     const [taken] = await db

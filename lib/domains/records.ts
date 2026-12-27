@@ -115,12 +115,38 @@ export function looksLikeApex(domain: string): boolean {
  * DELETE against a live project.
  */
 export function isReservedHost(domain: string): boolean {
+  if (domain === ownHost()) return true;
   const root = normalizeDomain(process.env.ROOT_DOMAIN ?? "");
   return (
     domain === "localhost" ||
     domain.endsWith(".localhost") ||
     domain.endsWith(".vercel.app") ||
     (root !== null && (domain === root || domain.endsWith(`.${root}`)))
+  );
+}
+
+/** The host of `NEXT_PUBLIC_APP_URL`, when a deployment sets one apart from `ROOT_DOMAIN`. */
+function ownHost(): string | null {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_APP_URL ?? "").hostname.toLowerCase() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a request's host is Markii's own site rather than a store.
+ *
+ * **`app.` counts only in front of Markii's own domain.** It used to be any host
+ * starting with it, so a merchant's `app.example.com` passed every check on the
+ * way in and then showed Markii instead of their store (D125).
+ */
+export function isPlatformHost(host: string): boolean {
+  const root = normalizeDomain(process.env.ROOT_DOMAIN ?? "") ?? "localhost";
+  return (
+    ["localhost", "127.0.0.1", "app.localhost", root, `www.${root}`, `app.${root}`].includes(host) ||
+    host.endsWith(".vercel.app") ||
+    host === ownHost()
   );
 }
 

@@ -69,6 +69,11 @@ Mode flag with a persistent indicator, and must never be presented as production
 - **IDs & slugs:** every entity has a numeric `id` and a string `slug`. Any path segment
   written as `:idOrSlug` accepts either (`/api/products/42` and `/api/products/blue-tee`
   both work). Slugs are unique per scope (site slugs globally; product/category slugs per site).
+  A segment of digits is read as an **id** first, and as a **slug** first when `siteId` is given, so a
+  product called "1984" opens by its slug (D125).
+- **Slugs made from a name** (D125): accents become plain letters (`Crème brûlée` → `creme-brulee`). A name with no
+  Latin letters or digits gets a numbered one: `product`, `product-2`; `category`; `collection`; `store`. The same name
+  twice in a store is still a `409`.
 - **Scoping by-slug calls (important):** because product and category slugs are only unique
   *per site*, every by-slug request — reads **and** writes (`PATCH`, `DELETE`, `/duplicate`) —
   must pass `?siteId=`. Without it the API resolves an arbitrary same-slug row, which on a
@@ -335,7 +340,9 @@ Body (only `name` required; everything else defaults):
 }
 ```
 
-→ `201` **Site**. `409 CONFLICT` if slug taken. `400` if the body carries `customDomain` or
+→ `201` **Site**. `409 CONFLICT` if slug taken. A slug is at most 63 characters, not only digits, and not one that reads as
+Markii's own (`support`, `billing`, anything with the word `markii`): `400` when sent, `409` when it came from the name
+(D125). `PATCH` checks a slug only when it changes. `400` if the body carries `customDomain` or
 `walletAddress` — both are refused by name, not stripped (a caller who thinks they set a payout
 destination or a domain and did not is worse off than one who got an error).
 
@@ -694,11 +701,16 @@ The inventory page is this endpoint with no `siteId` filter; per-site product ta
   "addOns": [{ "productId": 11, "mandatory": false }]
 }
 ```
-Only `siteId`, `name`, `priceCents` required. → `201` **Product**.
+Only `siteId`, `name`, `priceCents` required. → `201` **Product**. Without `currency` it is the store's main one, not USD
+(D126).
+
+**`suggestedProductIds` and `addOns` name products of the same store**, and an add-on is priced in the product's own
+currency (D124, D126): `400` otherwise, on `PATCH` too. The message is the same for a product that is somebody else's and one
+that does not exist. Ids saved before this was checked may be sent back, and are never shown or sold.
 
 ### `GET /api/products/:idOrSlug`
 → **Product** with `site`, `category`, expanded `suggestedProducts`, and expanded add-on
-products (with `enabled` and `requiresTierId`), and `licenceKeys: { available, total, takenBack, owed }` — counts
+products (with `currency`, `enabled` and `requiresTierId`; `product: null` for one not in this store), and `licenceKeys: { available, total, takenBack, owed }` — counts
 only; `total` 0 means the product sells no keys (2026-12-18). (`?siteId=` to disambiguate slug collisions.)
 
 ### `PATCH /api/products/:idOrSlug`
@@ -706,7 +718,7 @@ Any subset — reassign category/site (`{ "categoryId": 4 }`, `{ "siteId": 2 }`)
 (`{ "enabled": false }`), stock/price edits, replace `images`, `suggestedProductIds`,
 `addOns` (arrays are replaced wholesale, not merged). → `200` **Product**.
 Reassigning `siteId` clears `categoryId` unless a valid `categoryId` on the target site is
-sent in the same request.
+sent in the same request, and empties `suggestedProductIds` and `addOns` the same way (D124).
 
 ### `DELETE /api/products/:idOrSlug`
 Also removes it from other products' `suggestedProductIds`/`addOns`. → `{ "deleted": true, "id": 11 }`
@@ -777,7 +789,7 @@ Response (`200`, even with partial failures):
 `422 IMPORT_FAILED` only if **nothing** could be parsed (bad CSV / unreachable URL /
 unrecognized platform) — message explains why. Scrape URLs are SSRF-filtered: `localhost`,
 `*.local`/`*.internal`, cloud-metadata hosts, and any hostname resolving to a private or
-link-local address are rejected with `400 VALIDATION_ERROR`. **Redirects are followed by hand
+link-local address, IPv4 ones written as IPv6 included (D124), are rejected with `400 VALIDATION_ERROR`. **Redirects are followed by hand
 and every hop is re-checked** (since 2026-10-22) — previously a public host could `302` the
 importer into private space. DNS rebinding between check and connect remains a residual risk.
 
@@ -837,8 +849,7 @@ different `siteId`s to duplicate it into several sites):
 ```
 
 If an item names a `categoryTempId` that wasn't allocated to that item's `siteId`, the
-category is created on the target site automatically (reusing a same-slug category there
-if one exists) rather than rejecting the item — so you don't have to allocate every staged
+category is created on the target site automatically (reusing one there with the same name, D125) rather than rejecting the item — so you don't have to allocate every staged
 category to every site its products land on.
 
 → `201`
@@ -2808,7 +2819,7 @@ type MoneyComponent = {
 
 type LineIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
-  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" | "option_needed" }   // `reason` is English; word from `cause`
+  | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" | "option_needed" | "currency_changed" }   // `reason` is English; word from `cause`
   | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }   // `addOnId`: that add-on ran out, not the item
   | { code: "add_on_option"; addOnId: number };   // comes in several options, none picked
 ```
@@ -2816,6 +2827,10 @@ type LineIssue =
 **A product that comes in options needs one** (D90). Adding it without `variantId` answers `409` with `details.variants[{ id,
 title }]`, unless there is only one, which is chosen. A line from before its product had options blocks checkout with
 `cause: "option_needed"`. Each line also says **`grantsMembership`**: it, or an add-on on it, gives a one-time membership.
+
+**A line is only ever charged in the cart's currency** (D126). If the product's currency has changed since, the line is
+priced 0 with `cause: "currency_changed"` and blocks checkout. An add-on priced in another currency is not offered and not
+charged, even a required one.
 
 **Required add-ons are on every line, chosen or not (fixed 2026-12-14).** A product's `mandatory`
 add-ons are priced onto each of its lines at the add-on product's stored price, and `lineTotalMinor`

@@ -1573,6 +1573,15 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-27 — web addresses, add-ons and currencies (D124–D126); screens built
+
+- **Never make a slug in a screen by hand.** Use `slugify` / `freeSlug` (`lib/slug.ts`, safe in the browser), or leave `slug` out and
+  the API makes one. A name in another script gets `product-2`, not `item`.
+- A store address that cannot be used is refused with the reason in words (`siteSlugProblem`, `lib/validation.ts`). Show `message` as it is.
+- Offer only this store's products, in the same currency, as add-ons. An add-on's `product` now has `currency`.
+- A cart line can be `unavailable` with `cause: "currency_changed"`. The cart island words it in every language.
+- Always pass `siteId` with a slug: a slug can be all digits, and is then read as an id without it.
+
 ### 🟢 Changed 2026-12-26 — a currency on every delivery rate and discount (D122, migration 0083); screens built
 
 - `ShippingRate.currency` and `Discount.currency` are what their amounts are in. Format and parse with it, never with the

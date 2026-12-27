@@ -18,8 +18,13 @@ import { BASE_URL } from "./setup";
 const SECRET = process.env.STRIPE_CONNECT_WEBHOOK_SECRET ?? "";
 const ACCOUNT = "acct_reminder_test";
 const DAY = 86_400_000;
-const START = Date.now();
-const CHARGE_AT = new Date(START + 30 * DAY);
+/**
+ * "Once in six hours" and "once in 30 days" are counted in fixed windows of UTC time, not from the first try. So
+ * these start where a window does: taken from the clock as it is, two runs an hour apart fell in different windows
+ * at some times of day, and this file failed on them.
+ */
+const START = Math.floor(Date.now() / DAY) * DAY;
+const CHARGE_AT = new Date(Math.ceil(START / (30 * DAY) + 1) * 30 * DAY);
 
 const cleanup = new Cleanup();
 const eventIds: string[] = [];

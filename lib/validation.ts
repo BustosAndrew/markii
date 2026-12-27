@@ -69,17 +69,42 @@ const slugSchema = z
 // ---------- sites ----------
 
 /**
- * Subdomains a storefront may not take: each is already a Markii host —
- * `preview` serves the builder's live preview (D51), `app` and `www` are
- * platform hosts in `proxy.ts`. A store holding one would never be reached.
+ * Subdomains a storefront may not take.
+ *
+ * The first line are already Markii hosts: `preview` serves the builder's live
+ * preview (D51), `app` and `www` are platform hosts in `proxy.ts`. The rest are
+ * names people would take for Markii itself (D125): the store would answer at
+ * `billing.markii.shop`, and its email would come from there too.
  */
-export const RESERVED_SITE_SLUGS = ["preview", "app", "www"] as const;
+export const RESERVED_SITE_SLUGS: ReadonlySet<string> = new Set(
+  `preview app www
+  account accounts admin administrator api auth billing checkout dashboard developer developers docs help helpdesk
+  id identity invoice invoices legal login logout mfa my notice notifications official operator password pay payment
+  payments payout payouts platform portal privacy recovery refund refunds register reset root secure security
+  sign-in sign-up signin signup sso staff status support system terms trust verification verify
+  abuse autoconfig autodiscover bounce bounces email hostmaster imap mail mailer mta mx no-reply noreply pop pop3
+  postmaster smtp webmail webmaster
+  assets blob cdn dev ftp internal localhost ns ns1 ns2 sandbox staging static test uploads webhook webhooks`.split(/\s+/),
+);
 
-export function isReservedSiteSlug(slug: string): boolean {
-  return (RESERVED_SITE_SLUGS as readonly string[]).includes(slug);
+/** A DNS label holds 63 characters, and the slug is one. */
+export const SITE_SLUG_MAX = 63;
+
+/** Why a store cannot have this address, or null. Whether another store has it is a separate question. */
+export function siteSlugProblem(slug: string): string | null {
+  if (slug.length > SITE_SLUG_MAX) return `A store's address can be at most ${SITE_SLUG_MAX} characters.`;
+  if (/^-|-$/.test(slug)) return "A store's address cannot start or end with a dash.";
+  // "xn--…" is how a domain in another script is written, and can be made to look like any other.
+  if (/^..--/.test(slug)) return "A store's address cannot have two dashes as its third and fourth characters.";
+  if (/^\d+$/.test(slug)) return "A store's address needs at least one letter.";
+  if (RESERVED_SITE_SLUGS.has(slug) || slug.split("-").includes("markii")) return "That address is reserved by Markii.";
+  return null;
 }
 
-const siteSlugSchema = slugSchema.refine((s) => !isReservedSiteSlug(s), "That address is reserved by Markii.");
+const siteSlugSchema = slugSchema.superRefine((slug, ctx) => {
+  const message = siteSlugProblem(slug);
+  if (message) ctx.addIssue({ code: "custom", message });
+});
 
 export const themeIdSchema = z.enum(["studio", "atlas", "noir", "bloom"]);
 
@@ -160,7 +185,8 @@ export function assertNoRedirectedSiteFields(body: unknown) {
   }
 }
 
-export const siteUpdateSchema = siteCreateSchema.partial();
+/** `sites.update` checks a new slug itself: a form sends the present one back, which a later rule may not allow. */
+export const siteUpdateSchema = siteCreateSchema.partial().extend({ slug: slugSchema.optional() });
 
 // ---------- categories ----------
 
@@ -190,6 +216,7 @@ export const productCreateSchema = z.object({
   slug: slugSchema.optional(),
   categoryId: z.number().int().positive().nullish(),
   description: z.string().max(10000).nullish(),
+  /** ISO 4217. Without one, a new product is priced in what its store sells in (D126). */
   currency: z.string().length(3).optional(),
   sku: z.string().max(100).nullish(),
   stock: z.number().int().nonnegative().optional(),
@@ -259,7 +286,8 @@ export const importItemSchema = z.object({
   name: z.string().min(1),
   slug: slugSchema.optional(),
   priceCents: z.number().int().nonnegative().default(0),
-  currency: z.string().length(3).default("USD"),
+  /** The importer always says. Without one, what the store it goes to sells in. */
+  currency: z.string().length(3).optional(),
   sku: z.string().nullish(),
   stock: z.number().int().nonnegative().default(0),
   /** Informational — the staged stock is 0 when this is false. Not stored. */

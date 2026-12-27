@@ -336,15 +336,7 @@ export function dateRange(sp: URLSearchParams): { from?: Date; to?: Date } {
   return { from: parse("from", false), to: parse("to", true) };
 }
 
-export function slugify(s: string): string {
-  return (
-    s
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-+|-+$)/g, "") || "item"
-  );
-}
+export { slugify } from "./slug";
 
 export function daysAgo(n: number): Date {
   return new Date(Date.now() - n * 24 * 60 * 60 * 1000);

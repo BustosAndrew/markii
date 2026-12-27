@@ -6,6 +6,7 @@ import {
   type PreviewRequest,
 } from "./lib/builder/preview-url";
 import { normalizeHost, resolveCustomDomain } from "./lib/domains";
+import { isPlatformHost } from "./lib/domains/records";
 import { LANGUAGE_HEADER, PATH_HEADER } from "./lib/i18n/header";
 import { splitLanguagePrefix } from "./packages/renderer/src/languages";
 import { CROSS_ORIGIN_REFUSAL, crossOriginWriteRefused } from "./lib/http/cross-origin";
@@ -174,14 +175,7 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
   const host = normalizeHost(req.headers.get("host") ?? "");
   const root = normalizeHost(process.env.ROOT_DOMAIN ?? "");
 
-  const isPlatformHost =
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host.startsWith("app.") ||
-    host.endsWith(".vercel.app") ||
-    (root !== "" && (host === root || host === `www.${root}`));
-
-  if (isPlatformHost) {
+  if (isPlatformHost(host)) {
     // Session refresh happens here, not in the client: the browser holds an
     // httpOnly cookie it cannot read, so it has no way to notice a token has
     // aged out (D30). Storefront hosts are skipped entirely — shoppers are a

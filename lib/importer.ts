@@ -1,6 +1,8 @@
 import { lookup } from "node:dns/promises";
 import * as cheerio from "cheerio";
-import { badRequest, slugify } from "@/lib/api";
+import { badRequest } from "@/lib/api";
+import { isPublicAddress } from "@/lib/http/public-address";
+import { slugPart, slugify } from "@/lib/slug";
 import { currencyExponent } from "@markii/renderer/money";
 
 /**
@@ -206,6 +208,20 @@ export function htmlToText(input: string | null | undefined): string | null {
   return text || null;
 }
 
+/**
+ * The product's address at the source, or one from its name when that has no
+ * letters an address can hold (D125). WooCommerce sends "%e6%8a%b9…" for one in Japanese.
+ */
+function sourceSlug(given: unknown, name: string): string {
+  let slug = String(given ?? "");
+  try {
+    slug = decodeURIComponent(slug);
+  } catch {
+    // A stray "%": use it as it came.
+  }
+  return slugPart(slug) || slugify(name, "product");
+}
+
 function collectCategories(items: StagedProduct[]): { tempId: string; name: string }[] {
   const names = [...new Set(items.map((i) => i.categoryName).filter((n): n is string => !!n))];
   return names.map((name, i) => ({ tempId: `cat_${i + 1}`, name }));
@@ -340,7 +356,7 @@ export function importFromCsv(text: string, opts: { defaultCurrency: string }): 
     imported.push({
       tempId,
       name,
-      slug: col(row, "slug") ? slugify(col(row, "slug")) : slugify(name),
+      slug: sourceSlug(col(row, "slug"), name),
       priceCents,
       currency,
       sku: col(row, "sku") || null,
@@ -370,30 +386,6 @@ function unsupportedCurrencyReason(currency: string): string {
 }
 
 // ---------- SSRF protection ----------
-
-function isPrivateAddress(ip: string): boolean {
-  if (ip.includes(":")) {
-    const v6 = ip.toLowerCase();
-    // loopback, link-local, unique-local; ::ffff:a.b.c.d is checked as IPv4 below
-    if (v6 === "::1" || v6 === "::" || v6.startsWith("fe80") || /^f[cd]/.test(v6)) return true;
-    const mapped = v6.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateAddress(mapped[1]);
-    return false;
-  }
-  const p = ip.split(".").map(Number);
-  if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-  const [a, b] = p;
-  return (
-    a === 0 || // this-network
-    a === 10 || // private
-    a === 127 || // loopback
-    (a === 169 && b === 254) || // link-local / cloud metadata
-    (a === 172 && b >= 16 && b <= 31) || // private
-    (a === 192 && b === 168) || // private
-    (a === 100 && b >= 64 && b <= 127) || // carrier-grade NAT
-    a >= 224 // multicast / reserved
-  );
-}
 
 /**
  * Importer fetches are server-side requests to a user-supplied host, so they must
@@ -427,7 +419,7 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   // resolve first so DNS names pointing at private space are rejected too
   try {
     const addresses = await lookup(host, { all: true });
-    if (addresses.some((a) => isPrivateAddress(a.address))) {
+    if (addresses.length === 0 || addresses.some((a) => !isPublicAddress(a.address))) {
       throw badRequest(`refusing to import from private address for "${host}"`);
     }
   } catch (e) {
@@ -593,7 +585,7 @@ export function fromShopify(
     items.push({
       tempId,
       name: String(p.title),
-      slug: slugify(p.handle || p.title),
+      slug: sourceSlug(p.handle, String(p.title)),
       priceCents,
       currency,
       sku: staged.variants ? null : first?.sku || null,
@@ -835,7 +827,7 @@ export function fromWoo(
     items.push({
       tempId,
       name,
-      slug: slugify(p.slug || name),
+      slug: sourceSlug(p.slug, name),
       priceCents,
       currency,
       // A variable product's parent SKU names no sellable thing; each variant carries its own.
@@ -967,7 +959,7 @@ export function productsFromJsonLd(html: string, pageUrl: string | null = null):
         const { images } = clipImages(Array.isArray(node.image) ? node.image : node.image ? [node.image] : []);
         items.push({
           name,
-          slug: slugify(name),
+          slug: slugify(name, "product"),
           priceCents,
           currency,
           sku: node.sku ? String(node.sku) : null,

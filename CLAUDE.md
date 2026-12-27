@@ -505,6 +505,11 @@ runs again for whatever is missing. **A delivery rate and a discount carry their
 `lib/commerce/store-currency.ts`. **What an order holds is asked through `lib/commerce/order-items.ts`** (D123), never `orders.productId`
 or `orders.quantity`, which name the first item only.
 
+**An address made from a name comes from `lib/slug.ts`, and a saved one from `newAddress` / `addressFor`** (D125, 2026-12-27,
+`lib/queries.ts`), which number names in other scripts and refuse the same thing twice. Whether a host is Markii's own is asked through
+`isPlatformHost`, and a new Markii hostname joins `RESERVED_SITE_SLUGS`. **A product id taken from a request is checked against its store**
+(`assertRelatedProducts`, D124), and **nothing is priced in a cart of another currency** (D126).
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

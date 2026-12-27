@@ -25,7 +25,7 @@ import { Toggle } from "@/components/ui/toggle";
 type TierOption = Pick<MembershipTier, "id" | "name" | "siteId">;
 type CatalogProduct = Pick<
   Product,
-  "id" | "name" | "slug" | "siteId" | "enabled" | "requiresTierId" | "grantsRenewalInterval" | "stockTrackedBy"
+  "id" | "name" | "slug" | "siteId" | "enabled" | "currency" | "requiresTierId" | "grantsRenewalInterval" | "stockTrackedBy"
 >;
 type AddOnDraft = { productId: number; mandatory: boolean };
 
@@ -165,8 +165,8 @@ export function ProductForm({
   const matches = addOnMatches?.siteId === siteId ? addOnMatches : null;
   const addOnCandidates = useMemo(() => {
     const taken = new Set(addOns.map((a) => a.productId));
-    return siteCatalog.filter((p) => !taken.has(p.id) && (!matches || matches.ids.includes(p.id)));
-  }, [addOns, matches, siteCatalog]);
+    return siteCatalog.filter((p) => !taken.has(p.id) && p.currency === currency && (!matches || matches.ids.includes(p.id)));
+  }, [addOns, currency, matches, siteCatalog]);
   const effectiveAddOns = useMemo(() => {
     const sameSite = product != null && String(product.siteId) === siteId;
     return addOns.filter((a) => {
@@ -713,6 +713,10 @@ export function ProductForm({
                       </p>
                       {listed && !listed.enabled ? (
                         <p className="text-xs text-muted">Hidden from the store — dropped at checkout.</p>
+                      ) : listed && listed.currency !== currency ? (
+                        <p className="text-xs text-warning-text">
+                          Priced in {listed.currency}, not {currency}, so it is not sold with this product.
+                        </p>
                       ) : listed && listed.grantsRenewalInterval !== "none" ? (
                         <p className="text-xs text-warning-text">
                           Renews automatically — never sold as an add-on. Shoppers buy it on its own.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { productCreateSchema, productUpdateSchema } from "./validation";
+import { productCreateSchema, productUpdateSchema, siteCreateSchema, siteUpdateSchema } from "./validation";
 
 describe("productCreateSchema membership and delivery fields", () => {
   it("accepts membership-related product fields on create", () => {
@@ -44,5 +44,21 @@ describe("productCreateSchema membership and delivery fields", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("a store's address (D125)", () => {
+  it.each(["support", "billing", "login", "markii", "markii-support", "my-markii", "xn--mrkii-abc", "-shop", "shop-", "1984", "a".repeat(64)])(
+    "refuses %s for a new store",
+    (slug) => expect(siteCreateSchema.safeParse({ name: "Shop", slug }).success).toBe(false),
+  );
+
+  it.each(["shop", "supportive-shoes", "a-b", "1984-books", "a".repeat(63)])("allows %s", (slug) => {
+    expect(siteCreateSchema.safeParse({ name: "Shop", slug }).success).toBe(true);
+  });
+
+  /** A settings form sends the address back with everything else; `sites.update` checks one that changed. */
+  it("lets a store save the address it already has", () => {
+    expect(siteUpdateSchema.safeParse({ slug: "support" }).success).toBe(true);
   });
 });
