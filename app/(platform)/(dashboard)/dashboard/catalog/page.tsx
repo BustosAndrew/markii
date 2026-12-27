@@ -305,6 +305,7 @@ export default async function CatalogPage({
 
               <StockLevelsPanel
                 items={stockLevelsResult.data?.items ?? null}
+                total={stockLevelsResult.data?.total}
                 lowStock={Number.isFinite(lowStock) ? lowStock : 5}
                 error={stockLevelsResult.error}
               />

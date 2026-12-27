@@ -62,6 +62,8 @@ export type ShippingRate = {
   zoneId: number;
   name: string;
   type: "flat" | "weight_based" | "price_based" | "free_over_threshold";
+  /** What the amounts below are in. Only orders in it are offered the rate (D122). */
+  currency: string;
   priceMinor: number;
   minWeightGrams?: number | null;
   maxWeightGrams?: number | null;
@@ -157,6 +159,8 @@ export function createShippingRate(
     zoneId: number;
     name: string;
     type: ShippingRate["type"];
+    /** Left out: the store's main currency (`Site.currencies[0]`). */
+    currency?: string;
     priceMinor: number;
     minWeightGrams?: number | null;
     maxWeightGrams?: number | null;

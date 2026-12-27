@@ -441,6 +441,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       return { productId: l.productId, lineTotalMinor: l.lineTotalMinor, renews: !!product && renews(product) };
     }),
     subtotalMinor,
+    currency: cart.currency,
     customerId: cart.customerId,
     email: cart.email,
     cartId: cart.id,
@@ -466,6 +467,7 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
     lines: priced,
     address: cart.shippingAddress ?? null,
     subtotalMinor,
+    currency: cart.currency,
     shippingRateId: cart.shippingRateId,
   });
 

@@ -10,6 +10,7 @@ const discount = (over: Partial<Discount> & { type: Discount["type"] }): Discoun
   code: "TEST",
   title: "Test discount",
   percentageBps: null,
+  currency: "USD",
   valueMinor: null,
   appliesToScope: "order",
   appliesToIds: [],

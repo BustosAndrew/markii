@@ -17,6 +17,7 @@ const product = (over: Partial<ProductFacts> = {}): ProductFacts => ({
   categoryId: null,
   name: "Blue Tee",
   description: "A comfortable cotton t-shirt in navy blue, pre-shrunk and machine washable. ".repeat(3),
+  currency: "USD",
   priceCents: 2500,
   sku: "TEE-BLUE",
   images: ["https://example.test/tee.jpg"],
@@ -47,6 +48,7 @@ const store = (over: Partial<StoreFacts> = {}): StoreFacts => ({
   deliveryNotSetCount: 0,
   shippingZoneCount: 1,
   emptyShippingZoneCount: 0,
+  currenciesWithoutRate: [],
   taxProvider: "none",
   manualTaxRateCount: 0,
   locationCount: 1,
@@ -235,6 +237,16 @@ describe("storeFindings", () => {
     // never use would make the score actively misleading for its best segment.
     const digitalStore = store({ sellsShippable: false, shippingZoneCount: 0 });
     expect(codes(storeFindings(digitalStore))).not.toContain("NO_SHIPPING_ZONE");
+  });
+
+  it("flags a currency no rate is in, unless there are no rates at all, which is said already", () => {
+    const found = storeFindings(store({ shippingZoneCount: 2, currenciesWithoutRate: ["EUR", "JPY"] }));
+    expect(found.find((f) => f.code === "NO_SHIPPING_RATE_IN_CURRENCY")).toMatchObject({
+      severity: "critical",
+      title: "No delivery rate is in EUR, JPY",
+    });
+    const empty = store({ shippingZoneCount: 2, emptyShippingZoneCount: 2, currenciesWithoutRate: ["EUR"] });
+    expect(codes(storeFindings(empty))).not.toContain("NO_SHIPPING_RATE_IN_CURRENCY");
   });
 
   it("flags a zone that quotes nothing", () => {

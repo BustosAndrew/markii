@@ -2024,6 +2024,11 @@ export const discounts = pgTable(
     }).notNull(),
     /** Basis points for `percentage`: 1500 is 15%. Integer, never a float (D31). */
     percentageBps: integer("percentage_bps"),
+    /**
+     * What `valueMinor` and `minimumSubtotalMinor` are in (D122, migration 0083).
+     * One with neither works in any currency.
+     */
+    currency: text("currency").notNull(),
     /** Minor units for `fixed`. */
     valueMinor: integer("value_minor"),
     /** `order` discounts everything; `products`/`collections` narrow it by id. */
@@ -2159,6 +2164,11 @@ export const shippingRates = pgTable(
     type: text("type", {
       enum: ["flat", "weight_based", "price_based", "free_over_threshold"],
     }).notNull(),
+    /**
+     * What `priceMinor` and the order-total limits are in (D122, migration 0083).
+     * Only a cart in this currency is offered the rate.
+     */
+    currency: text("currency").notNull(),
     priceMinor: integer("price_minor").notNull().default(0),
     /** Inclusive lower / exclusive upper bounds. Null means unbounded. */
     minWeightGrams: integer("min_weight_grams"),

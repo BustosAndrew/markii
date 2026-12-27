@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { recordSaleTax, reverseRefundTax } from "@/lib/commerce/tax-filing";
 import {
   Cleanup,
   Client,
@@ -142,8 +143,8 @@ describeMaybe("Stripe Tax against real Stripe", () => {
     const [zone] = await sql`insert into shipping_zones (site_id, name, countries)
       values (${site.id}, 'US', '["US"]'::jsonb) returning *`;
     cleanup.shippingZoneIds.push(zone.id);
-    await sql`insert into shipping_rates (zone_id, name, type, price_minor)
-      values (${zone.id}, 'Standard', 'flat', 800)`;
+    await sql`insert into shipping_rates (zone_id, name, type, currency, price_minor)
+      values (${zone.id}, 'Standard', 'flat', 'USD', 800)`;
 
     /**
      * A real connected account with Stripe Tax genuinely turned on.
@@ -457,6 +458,18 @@ describeMaybe("Stripe Tax against real Stripe", () => {
     expect(reversal.reference).toBe(`markii_refund_${refundId}`);
     // A reversal subtracts, so Stripe records which transaction it undoes.
     expect(reversal.reversal?.original_transaction).toBe(order.tax_transaction_id);
+
+    // --- both answers were lost, so the hourly job asks again (D121) ---------
+
+    await sql`update orders set tax_transaction_id = null where id = ${orderId}`;
+    await sql`update refunds set tax_reversal_id = null where id = ${refundId}`;
+    // A new key, so Stripe refuses a second one and names the first, which is what is saved.
+    const attempt = Date.now().toString(36);
+    expect(await recordSaleTax(orderId, { attempt })).toEqual({ ok: true });
+    expect(await reverseRefundTax(refundId, { attempt })).toEqual({ ok: true });
+    const [again] = await sql`select o.tax_transaction_id as sale, r.tax_reversal_id as refund
+      from orders o join refunds r on r.order_id = o.id where r.id = ${refundId}`;
+    expect(again).toMatchObject({ sale: order.tax_transaction_id, refund: reversalId });
   }, 240_000);
 
   it("taxes an add-on as itself, and un-files each refund by the lines it took back", async () => {

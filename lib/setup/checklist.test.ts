@@ -28,6 +28,7 @@ function store(overrides: Partial<Store> = {}): Store {
     deliveryNotSetCount: 0,
     shippingZoneCount: 0,
     emptyShippingZoneCount: 0,
+    currenciesWithoutRate: [],
     taxProvider: "none",
     manualTaxRateCount: 0,
     stripeConnected: true,
@@ -143,6 +144,15 @@ describe("shipping", () => {
     );
     expect(s.status).toBe("todo");
     expect(s.detail).toMatch(/1 shipping zone has no rates/);
+  });
+
+  it("is not done while it sells in a currency no rate is in", () => {
+    const s = stepOf(
+      facts({ stores: [store({ sellsShippable: true, shippingZoneCount: 1, currenciesWithoutRate: ["EUR"] })] }),
+      "shipping",
+    );
+    expect(s.status).toBe("todo");
+    expect(s.detail).toMatch(/no delivery rate in it/);
   });
 
   it("is done when every zone quotes", () => {

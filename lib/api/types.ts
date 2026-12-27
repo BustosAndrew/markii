@@ -91,6 +91,8 @@ export type Site = {
   defaultLanguage: string;
   /** Further languages, each served under `/{code}/`. Never includes `defaultLanguage`. */
   languages: string[];
+  /** What its products are priced in, main one first; its organization's currency while it has none. Never empty. */
+  currencies: string[];
   productCount: number;
   categoryCount: number;
   storefrontUrl: string;

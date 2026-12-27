@@ -58,6 +58,7 @@ export type ProductFacts = {
   name: string;
   description: string | null;
   priceCents: number;
+  currency: string;
   sku: string | null;
   images: string[];
   enabled: boolean;
@@ -296,6 +297,8 @@ export type StoreFacts = {
   shippingZoneCount: number;
   /** Zones that exist but quote nothing, which silently refuses checkout. */
   emptyShippingZoneCount: number;
+  /** Currencies it sells shipped goods in with no delivery rate in any zone (D122). */
+  currenciesWithoutRate: string[];
   taxProvider: "none" | "manual" | "stripe";
   manualTaxRateCount: number;
   /**
@@ -465,6 +468,22 @@ export function storeFindings(s: StoreFacts): RuleFinding[] {
       recommendation: "Add a rate to each zone, or delete the zones you do not ship to.",
       expectedImpact:
         "An empty zone looks configured but refuses every checkout to the destinations it covers.",
+      scope,
+    });
+  }
+
+  // With no rates at all, the two findings above already say so.
+  if (s.currenciesWithoutRate.length > 0 && s.shippingZoneCount > s.emptyShippingZoneCount) {
+    const missing = s.currenciesWithoutRate.join(", ");
+    findings.push({
+      code: "NO_SHIPPING_RATE_IN_CURRENCY",
+      severity: "critical",
+      component: "policies",
+      title: `No delivery rate is in ${missing}`,
+      affectedFields: ["shippingRates"],
+      evidence: [{ field: "shippingRates", current: `no rate in ${missing}`, expected: "a rate in every currency you ship in" }],
+      recommendation: `Add a rate in ${missing} to each zone you deliver those products to.`,
+      expectedImpact: `Checkout refuses orders priced in ${missing}, because a rate only covers orders in its own currency.`,
       scope,
     });
   }

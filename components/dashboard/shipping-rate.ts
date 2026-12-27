@@ -25,11 +25,11 @@ const TYPE_BOUNDS: Record<ShippingRate["type"], readonly Bound[]> = {
   free_over_threshold: ["minSubtotalMinor"],
 };
 
-export type RateInput = Pick<ShippingRate, "name" | "type" | "priceMinor" | "enabled"> &
+export type RateInput = Pick<ShippingRate, "name" | "type" | "currency" | "priceMinor" | "enabled"> &
   Partial<Record<Bound, number | null>>;
 
-export function draftOf(rate: ShippingRate | null, currency: string): RateDraft {
-  const money = (minor?: number | null) => (minor == null ? "" : decimalMinor(minor, currency));
+export function draftOf(rate: ShippingRate | null): RateDraft {
+  const money = (minor?: number | null) => (rate == null || minor == null ? "" : decimalMinor(minor, rate.currency));
   return {
     name: rate?.name ?? "",
     type: rate?.type ?? "flat",
@@ -57,7 +57,7 @@ export function readDraft(
     return fail(`Enter a price in ${currency}, like ${decimalMinor(599, currency)}.`);
   }
 
-  const rate: RateInput = { name, type: draft.type, priceMinor, enabled: draft.enabled };
+  const rate: RateInput = { name, type: draft.type, currency, priceMinor, enabled: draft.enabled };
   const typed: Record<Bound, string> = {
     minWeightGrams: draft.minWeight,
     maxWeightGrams: draft.maxWeight,
@@ -130,13 +130,14 @@ function range(min: string | null, max: string | null): string | null {
 }
 
 /** Price and every limit in force. A limit left out would hide why a rate is not offered. */
-export function rateSummary(rate: ShippingRate, currency: string): string {
+export function rateSummary(rate: ShippingRate, severalCurrencies = false): string {
+  const { currency } = rate;
   const money = (minor?: number | null) => (minor == null ? null : formatMinor(minor, currency));
   const grams = (g?: number | null) => (g == null ? null : `${g.toLocaleString("en-US")} g`);
   const weight = range(grams(rate.minWeightGrams), grams(rate.maxWeightGrams));
   const total = range(money(rate.minSubtotalMinor), money(rate.maxSubtotalMinor));
   const price = rate.type === "free_over_threshold" ? 0 : rate.priceMinor;
-  return [price === 0 ? "Free" : formatMinor(price, currency), weight, total && `orders ${total}`]
+  return [price === 0 ? (severalCurrencies ? `Free (${currency})` : "Free") : formatMinor(price, currency), weight, total && `orders ${total}`]
     .filter(Boolean)
     .join(" · ");
 }

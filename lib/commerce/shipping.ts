@@ -77,15 +77,19 @@ export function weightOf(
 /**
  * Whether a rate applies to this cart.
  *
+ * One in another currency never does: its price is a number in that currency, and
+ * nothing here converts (D122).
+ *
  * Bounds are inclusive-lower, inclusive-upper. Inclusive-upper matters more than
  * it looks: a merchant writing "0–1000g £3, 1000–5000g £6" means a 1000g parcel
  * costs £3, and an exclusive upper bound would quietly charge them £6.
  */
 export function rateApplies(
   rate: ShippingRate,
-  ctx: { subtotalMinor: number; weightGrams: number },
+  ctx: { subtotalMinor: number; currency: string; weightGrams: number },
 ): boolean {
   if (!rate.enabled) return false;
+  if (rate.currency.toUpperCase() !== ctx.currency.toUpperCase()) return false;
 
   if (rate.minWeightGrams != null && ctx.weightGrams < rate.minWeightGrams) return false;
   if (rate.maxWeightGrams != null && ctx.weightGrams > rate.maxWeightGrams) return false;
@@ -173,6 +177,8 @@ export async function quoteShipping(input: {
   lines: ShippedLines;
   address: CartAddress | null;
   subtotalMinor: number;
+  /** The cart's. */
+  currency: string;
 }): Promise<ShippingQuote> {
   const lines = await shippableLines(input.lines);
   if (!lines.some((l) => l.requiresShipping)) return { state: "not_required", rates: [] };
@@ -218,7 +224,7 @@ export async function quoteShipping(input: {
     .where(eq(shippingRates.zoneId, zone.id))
     .orderBy(asc(shippingRates.position), asc(shippingRates.id));
 
-  const applicable = all.filter((r) => rateApplies(r, { subtotalMinor: input.subtotalMinor, weightGrams }));
+  const applicable = all.filter((r) => rateApplies(r, { subtotalMinor: input.subtotalMinor, currency: input.currency, weightGrams }));
   if (applicable.length === 0) {
     return {
       state: "no_zone",
@@ -260,6 +266,7 @@ export async function selectedRate(input: {
   lines: ShippedLines;
   address: CartAddress | null;
   subtotalMinor: number;
+  currency: string;
   shippingRateId: string | null;
 }): Promise<{ rate: QuotedRate | null; quote: ShippingQuote }> {
   const quote = await quoteShipping(input);

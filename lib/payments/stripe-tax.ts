@@ -33,7 +33,13 @@ export type TaxFailureCode =
   /** The merchant's side: not connected, Stripe Tax not activated, no address. */
   | "configuration_required";
 
-export type StripeTaxFailure = { ok: false; code: TaxFailureCode; reason: string };
+export type StripeTaxFailure = {
+  ok: false;
+  code: TaxFailureCode;
+  reason: string;
+  /** Stripe read the request and said no. Absent when it could not be reached, was busy, or broke. */
+  refused?: boolean;
+};
 
 /** One line as Stripe Tax sees it: an amount, already net of discount. */
 export type StripeTaxLine = {
@@ -138,7 +144,7 @@ async function call<T>(
  * and `unavailable` sends nobody anywhere because it is ours. Getting it
  * backwards tells a merchant to fix something they cannot see.
  */
-function classify(json: StripeError, status: number): { code: TaxFailureCode; reason: string } {
+function classify(json: StripeError, status: number): { code: TaxFailureCode; reason: string; refused: boolean } {
   const code = json.error?.code ?? "";
   const message = json.error?.message ?? `Stripe returned ${status}.`;
 
@@ -153,7 +159,22 @@ function classify(json: StripeError, status: number): { code: TaxFailureCode; re
     code === "account_invalid" ||
     /stripe tax/i.test(message);
 
-  return { code: merchantSide ? "configuration_required" : "unavailable", reason: message };
+  return {
+    code: merchantSide ? "configuration_required" : "unavailable",
+    reason: message,
+    refused: status >= 400 && status < 500 && status !== 409 && status !== 429,
+  };
+}
+
+/**
+ * The transaction Stripe says it already has, when that is why it refused.
+ *
+ * An answer that was lost on the way back leaves a sale filed that Markii has no id
+ * for. Stripe never files it twice: asked again it refuses and names the first one.
+ */
+export function alreadyFiled(failure: StripeTaxFailure, because: "calculation" | "reference"): string | null {
+  const said = /already created (?:a )?tax transaction (tax_\w+) (from tax calculation|with the reference)/i.exec(failure.reason);
+  return said && (said[2].toLowerCase() === "from tax calculation") === (because === "calculation") ? said[1] : null;
 }
 
 /** `8.25` (percent, as Stripe sends it) → `825` basis points. Never a float total. */
@@ -356,6 +377,8 @@ export async function createTaxTransaction(input: {
   calculationId: string;
   /** Unique per account. `markii_order_{id}`. */
   reference: string;
+  /** Set on a later try. Stripe answers a repeated key with the refusal it gave the first time. */
+  attempt?: string;
 }): Promise<{ ok: true; transactionId: string } | StripeTaxFailure> {
   const body = new URLSearchParams({
     calculation: input.calculationId,
@@ -366,30 +389,45 @@ export async function createTaxTransaction(input: {
     "/tax/transactions/create_from_calculation",
     input.accountId,
     body,
-    `markii_tax_txn_${input.reference}`,
+    `markii_tax_txn_${input.reference}${input.attempt ? `_${input.attempt}` : ""}`,
   );
-  if (!res.ok) return res;
+  if (!res.ok) {
+    /**
+     * Only when it names this calculation, which belongs to this one sale. A taken
+     * *reference* is some other sale's: a second deployment on the same account
+     * numbers its orders from 1 too.
+     */
+    const existing = alreadyFiled(res, "calculation");
+    return existing ? { ok: true, transactionId: existing } : res;
+  }
   if (!res.id) {
     return { ok: false, code: "unavailable", reason: "Stripe returned no tax transaction id." };
   }
   return { ok: true, transactionId: res.id };
 }
 
-/** What was filed for a sale, line by line. Null when it cannot be read whole. */
-export async function filedSale(accountId: string, transactionId: string): Promise<FiledSale | null> {
+/** What was filed for a sale, line by line. `sale` is null when it has too many lines to read whole. */
+export async function filedSale(
+  accountId: string,
+  transactionId: string,
+): Promise<{ ok: true; sale: FiledSale | null } | StripeTaxFailure> {
   const res = await call<{
     line_items?: StripeLineList | null;
     shipping_cost?: { amount?: number; amount_tax?: number } | null;
   }>(`/tax/transactions/${encodeURIComponent(transactionId)}?expand[0]=line_items`, accountId, null);
-  if (!res.ok || !res.line_items?.data || res.line_items.has_more) return null;
+  if (!res.ok) return res;
+  if (!res.line_items?.data || res.line_items.has_more) return { ok: true, sale: null };
   return {
-    lines: res.line_items.data.map((l) => ({
-      id: l.id,
-      reference: l.reference,
-      amountMinor: l.amount,
-      taxMinor: l.amount_tax,
-    })),
-    shipping: { amountMinor: res.shipping_cost?.amount ?? 0, taxMinor: res.shipping_cost?.amount_tax ?? 0 },
+    ok: true,
+    sale: {
+      lines: res.line_items.data.map((l) => ({
+        id: l.id,
+        reference: l.reference,
+        amountMinor: l.amount,
+        taxMinor: l.amount_tax,
+      })),
+      shipping: { amountMinor: res.shipping_cost?.amount ?? 0, taxMinor: res.shipping_cost?.amount_tax ?? 0 },
+    },
   };
 }
 
@@ -420,6 +458,8 @@ export async function createTaxReversal(input: {
   parts?: ReversalParts | null;
   /** Positive minor units, tax included. Required for `partial` without `parts`. */
   amountMinor?: number;
+  /** Set on a later try, as in `createTaxTransaction`. */
+  attempt?: string;
 }): Promise<{ ok: true; reversalId: string } | StripeTaxFailure> {
   const body = new URLSearchParams({
     mode: input.mode,
@@ -456,9 +496,20 @@ export async function createTaxReversal(input: {
     input.accountId,
     body,
     // Its own key by line, or the flat amount tried after a refusal would replay the refusal.
-    `markii_tax_rev_${input.reference}${byLine ? "_lines" : ""}`,
+    `markii_tax_rev_${input.reference}${byLine ? "_lines" : ""}${input.attempt ? `_${input.attempt}` : ""}`,
   );
-  if (!res.ok) return res;
+  if (!res.ok) {
+    const existing = alreadyFiled(res, "reference");
+    if (!existing) return res;
+    // The reference can be another deployment's refund, so ask what it reversed.
+    const found = await call<{ reversal?: { original_transaction?: string } | null }>(
+      `/tax/transactions/${existing}`,
+      input.accountId,
+      null,
+    );
+    if (!found.ok) return found;
+    return found.reversal?.original_transaction === input.transactionId ? { ok: true, reversalId: existing } : res;
+  }
   if (!res.id) {
     return { ok: false, code: "unavailable", reason: "Stripe returned no reversal id." };
   }

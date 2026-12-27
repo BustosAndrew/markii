@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineTaxesOf, normalizeBreakdown, type BreakdownRow } from "./stripe-tax";
+import { alreadyFiled, lineTaxesOf, normalizeBreakdown, type BreakdownRow } from "./stripe-tax";
 
 /**
  * Turning Stripe's tax breakdown into a receipt line (§18.6).
@@ -99,5 +99,24 @@ describe("lineTaxesOf", () => {
   it("answers nothing for a missing or cut-short list, which would split the tax wrongly", () => {
     expect(lineTaxesOf({ data, has_more: true })).toBeNull();
     expect(lineTaxesOf(null)).toBeNull();
+  });
+});
+
+/** Stripe's own words, copied from test mode on 2026-12-26. */
+describe("alreadyFiled", () => {
+  const failure = (reason: string) => ({ ok: false as const, code: "unavailable" as const, refused: true, reason });
+  const byCalculation = failure("You already created tax transaction tax_1Ur5Ni from tax calculation taxcalc_1Ur5Ni.");
+  const byReference = failure(
+    "You have already created a tax transaction tax_1Ur5Nj with the reference 'markii_refund_7'. `reference` must be unique across all tax transactions.",
+  );
+
+  it("finds the transaction an earlier call made", () => {
+    expect(alreadyFiled(byCalculation, "calculation")).toBe("tax_1Ur5Ni");
+    expect(alreadyFiled(byReference, "reference")).toBe("tax_1Ur5Nj");
+  });
+
+  it("does not take a sale's reference being in use for the sale being filed", () => {
+    expect(alreadyFiled(byReference, "calculation")).toBeNull();
+    expect(alreadyFiled(failure("No such calculation: 'taxcalc_nope'"), "calculation")).toBeNull();
   });
 });

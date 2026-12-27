@@ -1,6 +1,7 @@
 import { count, desc, eq } from "drizzle-orm";
 import { badRequest } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
+import { itemsByOrder } from "@/lib/commerce/order-items";
 import { MAX_EXPORT_ROWS, csvResponse, exportRefusal } from "@/lib/csv";
 import { db, orders, products } from "@/lib/db";
 import { resolveSite, serializeOrders, transactionFilters } from "@/lib/queries";
@@ -17,6 +18,7 @@ const COLUMNS = [
   "status",
   "tx_hash",
   "agent",
+  "refunded",
 ] as const;
 
 /** `GET /api/finances/sites/:idOrSlug/export` (§7) — one store's transactions, whole or refused. */
@@ -42,6 +44,7 @@ export const GET = orgHandler(
       .orderBy(desc(orders.createdAt), desc(orders.id))
       .limit(MAX_EXPORT_ROWS);
     const items = await serializeOrders(rows.map((r) => r.order));
+    const sold = await itemsByOrder(items.map((o) => o.id));
 
     return csvResponse(
       `${site.slug}-transactions.csv`,
@@ -49,14 +52,15 @@ export const GET = orgHandler(
       items.map((o) => [
         o.id,
         o.createdAt instanceof Date ? o.createdAt.toISOString() : o.createdAt,
-        o.product?.name ?? "",
-        o.quantity,
+        sold.get(o.id)?.text ?? o.product?.name ?? "",
+        sold.get(o.id)?.units ?? o.quantity,
         decimalMinor(o.amountCents, o.currency),
         o.currency,
         o.provider,
         o.status,
         o.txHash ?? "",
         o.agent.name,
+        decimalMinor(o.refundedMinor, o.currency),
       ]),
     );
   },

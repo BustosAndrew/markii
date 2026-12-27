@@ -182,6 +182,7 @@ const EN = {
   discountNoMatch: "This code does not apply to anything in your cart.",
   discountNoCombine: "This code cannot be combined with the discount already on your cart.",
   discountNotOnRenewing: "This code cannot be used on a membership that renews.",
+  discountOtherCurrency: "This code is for prices in another currency.",
   discountRenewingNotFree: "This code would make every payment free, so it cannot be used on a membership that renews.",
 
   // An unexpected failure on a storefront route (2026-12-07)
@@ -364,6 +365,7 @@ const ES: ErrorStrings = {
   discountNoMatch: "Este código no se aplica a nada de tu carrito.",
   discountNoCombine: "Este código no se puede combinar con el descuento que ya tiene tu carrito.",
   discountNotOnRenewing: "Este código no se puede usar en una membresía que se renueva.",
+  discountOtherCurrency: "Este código es para precios en otra moneda.",
   discountRenewingNotFree: "Este código dejaría gratis todos los pagos, así que no se puede usar en una membresía que se renueva.",
 
   // An unexpected failure on a storefront route (2026-12-07)
@@ -549,6 +551,7 @@ const FR: ErrorStrings = {
   discountNoMatch: "Ce code ne s’applique à aucun article de votre panier.",
   discountNoCombine: "Ce code ne peut pas être cumulé avec la remise déjà appliquée à votre panier.",
   discountNotOnRenewing: "Ce code ne peut pas être utilisé pour une adhésion renouvelable.",
+  discountOtherCurrency: "Ce code est réservé aux prix dans une autre devise.",
   discountRenewingNotFree: "Ce code rendrait tous les paiements gratuits : il ne peut pas être utilisé pour une adhésion renouvelable.",
 
   // An unexpected failure on a storefront route (2026-12-07)
@@ -731,6 +734,7 @@ const DE: ErrorStrings = {
   discountNoMatch: "Dieser Code gilt für nichts in deinem Warenkorb.",
   discountNoCombine: "Dieser Code lässt sich nicht mit dem Rabatt in deinem Warenkorb kombinieren.",
   discountNotOnRenewing: "Dieser Code gilt nicht für Mitgliedschaften, die sich verlängern.",
+  discountOtherCurrency: "Dieser Code gilt für Preise in einer anderen Währung.",
   discountRenewingNotFree: "Mit diesem Code wären alle Zahlungen kostenlos. Er gilt daher nicht für eine Mitgliedschaft, die sich verlängert.",
 
   // An unexpected failure on a storefront route (2026-12-07)
@@ -911,6 +915,7 @@ const IT: ErrorStrings = {
   discountNoMatch: "Questo codice non si applica a nessun articolo del tuo carrello.",
   discountNoCombine: "Questo codice non è cumulabile con lo sconto già presente nel tuo carrello.",
   discountNotOnRenewing: "Questo codice non può essere usato per un’iscrizione che si rinnova.",
+  discountOtherCurrency: "Questo codice vale per prezzi in un’altra valuta.",
   discountRenewingNotFree: "Questo codice renderebbe gratuiti tutti i pagamenti, quindi non può essere usato per un’iscrizione che si rinnova.",
 
   // An unexpected failure on a storefront route (2026-12-07)
@@ -1092,6 +1097,7 @@ const PT: ErrorStrings = {
   discountNoMatch: "Este código não se aplica a nada no seu carrinho.",
   discountNoCombine: "Este código não pode ser combinado com o desconto que já está no seu carrinho.",
   discountNotOnRenewing: "Este código não pode ser usado em uma assinatura que se renova.",
+  discountOtherCurrency: "Este código é para preços em outra moeda.",
   discountRenewingNotFree: "Este código deixaria todos os pagamentos gratuitos, por isso não pode ser usado em uma assinatura que se renova.",
 
   // An unexpected failure on a storefront route (2026-12-07)
@@ -1269,6 +1275,7 @@ const JA: ErrorStrings = {
   discountNoMatch: "このコードはカート内のどの商品にも適用されません。",
   discountNoCombine: "このコードはカートに適用済みの割引と併用できません。",
   discountNotOnRenewing: "このコードは自動更新の会員資格には使えません。",
+  discountOtherCurrency: "このコードは別の通貨の価格にのみ使えます。",
   discountRenewingNotFree: "このコードを使うとすべてのお支払いが無料になるため、自動更新の会員資格には使えません。",
 
   // An unexpected failure on a storefront route (2026-12-07)

@@ -9,7 +9,7 @@ import {
   type Discount,
   type DiscountInput,
 } from "@/lib/api/commerce";
-import { currencyExponent, formatMinor } from "@markii/renderer/money";
+import { currencyExponent, decimalMinor, formatMinor } from "@markii/renderer/money";
 import { ApiClientError, type Site } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -35,13 +35,11 @@ export function DiscountForm({
   mode,
   discount,
   sites,
-  currency,
   canEdit,
 }: {
   mode: "create" | "edit";
   discount?: Discount;
   sites: Site[];
-  currency: string;
   /** `commerce.write`, and no hold on the account. False shows the discount read-only. */
   canEdit: boolean;
 }) {
@@ -49,6 +47,11 @@ export function DiscountForm({
   const [siteId, setSiteId] = useState(
     String(discount?.siteId ?? sites[0]?.id ?? ""),
   );
+  const offered = sites.find((s) => String(s.id) === siteId)?.currencies ?? [];
+  const currencies = [...new Set([...(discount ? [discount.currency] : []), ...offered])];
+  const [chosen, setCurrency] = useState<string | null>(null);
+  // Another store may not sell in what was picked for this one.
+  const currency = chosen !== null && currencies.includes(chosen) ? chosen : (currencies[0] ?? "USD");
   const [title, setTitle] = useState(discount?.title ?? "");
   const [code, setCode] = useState(discount?.code ?? "");
   const [type, setType] = useState<Discount["type"]>(discount?.type ?? "percentage");
@@ -57,7 +60,7 @@ export function DiscountForm({
   );
   const [fixedAmount, setFixedAmount] = useState(
     discount?.valueMinor != null
-      ? String(discount.valueMinor / 10 ** currencyExponent(currency))
+      ? decimalMinor(discount.valueMinor, discount.currency)
       : "",
   );
   const [enabled, setEnabled] = useState(discount?.enabled ?? true);
@@ -112,6 +115,7 @@ export function DiscountForm({
         return null;
       }
       body.valueMinor = valueMinor;
+      body.currency = currency;
       body.percentageBps = null;
     } else {
       body.percentageBps = null;
@@ -234,15 +238,36 @@ export function DiscountForm({
 
         {type === "fixed" ? (
           <div>
-            <Label htmlFor="fixed">Amount off</Label>
-            <Input
-              id="fixed"
-              inputMode="decimal"
-              value={fixedAmount}
-              onChange={(e) => setFixedAmount(e.target.value)}
-              placeholder={formatMinor(1000, currency).replace(/[^\d.,]/g, "")}
-              required
-            />
+            <div className="flex flex-wrap gap-3">
+              <div className="min-w-48 flex-1">
+                <Label htmlFor="fixed">Amount off ({currency})</Label>
+                <Input
+                  id="fixed"
+                  inputMode="decimal"
+                  value={fixedAmount}
+                  onChange={(e) => setFixedAmount(e.target.value)}
+                  placeholder={formatMinor(1000, currency).replace(/[^\d.,]/g, "")}
+                  required
+                />
+              </div>
+              {currencies.length > 1 ? (
+                <div className="w-28">
+                  <Label htmlFor="currency">Currency</Label>
+                  <Select id="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                    {currencies.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
+            </div>
+            {currencies.length > 1 ? (
+              <p className="mt-1 text-xs text-muted">
+                It works only on orders in {currency}. Make another discount for your other currencies.
+              </p>
+            ) : null}
           </div>
         ) : null}
 

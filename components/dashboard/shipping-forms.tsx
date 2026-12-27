@@ -121,21 +121,24 @@ const TYPE_LABELS: Record<ShippingRate["type"], string> = {
 
 export function RateForm({
   rate,
-  currency,
+  currencies,
   submitLabel,
   busy,
   onSubmit,
   onCancel,
 }: {
   rate: ShippingRate | null;
-  currency: string;
+  /** The store's, main one first. */
+  currencies: string[];
   submitLabel: string;
   busy: boolean;
   onSubmit: (rate: RateInput) => Promise<string | null>;
   onCancel: () => void;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState(() => draftOf(rate, currency));
+  const options = [...new Set([...(rate ? [rate.currency] : []), ...currencies])];
+  const [currency, setCurrency] = useState(options[0]);
+  const [draft, setDraft] = useState(() => draftOf(rate));
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
@@ -189,6 +192,24 @@ export function RateForm({
             ))}
           </Select>
         </div>
+        {options.length > 1 ? (
+          <div>
+            <Label htmlFor={`${id}-currency`}>For orders in</Label>
+            <Select
+              id={`${id}-currency`}
+              className="w-28"
+              value={currency}
+              disabled={busy}
+              onChange={(e) => setCurrency(e.target.value)}
+            >
+              {options.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
         {draft.type === "free_over_threshold"
           ? field("minSubtotal", `Free from order total (${currency})`, { inputMode: "decimal" })
           : field("price", `Price (${currency})`, { inputMode: "decimal", placeholder: price })}

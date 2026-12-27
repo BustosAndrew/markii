@@ -1573,6 +1573,23 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-26 — a currency on every delivery rate and discount (D122, migration 0083); screens built
+
+- `ShippingRate.currency` and `Discount.currency` are what their amounts are in. Format and parse with it, never with the
+  organization's currency. `createShippingRate`, `createDiscount` and their updates take `currency`; left out, the store's main one.
+- `Site.currencies` is what a store sells in, main one first and never empty. Offer a choice only when there is more than one.
+- **A store selling in several currencies needs a delivery rate in each.** The shipping page warns for each one without.
+- A discount code can be rejected with `wrong_currency`. `previewDiscounts` takes and returns `currency`.
+- Readiness has a new critical finding, `NO_SHIPPING_RATE_IN_CURRENCY`.
+
+### 🟢 Changed 2026-12-26 — low stock, order search and the two sales files (D123); screens built
+
+- `listInventoryLevels` returns `total`, and rows for products without variants: **`variantId` and `title` can be null**.
+  With `lowStock` the lowest come first, from the whole catalog.
+- Order filters find any item on an order, add-ons and SKUs included, and a guest's orders by `customerId`.
+- Both CSV files name every item. The transactions file has a new last column, `refunded`.
+- A sale or refund that did not reach Stripe Tax gets an internal note on the order's timeline (D121). Nothing to build.
+
 ### 🟢 Changed 2026-12-26 — one sales threshold a year (D120, §17) — screens built
 
 Physical and digital sales count toward **one** threshold, from January 1 (UTC). On

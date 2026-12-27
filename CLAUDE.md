@@ -500,6 +500,11 @@ business it also finalizes that invoice, to say it in Japanese, so anything that
 `statement_descriptor` replaces the whole line, so never set one without the store's name in it.
 **Every foreign key starts an index** (D115); a unit test holds it.
 
+**A sale reaches the merchant's Stripe Tax report only through `lib/commerce/tax-filing.ts`** (D121, 2026-12-26), which an hourly job
+runs again for whatever is missing. **A delivery rate and a discount carry their own currency** (D122; migration 0083, applied): nothing is converted, so anything that applies one checks it against the cart's, and a store's currencies come from
+`lib/commerce/store-currency.ts`. **What an order holds is asked through `lib/commerce/order-items.ts`** (D123), never `orders.productId`
+or `orders.quantity`, which name the first item only.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

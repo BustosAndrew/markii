@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import { ensureLocation } from "../commerce/locations";
+import { currenciesInOrder } from "../commerce/store-currency";
 import type { DbHandle } from "../db";
 import { customerMemberships, downloadGrants, organizations, sites } from "../db/schema";
 import { soldFilePath } from "../storage/blob";
@@ -206,6 +207,9 @@ export async function importStore(input: {
       ids.set(spec.key, new Map(rows.map((r, i) => [Number(r.id), Number(allocated[i].id)])));
     }
 
+    const [org] = await tx.select({ currency: organizations.currency }).from(organizations).where(eq(organizations.id, orgId));
+    const [currency] = currenciesInOrder(rowsOf("products").map((p) => ({ currency: String(p.currency), count: 1 })), org.currency);
+
     for (const spec of STORE_TABLES) {
       const rows = rowsOf(spec.key);
       if (rows.length === 0) continue;
@@ -222,6 +226,8 @@ export async function importStore(input: {
         for (const k of spec.omit ?? []) delete row[k];
         // Again on the way in: a file can be edited by hand, and what may not leave may not arrive either.
         if (spec.scrub) row = spec.scrub(row);
+        // An export made before these had a currency of their own (D122).
+        if ((spec.key === "shippingRates" || spec.key === "discounts") && !row.currency) row.currency = currency;
         if (spec.remap) row = spec.remap(row, ids);
 
         for (const fk of fks) {

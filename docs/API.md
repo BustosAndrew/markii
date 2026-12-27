@@ -147,6 +147,7 @@ Mode flag with a persistent indicator, and must never be presented as production
   newOrderEmails: boolean,       // default true: email the merchant about each order (D66, §24)
   lowStockEmailAt: number | null, // default 5: email the merchant when this many or fewer are left; 0 only when sold out, null never (D81, §24)
   contactEmail: string | null,   // where customers' replies go, and the address order emails name (D106, §24)
+  currencies: string[],          // computed: what its products are priced in, main one first; never empty (D122)
   productCount: number,          // computed, read-only
   categoryCount: number,         // computed, read-only
   storefrontUrl: string,         // computed, e.g. "https://demo-store.markii.shop"
@@ -990,7 +991,8 @@ call, but `GET /api/orders/:id` exists if you want one.
 ### `GET /api/finances/sites/:idOrSlug/export`
 Same filters as above. → `text/csv` download
 (`Content-Disposition: attachment; filename="demo-store-transactions.csv"`).
-Columns: `id,date,product,quantity,amount,currency,provider,status,tx_hash,agent`. Newest first.
+Columns: `id,date,product,quantity,amount,currency,provider,status,tx_hash,agent,refunded`. Newest first. `product` and
+`quantity` cover the whole order, and `amount` is before `refunded` comes off (2026-12-26, D123).
 
 **Over 10,000 rows it answers `400`**, like `GET /api/orders/export` (§13), and for the same reason. Until
 2026-12-25 it stopped at 1,000 rows without saying so.
@@ -1623,6 +1625,11 @@ Columns: `id, created_at, site, status, financial_status, fulfillment_status, pa
 currency, subtotal, discount, tax, shipping, total, refunded, email, product, quantity, tx_hash,
 agent, shipping_method, ship_to_name, ship_to_line1, ship_to_line2, ship_to_city, ship_to_region,
 ship_to_postal_code, ship_to_country, ship_to_phone`.
+
+`product` names every item, add-ons included (`Mug x 2; Poster + Oak frame`), and `quantity` counts them all. The list and
+this file find an order by any item on it: `productId` matches a line or an add-on, `q` also matches names, add-ons and SKUs,
+and `customerId` includes orders that customer placed as a guest (2026-12-26, D123; `lib/commerce/order-items.ts`). Before
+that, all of these looked at the order's first item only.
 
 Money is written **per row against its own currency's exponent** (D31, `decimalMinor`), as a plain
 decimal with no symbol and no grouping separator — `$1,523.00` is two columns in a
@@ -2616,6 +2623,12 @@ interface Variant {
 | `POST` | `/api/inventory/adjust` — `{ variantId, locationId, delta, reason }`, appends a ledger entry |
 | `GET` | `/api/inventory/levels` — filter by location/variant/low-stock |
 
+**`GET /api/inventory/levels` answers for the whole catalog** (2026-12-26, D123): `{ items, page, limit, total }`. `lowStock`
+is applied before paging, lowest first, and leaves out stock that is not counted. **A product with no variants is a row too**,
+with `variantId: null`, `title: null`, `levels: []` and the product's own number as `totalAvailable`. It is in no location,
+so `locationId` leaves it out. Until then it filtered one page of variants, so the lowest stock in a large catalog could be
+missing and simple products always were.
+
 Inventory is an **append-only ledger**, not a mutable integer — reconciliation and audit depend on
 it, and so does the Agent Ops undo path.
 
@@ -2974,6 +2987,7 @@ interface Discount {
   title: string;
   type: "percentage" | "fixed" | "free_shipping";
   percentageBps: number | null;     // 1500 = 15%. Integer, never a float (D31)
+  currency: string;                 // what valueMinor and minimumSubtotalMinor are in (D122)
   valueMinor: number | null;
   appliesToScope: "order" | "products" | "collections"; appliesToIds: number[];
   minimumSubtotalMinor: number | null;
@@ -3023,9 +3037,16 @@ the cart is priced. Until then only hand-picked collections worked, and a code f
 `no_matching_items`. A stock rule counts what the shopper's own open checkout holds as still in stock. Ask "is this
 product in that collection?" through `membersAmong` (`lib/commerce/collection-queries.ts`), never `collection_products`.
 
-**A rejected code says why.** `not_found`, `disabled`, `not_started`, `expired`, `below_minimum`
+**A discount's amounts are in its own `currency`** (2026-12-26, D122; migration 0083, applied): `valueMinor`
+and `minimumSubtotalMinor`. A `fixed` discount, or any with a minimum, applies only to carts in that currency; elsewhere its
+code is rejected with `wrong_currency` (which carries `currency`), and an automatic one is left out. A percentage or free
+delivery with no minimum works in every currency. `discounts.create` takes `currency`, by default the store's main one
+(`Site.currencies[0]`), and `discounts.update` can change it. `/api/discounts/validate` takes an optional `currency` for its
+`lines` and returns the one it used. Before this the amount was a bare number, so $5.00 off was ¥500 off on a yen cart.
+
+**A rejected code says why.** `not_found`, `disabled`, `not_started`, `expired`, `wrong_currency`, `below_minimum`
 (with the minimum *and* the current subtotal), `usage_limit_reached`, `usage_limit_held`, `customer_limit_reached`,
-`not_eligible`, `no_matching_items`, `does_not_combine`, `not_on_renewing`, `renewing_not_free`. "Invalid code" for all thirteen would leave a
+`not_eligible`, `no_matching_items`, `does_not_combine`, `not_on_renewing`, `renewing_not_free`. "Invalid code" for all fourteen would leave a
 shopper who is £2 short of a threshold with no idea they are £2 short.
 
 **`usageLimitPerCustomer` covers guests** (D99): a person is their account or their email address, whichever they used at the
@@ -3100,6 +3121,13 @@ bounds), and `free_over_threshold`. Bounds are **inclusive at both ends** — a 
 `minSubtotalMinor` as an ordinary eligibility bound: it is **not offered at all** below the
 threshold and is always free above it, and the action layer forces `priceMinor` to 0 so no merchant
 sets a number that does nothing.
+
+**A rate's amounts are in its own `currency`, and only carts in that currency are offered it** (2026-12-26, D122; migration
+0083, applied). `shipping.createRate` takes `currency`, by default the store's main one
+(`Site.currencies[0]`); `updateRate` can change it. Nothing is converted. **A store that sells in several currencies needs a
+rate in each**: without one, a cart in that currency has no delivery option and cannot be paid for, which readiness reports as
+`NO_SHIPPING_RATE_IN_CURRENCY` (`critical`) and the setup checklist counts as not done. Before this a rate of 500 cost $5.00
+or ¥500 depending on the cart.
 
 **A selected rate is always re-quoted, never trusted from the cart.** If the cart shrinks below a
 free-shipping threshold, the selection stops applying and the total goes back to `provisional`
@@ -3199,8 +3227,13 @@ have a null `refunds.tax_reversal_id`. Keyed on the refund id, so Stripe itself 
 **Both post-payment calls are post-commit and neither can fail a transaction.** The money has
 already moved; failing a settled checkout or an owed refund over a reporting call would be the worse
 outcome. The residual risk runs the survivable way — a merchant's report missing an order, or
-overstating a refund — and `tax_transaction_id` / `tax_reversal_id` record it as absent so it is
-findable rather than invisible.
+overstating a refund — and `tax_transaction_id` / `tax_reversal_id` record it as absent.
+
+**What is absent is tried again** (2026-12-26, D121, `lib/commerce/tax-filing.ts`): `GET /api/cron/tax-filing` (§25). Until then
+the call was made once, and one timeout left a sale off the merchant's report for good. `recordSaleTax` and `reverseRefundTax`
+are the only two places that file anything, and read everything from the order, so checkout, a refund and the retry do the
+same thing. Asking twice is safe: Stripe allows one transaction per calculation and one per reference, and its refusal names
+the one it has, which is then saved (`alreadyFiled`).
 
 **Recurring memberships (§18.9) are taxed by Stripe or not sold.** Nothing here runs on a clock, so
 there is no moment months from now at which Markii could tax a renewal — the subscription is created
@@ -4531,6 +4564,17 @@ an order that was cancelled or refunded in full, or a suspended or closed accoun
 
 After four hours the merchant is emailed, one email per store listing its orders, and each order is told about once.
 Only a success is added to the order's timeline. Mints no actor. Answers `{ due, sent, failed, told, problems[] }`.
+
+### `GET /api/cron/tax-filing` — ✅ LIVE (D121, §18.6)
+
+Hourly at `25 * * * *`. Puts on the merchant's Stripe Tax report the sales and refunds that should be there and are not
+(`lib/commerce/tax-filing.ts`), from 15 minutes to 89 days old: Stripe drops a calculation after 90. Each is tried hourly on
+its first day, then daily. A refund waits for its sale. An account whose first five all fail is left until the next run, and so
+is everyone once Stripe itself has not answered five times in a row.
+
+After a day the merchant is emailed what is missing and why, at most one email a day, and each order gets one internal note;
+another says when it is recorded. Mints no actor. Answers `{ due, recorded, failed, told, problems[] }`. No migration.
+**The first run records everything missing from the last 89 days.**
 
 ### `GET /api/cron/membership-reminders` — ✅ LIVE (D116, D117, §18.9, migrations 0081 and 0082)
 

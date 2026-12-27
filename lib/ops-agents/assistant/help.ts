@@ -124,6 +124,7 @@ To take one store offline and keep everything, pause it on the Websites page ins
 
 - A zone lists countries, optionally narrowed to provinces or states. A zone with no countries is the catch-all for everywhere else. The most specific matching zone wins.
 - A zone with no rates refuses checkout to its destinations — it looks configured but quotes nothing.
+- Each rate is in one currency, and only orders in that currency are offered it. If a store sells in more than one currency, add a rate for each: without one, those orders cannot be paid for.
 - If you sell goods that ship and have no zones, checkout is refused rather than quoting zero postage, which would leave you paying for it.
 - Each product says whether it is shipped to the customer or there is nothing to ship, under Delivery on its page, with its weight. With variants, each one has its own Shipped box and weight.
 - For anything shipped, the shopper gives a name and address and picks a rate, and cannot pay without them. A product where nobody has chosen sells with no delivery charge, and the Health page lists it.
@@ -141,7 +142,7 @@ Markii does not buy labels or handle fulfillment logistics; you mark orders fulf
 Three options per store:
 - None. No tax is charged.
 - Manual rates. One rate per country or province; the most specific match wins. The same rate applies to everything you tax.
-- Stripe Tax. Calculated on your own connected Stripe account, which Stripe bills per calculation. It only collects where you have added registrations in Stripe — with none, it calculates zero everywhere and the store looks configured while collecting nothing.
+- Stripe Tax. Calculated on your own connected Stripe account, which Stripe bills per calculation. It only collects where you have added registrations in Stripe — with none, it calculates zero everywhere and the store looks configured while collecting nothing. Each sale and refund is added to your Stripe Tax report. If one does not get there, Markii keeps trying for 90 days, and emails your billing address after a day.
 
 To sell something untaxed, untick Charge tax on this product on its page. If the product has options, untick Taxable on each variant instead. That works with both manual rates and Stripe Tax. With manual rates, delivery is taxed in proportion to how much of the order is taxable, so an order with nothing taxable in it has no tax at all.
 
@@ -283,6 +284,8 @@ If a customer typed their email or delivery address wrong, correct it on the ord
 An order shows the delivery address and the delivery option the shopper chose. Both are in the new-order email and the orders export too. The option is not known for orders placed before this was added.
 
 An order with nothing to pay, because a code covered the whole price or the items are free, is placed without a card, and works before card payments are set up. The customer has to give an email address. There is nothing to refund on one; cancel it instead, which takes back any downloads, licence keys and membership it gave and returns items not yet sent to stock.
+
+A fixed amount off, or a minimum order, is in one currency, and the discount works only on orders in that currency. A percentage or free delivery with no minimum works in any.
 
 A discount can have a total usage limit and a limit on uses per customer. A checkout someone has open counts toward the total limit for 15 minutes, so when only the last uses are left, the next customer is asked to try again in a few minutes. A customer is recognised by their account or their email address, guests included, so someone using a different address counts as someone new. If their address shows they have used it already, checkout tells them and shows the new total before they pay.
 

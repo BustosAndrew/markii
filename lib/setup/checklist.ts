@@ -266,7 +266,7 @@ function storeSteps(facts: SetupFacts, s: SetupFacts["stores"][number]): SetupSt
       }),
     );
   } else {
-    const ready = s.shippingZoneCount > 0 && s.emptyShippingZoneCount === 0;
+    const ready = s.shippingZoneCount > 0 && s.emptyShippingZoneCount === 0 && s.currenciesWithoutRate.length === 0;
     steps.push(
       step(facts, {
         id: "shipping",
@@ -277,6 +277,8 @@ function storeSteps(facts: SetupFacts, s: SetupFacts["stores"][number]): SetupSt
           ? `${plural(s.shippingZoneCount, "shipping zone")}, each with a rate.`
           : s.shippingZoneCount === 0
             ? "You sell goods that ship but have no shipping zones, so checkout is refused rather than quoting zero postage."
+            : s.emptyShippingZoneCount === 0
+            ? `You sell in ${s.currenciesWithoutRate.join(" and ")} but have no delivery rate in ${s.currenciesWithoutRate.length === 1 ? "it" : "them"}, so checkout refuses those orders.`
             : `${plural(s.emptyShippingZoneCount, "shipping zone")} ${s.emptyShippingZoneCount === 1 ? "has" : "have"} no rates, which refuses checkout to those destinations.`,
         href: "/dashboard/settings/shipping",
         permission: "commerce.write",

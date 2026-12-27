@@ -16,6 +16,7 @@ export const JOBS = {
   receipts: { title: "Sending order emails that failed", everyHours: 1 },
   "storage-cleanup": { title: "Deleting unused files", everyHours: 24 },
   "t12-rollup": { title: "Nightly sales totals", everyHours: 24 },
+  "tax-filing": { title: "Recording sales in Stripe Tax", everyHours: 1 },
   "trial-reminders": { title: "Trial and overdue bill emails", everyHours: 24 },
 } as const;
 

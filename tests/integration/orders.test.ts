@@ -54,7 +54,7 @@ describe("order operations", () => {
     const [zone] = await sql`insert into shipping_zones (site_id, name, countries)
       values (${site.id}, 'US', '["US"]'::jsonb) returning id`;
     cleanup.shippingZoneIds.push(zone.id);
-    await sql`insert into shipping_rates (zone_id, name, type, price_minor) values (${zone.id}, 'Post', 'flat', 0)`;
+    await sql`insert into shipping_rates (zone_id, name, type, currency, price_minor) values (${zone.id}, 'Post', 'flat', 'USD', 0)`;
   });
 
   afterAll(async () => {
@@ -237,8 +237,8 @@ describe("order operations", () => {
       values (${site.id}, 'Club', ${`club-${Date.now()}`}, 3000, 'USD', 99, true, ${tier.id}) returning *`;
     const code = `HALF${Date.now()}`;
     const [discount] = await sql`insert into discounts
-      (site_id, code, title, type, percentage_bps, applies_to_scope, applies_to_ids)
-      values (${site.id}, ${code}, 'Half off', 'percentage', 5000, 'products', ${sql.json([p1.id])}) returning id`;
+      (site_id, code, title, type, currency, percentage_bps, applies_to_scope, applies_to_ids)
+      values (${site.id}, ${code}, 'Half off', 'percentage', 'USD', 5000, 'products', ${sql.json([p1.id])}) returning id`;
     cleanup.discountIds.push(discount.id);
 
     const c = await shopper.post(cart(), { productId: p1.id, variantId: shirt.id, quantity: 1 });
@@ -660,7 +660,7 @@ describe("order operations", () => {
     const csv = await merchant.getRaw(`${path}/export`);
     expect(csv.status).toBe(200);
     const rows = csv.text.trim().split("\r\n");
-    expect(rows[0]).toBe("id,date,product,quantity,amount,currency,provider,status,tx_hash,agent");
+    expect(rows[0]).toBe("id,date,product,quantity,amount,currency,provider,status,tx_hash,agent,refunded");
     expect(json.transactions.total).toBeGreaterThan(0);
     expect(rows.length - 1).toBe(json.transactions.total);
   });

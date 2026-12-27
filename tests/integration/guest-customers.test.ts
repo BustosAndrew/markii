@@ -43,7 +43,7 @@ describe("guests on the customer list", () => {
     store = await createTestStore(cleanup, "guests");
     siteId = store.site.id;
     await sql`update sites set new_order_emails = false where id = ${siteId}`;
-    const [d] = await sql`insert into discounts (site_id, code, title, type, percentage_bps) values (${siteId}, 'GUESTFREE', 'Free', 'percentage', 10000) returning id`;
+    const [d] = await sql`insert into discounts (site_id, code, title, type, currency, percentage_bps) values (${siteId}, 'GUESTFREE', 'Free', 'percentage', 'USD', 10000) returning id`;
     cleanup.discountIds.push(d.id);
   }, 60_000);
   afterAll(() => cleanup.run());

@@ -66,8 +66,8 @@ describe.skipIf(!STRIPE_ON)("what a renewing membership charges", () => {
   }
 
   async function discount(code: string, renewing: "first" | "every", usageLimit: number | null = null, bps = 1000) {
-    const [d] = await sql`insert into discounts (site_id, code, title, type, percentage_bps, renewing_memberships, usage_limit)
-      values (${siteId}, ${code}, ${code}, 'percentage', ${bps}, ${renewing}, ${usageLimit}) returning id`;
+    const [d] = await sql`insert into discounts (site_id, code, title, type, currency, percentage_bps, renewing_memberships, usage_limit)
+      values (${siteId}, ${code}, ${code}, 'percentage', 'USD', ${bps}, ${renewing}, ${usageLimit}) returning id`;
     cleanup.discountIds.push(d.id);
     return d.id as number;
   }

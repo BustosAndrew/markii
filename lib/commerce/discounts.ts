@@ -33,6 +33,7 @@ export type DiscountRejection =
   | { code: "disabled"; message: string }
   | { code: "not_started"; message: string; startsAt: string }
   | { code: "expired"; message: string; endsAt: string }
+  | { code: "wrong_currency"; message: string; currency: string }
   | { code: "below_minimum"; message: string; minimumSubtotalMinor: number; subtotalMinor: number }
   | { code: "usage_limit_reached"; message: string }
   | { code: "usage_limit_held"; message: string }
@@ -282,7 +283,7 @@ export async function automaticFor(siteId: number): Promise<Discount[]> {
 /** Every check that does not depend on what else is already applied. */
 async function eligibility(
   d: Discount,
-  ctx: { subtotalMinor: number; customerId: number | null; email: string | null; lines: PricedLineLite[]; now: Date; cartId?: number },
+  ctx: { subtotalMinor: number; currency: string; customerId: number | null; email: string | null; lines: PricedLineLite[]; now: Date; cartId?: number },
 ): Promise<{ ok: true; baseMinor: number; applies: boolean[] } | { ok: false; reason: DiscountRejection }> {
   const status = statusOf(d, ctx.now);
   if (status === "disabled") {
@@ -306,6 +307,15 @@ async function eligibility(
         message: "This code has expired.",
         endsAt: d.endsAt!.toISOString(),
       },
+    };
+  }
+
+  // Only one that names an amount is tied to a currency. 10% off is 10% off anywhere (D122).
+  const inAmounts = d.type === "fixed" || d.minimumSubtotalMinor != null;
+  if (inAmounts && d.currency.toUpperCase() !== ctx.currency.toUpperCase()) {
+    return {
+      ok: false,
+      reason: { code: "wrong_currency", message: "This code is for prices in another currency.", currency: d.currency },
     };
   }
 
@@ -402,6 +412,8 @@ export async function evaluateDiscounts(input: {
   codes: string[];
   lines: PricedLineLite[];
   subtotalMinor: number;
+  /** What the amounts are in. */
+  currency: string;
   customerId: number | null;
   /** What someone who is not signed in is recognised by. */
   email?: string | null;
@@ -437,6 +449,7 @@ export async function evaluateDiscounts(input: {
   for (const { entered, discount } of candidates) {
     const verdict = await eligibility(discount, {
       subtotalMinor: input.subtotalMinor,
+      currency: input.currency,
       customerId: input.customerId,
       email: input.email ?? null,
       lines: input.lines,

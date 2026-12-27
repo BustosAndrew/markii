@@ -36,7 +36,7 @@ describe("pricing", () => {
   };
 
   const mkDiscount = async (row: Record<string, unknown>) => {
-    const [d] = await sql`insert into discounts ${sql({ site_id: site.id, ...row } as any)}
+    const [d] = await sql`insert into discounts ${sql({ site_id: site.id, currency: "USD", ...row } as any)}
       returning *`;
     cleanup.discountIds.push(d.id);
     return d;
@@ -66,10 +66,10 @@ describe("pricing", () => {
     const [zone] = await sql`insert into shipping_zones (site_id, name, countries)
       values (${site.id}, 'Test US', '["US"]'::jsonb) returning *`;
     cleanup.shippingZoneIds.push(zone.id);
-    await sql`insert into shipping_rates (zone_id, name, type, price_minor)
-      values (${zone.id}, 'Standard', 'flat', 800)`;
-    await sql`insert into shipping_rates (zone_id, name, type, price_minor, min_subtotal_minor)
-      values (${zone.id}, 'Free over 50', 'free_over_threshold', 0, 5000)`;
+    await sql`insert into shipping_rates (zone_id, name, type, currency, price_minor)
+      values (${zone.id}, 'Standard', 'flat', 'USD', 800)`;
+    await sql`insert into shipping_rates (zone_id, name, type, currency, price_minor, min_subtotal_minor)
+      values (${zone.id}, 'Free over 50', 'free_over_threshold', 'USD', 0, 5000)`;
   });
 
   afterAll(async () => {
@@ -125,6 +125,23 @@ describe("pricing", () => {
       const free = above.rates.rates.find((r: any) => r.type === "free_over_threshold");
       expect(free).toBeDefined();
       expect(free.priceMinor).toBe(0);
+    });
+
+    /** Read as a bare number, the $8.00 rate cost this shopper ¥800 (D122). */
+    it("offers a rate only to a cart in its own currency", async () => {
+      const [yen] = await sql`insert into products (site_id, name, slug, price_cents, currency, stock, enabled, requires_shipping)
+        values (${site.id}, 'Yunomi', ${`yunomi-${Date.now()}`}, 3000, 'JPY', 20, true, true) returning id`;
+      const c = await client.post(cart(), { productId: yen.id, quantity: 1 });
+      await trackCart(cleanup, c.json.token);
+      const address = { name: "Ada Lovelace", country: "US", line1: "1 Test St", city: "Denver", province: "CO" };
+      const quote = async () => (await client.post(cart(`/${c.json.token}/shipping-rates`), { address })).json;
+      expect(await quote()).toMatchObject({ state: "no_zone", rates: [] });
+
+      const [zone] = await sql`select id from shipping_zones where site_id = ${site.id}`;
+      const [rate] = await sql`insert into shipping_rates (zone_id, name, type, currency, price_minor)
+        values (${zone.id}, 'Yamato', 'flat', 'JPY', 900) returning id`;
+      expect((await quote()).rates.map((r: any) => [r.name, r.priceMinor])).toEqual([["Yamato", 900]]);
+      await sql`delete from shipping_rates where id = ${rate.id}`;
     });
 
     it("withdraws free shipping when the cart shrinks below the threshold", async () => {
@@ -427,6 +444,24 @@ describe("pricing", () => {
       expect(r.json.codeResult.reason.code).toBe(reason);
       // A code that can never apply is not kept on the cart.
       expect(r.json.discountCodes).not.toContain((row as any).code);
+    });
+
+    it("takes a fixed amount off prices in its own currency only, and a percentage off any", async () => {
+      await mkDiscount({ code: "FIVEOFF", title: "Five off", type: "fixed", value_minor: 500 });
+      await mkDiscount({ code: "TENTH", title: "Tenth", type: "percentage", percentage_bps: 1000 });
+      await mkDiscount({ code: "TENTHMIN", title: "Tenth", type: "percentage", percentage_bps: 1000, minimum_subtotal_minor: 100 });
+      const [yen] = await sql`insert into products (site_id, name, slug, price_cents, currency, stock, enabled)
+        values (${site.id}, 'Hashi', ${`hashi-${Date.now()}`}, 3000, 'JPY', 20, true) returning id`;
+      const c = await client.post(cart(), { productId: yen.id, quantity: 1 });
+      await trackCart(cleanup, c.json.token);
+      const apply = (code: string) => client.post(cart(`/${c.json.token}/discount`), { code });
+
+      for (const code of ["FIVEOFF", "TENTHMIN"]) {
+        const refusedCode = await apply(code);
+        expect(refusedCode.status).toBe(422);
+        expect(refusedCode.json.codeResult.reason).toMatchObject({ code: "wrong_currency", currency: "USD" });
+      }
+      expect((await apply("TENTH")).json).toMatchObject({ totalMinor: 2700 });
     });
 
     it("keeps a below-minimum code, since the shopper can fix it", async () => {

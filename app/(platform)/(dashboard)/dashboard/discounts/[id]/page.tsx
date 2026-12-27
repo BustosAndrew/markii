@@ -41,7 +41,6 @@ export default async function DiscountDetailPage({
   }
 
   const d = discount.data;
-  const currency = me.data?.org.currency ?? "USD";
 
   return (
     <div>
@@ -63,7 +62,7 @@ export default async function DiscountDetailPage({
           {d.usedCount} used
           {d.usageLimit != null ? ` / ${d.usageLimit}` : ""}
           {d.totalDiscountedMinor > 0
-            ? ` · ${formatMinor(d.totalDiscountedMinor, currency)} discounted`
+            ? ` · ${formatMinor(d.totalDiscountedMinor, d.currency)} discounted`
             : ""}
         </span>
       </div>
@@ -72,7 +71,6 @@ export default async function DiscountDetailPage({
         mode="edit"
         discount={d}
         sites={sites.data?.items ?? []}
-        currency={currency}
         canEdit={canEditCommerce(me.data)}
       />
     </div>

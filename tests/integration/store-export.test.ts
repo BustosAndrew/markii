@@ -87,10 +87,10 @@ describe("store export and import", () => {
     await sql`insert into refund_lines (refund_id, order_line_id, quantity, subtotal_minor) values (${refund.id}, ${line.id}, 1, 500)`;
     await sql`insert into order_events (order_id, type, message, actor_type) values (${order.id}, 'placed', 'Order placed', 'system')`;
     await sql`insert into customer_memberships (customer_id, tier_id, source, order_id) values (${customer.id}, ${tier.id}, 'purchase', ${order.id})`;
-    const [discount] = await sql`insert into discounts (site_id, code, title, type, percentage_bps, applies_to_scope, applies_to_ids, customer_eligibility, eligible_customer_ids)
-      values (${site}, 'TEN', 'Ten off', 'percentage', 1000, 'products', ${sql.json([p0.id])}, 'specific', ${sql.json([customer.id])}) returning id`;
+    const [discount] = await sql`insert into discounts (site_id, code, title, type, currency, percentage_bps, applies_to_scope, applies_to_ids, customer_eligibility, eligible_customer_ids)
+      values (${site}, 'TEN', 'Ten off', 'percentage', 'USD', 1000, 'products', ${sql.json([p0.id])}, 'specific', ${sql.json([customer.id])}) returning id`;
     const [zone] = await sql`insert into shipping_zones (site_id, name, countries) values (${site}, 'US', ${sql.json(["US"])}) returning id`;
-    await sql`insert into shipping_rates (zone_id, name, type, price_minor) values (${zone.id}, 'Standard', 'flat', 500)`;
+    await sql`insert into shipping_rates (zone_id, name, type, currency, price_minor) values (${zone.id}, 'Standard', 'flat', 'USD', 500)`;
     await sql`insert into tax_settings (site_id) values (${site})`;
     // An org-level file (no site) — it travels because a product of this store sells it.
     const [asset] = await sql`insert into digital_assets (org_id, storage_path, file_name, content_type, size_bytes)

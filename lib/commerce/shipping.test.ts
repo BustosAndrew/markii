@@ -18,6 +18,7 @@ const rate = (over: Partial<ShippingRate> & { type: ShippingRate["type"] }): Shi
   zoneId: 1,
   name: "Rate",
   description: null,
+  currency: "USD",
   priceMinor: 500,
   minWeightGrams: null,
   maxWeightGrams: null,
@@ -82,37 +83,43 @@ describe("rateApplies", () => {
   it("treats weight bounds as inclusive at both ends", () => {
     const r = rate({ type: "weight_based", minWeightGrams: 1000, maxWeightGrams: 5000 });
     // A merchant writing "1000-5000g" means a 1000g parcel qualifies.
-    expect(rateApplies(r, { subtotalMinor: 0, weightGrams: 1000 })).toBe(true);
-    expect(rateApplies(r, { subtotalMinor: 0, weightGrams: 5000 })).toBe(true);
-    expect(rateApplies(r, { subtotalMinor: 0, weightGrams: 999 })).toBe(false);
-    expect(rateApplies(r, { subtotalMinor: 0, weightGrams: 5001 })).toBe(false);
+    expect(rateApplies(r, { subtotalMinor: 0, currency: "USD", weightGrams: 1000 })).toBe(true);
+    expect(rateApplies(r, { subtotalMinor: 0, currency: "USD", weightGrams: 5000 })).toBe(true);
+    expect(rateApplies(r, { subtotalMinor: 0, currency: "USD", weightGrams: 999 })).toBe(false);
+    expect(rateApplies(r, { subtotalMinor: 0, currency: "USD", weightGrams: 5001 })).toBe(false);
   });
 
   it("treats subtotal bounds as inclusive at both ends", () => {
     const r = rate({ type: "price_based", minSubtotalMinor: 2000, maxSubtotalMinor: 8000 });
-    expect(rateApplies(r, { subtotalMinor: 2000, weightGrams: 0 })).toBe(true);
-    expect(rateApplies(r, { subtotalMinor: 8000, weightGrams: 0 })).toBe(true);
-    expect(rateApplies(r, { subtotalMinor: 1999, weightGrams: 0 })).toBe(false);
-    expect(rateApplies(r, { subtotalMinor: 8001, weightGrams: 0 })).toBe(false);
+    expect(rateApplies(r, { subtotalMinor: 2000, currency: "USD", weightGrams: 0 })).toBe(true);
+    expect(rateApplies(r, { subtotalMinor: 8000, currency: "USD", weightGrams: 0 })).toBe(true);
+    expect(rateApplies(r, { subtotalMinor: 1999, currency: "USD", weightGrams: 0 })).toBe(false);
+    expect(rateApplies(r, { subtotalMinor: 8001, currency: "USD", weightGrams: 0 })).toBe(false);
   });
 
   it("applies an unbounded flat rate to anything", () => {
     const r = rate({ type: "flat" });
-    expect(rateApplies(r, { subtotalMinor: 0, weightGrams: 0 })).toBe(true);
-    expect(rateApplies(r, { subtotalMinor: 999999, weightGrams: 999999 })).toBe(true);
+    expect(rateApplies(r, { subtotalMinor: 0, currency: "USD", weightGrams: 0 })).toBe(true);
+    expect(rateApplies(r, { subtotalMinor: 999999, currency: "USD", weightGrams: 999999 })).toBe(true);
   });
 
   it("never applies a disabled rate", () => {
-    expect(rateApplies(rate({ type: "flat", enabled: false }), { subtotalMinor: 0, weightGrams: 0 }))
+    expect(rateApplies(rate({ type: "flat", enabled: false }), { subtotalMinor: 0, currency: "USD", weightGrams: 0 }))
       .toBe(false);
+  });
+
+  it("never applies to a cart in another currency, whatever the number", () => {
+    const r = rate({ type: "flat", currency: "USD" });
+    expect(rateApplies(r, { subtotalMinor: 500, currency: "JPY", weightGrams: 0 })).toBe(false);
+    expect(rateApplies(r, { subtotalMinor: 500, currency: "usd", weightGrams: 0 })).toBe(true);
   });
 
   it("withholds a free-shipping rate below its threshold", () => {
     // The regression behind D35: minSubtotalMinor is an eligibility bound for
     // every type, including this one.
     const r = rate({ type: "free_over_threshold", priceMinor: 0, minSubtotalMinor: 5000 });
-    expect(rateApplies(r, { subtotalMinor: 4999, weightGrams: 0 })).toBe(false);
-    expect(rateApplies(r, { subtotalMinor: 5000, weightGrams: 0 })).toBe(true);
+    expect(rateApplies(r, { subtotalMinor: 4999, currency: "USD", weightGrams: 0 })).toBe(false);
+    expect(rateApplies(r, { subtotalMinor: 5000, currency: "USD", weightGrams: 0 })).toBe(true);
   });
 });
 

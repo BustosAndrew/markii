@@ -66,11 +66,11 @@ describe("delivery", () => {
       values (${siteId}, 'US', '["US"]'::jsonb) returning id`;
     cleanup.shippingZoneIds.push(state.id, us.id);
     california = state.id;
-    await sql`insert into shipping_rates (zone_id, name, type, price_minor, position) values (${state.id}, 'Standard', 'flat', 500, 0)`;
-    const [fast] = await sql`insert into shipping_rates (zone_id, name, type, price_minor, position)
-      values (${state.id}, 'Express', 'flat', 2000, 1) returning id`;
+    await sql`insert into shipping_rates (zone_id, name, type, currency, price_minor, position) values (${state.id}, 'Standard', 'flat', 'USD', 500, 0)`;
+    const [fast] = await sql`insert into shipping_rates (zone_id, name, type, currency, price_minor, position)
+      values (${state.id}, 'Express', 'flat', 'USD', 2000, 1) returning id`;
     express = String(fast.id);
-    await sql`insert into shipping_rates (zone_id, name, type, price_minor) values (${us.id}, 'Elsewhere', 'flat', 900)`;
+    await sql`insert into shipping_rates (zone_id, name, type, currency, price_minor) values (${us.id}, 'Elsewhere', 'flat', 'USD', 900)`;
   });
 
   afterAll(async () => {

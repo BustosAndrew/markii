@@ -319,17 +319,18 @@ export const READ_TOOLS: ReadTool[] = [
     name: "read_inventory",
     description:
       "Stock per variant at each location, with the variant and location ids inventory_adjust " +
-      "takes. A variant never stocked anywhere has empty `levels`; use read_locations then.",
+      "takes. A variant never stocked anywhere has empty `levels`; use read_locations then. A row with " +
+      "no `variantId` is a product without variants, whose stock is a number on the product.",
     handler: inventoryGET,
     path: () => "/api/inventory/levels",
     query: ["siteId", "productId", "locationId", "lowStock", "page", "limit"],
     properties: {
       ...SITE,
-      productId: { type: "integer", description: "One product's variants." },
+      productId: { type: "integer", description: "One product only." },
       locationId: { type: "integer", description: "Stock at one location only." },
       lowStock: {
         type: "integer",
-        description: "Only variants with this many available or fewer, among the rows on the page.",
+        description: "Only what has this many available or fewer, lowest first.",
       },
       ...PAGING,
     },

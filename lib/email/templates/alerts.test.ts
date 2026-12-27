@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { receiptsMissing } from "./receipts-missing";
+import { taxNotRecorded } from "./tax-not-recorded";
 import { refundAlert, type RefundAlert } from "./refund-alert";
 
 describe("the refund emails", () => {
@@ -40,5 +41,27 @@ describe("the missing receipts email", () => {
     expect(mail([order(7)], true).html).toContain("https://markii.shop/dashboard/orders/7");
     expect(mail([order(7)], true).text).toContain("in a day");
     expect(mail(Array.from({ length: 33 }, (_, i) => order(i + 1))).text).toContain("and 3 more");
+  });
+});
+
+describe("the missing tax records email", () => {
+  const item = (kind: "sale" | "refund", orderId: number) => ({ kind, orderId, url: `https://markii.shop/dashboard/orders/${orderId}` });
+  const mail = (items: ReturnType<typeof item>[], yours = false) =>
+    taxNotRecorded({ items, reason: "Stripe Tax isn't <active>", yours, integrationsUrl: "https://markii.shop/dashboard/integrations" });
+
+  it("says what is missing and which way the report is wrong", () => {
+    expect(mail([item("sale", 1)]).subject).toBe("A sale is missing from your Stripe Tax report");
+    expect(mail([item("sale", 1)]).text).toContain("it is short.");
+    expect(mail([item("refund", 2), item("refund", 3)]).subject).toBe("2 refunds are missing from your Stripe Tax report");
+    expect(mail([item("refund", 2)]).text).toContain("it is too high.");
+    expect(mail([item("sale", 1), item("refund", 2)]).text).toContain("- Refund on order #2: https://");
+  });
+
+  it("asks for something only when the merchant can fix it", () => {
+    expect(mail([item("sale", 1)]).text).toContain("You do not need to do anything yet.");
+    const theirs = mail(Array.from({ length: 33 }, (_, i) => item("sale", i + 1)), true);
+    expect(theirs.text).toContain("Check your Stripe connection: https://markii.shop/dashboard/integrations");
+    expect(theirs.text).toContain("and 3 more");
+    expect(theirs.html).not.toContain("<active>");
   });
 });

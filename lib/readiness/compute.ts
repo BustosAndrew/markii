@@ -147,6 +147,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
       name: p.name,
       description: p.description,
       priceCents: p.priceCents,
+      currency: p.currency,
       sku: p.sku,
       images: p.images,
       enabled: p.enabled,
@@ -215,6 +216,8 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
     const mine = productList.filter((p) => p.siteId === s.id);
     const tax = taxRows.find((t) => t.siteId === s.id);
     const myZones = zoneRows.filter((z) => z.siteId === s.id);
+    const shippedIn = new Set(mine.filter((p) => p.enabled && shippedItems(p).length > 0).map((p) => p.currency.toUpperCase()));
+    for (const r of rateRows) if (r.enabled && myZones.some((z) => z.id === r.zoneId)) shippedIn.delete(r.currency.toUpperCase());
     return {
       id: s.id,
       name: s.name,
@@ -232,6 +235,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
       deliveryNotSetCount: mine.filter((p) => p.enabled && p.variants.length === 0 && p.requiresShipping === null).length,
       shippingZoneCount: myZones.length,
       emptyShippingZoneCount: myZones.filter((z) => !zonesWithRates.has(z.id)).length,
+      currenciesWithoutRate: [...shippedIn].sort(),
       taxProvider: tax?.provider ?? "none",
       manualTaxRateCount: tax?.manualRates.length ?? 0,
       locationCount: locationRows.filter((l) => l.siteId === s.id).length,

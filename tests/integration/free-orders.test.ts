@@ -23,8 +23,8 @@ describe("free orders", () => {
     invokeAction<any>(id, input, { actor: { type: "system", id: "test", orgId }, dryRun: false });
 
   async function code(name: string, limits: { total?: number; each?: number } = {}) {
-    const [d] = await sql`insert into discounts (site_id, code, title, type, percentage_bps, usage_limit, usage_limit_per_customer)
-      values (${siteId}, ${name}, ${name}, 'percentage', 10000, ${limits.total ?? null}, ${limits.each ?? null}) returning id`;
+    const [d] = await sql`insert into discounts (site_id, code, title, type, currency, percentage_bps, usage_limit, usage_limit_per_customer)
+      values (${siteId}, ${name}, ${name}, 'percentage', 'USD', 10000, ${limits.total ?? null}, ${limits.each ?? null}) returning id`;
     cleanup.discountIds.push(d.id);
     return name;
   }

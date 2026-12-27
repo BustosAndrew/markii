@@ -19,7 +19,10 @@ import {
 } from "@/lib/db";
 import { ownSites, siteScope, siteScopeForStaff, type OrgId } from "@/lib/tenancy";
 import { liveStockFor } from "@/lib/commerce/live-stock";
+import { orderIdsOf } from "@/lib/commerce/guest-customers";
+import { hasItemLike, orderIdsWithProduct } from "@/lib/commerce/order-items";
 import { salesTotals } from "@/lib/commerce/sales";
+import { storeCurrencies } from "@/lib/commerce/store-currency";
 import { pageViewsCountedFrom } from "@/lib/retention";
 
 // ---------- URLs ----------
@@ -159,6 +162,7 @@ export async function serializeSites(list: Site[]) {
       .groupBy(categories.siteId);
     for (const r of cc) catCounts.set(r.siteId, Number(r.c));
   }
+  const currencies = await storeCurrencies(ids);
   return list.map((s) => {
     /**
      * The verification token is dropped rather than serialized. It is not a
@@ -175,6 +179,8 @@ export async function serializeSites(list: Site[]) {
       ...rest,
       themeId: s.themeId ?? "studio",
       productCount: prodCounts.get(s.id) ?? 0,
+      /** What its products are priced in, main one first (D122). Its organization's while it has none. */
+      currencies: currencies.get(s.id) ?? [],
       categoryCount: catCounts.get(s.id) ?? 0,
       /** Verified-only. An unverified claim routes nothing, so it is not a URL. */
       storefrontUrl: storefrontUrl(s),
@@ -420,7 +426,7 @@ export function transactionFilters(siteId: number, sp: URLSearchParams): SQL | u
   if (from) conds.push(gte(orders.createdAt, from));
   if (to) conds.push(lte(orders.createdAt, to));
   const q = sp.get("q");
-  if (q) conds.push(or(ilike(products.name, `%${q}%`), ilike(orders.txHash, `%${q}%`))!);
+  if (q) conds.push(or(ilike(products.name, `%${q}%`), hasItemLike(`%${q}%`), ilike(orders.txHash, `%${q}%`))!);
   return and(...conds);
 }
 
@@ -482,9 +488,9 @@ export function orderListFilters(
   const siteId = intParam(sp, "siteId");
   if (siteId != null) conds.push(eq(orders.siteId, siteId));
   const customerId = intParam(sp, "customerId");
-  if (customerId != null) conds.push(eq(orders.customerId, customerId));
+  if (customerId != null) conds.push(inArray(orders.id, orderIdsOf(customerId)));
   const productId = intParam(sp, "productId");
-  if (productId != null) conds.push(eq(orders.productId, productId));
+  if (productId != null) conds.push(inArray(orders.id, orderIdsWithProduct(productId)));
 
   const status = enumParam(sp, "status", ORDER_STATUSES);
   if (status) conds.push(eq(orders.status, status));
@@ -501,11 +507,13 @@ export function orderListFilters(
 
   /**
    * `q` searches what a merchant actually has in hand: the order number from a
-   * support email, the buyer's address, the transaction hash, the product name.
+   * support email, the buyer's address, the transaction hash, the name or SKU of
+   * anything on the order.
    * `orders.email` is the copy frozen at checkout, so it still finds the order
    * after the customer record is erased (§18.3).
    *
-   * Callers must `leftJoin(products)` — the product-name term reaches across it.
+   * Callers must `leftJoin(products)`: orders from before there were lines are
+   * found by their one product's name.
    */
   const q = sp.get("q")?.trim();
   if (q) {
@@ -514,6 +522,7 @@ export function orderListFilters(
       ilike(orders.email, like),
       ilike(orders.txHash, like),
       ilike(products.name, like),
+      hasItemLike(like),
       ilike(orders.agentName, like),
     ];
     if (/^\d+$/.test(q)) terms.push(eq(orders.id, Number(q)));

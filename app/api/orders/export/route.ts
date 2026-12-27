@@ -2,6 +2,7 @@ import { count, desc, eq } from "drizzle-orm";
 import { badRequest } from "@/lib/api";
 import { decimalMinor } from "@markii/renderer/money";
 import { orgHandler } from "@/lib/auth/handler";
+import { itemsByOrder } from "@/lib/commerce/order-items";
 import { MAX_EXPORT_ROWS, csvResponse, exportRefusal } from "@/lib/csv";
 import { db, orders, products } from "@/lib/db";
 import { orderListFilters, serializeOrders } from "@/lib/queries";
@@ -70,6 +71,7 @@ export const GET = orgHandler(
       .orderBy(desc(orders.createdAt), desc(orders.id))
       .limit(MAX_EXPORT_ROWS);
     const items = await serializeOrders(rows.map((r) => r.order));
+    const sold = await itemsByOrder(items.map((o) => o.id));
 
     const lines = items.map((o, i) => {
       const { shippingAddress: to, shippingMethod } = rows[i].order;
@@ -100,8 +102,8 @@ export const GET = orgHandler(
         to?.postalCode ?? "",
         to?.country ?? "",
         to?.phone ?? "",
-        o.product?.name ?? "",
-        o.quantity,
+        sold.get(o.id)?.text ?? o.product?.name ?? "",
+        sold.get(o.id)?.units ?? o.quantity,
         o.txHash ?? "",
         o.agent.name,
       ];

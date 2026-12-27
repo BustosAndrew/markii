@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, notFound } from "../../api";
 import { shippingRates, shippingZones, sites, taxSettings } from "../../db";
+import { mainCurrency } from "../../commerce/store-currency";
 import { ownSites, siteScope } from "../../tenancy";
 import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
@@ -169,6 +170,8 @@ const rateShape = {
   name: z.string().min(1).max(120),
   description: z.string().max(500).nullish(),
   type: z.enum(["flat", "weight_based", "price_based", "free_over_threshold"]),
+  /** What the amounts are in. Three letters, like USD. */
+  currency: z.string().regex(/^[A-Za-z]{3}$/).transform((c) => c.toUpperCase()).optional(),
   priceMinor: z.number().int().min(0),
   minWeightGrams: z.number().int().min(0).nullish(),
   maxWeightGrams: z.number().int().min(0).nullish(),
@@ -221,14 +224,16 @@ export const createShippingRate = defineAction({
   id: "shipping.createRate",
   description:
     "Add a rate to a zone. Flat charges one price; weight-based and price-based apply within " +
-    "their bounds; free-over-threshold is free once the subtotal reaches minSubtotalMinor.",
+    "their bounds; free-over-threshold is free once the subtotal reaches minSubtotalMinor. " +
+    "`currency` is what the amounts are in, and only orders in it are offered the rate; left out, it is " +
+    "the store's main currency. A store selling in several currencies needs a rate in each.",
   input: z.object({ zoneId: z.number().int().positive(), ...rateShape }),
   permission: "commerce.write",
   riskTier: "medium",
   undoable: false,
   async run(input, ctx) {
     const { zoneId, ...rate } = input;
-    await ownedZone(ctx, zoneId);
+    const zone = await ownedZone(ctx, zoneId);
     assertCoherent(rate);
 
     const [row] = await ctx.db
@@ -238,6 +243,7 @@ export const createShippingRate = defineAction({
         name: rate.name,
         description: rate.description ?? null,
         type: rate.type,
+        currency: rate.currency ?? (await mainCurrency(zone.siteId, ctx.db)),
         priceMinor: rate.priceMinor,
         minWeightGrams: rate.minWeightGrams ?? null,
         maxWeightGrams: rate.maxWeightGrams ?? null,
@@ -253,7 +259,7 @@ export const createShippingRate = defineAction({
       entityId: String(row.id),
       path: "created",
       before: null,
-      after: `${row.name} @ ${row.priceMinor}`,
+      after: `${row.name} @ ${row.priceMinor} ${row.currency}`,
     });
     return row;
   },
@@ -261,12 +267,13 @@ export const createShippingRate = defineAction({
 
 export const updateShippingRate = defineAction({
   id: "shipping.updateRate",
-  description: "Change a shipping rate's price, bounds, or availability.",
+  description: "Change a shipping rate's price, currency, bounds, or availability.",
   input: z.object({
     rateId: z.number().int().positive(),
     name: rateShape.name.optional(),
     description: rateShape.description,
     type: rateShape.type.optional(),
+    currency: rateShape.currency,
     priceMinor: rateShape.priceMinor.optional(),
     minWeightGrams: rateShape.minWeightGrams,
     maxWeightGrams: rateShape.maxWeightGrams,

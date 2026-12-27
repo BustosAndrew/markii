@@ -61,6 +61,7 @@ export const POST = handler(async (req, { params }) => {
     lines: priced.lines,
     address,
     subtotalMinor: priced.subtotalMinor,
+    currency: cart.currency,
   });
 
   return NextResponse.json({

@@ -20,8 +20,6 @@ import {
 } from "../db";
 import { formatMinor } from "@markii/renderer/money";
 import { collectsPerSale, describeSaleFee } from "../billing/sale-fee";
-import { paymentAccount } from "../payments/accounts";
-import { createTaxTransaction } from "../payments/stripe-tax";
 import { ownOrAllocated } from "./allocation";
 import { deliverableItems, issueDelivery } from "./delivery";
 import { recordRedemptions, usesBy } from "./discounts";
@@ -30,6 +28,7 @@ import { recordGuest } from "./guest-customers";
 import { grantMembershipsForOrder } from "./memberships";
 import { netSalesByClass, type ProductClass } from "./product-class";
 import { recordedAddOns, takeCountedStock } from "./add-ons";
+import { fileTaxNow } from "./tax-filing";
 import { consumeForSession, releaseForSession } from "./reservations";
 import { sendNewOrderMail } from "../email/new-order";
 import { sendCompletionMail } from "../email/receipts";
@@ -244,59 +243,6 @@ export type CompletionResult = {
 };
 
 /**
- * Records the sale on the merchant's Stripe Tax reports (§18.6).
- *
- * **A calculation is a quote; a transaction is the filing record.** Without this
- * the shopper is charged the right tax and the merchant has nothing to file
- * with — Stripe Tax's reports would show none of it. It is the half of Stripe
- * Tax that is easy to skip and impossible to reconstruct later, because a
- * calculation expires.
- *
- * **After the commit, and it cannot throw.** The money has already moved and the
- * order exists; failing the completion over a reporting call would leave a paid
- * shopper with an error page and stock still held. The failure it can produce is
- * a merchant's tax report missing one order, which `taxTransactionId` records as
- * absent — a reconciliation problem someone can find, rather than a fabricated
- * one nobody can.
- *
- * Idempotent on the order id via Stripe's `reference`, so the webhook and the
- * browser redirect racing to complete cannot file the same sale twice.
- */
-async function recordTaxTransaction(input: {
-  orgId: string;
-  stripeAccountId: string | null;
-  orderId: number;
-  calculationId: string | null;
-}): Promise<void> {
-  // Every other tax path — manual rates, `none`, and every order placed before
-  // Stripe Tax existed — has nothing to record, and that is not a gap.
-  if (!input.calculationId) return;
-
-  try {
-    const accountId = await paymentAccount(input.orgId, input.stripeAccountId);
-    if (!accountId) return;
-
-    const created = await createTaxTransaction({
-      accountId,
-      calculationId: input.calculationId,
-      reference: `markii_order_${input.orderId}`,
-    });
-    if (!created.ok) {
-      console.error(
-        `[tax] order ${input.orderId} was not recorded in Stripe Tax: ${created.reason}`,
-      );
-      return;
-    }
-    await db
-      .update(orders)
-      .set({ taxTransactionId: created.transactionId })
-      .where(eq(orders.id, input.orderId));
-  } catch (e) {
-    console.error(`[tax] order ${input.orderId} tax transaction failed`, e);
-  }
-}
-
-/**
  * Completes a paid checkout: order, stock, metering, cart — atomically.
  *
  * Safe to call twice. A session already `completed` returns its existing order
@@ -322,12 +268,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
 
     if (current.status === "completed" && current.orderId != null) {
       // Nothing to file: whichever caller completed this first already did.
-      return {
-        orderId: current.orderId,
-        alreadyCompleted: true,
-        orgId: null as string | null,
-        taxCalculationId: null as string | null,
-      };
+      return { orderId: current.orderId, alreadyCompleted: true };
     }
 
     const [site] = await tx
@@ -347,6 +288,8 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       .where(eq(carts.id, current.cartId))
       .limit(1);
 
+    // What was paid for. The cart can have changed since the checkout opened.
+    const bought = current.lineSnapshot.length > 0 ? current.lineSnapshot : lines;
     const ships = await linesShip(tx, current.lineSnapshot);
 
     /**
@@ -360,9 +303,9 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       .insert(orders)
       .values({
         siteId: current.siteId,
-        productId: lines[0]?.productId ?? null,
+        productId: bought[0]?.productId ?? null,
         customerId: current.customerId,
-        quantity: lines.reduce((s, l) => s + l.quantity, 0) || 1,
+        quantity: bought.reduce((s, l) => s + l.quantity, 0) || 1,
         status: "success" as const,
         amountCents: current.totalMinor,
         currency: current.currency,
@@ -402,7 +345,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
     await consumeForSession(tx, current.id);
     // From the frozen snapshot, not the cart: it is what was paid for, and a cart line holds only the
     // add-ons a shopper chose, not the required ones.
-    await takeCountedStock(tx, current.lineSnapshot.length > 0 ? current.lineSnapshot : lines);
+    await takeCountedStock(tx, bought);
 
     /**
      * **Net sales, not the order total** (`docs/PRICING.md` §4.1):
@@ -662,12 +605,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
       .set({ status: "converted", updatedAt: new Date() })
       .where(eq(carts.id, current.cartId));
 
-    return {
-      orderId: order.id,
-      alreadyCompleted: false,
-      orgId: site.orgId as string | null,
-      taxCalculationId: current.taxCalculationId,
-    };
+    return { orderId: order.id, alreadyCompleted: false };
   });
 
   /**
@@ -675,17 +613,10 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
    * so filing the sale inside the commit would leave a transaction on the
    * merchant's tax report for an order that never existed if anything below it
    * failed. Running after means the opposite residual risk — an order missing
-   * from the report — which is the survivable direction and is visible in
-   * `orders.tax_transaction_id`.
+   * from the report — which is the survivable direction, is visible in
+   * `orders.tax_transaction_id`, and is tried again every hour (D121).
    */
-  if (!result.alreadyCompleted && result.orgId) {
-    await recordTaxTransaction({
-      orgId: result.orgId,
-      stripeAccountId: input.session.stripeAccountId,
-      orderId: result.orderId,
-      calculationId: result.taxCalculationId,
-    });
-  }
+  if (!result.alreadyCompleted) await fileTaxNow("sale", result.orderId);
 
   /**
    * The receipt, the download links for digital goods, and the merchant's own
@@ -698,7 +629,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
     await Promise.all([sendCompletionMail(result.orderId), sendNewOrderMail(result.orderId)]);
   }
 
-  return { orderId: result.orderId, alreadyCompleted: result.alreadyCompleted };
+  return result;
 }
 
 /**

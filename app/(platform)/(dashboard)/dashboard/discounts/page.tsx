@@ -21,12 +21,12 @@ const STATUS_VARIANT: Record<Discount["status"], "success" | "warning" | "error"
 };
 
 /** Percentages are basis points — 1500 is 15%. Never a float (D31). */
-function describeValue(d: Discount, currency: string): string {
+function describeValue(d: Discount): string {
   if (d.type === "free_shipping") return "Free shipping";
   if (d.type === "percentage") {
     return d.percentageBps != null ? `${d.percentageBps / 100}% off` : "Percentage";
   }
-  return d.valueMinor != null ? `${formatMinor(d.valueMinor, currency)} off` : "Fixed";
+  return d.valueMinor != null ? `${formatMinor(d.valueMinor, d.currency)} off` : "Fixed";
 }
 
 function describeScope(d: Discount): string {
@@ -65,7 +65,6 @@ export default async function DiscountsPage({
     loadOrError(() => getMe()),
   ]);
 
-  const currency = me.data?.org.currency ?? "USD";
   const createButton = canEditCommerce(me.data) ? (
     <ButtonLink href="/dashboard/discounts/new">Create discount</ButtonLink>
   ) : null;
@@ -151,7 +150,7 @@ export default async function DiscountsPage({
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-foreground">{describeValue(d, currency)}</td>
+                    <td className="px-4 py-3 text-foreground">{describeValue(d)}</td>
                     <td className="px-4 py-3 text-muted">{describeScope(d)}</td>
                     <td className="px-4 py-3">
                       <span className="tabular-nums text-foreground">
@@ -193,9 +192,12 @@ export default async function DiscountsPage({
 
       <div className="mt-8">
         <DiscountPreviewPanel
-          sites={(sites.data?.items ?? []).map((site) => ({ id: site.id, name: site.name }))}
+          sites={(sites.data?.items ?? []).map((site) => ({
+            id: site.id,
+            name: site.name,
+            currencies: site.currencies,
+          }))}
           selectedSiteId={Number.isFinite(siteId) ? (siteId ?? null) : null}
-          currency={currency}
         />
       </div>
     </div>

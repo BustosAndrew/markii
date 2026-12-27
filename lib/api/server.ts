@@ -85,7 +85,7 @@ import type {
 import type { MfaStatus } from "./mfa";
 import type { TaxSettings, ShippingZone } from "./tax-shipping";
 import type { DigitalAssetList } from "./delivery";
-import type { InventoryLevelRow, VariantMatrix } from "./commerce";
+import type { InventoryLevels, VariantMatrix } from "./commerce";
 import type { EmailSettings } from "./email";
 import type { CustomerMembership, MembershipTier } from "./memberships";
 import type { Collection, Customer, Discount, DiscountDetail } from "./commerce";
@@ -340,7 +340,7 @@ export const listInventoryLevels = (query?: {
   page?: number;
   limit?: number;
 }) =>
-  call<{ items: InventoryLevelRow[]; page: number; limit: number }>(
+  call<InventoryLevels>(
     inventoryLevelsGET,
     "/api/inventory/levels",
     query as Record<string, QueryValue>,

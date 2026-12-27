@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Discount } from "@/lib/api/commerce";
+import type { Site } from "@/lib/api/types";
 
 const updateDiscount = vi.fn(async (body: Record<string, unknown>) => ({ ok: true, result: body }));
 vi.mock("@/lib/api/commerce", () => ({
@@ -18,13 +19,13 @@ afterEach(() => {
 });
 
 const discount = {
-  id: 3, siteId: 1, code: "TEAONLY", title: "Tea", type: "percentage", percentageBps: 1000, valueMinor: null,
+  id: 3, siteId: 1, code: "TEAONLY", title: "Tea", type: "percentage", percentageBps: 1000, currency: "USD", valueMinor: null,
   appliesToScope: "products", appliesToIds: [5], renewingMemberships: "none", enabled: true,
   startsAt: null, endsAt: null, usageLimit: null,
 } as unknown as Discount;
 
 const save = async (change?: () => void) => {
-  render(<DiscountForm mode="edit" discount={discount} sites={[]} currency="USD" canEdit />);
+  render(<DiscountForm mode="edit" discount={discount} sites={[]} canEdit />);
   change?.();
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(updateDiscount).toHaveBeenCalled());
@@ -49,10 +50,22 @@ describe("DiscountForm", () => {
   });
 
   it("keeps a limit per customer that was already set", async () => {
-    render(<DiscountForm mode="edit" discount={{ ...discount, usageLimitPerCustomer: 2 }} sites={[]} currency="USD" canEdit />);
+    render(<DiscountForm mode="edit" discount={{ ...discount, usageLimitPerCustomer: 2 }} sites={[]} canEdit />);
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateDiscount).toHaveBeenCalled());
     expect(updateDiscount.mock.calls[0][0]).toMatchObject({ usageLimitPerCustomer: 2 });
+  });
+
+  it("saves a fixed amount in the currency picked for it", async () => {
+    const yen = { ...discount, type: "fixed", percentageBps: null, valueMinor: 500, currency: "JPY" } as Discount;
+    const sites = [{ id: 1, name: "Shop", currencies: ["USD", "JPY"] }] as Site[];
+    render(<DiscountForm mode="edit" discount={yen} sites={sites} canEdit />);
+    expect((screen.getByLabelText("Amount off (JPY)") as HTMLInputElement).value).toBe("500");
+    fireEvent.change(screen.getByLabelText("Currency"), { target: { value: "USD" } });
+    fireEvent.change(screen.getByLabelText("Amount off (USD)"), { target: { value: "5.00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateDiscount).toHaveBeenCalled());
+    expect(updateDiscount.mock.calls[0][0]).toMatchObject({ currency: "USD", valueMinor: 500 });
   });
 
   it("leaves a discount for certain products as it is", async () => {

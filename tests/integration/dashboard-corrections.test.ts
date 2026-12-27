@@ -48,6 +48,29 @@ describe("correcting what was already created", () => {
     expect(await sql`select 1 from shipping_rates where id = ${rate.id}`).toHaveLength(0);
   });
 
+  /** Amounts used to be bare numbers, read in whatever currency the cart was in (D122). */
+  it("prices a rate and a discount in the store's own currency unless told another", async () => {
+    const zone = await act("shipping.createZone", { siteId, name: "Asia", countries: ["JP"] });
+    const rate = await act("shipping.createRate", { zoneId: zone.id, name: "Post", type: "flat", priceMinor: 500 });
+    const yen = await act("shipping.createRate", { zoneId: zone.id, name: "Yamato", type: "flat", priceMinor: 900, currency: "jpy" });
+    const off = await act("discounts.create", { siteId, title: "Off", type: "fixed", valueMinor: 500 });
+    const saved = async () => [
+      ...(await sql`select currency from shipping_rates where zone_id = ${zone.id} order by id`),
+      ...(await sql`select currency from discounts where id = ${off.id}`),
+    ].map((r) => r.currency);
+    expect(await saved()).toEqual(["USD", "JPY", "USD"]);
+
+    await act("shipping.updateRate", { rateId: yen.id, currency: "EUR" });
+    await act("discounts.update", { discountId: off.id, currency: "EUR" });
+    expect(await saved()).toEqual(["USD", "EUR", "EUR"]);
+    const listed = await merchant.get(`/api/shipping/zones?siteId=${siteId}`);
+    expect(JSON.stringify(listed.json)).toContain('"currency":"EUR"');
+    expect((await merchant.post("/api/actions/shipping.createRate", { zoneId: zone.id, name: "x", type: "flat", priceMinor: 1, currency: "euros" })).status).toBe(400);
+    await sql`delete from discounts where id = ${off.id}`;
+    await act("shipping.deleteRate", { rateId: rate.id });
+    await act("shipping.deleteZone", { zoneId: zone.id });
+  });
+
   it("edits a tier's name and description, keeping its handle", async () => {
     const tier = await act("memberships.createTier", { siteId, name: "Gold" });
     await act("memberships.updateTier", { tierId: tier.id, name: "Patron", description: "Early access" });

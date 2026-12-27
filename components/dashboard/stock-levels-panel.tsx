@@ -9,10 +9,13 @@ import { Input, Label } from "@/components/ui/field";
 
 export function StockLevelsPanel({
   items,
+  total,
   lowStock,
   error,
 }: {
   items: InventoryLevelRow[] | null;
+  /** Every match, of which `items` is the lowest few. */
+  total?: number | null;
   lowStock: number;
   error?: string | null;
 }) {
@@ -34,7 +37,7 @@ export function StockLevelsPanel({
         <div>
           <h2 className="text-base font-medium text-foreground">Stock levels</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            Variants at or below the chosen available-stock threshold. Defaults to 5.
+            Products and variants with this many or fewer available, lowest first.
           </p>
         </div>
         <form
@@ -79,12 +82,12 @@ export function StockLevelsPanel({
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item.variantId} className="border-b border-border last:border-0">
+                <tr key={`${item.productId}-${item.variantId}`} className="border-b border-border last:border-0">
                   <td className="px-4 py-3">
                     <div className="font-medium text-foreground">{item.productName}</div>
                     {item.sku ? <div className="text-xs text-muted">{item.sku}</div> : null}
                   </td>
-                  <td className="px-4 py-3 text-muted">{item.title}</td>
+                  <td className="px-4 py-3 text-muted">{item.title ?? "—"}</td>
                   <td className="px-4 py-3 tabular-nums text-foreground">{item.totalAvailable}</td>
                   <td className="px-4 py-3 text-muted">
                     {!item.trackStock ? "Not counted" : item.inventoryPolicy === "continue" ? "Continue selling" : "Stop at zero"}
@@ -93,12 +96,17 @@ export function StockLevelsPanel({
               ))}
             </tbody>
           </table>
+          {total != null && total > items.length ? (
+            <p className="px-4 pt-3 text-sm text-muted">
+              Showing the {items.length} lowest of {total}.
+            </p>
+          ) : null}
         </div>
       ) : (
         <EmptyState
           className="mt-4"
-          title="No low-stock variants"
-          description="Nothing is at or below the current threshold."
+          title="Nothing is low"
+          description={`Everything whose stock is counted has more than ${lowStock} available.`}
         />
       )}
     </section>

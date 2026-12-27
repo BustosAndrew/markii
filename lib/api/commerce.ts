@@ -143,6 +143,8 @@ export type Discount = {
   type: "percentage" | "fixed" | "free_shipping";
   /** Basis points: 1500 is 15%. Integer, never a float (D31). */
   percentageBps: number | null;
+  /** What `valueMinor` and `minimumSubtotalMinor` are in. With neither, it works in any currency (D122). */
+  currency: string;
   /** Minor units, for `fixed`. */
   valueMinor: number | null;
   appliesToScope: "order" | "products" | "collections";
@@ -487,6 +489,8 @@ export type DiscountInput = {
   title: string;
   type: Discount["type"];
   percentageBps?: number | null;
+  /** Left out: the store's main currency (`Site.currencies[0]`). */
+  currency?: string;
   valueMinor?: number | null;
   appliesToScope?: Discount["appliesToScope"];
   appliesToIds?: number[];
@@ -527,6 +531,8 @@ export type DiscountInput = {
  * could reach it. `/dashboard/discounts` is where it belongs.
  */
 export type DiscountPreview = {
+  /** What every amount here is in. */
+  currency: string;
   applied: {
     discountId: number;
     code: string | null;
@@ -551,6 +557,8 @@ export function previewDiscounts(
     siteId: number;
     codes: string[];
     subtotalMinor: number;
+    /** What the amounts are in. Left out: the store's main currency. */
+    currency?: string;
     /** Optional — omit for an order-scoped check that ignores per-product rules. */
     lines?: { productId: number; lineTotalMinor: number }[];
     customerId?: number | null;
@@ -577,26 +585,32 @@ export function previewDiscounts(
  * Added 2026-08-10: the route had shipped with no typed caller.
  */
 export type InventoryLevelRow = {
-  variantId: number;
+  /** Null: a product with no variants, whose stock is the product's own number. */
+  variantId: number | null;
   productId: number;
   productName: string;
-  title: string;
+  /** The variant's. Null with `variantId`. */
+  title: string | null;
   sku: string | null;
   inventoryPolicy: "deny" | "continue";
   /** False: the product's stock is not counted, so these levels limit nothing. Never in a `lowStock` answer. */
   trackStock: boolean;
+  /** Empty without a variant: that stock is in no location. */
   levels: { locationId: number; available: number; committed: number }[];
   /** Summed across locations, or across the one location when filtered. */
   totalAvailable: number;
   totalCommitted: number;
 };
 
+/** `total` counts every match, not only this page. Null on a page past the last. */
+export type InventoryLevels = { items: InventoryLevelRow[]; page: number; limit: number; total: number | null };
+
 export function listInventoryLevels(
   params: {
     siteId?: number;
     productId?: number;
     locationId?: number;
-    /** Returns only rows at or below this total. Applied **after** summing. */
+    /** Only rows at or below this total, lowest first. */
     lowStock?: number;
     page?: number;
     limit?: number;
@@ -604,7 +618,7 @@ export function listInventoryLevels(
   init?: RequestInit,
 ) {
   return callWhenLive(CATALOG_READ_API_LIVE, COMMERCE_SECTION, () =>
-    apiGet<{ items: InventoryLevelRow[]; page: number; limit: number }>(
+    apiGet<InventoryLevels>(
       "/api/inventory/levels",
       params,
       init,

@@ -35,6 +35,7 @@ const rate = (over: Partial<ShippingRate> = {}): ShippingRate => ({
   zoneId: 3,
   name: "Standard",
   type: "flat",
+  currency: "USD",
   priceMinor: 599,
   minWeightGrams: null,
   maxWeightGrams: null,
@@ -45,12 +46,11 @@ const rate = (over: Partial<ShippingRate> = {}): ShippingRate => ({
   ...over,
 });
 
-const show = (rates: ShippingRate[], zone: Partial<ShippingZone> = {}, currency = "USD", canEdit = true) =>
+const show = (rates: ShippingRate[], zone: Partial<ShippingZone> = {}, currencies = ["USD"], canEdit = true) =>
   render(
     <ShippingSettings
-      sites={[{ id: 1, name: "Shop" }]}
+      sites={[{ id: 1, name: "Shop", currencies }]}
       siteId={1}
-      currency={currency}
       canEdit={canEdit}
       zones={[{ id: 3, siteId: 1, name: "Domestic", countries: ["US"], provinces: [], rates, ...zone }]}
     />,
@@ -62,7 +62,7 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 
 describe("shipping rates", () => {
   it("keeps rates visible without offering edits to read-only staff", () => {
-    show([rate()], {}, "USD", false);
+    show([rate()], {}, ["USD"], false);
     expect(screen.getByText("Standard")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -76,7 +76,7 @@ describe("shipping rates", () => {
     await waitFor(() => expect(api.updateShippingRate).toHaveBeenCalledWith({ rateId: 7, priceMinor: 650 }));
 
     cleanup();
-    show([rate({ priceMinor: 500 })], {}, "JPY");
+    show([rate({ priceMinor: 500, currency: "JPY" })], {}, ["JPY"]);
     click("Edit Standard");
     expect((screen.getByLabelText("Price (JPY)") as HTMLInputElement).value).toBe("500");
     type("Price (JPY)", "650");
@@ -120,6 +120,7 @@ describe("shipping rates", () => {
         zoneId: 3,
         name: "Free delivery",
         type: "free_over_threshold",
+        currency: "USD",
         priceMinor: 0,
         enabled: true,
         minSubtotalMinor: 5000,
@@ -142,6 +143,24 @@ describe("shipping rates", () => {
     show([rate({ enabled: false })]);
     expect(screen.getByText(/No active rates/)).toBeTruthy();
     expect(screen.getByText("Off")).toBeTruthy();
+  });
+
+  it("keeps each rate in its own currency, and says which one has none", async () => {
+    show([rate(), rate({ id: 8, name: "Yamato", priceMinor: 800, currency: "JPY" })], {}, ["USD", "JPY", "EUR"]);
+    expect(screen.getByText("$5.99")).toBeTruthy();
+    expect(screen.getByText("¥800")).toBeTruthy();
+    expect(screen.getByText(/priced in EUR, and no active rate in it/)).toBeTruthy();
+
+    click("Add a rate");
+    type("Rate name", "Post");
+    type("For orders in", "JPY");
+    type("Price (JPY)", "650");
+    click("Add rate");
+    await waitFor(() =>
+      expect(api.createShippingRate).toHaveBeenCalledWith({
+        zoneId: 3, name: "Post", type: "flat", currency: "JPY", priceMinor: 650, enabled: true,
+      }),
+    );
   });
 
   it("deletes one rate, not its zone", async () => {

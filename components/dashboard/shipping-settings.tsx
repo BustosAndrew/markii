@@ -21,7 +21,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FieldError, Label, Select } from "@/components/ui/field";
 
-type SiteOption = { id: number; name: string };
+type SiteOption = { id: number; name: string; currencies: string[] };
 type Removing =
   | { kind: "zone"; zone: ShippingZone }
   | { kind: "rate"; zone: ShippingZone; rate: ShippingRate };
@@ -34,13 +34,11 @@ const activeRates = (zone: ShippingZone) => (zone.rates ?? []).filter((r) => r.e
 export function ShippingSettings({
   sites,
   siteId,
-  currency,
   zones,
   canEdit,
 }: {
   sites: SiteOption[];
   siteId: number;
-  currency: string;
   zones: ShippingZone[];
   canEdit: boolean;
 }) {
@@ -50,6 +48,9 @@ export function ShippingSettings({
   const [open, setOpen] = useState<string | null>(null);
   /** Remounts the create form, which is what empties it. */
   const [created, setCreated] = useState(0);
+  const currencies = sites.find((s) => s.id === siteId)?.currencies ?? [];
+  const active = zones.flatMap(activeRates);
+  const missing = currencies.filter((c) => !active.some((r) => r.currency === c));
   const [removing, setRemoving] = useState<Removing | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +136,12 @@ export function ShippingSettings({
 
       <section className={CARD}>
         <h2 className="text-base font-medium text-foreground">Zones and rates</h2>
+        {active.length > 0 && missing.length > 0 ? (
+          <p className="mt-2 text-sm leading-6 text-warning-text">
+            You have products priced in {missing.join(" and ")}, and no active rate in {missing.length === 1 ? "it" : "them"}.
+            A rate only covers orders in its own currency, so add one if you deliver those products.
+          </p>
+        ) : null}
 
         {zones.length === 0 ? (
           <EmptyState
@@ -218,7 +225,7 @@ export function ShippingSettings({
                           {canEdit && open === `rate-${rate.id}` ? (
                             <RateForm
                               rate={rate}
-                              currency={currency}
+                              currencies={currencies}
                               submitLabel="Save rate"
                               busy={busy}
                               onCancel={() => setOpen(null)}
@@ -238,7 +245,7 @@ export function ShippingSettings({
                               <div>
                                 <span className="text-foreground">{rate.name}</span>{" "}
                                 {rate.enabled ? null : <Badge variant="neutral">Off</Badge>}
-                                <p className="text-muted">{rateSummary(rate, currency)}</p>
+                                <p className="text-muted">{rateSummary(rate, currencies.length > 1)}</p>
                               </div>
                               {canEdit ? (
                                 <div className="flex gap-2">
@@ -272,7 +279,7 @@ export function ShippingSettings({
                       {open === `new-${zone.id}` ? (
                         <RateForm
                           rate={null}
-                          currency={currency}
+                          currencies={currencies}
                           submitLabel="Add rate"
                           busy={busy}
                           onCancel={() => setOpen(null)}

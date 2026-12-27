@@ -582,6 +582,13 @@
       "when": 1798291723193,
       "tag": "0082_join_confirmation",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798331998042,
+      "tag": "0083_rate_and_discount_currency",
+      "breakpoints": true
     }
   ]
 }

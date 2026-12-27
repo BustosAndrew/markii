@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, conflict, notFound } from "../../api";
 import { discounts, sites } from "../../db";
+import { mainCurrency } from "../../commerce/store-currency";
 import { ownSites, siteScope } from "../../tenancy";
 import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
@@ -79,6 +80,8 @@ const shape = {
   type: z.enum(["percentage", "fixed", "free_shipping"]),
   /** Basis points: 1500 is 15%. Integer, never a float (D31). */
   percentageBps: z.number().int().min(0).max(10000).nullish(),
+  /** What `valueMinor` and `minimumSubtotalMinor` are in. Three letters, like USD. */
+  currency: z.string().regex(/^[A-Za-z]{3}$/).transform((c) => c.toUpperCase()).optional(),
   valueMinor: z.number().int().min(0).nullish(),
   appliesToScope: z.enum(["order", "products", "collections"]).default("order"),
   appliesToIds: z.array(z.number().int().positive()).max(500).default([]),
@@ -100,7 +103,8 @@ const shape = {
 export const createDiscount = defineAction({
   id: "discounts.create",
   description:
-    "Create a discount. Omit `code` for an automatic discount applied without the shopper " +
+    "Create a discount. A fixed amount or a minimum order is in `currency` (the store's main one when left out) and " +
+    "applies only to orders in it; anything else works in every currency. Omit `code` for an automatic discount applied without the shopper " +
     "typing anything. Stacking is off by default — set the combinesWith flags deliberately. " +
     "`renewingMemberships` says what it does to a membership that renews: \"none\" (the default), " +
     "\"first\" payment only (100% off it is a free first period, once per person, with a card saved for the rest), or \"every\" payment for as long as the member stays, which cannot be " +
@@ -142,6 +146,7 @@ export const createDiscount = defineAction({
         title: d.title,
         type: d.type,
         percentageBps: d.percentageBps ?? null,
+        currency: d.currency ?? (await mainCurrency(siteId, ctx.db)),
         valueMinor: d.valueMinor ?? null,
         appliesToScope: d.appliesToScope,
         appliesToIds: d.appliesToIds,
@@ -180,6 +185,7 @@ export const updateDiscount = defineAction({
     title: shape.title.optional(),
     type: shape.type.optional(),
     percentageBps: shape.percentageBps,
+    currency: shape.currency,
     valueMinor: shape.valueMinor,
     appliesToScope: shape.appliesToScope.optional(),
     appliesToIds: z.array(z.number().int().positive()).max(500).optional(),

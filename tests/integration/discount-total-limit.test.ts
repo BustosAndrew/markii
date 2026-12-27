@@ -14,8 +14,8 @@ describe("a discount with a limited number of uses", () => {
   let mug: number;
 
   async function discount(name: string | null, total: number, bps = 1000) {
-    const [d] = await sql`insert into discounts (site_id, code, title, type, percentage_bps, usage_limit)
-      values (${siteId}, ${name}, ${name ?? "Automatic"}, 'percentage', ${bps}, ${total}) returning id`;
+    const [d] = await sql`insert into discounts (site_id, code, title, type, currency, percentage_bps, usage_limit)
+      values (${siteId}, ${name}, ${name ?? "Automatic"}, 'percentage', 'USD', ${bps}, ${total}) returning id`;
     cleanup.discountIds.push(d.id);
     return d.id as number;
   }

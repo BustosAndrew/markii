@@ -440,6 +440,7 @@ const REJECTION_WORDS: Record<DiscountRejection["code"], ShopperErrorId> = {
   disabled: "discountDisabled",
   not_started: "discountNotStarted",
   expired: "discountExpired",
+  wrong_currency: "discountOtherCurrency",
   below_minimum: "discountBelowMinimum",
   usage_limit_reached: "discountUsageLimit",
   usage_limit_held: "discountLimitHeld",

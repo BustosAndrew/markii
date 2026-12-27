@@ -19,15 +19,18 @@ export default async function SettingsShippingPage({
     loadOrError(() => getMe()),
   ]);
 
-  const sites = (sitesResult.data?.items ?? []).map((s) => ({ id: s.id, name: s.name }));
+  const sites = (sitesResult.data?.items ?? []).map((s) => ({
+    id: s.id,
+    name: s.name,
+    currencies: s.currencies,
+  }));
   if (!meResult.data) {
     return (
       <SettingsShell title="Shipping" description={DESCRIPTION}>
-        <FetchError message={meResult.error ?? "Could not load the store currency."} />
+        <FetchError message={meResult.error ?? "Could not load your account."} />
       </SettingsShell>
     );
   }
-  const currency = meResult.data.org.currency;
 
   if (sites.length === 0) {
     return (
@@ -51,7 +54,6 @@ export default async function SettingsShippingPage({
           sites={sites}
           canEdit={canEditCommerce(meResult.data)}
           siteId={siteId}
-          currency={currency}
           zones={zonesResult.data.items}
         />
       ) : (

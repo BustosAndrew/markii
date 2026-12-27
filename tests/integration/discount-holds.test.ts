@@ -37,8 +37,8 @@ describe.skipIf(!STRIPE_ON)("several checkouts on one limited discount", () => {
   const pay = (intent: string) => stripe(`/payment_intents/${intent}/confirm`, { payment_method: "pm_card_visa", return_url: "https://markii.shop" });
 
   async function discount(code: string, each: number | null, total: number | null = null) {
-    const [d] = await sql`insert into discounts (site_id, code, title, type, percentage_bps, usage_limit_per_customer, usage_limit, renewing_memberships)
-      values (${siteId}, ${code}, ${code}, 'percentage', 1000, ${each}, ${total}, 'first') returning id`;
+    const [d] = await sql`insert into discounts (site_id, code, title, type, currency, percentage_bps, usage_limit_per_customer, usage_limit, renewing_memberships)
+      values (${siteId}, ${code}, ${code}, 'percentage', 'USD', 1000, ${each}, ${total}, 'first') returning id`;
     cleanup.discountIds.push(d.id);
     return code;
   }

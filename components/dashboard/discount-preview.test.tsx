@@ -12,13 +12,14 @@ afterEach(() => {
 });
 
 const run = (currency: string, subtotal: string) => {
-  render(<DiscountPreviewPanel sites={[{ id: 1, name: "Shop" }]} selectedSiteId={1} currency={currency} />);
+  render(<DiscountPreviewPanel sites={[{ id: 1, name: "Shop", currencies: [currency] }]} selectedSiteId={1} />);
   fireEvent.change(screen.getByLabelText("Codes"), { target: { value: "OLD" } });
   fireEvent.change(screen.getByLabelText(`Subtotal (${currency})`), { target: { value: subtotal } });
   fireEvent.click(screen.getByRole("button", { name: "Run preview" }));
 };
 
 const answer = {
+  currency: "USD",
   applied: [],
   rejected: [{ code: "OLD", reason: { code: "expired", message: "This code has expired.", endsAt: "2026-01-01" } }],
   totalDiscountMinor: 0,
@@ -34,12 +35,12 @@ describe("DiscountPreviewPanel", () => {
     previewDiscounts.mockResolvedValue(answer);
     run("USD", "50.00");
     expect(await screen.findByText("This code has expired.")).toBeTruthy();
-    expect(previewDiscounts).toHaveBeenCalledWith({ siteId: 1, codes: ["OLD"], subtotalMinor: 5000 });
+    expect(previewDiscounts).toHaveBeenCalledWith({ siteId: 1, codes: ["OLD"], subtotalMinor: 5000, currency: "USD" });
   });
 
   it("reads the subtotal in the store's own currency, which may have no cents", async () => {
     previewDiscounts.mockResolvedValue(answer);
     run("JPY", "5000");
-    await waitFor(() => expect(previewDiscounts).toHaveBeenCalledWith({ siteId: 1, codes: ["OLD"], subtotalMinor: 5000 }));
+    await waitFor(() => expect(previewDiscounts).toHaveBeenCalledWith({ siteId: 1, codes: ["OLD"], subtotalMinor: 5000, currency: "JPY" }));
   });
 });

@@ -9,18 +9,19 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FieldError, Input, Label, Select } from "@/components/ui/field";
 
-type SiteOption = { id: number; name: string };
+type SiteOption = { id: number; name: string; currencies: string[] };
 
 export function DiscountPreviewPanel({
   sites,
   selectedSiteId,
-  currency,
 }: {
   sites: SiteOption[];
   selectedSiteId: number | null;
-  currency: string;
 }) {
   const [siteId, setSiteId] = useState<number | null>(selectedSiteId ?? sites[0]?.id ?? null);
+  const currencies = sites.find((s) => s.id === siteId)?.currencies ?? [];
+  const [chosen, setCurrency] = useState<string | null>(null);
+  const currency = chosen !== null && currencies.includes(chosen) ? chosen : (currencies[0] ?? "USD");
   const [codes, setCodes] = useState("");
   const [subtotal, setSubtotal] = useState("");
   const [result, setResult] = useState<DiscountPreview | null>(null);
@@ -64,6 +65,7 @@ export function DiscountPreviewPanel({
                 siteId,
                 codes: parsedCodes,
                 subtotalMinor,
+                currency,
               }),
             );
           } catch (previewError) {
@@ -108,6 +110,21 @@ export function DiscountPreviewPanel({
             placeholder="49.99"
             onChange={(event) => setSubtotal(event.target.value)}
           />
+          {currencies.length > 1 ? (
+            <Select
+              aria-label="Currency"
+              className="mt-2"
+              value={currency}
+              disabled={busy}
+              onChange={(event) => setCurrency(event.target.value)}
+            >
+              {currencies.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          ) : null}
         </div>
         <div className="flex items-end">
           <Button type="submit" disabled={busy || sites.length === 0}>
@@ -142,7 +159,7 @@ export function DiscountPreviewPanel({
                       <p className="tabular-nums text-foreground">
                         {discount.freeShipping
                           ? "Free shipping"
-                          : formatMinor(discount.amountMinor, currency)}
+                          : formatMinor(discount.amountMinor, result.currency)}
                       </p>
                     </div>
                   </li>
@@ -172,19 +189,19 @@ export function DiscountPreviewPanel({
               <div>
                 <dt className="text-muted">Subtotal</dt>
                 <dd className="tabular-nums text-foreground">
-                  {formatMinor(result.subtotalMinor, currency)}
+                  {formatMinor(result.subtotalMinor, result.currency)}
                 </dd>
               </div>
               <div>
                 <dt className="text-muted">Discount total</dt>
                 <dd className="tabular-nums text-foreground">
-                  {formatMinor(result.totalDiscountMinor, currency)}
+                  {formatMinor(result.totalDiscountMinor, result.currency)}
                 </dd>
               </div>
               <div>
                 <dt className="text-muted">After discount</dt>
                 <dd className="tabular-nums text-foreground">
-                  {formatMinor(result.subtotalAfterDiscountMinor, currency)}
+                  {formatMinor(result.subtotalAfterDiscountMinor, result.currency)}
                 </dd>
               </div>
             </dl>

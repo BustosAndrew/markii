@@ -23,8 +23,6 @@ export default async function NewDiscountPage() {
     );
   }
 
-  const currency = meResult.data?.org.currency ?? "USD";
-
   return (
     <div>
       <PageHeader
@@ -34,7 +32,6 @@ export default async function NewDiscountPage() {
       <DiscountForm
         mode="create"
         sites={sitesResult.data.items}
-        currency={currency}
         canEdit={canEditCommerce(meResult.data)}
       />
     </div>

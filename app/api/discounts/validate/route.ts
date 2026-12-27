@@ -4,6 +4,7 @@ import { z } from "zod";
 import { badRequest } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { evaluateDiscounts } from "@/lib/commerce/discounts";
+import { mainCurrency } from "@/lib/commerce/store-currency";
 import { db, products, sites } from "@/lib/db";
 import { ownSites } from "@/lib/tenancy";
 
@@ -21,6 +22,8 @@ const schema = z.object({
   codes: z.array(z.string().min(1).max(60)).min(1).max(10),
   /** The hypothetical cart. Lines are optional for an order-scoped check. */
   subtotalMinor: z.number().int().min(0),
+  /** What the amounts here are in. Left out: the store's main currency. */
+  currency: z.string().regex(/^[A-Za-z]{3}$/).optional(),
   lines: z
     .array(
       z.object({
@@ -70,16 +73,19 @@ export const POST = orgHandler(
       ).map((p) => p.id),
     );
 
+    const currency = input.currency?.toUpperCase() ?? (await mainCurrency(input.siteId));
     const result = await evaluateDiscounts({
       siteId: input.siteId,
       codes: input.codes,
       lines: lines.map((l) => ({ ...l, renews: renewing.has(l.productId) })),
       subtotalMinor: input.subtotalMinor,
+      currency,
       customerId: input.customerId ?? null,
     });
 
     return NextResponse.json({
       ...result,
+      currency,
       subtotalMinor: input.subtotalMinor,
       subtotalAfterDiscountMinor: input.subtotalMinor - result.totalDiscountMinor,
       preview: true,
