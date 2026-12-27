@@ -37,9 +37,9 @@ export function SetPasswordForm() {
     try {
       await updatePassword({ password });
       /**
-       * The session survives the change and is still `aal1`, so send them
-       * through the same gate sign-in uses rather than to /dashboard. A reset
-       * link must not become a way around MFA (D40).
+       * The session survives the change. Someone with no authenticator yet is
+       * still `aal1`, so send them through the same gate sign-in uses rather than
+       * to /dashboard. A reset link must not become a way around MFA (D40).
        */
       router.replace("/mfa?next=/dashboard");
       router.refresh();

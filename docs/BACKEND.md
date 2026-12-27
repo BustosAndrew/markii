@@ -54,7 +54,7 @@ filter returns everything, which reads as a match.
 
 **§18.8 digital delivery landed** — the D5 beachhead, and with it file storage
 (`lib/storage/`, on Vercel Blob since D62). A paid order issues `download_grants` inside the completion
-transaction; `/_sites/:site/download/:token` authorises, meters, and **302s to a five-minute signed
+transaction; `POST /_sites/:site/api/download/:token` authorises, meters, and **303s to a five-minute signed
 URL** rather than serving bytes, because G5 forbids proxying. Licence keys come from a
 merchant-supplied pool — Markii never generates one — and a refund revokes the downloads and
 takes back a key per unit, off sale (D97). Storage and egress are metered against G5's quotas and reported as
@@ -366,8 +366,8 @@ gets quietly reversed later.
 >   `orgsWithDrift` on the sweep). **Reported, never repaired** — overwriting the row would destroy
 >   the evidence of which side is wrong, and the next nightly run rewrites it anyway. It runs inside
 >   its own `try`, so a cache disagreement can never turn a successful close into a failed one.
-> - **Records with no FX conversion are excluded *and counted*** (`unconvertedRecordCount`). No FX
->   provider is wired, so cross-currency sales store `convertedMinor: null`; summing them as zero
+> - **Sales in another currency are excluded *and counted*** (`unconvertedRecordCount`), by the record's own
+>   `currency`, never by `convertedMinor` (D131). No FX provider is wired; summing them as zero
 >   would understate a merchant's threshold, and inventing a rate would corrupt what they are
 >   charged.
 

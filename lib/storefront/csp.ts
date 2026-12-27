@@ -42,10 +42,12 @@ export function newNonce(): string {
   return btoa(s);
 }
 
-/** Paths where shoppers type secrets. Kept in step with `StoreTop`/`StoreFooter` `minimal`. */
+/**
+ * Paths where shoppers type secrets, and `/download/{token}`, whose address is one:
+ * a pixel there would be told it. Kept in step with `StoreTop`/`StoreFooter` `minimal`. */
 export function isSensitiveStorefrontPath(rest: string): boolean {
   const p = rest.split("?")[0].replace(/\/+$/, "") || "/";
-  return p === "/cart" || p === "/account" || p.startsWith("/account/");
+  return p === "/cart" || p === "/account" || p.startsWith("/account/") || p.startsWith("/download/");
 }
 
 const STRIPE = {

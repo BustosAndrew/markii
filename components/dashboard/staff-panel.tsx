@@ -14,6 +14,7 @@ import {
   transferOwnership,
   updateStaff,
   type InvitedMember,
+  type ScopedToken,
   type StaffMember,
   type StaffRole,
 } from "@/lib/api/org";
@@ -30,6 +31,7 @@ export function StaffPanel({
   callerRole,
   callerStoreIds,
   sites,
+  tokens,
 }: {
   staff: StaffMember[];
   seatLimit: number | null;
@@ -37,11 +39,16 @@ export function StaffPanel({
   callerRole: StaffRole;
   callerStoreIds: number[] | "all";
   sites: { id: number; name: string }[];
+  /** The organization's API tokens, to say which ones a person leaving had made. */
+  tokens: ScopedToken[];
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<StaffMember | null>(null);
+  const [revokeTokens, setRevokeTokens] = useState(false);
+  const theirTokens = removing?.userId ? tokens.filter((t) => t.createdByUserId === removing.userId) : [];
+  const revocable = theirTokens.filter((t) => storesWithinReach(t.storeIds, callerStoreIds));
   const [promoting, setPromoting] = useState<StaffMember | null>(null);
   const [email, setEmail] = useState("");
   const [invited, setInvited] = useState<InvitedMember | null>(null);
@@ -169,7 +176,7 @@ export function StaffPanel({
                             {busy === `owner-${m.id}` ? "Changing…" : "Make owner"}
                           </Button>
                         ) : null}
-                        <Button variant="secondary" disabled={busy !== null} onClick={() => setRemoving(m)}>
+                        <Button variant="secondary" disabled={busy !== null} onClick={() => { setRevokeTokens(false); setRemoving(m); }}>
                           {m.status === "invited" ? "Cancel" : "Remove"}
                         </Button>
                       </div>
@@ -326,9 +333,43 @@ export function StaffPanel({
         onConfirm={() => {
           const target = removing;
           setRemoving(null);
-          if (target) void run(`remove-${target.id}`, () => deleteStaff(target.id));
+          if (target) void run(`remove-${target.id}`, () => deleteStaff(target.id, { revokeTokens }));
         }}
-      />
+      >
+        {theirTokens.length > 0 ? (
+          <div className="mt-3 text-sm leading-6 text-muted">
+            <p>
+              They made {theirTokens.length === 1 ? "this API token, which keeps" : `these ${theirTokens.length} API tokens, which keep`}{" "}
+              working after they leave. If they may have kept a copy, revoke {theirTokens.length === 1 ? "it" : "them"}.
+            </p>
+            <ul className="mt-2 max-h-40 overflow-y-auto">
+              {theirTokens.map((t) => (
+                <li key={t.id}>
+                  <span className="font-medium text-foreground">{t.label}</span>{" "}
+                  <span className="text-xs">
+                    <span className="font-mono">{t.prefix}…</span> ·{" "}
+                    {t.lastUsedAt ? `last used ${new Date(t.lastUsedAt).toLocaleDateString()}` : "never used"}
+                    {revocable.includes(t) ? null : " · beyond your stores"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {revocable.length > 0 ? (
+              <label className="mt-2 flex items-start gap-2 text-foreground">
+                <input
+                  type="checkbox"
+                  className="mt-1.5"
+                  checked={revokeTokens}
+                  onChange={(e) => setRevokeTokens(e.target.checked)}
+                />
+                <span>
+                  Revoke {revocable.length === 1 ? "this token" : `${revocable.length === theirTokens.length ? "these" : "the"} ${revocable.length} tokens${revocable.length === theirTokens.length ? "" : " within your stores"}`} too. Anything using {revocable.length === 1 ? "it" : "them"} stops at once.
+                </span>
+              </label>
+            ) : null}
+          </div>
+        ) : null}
+      </ConfirmDialog>
     </section>
   );
 }

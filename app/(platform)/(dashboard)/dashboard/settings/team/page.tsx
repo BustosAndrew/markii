@@ -41,6 +41,7 @@ export default async function SettingsTeamPage() {
             callerRole={me.data?.role ?? "viewer"}
             callerStoreIds={me.data?.storeIds ?? []}
             sites={siteOptions}
+            tokens={tokens.data?.items ?? []}
           />
         )}
 

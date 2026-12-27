@@ -92,7 +92,23 @@ describe("team invitations", () => {
   });
 
   it("ends their access when they are removed, and lets them start their own", async () => {
-    expect((await owner.del(`/api/org/staff/${invitationId}`)).status).toBe(200);
+    // A token they made outlives them unless somebody says otherwise (D132).
+    expect((await owner.patch(`/api/org/staff/${invitationId}`, { role: "developer" })).status).toBe(200);
+    const minted = await invitee.post("/api/org/tokens", { label: "theirs", role: "viewer" });
+    expect(minted.status, JSON.stringify(minted.json)).toBe(201);
+    const listed = (await owner.get("/api/org/tokens")).json.items.find((t: { id: string }) => t.id === minted.json.id);
+    const [{ user_id: theirId }] = await sql`select user_id from staff where id = ${invitationId}`;
+    expect(listed.createdByUserId).toBe(theirId);
+    const plan = await owner.post("/api/actions/team.removeMember?dryRun=1", { memberId: invitationId });
+    expect(plan.json.result.tokensStillActive.map((t: { id: string }) => t.id)).toEqual([minted.json.id]);
+
+    const removed = await owner.del(`/api/org/staff/${invitationId}?revokeTokens=true`);
+    expect(removed.status, JSON.stringify(removed.json)).toBe(200);
+    expect(removed.json.tokensRevoked.map((t: { id: string }) => t.id)).toEqual([minted.json.id]);
+    expect(removed.json.tokensStillActive).toEqual([]);
+    const { BASE_URL } = await import("./setup");
+    const used = await fetch(`${BASE_URL}/api/org`, { headers: { authorization: `Bearer ${minted.json.token}` } });
+    expect(used.status).toBe(401);
     expect((await invitee.get("/api/me")).status).toBe(401);
     const own = await invitee.post("/api/org", {});
     expect(own.status, JSON.stringify(own.json)).toBe(201);

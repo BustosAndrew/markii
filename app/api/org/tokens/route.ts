@@ -14,6 +14,8 @@ function serializeToken(t: ApiToken) {
     // The prefix identifies a token in a list; it does not authenticate one.
     prefix: t.prefix,
     storeIds: t.storeIds,
+    /** Who made it: a member's `userId`, or null when another token did. */
+    createdByUserId: t.createdByUserId,
     createdAt: t.createdAt.toISOString(),
     lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
   };

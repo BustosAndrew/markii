@@ -238,7 +238,8 @@ excludes: taxes, shipping charges, gift-card purchases (counted on redemption),
   cannot double-count, and on the **tax-excluded** invoice figure like every other line above.
 
 - **Currency:** normalize to the org's billing currency at the settlement-date rate; store both the
-  original amount and the converted amount with the rate used.
+  original amount and the converted amount with the rate used. **Until there is a source of rates** only sales in the
+  account's own currency count, and that currency cannot change once the account has sales in the year (D131).
 - **All rails that move real money count** — the merchant's own Stripe account, Markii Payments, and PayPal when it exists. The threshold is
   about merchant size, not which rail they chose. **x402/USDC does not count** (D86): it settled on a test network, so its sales are
   recorded as `test`. It counts like the rest once it moves real money. Charging differently by rail would contradict rail neutrality.

@@ -39,7 +39,11 @@ export function MfaChallengeForm() {
   return (
     <MfaShell
       title="Enter your authentication code"
-      description="Open your authenticator app and type the 6-digit code for Markii."
+      description={
+        next === "/reset-password"
+          ? "Before you choose a new password, open your authenticator app and type the 6-digit code for Markii."
+          : "Open your authenticator app and type the 6-digit code for Markii."
+      }
     >
       <form className="space-y-4" onSubmit={(e) => void onSubmit(e)}>
         <div>

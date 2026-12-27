@@ -239,7 +239,10 @@ export type DeliveryPayload = {
   downloads: {
     fileName: string;
     sizeBytes: number;
+    /** A page with a Download button, for a person. Opening it uses nothing. */
     url: string;
+    /** For a program: this request answers with a redirect to the file, and uses one download. */
+    fileRequest: { method: "POST"; url: string };
     downloadLimit: number | null;
     downloadsUsed: number;
     expiresAt: string | null;
@@ -256,7 +259,9 @@ export type DeliveryPayload = {
  * completion shows the current counts. The URLs here point at the **grant**
  * (`/download/:token`), never at storage: a storage URL expires in minutes and
  * would be dead by the time an emailed receipt is opened, while a grant link
- * works for as long as the merchant's policy allows.
+ * works for as long as the merchant's policy allows. Opening that link shows a
+ * page; the file itself is a `POST` (`fileRequest`), so a mail scanner that
+ * opens every link uses none of the buyer's downloads (D133).
  *
  * This is what makes the D5 agent-purchase story actually finish — an agent
  * discovers, buys, and receives the goods in one exchange, with no address and
@@ -280,11 +285,13 @@ export async function deliveryForOrder(
     .orderBy(licenceKeys.id);
   const owed = await owedForOrder(tx, orderId);
 
+  const base = storeBaseUrl.replace(/\/$/, "");
   return {
     downloads: grants.map(({ grant, asset }) => ({
       fileName: asset.fileName,
       sizeBytes: asset.sizeBytes,
-      url: `${storeBaseUrl.replace(/\/$/, "")}/download/${grant.token}`,
+      url: `${base}/download/${grant.token}`,
+      fileRequest: { method: "POST" as const, url: `${base}/api/download/${grant.token}` },
       downloadLimit: grant.downloadLimit,
       downloadsUsed: grant.downloadCount,
       expiresAt: grant.expiresAt?.toISOString() ?? null,

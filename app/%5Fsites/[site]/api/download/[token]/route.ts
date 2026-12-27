@@ -6,16 +6,23 @@ import { siteHalted } from "@/lib/billing/standing-guard";
 import { db, digitalAssets, downloadEvents, downloadGrants, orders, sites } from "@/lib/db";
 import { shopperErrorText, type ErrorVars, type ShopperErrorId } from "@/lib/i18n/errors";
 import { LANGUAGE_HEADER } from "@/lib/i18n/header";
-import { isLanguageCode, languageInfo } from "@markii/renderer/languages";
+import { isLanguageCode } from "@markii/renderer/languages";
 import { DOWNLOAD_RATE_LIMIT, rateLimitHeaders } from "@/lib/rate-limit";
 import { consumeRateLimit } from "@/lib/rate-limit-store";
 import { PRIVATE_BUCKET, isStorageConfigured, signedDownloadUrl } from "@/lib/storage";
+import { redemptionRefusalText } from "@/lib/storefront/downloads";
 import { downloadLimitKey, retryWindowWording } from "@/lib/storefront/fair-use";
 
 /**
- * `GET /_sites/:site/download/:token` (§18.8) — redeem a download grant.
+ * `POST /_sites/:site/api/download/:token` (§18.8) — redeem a download grant.
  *
- * **This route never serves bytes.** It authorises, meters, and then 302s to a
+ * **Only a `POST` uses a download** (D133). Mail scanners and link previews open
+ * every address in an email, so while opening the link was enough, they used up
+ * downloads the buyer had paid for. The link opens a page
+ * (`/download/{token}`) whose button posts here. An agent posts here itself: the
+ * address is `fileRequest` beside each link.
+ *
+ * **This route never serves bytes.** It authorises, meters, and then redirects to a
  * five-minute signed link to the file store. G5 makes that structural rather
  * than a preference: proxying a 2 GB course would pay for the transfer twice
  * and blow the function timeout, and the bandwidth line is the one D2
@@ -26,7 +33,7 @@ import { downloadLimitKey, retryWindowWording } from "@/lib/storefront/fair-use"
  * unknown one gets a flat 404 rather than a message distinguishing "no such
  * grant" from "not yours", which would make the space enumerable.
  */
-export const GET = handler(async (req, { params }) => {
+export const POST = handler(async (req, { params }) => {
   const { site: slug, token } = (await params) as { site: string; token: string };
 
   const [store] = await db.select().from(sites).where(eq(sites.slug, slug)).limit(1);
@@ -55,6 +62,21 @@ export const GET = handler(async (req, { params }) => {
   const say = (id: ShopperErrorId, vars: ErrorVars = {}) => shopperErrorText(id, vars, lang);
 
   /**
+   * A refused press of the button goes back to the page, which words the reason
+   * itself. `problem` names the two it cannot work out from the link. Relative, so
+   * it keeps the host and the language the shopper is on.
+   */
+  const fromPage = (req.headers.get("content-type") ?? "").includes("form-urlencoded");
+  const backToPage = (problem?: "daily_limit" | "not_prepared") =>
+    new Response(null, {
+      status: 303,
+      headers: {
+        location: `../../download/${encodeURIComponent(token)}${problem ? `?problem=${problem}` : ""}`,
+        "cache-control": "no-store, private",
+      },
+    });
+
+  /**
    * **A halted store serves no downloads**, by the same rule that stops it
    * taking orders and renewing memberships.
    *
@@ -66,6 +88,7 @@ export const GET = handler(async (req, { params }) => {
    */
   const halt = await siteHalted(store.id);
   if (halt.halted) {
+    if (fromPage) return backToPage();
     return NextResponse.json(
       {
         error: {
@@ -79,6 +102,7 @@ export const GET = handler(async (req, { params }) => {
   }
 
   if (!isStorageConfigured(PRIVATE_BUCKET)) {
+    if (fromPage) return backToPage();
     return NextResponse.json(
       {
         error: {
@@ -111,6 +135,7 @@ export const GET = handler(async (req, { params }) => {
 
   const fairUse = await consumeRateLimit(downloadLimitKey(grantRef.id), DOWNLOAD_RATE_LIMIT);
   if (!fairUse.allowed) {
+    if (fromPage) return backToPage("daily_limit");
     return NextResponse.json(
       {
         error: {
@@ -195,6 +220,7 @@ export const GET = handler(async (req, { params }) => {
     return { kind: "ok" as const, asset, grant: updated };
   });
 
+  if (outcome.kind !== "ok" && fromPage) return backToPage();
   if (outcome.kind === "not_found") throw notFoundIn();
 
   if (outcome.kind === "asset_gone") {
@@ -215,7 +241,7 @@ export const GET = handler(async (req, { params }) => {
       {
         error: {
           code: outcome.refusal.code.toUpperCase(),
-          message: refusalText(outcome.refusal),
+          message: redemptionRefusalText(outcome.refusal, lang),
           details: {
             downloadCount: outcome.grant.downloadCount,
             downloadLimit: outcome.grant.downloadLimit,
@@ -242,6 +268,7 @@ export const GET = handler(async (req, { params }) => {
       .set({ downloadCount: outcome.grant.downloadCount - 1 })
       .where(eq(downloadGrants.id, outcome.grant.id));
 
+    if (fromPage) return backToPage("not_prepared");
     return NextResponse.json(
       {
         error: {
@@ -261,18 +288,9 @@ export const GET = handler(async (req, { params }) => {
     return e;
   }
 
-  /** A redemption refusal in `lang`; a merchant's own revocation reason as they wrote it. */
-  function refusalText(refusal: NonNullable<ReturnType<typeof checkRedeemable>>): string {
-    if (!refusal.wording) return refusal.message;
-    if (refusal.code !== "expired") return say(refusal.wording.id, refusal.wording.vars);
-    const date = new Intl.DateTimeFormat(languageInfo(lang).locale, { dateStyle: "long", timeZone: "UTC" }).format(
-      refusal.expiresAt,
-    );
-    return say("downloadExpired", { date });
-  }
-
   return NextResponse.redirect(signed.url, {
-    status: 302,
+    // 303, so whatever follows it asks for the file with a GET.
+    status: 303,
     headers: {
       // A signed URL expires in minutes; a cached redirect would outlive it and
       // serve a dead link, or worse, let a shared cache hand it to someone else.

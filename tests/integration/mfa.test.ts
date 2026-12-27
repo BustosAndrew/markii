@@ -201,6 +201,54 @@ describe("recovery codes", () => {
     }
   }, 180_000);
 
+  /**
+   * **The case the codes are for** (D129): the phone is gone, so the session has
+   * only a password behind it. The tests around this one recover from a session
+   * that has just enrolled, which Supabase lets drop its own factor; a real
+   * locked-out merchant was refused, and lost a code each time.
+   */
+  it("lets someone with only their password back in", async () => {
+    const enrolled = new Client();
+    const m = await signUpMerchant(enrolled, "mfalocked");
+    cleanup.merchantEmails.push(m.email);
+
+    const locked = new Client();
+    await locked.post("/api/auth/sign-in", { email: m.email, password: m.password });
+    expect((await locked.get("/api/me")).json.error.details.gate.status).toBe("challenge");
+
+    const res = await locked.post("/api/auth/mfa/recover", { code: m.recoveryCodes[0] });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+
+    // The same session goes on to set up the new authenticator.
+    await enrollMfa(locked);
+    expect((await locked.get("/api/me")).status).toBe(200);
+    // And whoever holds the old phone is signed out.
+    expect((await enrolled.get("/api/me")).status).toBe(401);
+  }, 180_000);
+
+  it("changes a password only after the authenticator, and says so", async () => {
+    const enrolled = new Client();
+    const m = await signUpMerchant(enrolled, "mfareset");
+    cleanup.merchantEmails.push(m.email);
+    // What the emailed link leaves someone with: signed in, without the authenticator.
+    const linked = new Client();
+    await linked.post("/api/auth/sign-in", { email: m.email, password: m.password });
+
+    const next = `${m.password}2`;
+    const early = await linked.post("/api/auth/update-password", { password: next });
+    expect(early.status).toBe(403);
+    expect(early.json.error.code).toBe("MFA_REQUIRED");
+    expect(early.json.error.details.gate.status).toBe("challenge");
+
+    const form = await fetch(`${BASE_URL}/reset-password`, { redirect: "manual", headers: { cookie: (linked as any).cookie } });
+    expect(form.headers.get("location")).toContain("/mfa/challenge?next=/reset-password");
+
+    expect((await linked.post("/api/auth/mfa/challenge", { code: totpCode(m.totpSecret) })).status).toBe(200);
+    const done = await linked.post("/api/auth/update-password", { password: next });
+    expect(done.status, JSON.stringify(done.json)).toBe(200);
+    expect((await new Client().post("/api/auth/sign-in", { email: m.email, password: next })).status).toBeLessThan(300);
+  }, 180_000);
+
   it("burns a code so it cannot be used twice", async () => {
     const client = new Client();
     const m = await signUpMerchant(client, "mfaburn");

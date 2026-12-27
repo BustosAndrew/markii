@@ -1955,10 +1955,11 @@ export const usageRecords = pgTable(
     amountMinor: integer("amount_minor").notNull(),
     currency: text("currency").notNull(),
     /**
-     * The same money in the org's billing currency. **Null when the rate is not
-     * known** — no FX provider is wired, and inventing a rate would corrupt the
-     * threshold meter, which is a billing decision about real money. A null here
-     * is a visible gap the meter must report, not a zero it can quietly sum.
+     * The same money in the org's billing currency **as it was then**. Null when
+     * the rate is not known: no FX provider is wired, and inventing one would
+     * corrupt a billing decision about real money. **Never sum this** (D131). It
+     * does not follow the account to another currency; what is counted is
+     * `amountMinor` where `currency` is the account's.
      */
     convertedMinor: integer("converted_minor"),
     fxRate: numeric("fx_rate", { precision: 18, scale: 8 }),

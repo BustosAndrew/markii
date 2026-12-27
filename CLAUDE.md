@@ -511,6 +511,13 @@ or `orders.quantity`, which name the first item only.
 (`assertRelatedProducts`, D124), and **nothing is priced in a cart of another currency** (D126). **A product and its add-ons are in one currency**
 (D128): an update that breaks it is refused, and a pair that exists anyway cannot be sold (`addOnsFor().blocked`), never sold without the add-on.
 
+**Only Markii's admin access can remove an authenticator nobody has passed** (D129, 2026-12-27, `removeAllMfaFactors`): Supabase refuses it, and a new
+password or email, to a session that has not. Anything changing how a merchant signs in calls `assertFactorPassed` first, and a test of it
+signs in with a fresh client, since one that just enrolled has passed. **Only a `POST` uses a download** (D133): mail scanners open every
+link, so no `GET` may spend, confirm or cancel anything. **Sum `usage_records.amountMinor` where `currency` is the account's** (D131), never
+`convertedMinor`. **A webhook that cannot read Stripe after a payment throws** (D130), so Stripe sends it again; `ignored` is for an answer.
+**API tokens outlive whoever made them** (D132): `team.removeMember` lists them, and revokes them only when asked.
+
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this
 file calls it live or opt-in, that is how it works when it is on. **Its sales never count toward Markii's fee** (D86): `environmentFor` records them as `test`.

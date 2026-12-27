@@ -54,7 +54,7 @@ describe("digital delivery", () => {
    *
    * The path is kept and the origin swapped, plus the `/_sites/{slug}` prefix
    * the proxy adds for a subdomain. What these tests are about is the route:
-   * that it 302s to storage rather than proxying (G5), that the limit holds
+   * that it redirects to storage rather than proxying (G5), that the limit holds
    * against a real counter, and that a refund revokes.
    */
   const localDownload = (publicUrl: string) => {
@@ -65,6 +65,10 @@ describe("digital delivery", () => {
     const path = pathname.startsWith(`/_sites/${slug}/`) ? pathname : `/_sites/${slug}${pathname}`;
     return `${BASE_URL}${path}${search}`;
   };
+
+  /** Uses one download, as a program does (`fileRequest`). */
+  const redeem = (dl: { fileRequest: { method: string; url: string } }) =>
+    fetch(localDownload(dl.fileRequest.url), { method: dl.fileRequest.method, redirect: "manual" });
 
   beforeAll(async () => {
     const { email } = await signUpMerchant(merchant, "delivery");
@@ -138,11 +142,11 @@ describe("digital delivery", () => {
 
   it("redirects to storage rather than serving the bytes itself", async () => {
     const paid = await buy();
-    const url = localDownload(paid.delivery.downloads[0].url);
+    const [dl] = paid.delivery.downloads;
 
-    const res = await fetch(url, { redirect: "manual" });
+    const res = await redeem(dl);
     // G5: proxying would pay egress twice and time out on a large file.
-    expect(res.status).toBe(302);
+    expect(res.status).toBe(303);
     const location = res.headers.get("location") ?? "";
     expect(location).toContain("vercel-blob-signature=");
     // The shopper gets the file, under the name the merchant uploaded it with.
@@ -155,12 +159,46 @@ describe("digital delivery", () => {
     expect(res.headers.get("cache-control")).toContain("no-store");
   });
 
+  /** Mail scanners and link previews open every link in an email (D133). */
+  it("uses nothing when the link is only opened, and one download when the button is pressed", async () => {
+    const paid = await buy();
+    const [dl] = paid.delivery.downloads;
+    const page = localDownload(dl.url);
+    const used = async () => (await sql`select download_count from download_grants where order_id = ${paid.orderId}`)[0].download_count;
+
+    await fetch(page, { method: "HEAD" });
+    const opened = await fetch(page);
+    expect(opened.status).toBe(200);
+    const html = await opened.text();
+    expect(html).toContain("test-course.zip");
+    expect(html).toContain("noindex");
+    expect(await used()).toBe(0);
+
+    const action = /<form[^>]*action="([^"]+)"/.exec(html)![1];
+    const press = () =>
+      fetch(new URL(action, page), { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" } });
+    const pressed = await press();
+    expect(pressed.status).toBe(303);
+    expect(pressed.headers.get("location")).toContain("vercel-blob-signature=");
+    expect(await used()).toBe(1);
+
+    // A press that is refused goes back to the page, which says why.
+    await sql`update download_grants set download_limit = 1 where order_id = ${paid.orderId}`;
+    const refused = await press();
+    expect(refused.status).toBe(303);
+    const back = new URL(refused.headers.get("location")!, new URL(action, page)).toString();
+    expect(back).toBe(page);
+    const after = await (await fetch(back)).text();
+    expect(after).toContain("has been used 1 of 1 times");
+    expect(after).not.toContain("<form");
+  });
+
   it("counts each redemption and meters the bytes for G5", async () => {
     const paid = await buy();
-    const url = localDownload(paid.delivery.downloads[0].url);
+    const [dl] = paid.delivery.downloads;
 
-    await fetch(url, { redirect: "manual" });
-    await fetch(url, { redirect: "manual" });
+    await redeem(dl);
+    await redeem(dl);
 
     const [grant] = await sql`select download_count, last_downloaded_at from download_grants
       where order_id = ${paid.orderId}`;
@@ -181,13 +219,13 @@ describe("digital delivery", () => {
     });
 
     const paid = await buy();
-    const url = localDownload(paid.delivery.downloads[0].url);
+    const [dl] = paid.delivery.downloads;
     expect(paid.delivery.downloads[0].downloadLimit).toBe(2);
 
-    expect((await fetch(url, { redirect: "manual" })).status).toBe(302);
-    expect((await fetch(url, { redirect: "manual" })).status).toBe(302);
+    expect((await redeem(dl)).status).toBe(303);
+    expect((await redeem(dl)).status).toBe(303);
 
-    const third = await fetch(url, { redirect: "manual" });
+    const third = await redeem(dl);
     expect(third.status).toBe(410);
     const body = await third.json();
     expect(body.error.code).toBe("LIMIT_REACHED");
@@ -209,8 +247,8 @@ describe("digital delivery", () => {
    */
   it("throttles a link used too often in a day without spending a download", async () => {
     const paid = await buy();
-    const url = localDownload(paid.delivery.downloads[0].url);
-    expect((await fetch(url, { redirect: "manual" })).status).toBe(302);
+    const [dl] = paid.delivery.downloads;
+    expect((await redeem(dl)).status).toBe(303);
 
     const [g] = await sql`select id from download_grants where order_id = ${paid.orderId}`;
     const key = `dl:${g.id}`;
@@ -223,7 +261,7 @@ describe("digital delivery", () => {
     const dayStart = new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000);
     await sql`update rate_limit_counters set count = 10, window_start = ${dayStart}
               where key = ${key}`;
-    const throttled = await fetch(url, { redirect: "manual" });
+    const throttled = await redeem(dl);
     expect(throttled.status).toBe(429);
     expect(Number(throttled.headers.get("retry-after"))).toBeGreaterThan(0);
     const body = await throttled.json();
@@ -244,14 +282,14 @@ describe("digital delivery", () => {
       downloadExpiryDays: null,
     });
     const paid = await buy();
-    const url = localDownload(paid.delivery.downloads[0].url);
-    await fetch(url, { redirect: "manual" });
-    expect((await fetch(url, { redirect: "manual" })).status).toBe(410);
+    const [dl] = paid.delivery.downloads;
+    await redeem(dl);
+    expect((await redeem(dl)).status).toBe(410);
 
     const [g] = await sql`select id from download_grants where order_id = ${paid.orderId}`;
     const r = await merchant.invoke("delivery.reissueDownload", { grantId: g.id, resetCount: true });
     expect(r.json.ok).toBe(true);
-    expect((await fetch(url, { redirect: "manual" })).status).toBe(302);
+    expect((await redeem(dl)).status).toBe(303);
 
     await merchant.invoke("delivery.setDownloadPolicy", {
       productId: digitalProduct.id,
@@ -262,8 +300,8 @@ describe("digital delivery", () => {
 
   it("a refund takes the file back", async () => {
     const paid = await buy();
-    const url = localDownload(paid.delivery.downloads[0].url);
-    expect((await fetch(url, { redirect: "manual" })).status).toBe(302);
+    const [dl] = paid.delivery.downloads;
+    expect((await redeem(dl)).status).toBe(303);
 
     const detail = await merchant.get(`/api/orders/${paid.orderId}`);
     const refund = await merchant.invoke("orders.refund", {
@@ -275,7 +313,7 @@ describe("digital delivery", () => {
     // pattern, closed.
     expect(refund.json.result.downloadsRevoked).toBe(1);
 
-    const after = await fetch(url, { redirect: "manual" });
+    const after = await redeem(dl);
     expect(after.status).toBe(403);
     expect((await after.json()).error.code).toBe("REVOKED");
   });
@@ -306,14 +344,14 @@ describe("digital delivery", () => {
 
   it("keeps the download while any copy is still paid for (D97)", async () => {
     const paid = await buy(2);
-    const url = localDownload(paid.delivery.downloads[0].url);
+    const [dl] = paid.delivery.downloads;
     const line = (await merchant.get(`/api/orders/${paid.orderId}`)).json.lines[0].id;
     const refundOne = () => merchant.invoke("orders.refund", { orderId: paid.orderId, lines: [{ orderLineId: line, quantity: 1 }] });
 
     expect((await refundOne()).json.result.downloadsRevoked).toBe(0);
-    expect((await fetch(url, { redirect: "manual" })).status).toBe(302);
+    expect((await redeem(dl)).status).toBe(303);
     expect((await refundOne()).json.result.downloadsRevoked).toBe(1);
-    expect((await fetch(url, { redirect: "manual" })).status).toBe(403);
+    expect((await redeem(dl)).status).toBe(403);
   });
 
   it("ignores a re-submitted key list rather than doubling the pool", async () => {
@@ -354,10 +392,10 @@ describe("digital delivery", () => {
   });
 
   it("404s an unknown token without confirming whether it could exist", async () => {
-    const res = await fetch(`${BASE_URL}/_sites/${slug}/download/not-a-real-token`, {
-      redirect: "manual",
-    });
-    expect(res.status).toBe(404);
+    for (const [path, method] of [["download", "GET"], ["api/download", "POST"]]) {
+      const res = await fetch(`${BASE_URL}/_sites/${slug}/${path}/not-a-real-token`, { method, redirect: "manual" });
+      expect(res.status, path).toBe(404);
+    }
   });
 
   it("keeps another org out of the assets and grants", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAIL_CATALOGUES } from "./i18n";
-import { firstChargeMail, membershipEndedMail, membershipJoinedMail, renewalFailedMail, renewalProblemNotice } from "./membership";
+import { chargedWithoutAccessNotice, firstChargeMail, membershipEndedMail, membershipJoinedMail, renewalFailedMail, renewalProblemNotice } from "./membership";
 
 /** What a member and a merchant are told when a renewal is not paid (D73). */
 
@@ -116,5 +116,29 @@ describe("the merchant's mail", () => {
     const failed = { ...base, kind: "failed", memberTold: true, amountMinor: 1900, currency: "USD" } as const;
     expect(renewalProblemNotice({ ...failed, retryAt: new Date("2027-01-04T10:00:00Z") }).text).toContain("again on January 4, 2027");
     expect(renewalProblemNotice({ ...failed, retryAt: null }).text).toContain("depends on the retry settings");
+  });
+});
+
+describe("a payment that gave the member nothing (D130)", () => {
+  const ctx = {
+    storeName: "Harbor <b>Goods</b>", tier: "Gold", memberEmail: "sam@example.com", amountMinor: 1900, currency: "USD",
+    why: "offline" as const, renewal: false, invoiceId: "in_123", url: "https://x.example/c/1",
+  };
+
+  it("asks for the refund, and for the subscription to be stopped when nothing here can", () => {
+    const first = chargedWithoutAccessNotice(ctx);
+    expect(first.text).toContain("sam@example.com was charged $19.00 to join the Gold membership");
+    expect(first.text).toContain("Your store was offline");
+    expect(first.text).toContain("refund it there");
+    expect(first.text).toContain("will charge them again");
+    expect(first.text).toContain("in_123");
+    expect(first.html).not.toContain("<b>Goods</b>");
+    expect(chargedWithoutAccessNotice({ ...ctx, renewal: true }).text).not.toContain("will charge them again");
+  });
+
+  it("does not speak of a refund to somebody who paid nothing", () => {
+    const free = chargedWithoutAccessNotice({ ...ctx, amountMinor: 0, tier: null, why: "not_sold" });
+    expect(`${free.subject}${free.text}`).not.toMatch(/refund|charged \$|paid/i);
+    expect(free.text).toContain("no longer gives a membership");
   });
 });

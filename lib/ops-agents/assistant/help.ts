@@ -233,7 +233,7 @@ The Catalog agent can review your catalog and propose fixes — descriptions, pr
       id: "digital_products",
       title: "Digital products",
       summary: "Selling downloads and licence keys.",
-      body: `Attach files or licence keys to a product and it becomes digital: buyers get a download link by email after paying, and nothing ships.
+      body: `Attach files or licence keys to a product and it becomes digital: buyers get a download link by email after paying, and nothing ships. The link opens a page on your store with a Download button. Only pressing the button counts toward a download limit.
 
 A download does not need a stock count. When you attach a file to a product whose stock was never set and that has never sold, Markii stops counting its stock, so it can be bought straight away. To sell a limited number, tick Keep count of stock on the product and enter it. A product that already has a stock number, or licence keys, keeps its count when you attach a file.
 
@@ -406,7 +406,9 @@ To drive your store from your own AI tools — Claude Code, Cursor — connect o
 
 The owner can hand the account to someone else on the team: Make owner, beside their name on the Team page, with a fresh two-factor code. They must have joined first. It takes effect at once, the old owner becomes an administrator, and only the new owner can hand it back. The billing email, the plan's card and the connected Stripe account stay as they are, so change those too if the store is changing hands.
 
-Every staff account uses two-factor authentication (an authenticator app) with recovery codes. Anything that moves money or grants access — payment methods, refunds — also asks for a fresh code from the last 15 minutes.
+Removing someone from the team ends their access at once. API tokens they made keep working, because something may depend on them. The Remove window lists those tokens and has a box to revoke them too.
+
+Every staff account uses two-factor authentication (an authenticator app) with recovery codes. Someone who has lost their authenticator signs in with their password and chooses Use a recovery code, then sets up a new one. Resetting a forgotten password also asks for the authenticator code or a recovery code. Anything that moves money or grants access — payment methods, refunds — also asks for a fresh code from the last 15 minutes.
 
 Owners and administrators can see the audit log: every change, who made it, from where, and refused attempts. Many changes can be undone from there. Account settings show the devices you are signed in on, and any of them can be signed out.`,
       links: [

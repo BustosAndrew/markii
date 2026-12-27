@@ -23,6 +23,7 @@ import {
   invoiceSalesFee,
   membershipSubscriptionOwner,
   markTrialOver,
+  noSuchSubscription,
   setInvoiceSalesFee,
 } from "@/lib/commerce/membership-billing";
 import { collectsPerSale, saleFeeFor, totalFee } from "@/lib/billing/sale-fee";
@@ -42,7 +43,7 @@ import {
   siteHalted,
 } from "@/lib/billing/standing-guard";
 import { confirmJoining } from "@/lib/commerce/join-confirmations";
-import { recordRenewalFailure, recordSubscriptionEnded } from "@/lib/commerce/membership-failures";
+import { recordRenewalFailure, recordSubscriptionEnded, tellChargedWithoutAccess } from "@/lib/commerce/membership-failures";
 import { syncMembershipCollection } from "@/lib/commerce/membership-holds";
 import {
   pauseMembershipCollection,
@@ -962,26 +963,33 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
    * **The shopper has already been charged when this arrives.** `invoice.paid`
    * is Stripe reporting money that moved on the *merchant's* account, and Markii
    * is never in that flow (D4) — so nothing here can undo it. That payment is
-   * the merchant's to refund, and this refusal is recorded in
-   * `stripe_webhook_events` precisely so it is discoverable rather than silent.
-   * The genuinely clean fix is to stop the subscription before it bills, which
-   * needs a pre-charge hook that does not exist yet.
+   * the merchant's to refund, so they are emailed about it (D130). It is rare:
+   * `invoice.created` pauses collection before a halted store's renewal is charged.
    *
    * Not metered either: Markii does not recognise revenue against a threshold
    * for access it just refused to grant.
    */
+  const accountId = event.account!;
+  const paidInvoice = {
+    id: invoice.id,
+    amountMinor: invoice.amount_paid ?? 0,
+    currency: (invoice.currency ?? "usd").toUpperCase(),
+  };
   const renewalSiteId = await siteForMembershipSubscription(subscriptionId);
   if (renewalSiteId != null) {
     const halt = await siteHalted(renewalSiteId);
     if (halt.halted) {
-      return {
+      return tellAfter({
+        ...(paidInvoice.amountMinor > 0
+          ? { notify: () => tellChargedWithoutAccess({ accountId, why: "offline", invoice: paidInvoice, from: { subscriptionId } }) }
+          : {}),
         changed: false,
         detail:
           `Store ${renewalSiteId} is halted (${halt.cause}), so membership subscription ` +
           `${subscriptionId} was not renewed and invoice ${invoice.id} was not metered. ` +
           "The shopper was charged on the merchant's own account; that payment is the " +
           "merchant's to refund.",
-      };
+      });
     }
   }
 
@@ -1017,6 +1025,14 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
   if (!result.ok && event.account) {
     const owner = await membershipSubscriptionOwner(event.account, subscriptionId);
     /**
+     * Thrown, so Stripe sends the event again (D130). Somebody has just paid, and
+     * nothing else will ever make their membership. Only Stripe saying there is no
+     * such subscription, or no such account to ask, is an answer.
+     */
+    if (!owner.ok && !noSuchSubscription(owner)) {
+      throw new Error(`Could not read subscription ${subscriptionId}: ${owner.message}`);
+    }
+    /**
      * The first payment has no membership row to join through, so the halt check
      * above found no site. Reach it through the customer instead — otherwise a
      * checkout begun moments before a store halted would still create a
@@ -1027,13 +1043,15 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
       if (firstSiteId != null) {
         const halt = await siteHalted(firstSiteId);
         if (halt.halted) {
-          return {
+          const { customerId, productId } = owner;
+          return tellAfter({
+            notify: () => tellChargedWithoutAccess({ accountId, why: "offline", invoice: paidInvoice, from: { customerId, productId } }),
             changed: false,
             detail:
               `Store ${firstSiteId} is halted (${halt.cause}), so no membership was created for ` +
               `subscription ${subscriptionId}. The shopper was charged on the merchant's own ` +
               "account; that payment is the merchant's to refund.",
-          };
+          });
         }
       }
     }
@@ -1075,7 +1093,11 @@ async function membershipRenewed(event: StripeEventEnvelope): Promise<HandlerRes
           siteId: granted.siteId,
         };
       } else {
-        return { changed: false, detail: granted.reason };
+        return tellAfter({
+          changed: false,
+          detail: granted.reason,
+          notify: () => tellChargedWithoutAccess({ accountId, why: "not_sold", invoice: paidInvoice, from: { customerId, productId } }),
+        });
       }
     }
   }

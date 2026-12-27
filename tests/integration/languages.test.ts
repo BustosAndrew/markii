@@ -460,7 +460,7 @@ describe("multi-language storefronts", () => {
     expect(json(form).error.details.fields).toEqual([{ field: "topic", message: "« Sujet » doit être l’un des choix proposés." }]);
 
     // A download link, and a page that is not there.
-    const download = await call("/fr/download/no-such-token");
+    const download = await call("/fr/api/download/no-such-token", "POST", {});
     expect(download.status).toBe(404);
     expect(json(download).error).toEqual({ code: "NOT_FOUND", message: "Téléchargement introuvable" });
     const missing = await call("/fr/p/no-such-product-anywhere");

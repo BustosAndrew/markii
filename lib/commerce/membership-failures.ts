@@ -3,13 +3,15 @@ import "server-only";
 import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { languageInfo } from "@markii/renderer/languages";
 import { siteHalted } from "../billing/standing-guard";
-import { customerMemberships, customers, db, membershipTiers, organizations, sites } from "../db";
+import { customerMemberships, customers, db, membershipTiers, organizations, products, sites } from "../db";
 import { sendMerchantMail, sendPlatformMail } from "../email";
 import {
+  chargedWithoutAccessNotice,
   membershipEndedMail,
   renewalFailedMail,
   renewalProblemNotice,
 } from "../email/templates/membership";
+import { getIntegration } from "../integrations";
 import { storefrontUrl } from "../queries";
 import { accessEndsAt, membershipColumns } from "./memberships";
 import { consumeRateLimit } from "../rate-limit-store";
@@ -248,4 +250,79 @@ export async function tellMerchant(
     }),
   });
   if (!sent.sent && sent.provider !== "none") console.error(`[memberships] renewal notice for site ${row.site.id} was not sent: ${sent.reason}`);
+}
+
+/**
+ * A member's payment went through and gave them nothing (D130): the store was
+ * offline, or what they bought no longer grants a tier. The money is on the
+ * merchant's own Stripe account, so all Markii can do is say so.
+ *
+ * **Told only to the merchant whose Stripe account it is.** The customer on a first
+ * payment comes from the subscription's metadata, which any merchant can edit on
+ * their own account, and must not reach another merchant's inbox.
+ */
+export async function tellChargedWithoutAccess(input: {
+  accountId: string;
+  why: "offline" | "not_sold";
+  invoice: { id: string; amountMinor: number; currency: string };
+  from: { subscriptionId: string } | { customerId: number; productId: number | null };
+}): Promise<void> {
+  const renewal = "subscriptionId" in input.from;
+  const [row] = await db
+    .select({
+      customerId: customers.id,
+      email: customers.email,
+      siteId: sites.id,
+      storeName: sites.name,
+      orgId: organizations.id,
+      billingEmail: organizations.billingEmail,
+      tier: membershipTiers.name,
+      /** The account a renewal is on, which an organization may since have moved away from. */
+      recordedAccount: customerMemberships.stripeAccountId,
+    })
+    .from(customers)
+    .innerJoin(sites, eq(sites.id, customers.siteId))
+    .innerJoin(organizations, eq(organizations.id, sites.orgId))
+    .leftJoin(
+      customerMemberships,
+      and(
+        eq(customerMemberships.customerId, customers.id),
+        "subscriptionId" in input.from ? eq(customerMemberships.stripeSubscriptionId, input.from.subscriptionId) : sql`false`,
+      ),
+    )
+    .leftJoin(
+      products,
+      and(
+        eq(products.siteId, sites.id),
+        "productId" in input.from && input.from.productId !== null ? eq(products.id, input.from.productId) : sql`false`,
+      ),
+    )
+    .leftJoin(membershipTiers, eq(membershipTiers.id, renewal ? customerMemberships.tierId : products.grantsTierId))
+    .where("customerId" in input.from ? eq(customers.id, input.from.customerId) : isNotNull(customerMemberships.id))
+    .limit(1);
+  if (!row?.billingEmail) return;
+  if (row.recordedAccount !== input.accountId) {
+    const config = (await getIntegration(row.orgId, "stripe"))?.config;
+    if (config?.accountId !== input.accountId && config?.managedAccountId !== input.accountId) return;
+  }
+
+  const budget = await consumeRateLimit(`renewal-notice:site:${row.siteId}`, MERCHANT_NOTICE_LIMIT);
+  if (!budget.allowed) return;
+  const base = (process.env.NEXT_PUBLIC_APP_URL || "https://markii.shop").replace(/\/+$/, "");
+  const sent = await sendPlatformMail({
+    to: row.billingEmail,
+    replyTo: row.email,
+    ...chargedWithoutAccessNotice({
+      storeName: row.storeName,
+      tier: row.tier,
+      memberEmail: row.email,
+      amountMinor: input.invoice.amountMinor,
+      currency: input.invoice.currency,
+      why: input.why,
+      renewal,
+      invoiceId: input.invoice.id,
+      url: `${base}/dashboard/customers/${row.customerId}`,
+    }),
+  });
+  if (!sent.sent && sent.provider !== "none") console.error(`[memberships] payment notice for site ${row.siteId} was not sent: ${sent.reason}`);
 }

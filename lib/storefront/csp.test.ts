@@ -42,8 +42,8 @@ describe("storefront CSP", () => {
   });
 
   it("knows which paths are sensitive", () => {
-    for (const p of ["/cart", "/cart/", "/account", "/account/orders", "/cart?recover=x"]) expect(isSensitiveStorefrontPath(p), p).toBe(true);
-    for (const p of ["/", "/p/shoe", "/carts", "/accounting", "/search"]) expect(isSensitiveStorefrontPath(p), p).toBe(false);
+    for (const p of ["/cart", "/cart/", "/account", "/account/orders", "/cart?recover=x", "/download/tok"]) expect(isSensitiveStorefrontPath(p), p).toBe(true);
+    for (const p of ["/", "/p/shoe", "/carts", "/accounting", "/search", "/downloads"]) expect(isSensitiveStorefrontPath(p), p).toBe(false);
   });
 
   it("mints a fresh, unguessable nonce each time", () => {

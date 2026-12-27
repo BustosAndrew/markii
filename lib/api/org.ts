@@ -456,9 +456,20 @@ export type ScopedToken = {
   /** Leading characters, for telling tokens apart in a list. Not a secret. */
   prefix: string;
   storeIds: number[] | "all";
+  /** The `userId` of the member who made it, or null when another token did. */
+  createdByUserId: string | null;
   createdAt: string;
   lastUsedAt: string | null;
 };
+
+export type RemovedStaff = {
+  deleted: boolean;
+  id: string;
+  tokensRevoked: TokenSummary[];
+  /** Created by them, and still working. */
+  tokensStillActive: TokenSummary[];
+};
+export type TokenSummary = Pick<ScopedToken, "id" | "label" | "role" | "prefix" | "lastUsedAt">;
 
 /**
  * `POST /api/org/tokens` only. `token` is the plaintext and is returned **once** —
@@ -531,10 +542,11 @@ export function updateStaff(
   );
 }
 
-export function deleteStaff(id: string, init?: RequestInit) {
+/** API tokens they created keep working unless `revokeTokens` is set (D132). */
+export function deleteStaff(id: string, opts: { revokeTokens?: boolean } = {}, init?: RequestInit) {
   return callWhenLive(STAFF_API_LIVE, ORG_SECTION, () =>
-    apiDelete<{ deleted: boolean; id: string }>(
-      `/api/org/staff/${encodeURIComponent(id)}`,
+    apiDelete<RemovedStaff>(
+      `/api/org/staff/${encodeURIComponent(id)}${opts.revokeTokens ? "?revokeTokens=true" : ""}`,
       init,
     ),
   );

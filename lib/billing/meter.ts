@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, ne, sql } from "drizzle-orm";
 import { db, organizations, usageRecords, type DbHandle, type FeeCollection } from "../db";
 import type { ProductClass } from "../commerce/product-class";
 import { entitlementsFor, planCatalog, pricingFor } from "../plans";
@@ -84,16 +84,20 @@ export function previousPeriod(now = new Date()): { start: Date; end: Date } {
 /**
  * Net sales over a window, in the org's billing currency.
  *
- * **Records with no conversion are excluded and counted separately.** No FX
- * provider is wired, so a sale in a currency other than the org's billing
- * currency stores `convertedMinor: null` rather than an invented rate. Summing
- * those as zero would understate a merchant's threshold; inventing a rate would
- * corrupt a number that decides what they are charged. So they are reported as
- * a gap, and the meter says so.
+ * **Sales in any other currency are left out and counted separately.** No FX
+ * provider is wired. Summing them as zero would understate a merchant's
+ * threshold; inventing a rate would corrupt a number that decides what they are
+ * charged. So they are reported as a gap, and the meter says so.
+ *
+ * Decided by the record's own currency, not by `convertedMinor` (D131): that was
+ * worked out against the account's currency on the day, and is wrong in either
+ * direction once the account's currency has changed.
  */
 async function netSalesBetween(
   handle: DbHandle,
   orgId: string,
+  /** The account's: sales in any other are counted as a gap, not summed. */
+  currency: string,
   from: Date,
   to: Date,
 ): Promise<NetSalesWindow & { feeTakenMinor: number; unsettledSales: number }> {
@@ -104,13 +108,15 @@ async function netSalesBetween(
     lt(usageRecords.occurredAt, to),
   );
 
+  const counted = eq(usageRecords.currency, currency);
+
   /** Grouped by fee class: they share one threshold, but each has its own rate above it (D120). */
   const rows = await handle
     .select({
       productClass: usageRecords.productClass,
-      total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
-      feeTaken: sql<string>`coalesce(sum(${usageRecords.feeMinor}), 0)`,
-      unsettled: sql<number>`count(*) filter (where ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
+      total: sql<string>`coalesce(sum(${usageRecords.amountMinor}) filter (where ${counted}), 0)`,
+      feeTaken: sql<string>`coalesce(sum(${usageRecords.feeMinor}) filter (where ${counted}), 0)`,
+      unsettled: sql<number>`count(*) filter (where ${counted} and ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
     })
     .from(usageRecords)
     .where(window)
@@ -133,7 +139,7 @@ async function netSalesBetween(
   const [gap] = await handle
     .select({ n: sql<number>`count(*)::int` })
     .from(usageRecords)
-    .where(and(window, isNull(usageRecords.convertedMinor)));
+    .where(and(window, ne(usageRecords.currency, currency)));
 
   const [unclassified] = await handle
     .select({ n: sql<number>`count(*)::int` })
@@ -270,10 +276,10 @@ export async function usageMeterFor(
         unconvertedCount: cached.unconvertedCount,
         unclassifiedCount: cached.unclassifiedCount,
       }
-    : await netSalesBetween(handle, orgId, yearStart(now), now);
+    : await netSalesBetween(handle, orgId, org.currency, yearStart(now), now);
   /** Null when the figure was summed live just now. */
   const yearAsOf = cached ? cached.computedAt.toISOString() : null;
-  const inPeriod = await netSalesBetween(handle, orgId, period.start, now);
+  const inPeriod = await netSalesBetween(handle, orgId, org.currency, period.start, now);
 
   const [everRow] = await handle
     .select({ n: sql<number>`count(*)::int` })
@@ -357,7 +363,7 @@ export async function usageMeterFor(
     state !== "above" || org.planId === "enterprise"
       ? null
       : suggestUpgrade({
-          annualNetSalesMinor: (await netSalesBetween(handle, orgId, trailing12Start(now), now)).byClass,
+          annualNetSalesMinor: (await netSalesBetween(handle, orgId, org.currency, trailing12Start(now), now)).byClass,
           current: { ...entitlements, planId: org.planId, monthlyPriceMinor: pricingFor(org).monthlyPriceMinor },
           candidates: planCatalog(),
         });

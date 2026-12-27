@@ -1,15 +1,16 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, count, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../../api";
 import { inviteUrl } from "../../auth/invitations";
 import { newId } from "../../auth/provisioning";
-import { assertGrantWithin, assertManages } from "../../auth/reach";
+import { roleHasPermission } from "../../auth/permissions";
+import { assertGrantWithin, assertManages, storesWithin } from "../../auth/reach";
 import { retryCopy } from "../../auth/rate-limits";
 import { serializeStaff } from "../../auth/serialize";
 import { mintToken } from "../../auth/tokens";
 import { assertGrowthAllowed } from "../../billing/standing-guard";
-import { apiTokens, organizations, staff, type Staff, type StaffRole } from "../../db";
+import { apiTokens, organizations, staff, type ApiToken, type Staff, type StaffRole } from "../../db";
 import { sendPlatformMail } from "../../email";
 import { teamInvite } from "../../email/templates/team-invite";
 import { entitlementsFor } from "../../plans";
@@ -341,10 +342,41 @@ export const updateMember = defineAction({
   },
 });
 
+/** Kept, not deleted, so past audit entries still name the token that made them. */
+async function revoke(ctx: ActionContext, token: ApiToken): Promise<boolean> {
+  const now = new Date();
+  const [row] = await ctx.db
+    .update(apiTokens)
+    .set({ revokedAt: now })
+    .where(and(eq(apiTokens.id, token.id), isNull(apiTokens.revokedAt)))
+    .returning({ id: apiTokens.id });
+  if (row) ctx.recordDiff({ entity: "api_token", entityId: row.id, path: "revokedAt", before: null, after: now.toISOString() });
+  return Boolean(row);
+}
+
+const tokenSummary = (t: ApiToken) => ({
+  id: t.id,
+  label: t.label,
+  role: t.role,
+  prefix: t.prefix,
+  lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
+});
+
 export const removeMember = defineAction({
   id: "team.removeMember",
-  description: "Remove someone from this organization, or cancel an invitation. Their access ends on their next request.",
-  input: z.object({ memberId: z.string().min(1).max(64) }).strict(),
+  description:
+    "Remove someone from this organization, or cancel an invitation. Their access ends on their next request. API " +
+    "tokens they created keep working and are listed in the result, unless `revokeTokens` is true.",
+  input: z
+    .object({
+      memberId: z.string().min(1).max(64),
+      /**
+       * Also revoke the API tokens they created (D132). Off unless asked for: a
+       * token usually runs something the business still needs.
+       */
+      revokeTokens: z.boolean().default(false),
+    })
+    .strict(),
   permission: "org.staff",
   riskTier: "medium",
   openOnAnyHold: true,
@@ -361,7 +393,33 @@ export const removeMember = defineAction({
     // The address and role stay in the log, or it would name an id nothing can resolve.
     ctx.recordDiff({ entity: "staff", entityId: member.id, path: "email", before: member.email, after: null });
     ctx.recordDiff({ entity: "staff", entityId: member.id, path: "role", before: member.role, after: null });
-    return { deleted: true, id: member.id };
+
+    const theirs = member.userId
+      ? await ctx.db
+          .select()
+          .from(apiTokens)
+          .where(
+            and(eq(apiTokens.orgId, caller.orgId), eq(apiTokens.createdByUserId, member.userId), isNull(apiTokens.revokedAt)),
+          )
+          .orderBy(asc(apiTokens.createdAt))
+      : [];
+    const revoked: ApiToken[] = [];
+    if (input.revokeTokens) {
+      if (!roleHasPermission(caller.role, "tokens.manage")) throw forbidden("Your role cannot revoke API tokens");
+      for (const token of theirs) {
+        // One that reaches stores the caller does not stays, and is reported as still working (D52).
+        if (!storesWithin(token.storeIds, caller.storeIds)) continue;
+        await revoke(ctx, token);
+        revoked.push(token);
+      }
+    }
+    return {
+      deleted: true,
+      id: member.id,
+      tokensRevoked: revoked.map(tokenSummary),
+      /** Created by them, and still working. */
+      tokensStillActive: theirs.filter((t) => !revoked.includes(t)).map(tokenSummary),
+    };
   },
 });
 
@@ -418,6 +476,7 @@ export const createToken = defineAction({
       role: row.role,
       prefix: row.prefix,
       storeIds: row.storeIds,
+      createdByUserId: row.createdByUserId,
       createdAt: row.createdAt.toISOString(),
       lastUsedAt: null,
       // The only time the plaintext exists outside the caller's hands: only its hash is stored.
@@ -447,11 +506,7 @@ export const revokeToken = defineAction({
     // Or a member scoped to one store could cut off every store's integrations (D52).
     assertManages(target, caller.storeIds, "token");
 
-    // Kept, not deleted, so past audit entries still name the token that made them.
-    const now = new Date();
-    const [row] = await ctx.db.update(apiTokens).set({ revokedAt: now }).where(mine).returning({ id: apiTokens.id });
-    if (!row) throw notFound("Token");
-    ctx.recordDiff({ entity: "api_token", entityId: row.id, path: "revokedAt", before: null, after: now.toISOString() });
-    return { deleted: true, id: row.id, label: target.label };
+    if (!(await revoke(ctx, target))) throw notFound("Token");
+    return { deleted: true, id: target.id, label: target.label };
   },
 });

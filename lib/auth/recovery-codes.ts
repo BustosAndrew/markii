@@ -120,7 +120,7 @@ export async function consumeRecoveryCode(
   userId: string,
   input: string,
   handle: DbHandle = db,
-): Promise<{ ok: true; remaining: number } | { ok: false; reason: string }> {
+): Promise<{ ok: true; codeId: string; remaining: number } | { ok: false; reason: string }> {
   const code = normalizeCode(input);
   if (code.length !== CODE_LENGTH) {
     return { ok: false, reason: "That is not a recovery code." };
@@ -162,7 +162,16 @@ export async function consumeRecoveryCode(
     return { ok: false, reason: "That recovery code has already been used." };
   }
 
-  return { ok: true, remaining: rows.length - 1 };
+  return { ok: true, codeId: matched.id, remaining: rows.length - 1 };
+}
+
+/**
+ * Makes a spent code usable again. **Only for a code that bought nothing**: the
+ * authenticator it was spent on is still there, so it has not been used in any
+ * sense that matters, and the merchant holding it may have no other way in.
+ */
+export async function giveBackRecoveryCode(codeId: string, handle: DbHandle = db): Promise<void> {
+  await handle.update(mfaRecoveryCodes).set({ usedAt: null }).where(eq(mfaRecoveryCodes.id, codeId));
 }
 
 /** How many are left, for the warning a merchant should see before they run out. */

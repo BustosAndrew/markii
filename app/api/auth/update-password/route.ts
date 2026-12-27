@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, badRequest, handler, unauthorized } from "@/lib/api";
+import { assertFactorPassed } from "@/lib/auth/mfa";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { updatePasswordSchema } from "@/lib/validation";
 
@@ -22,6 +23,9 @@ export const POST = handler(async (req) => {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw unauthorized("Password reset link is invalid or has expired");
+
+  /** An emailed link proves the inbox, not the authenticator (D129). */
+  await assertFactorPassed(supabase, user);
 
   const { error } = await supabase.auth.updateUser({ password });
   if (error) throw badRequest(error.message);

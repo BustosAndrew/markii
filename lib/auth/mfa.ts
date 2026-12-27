@@ -184,6 +184,22 @@ export async function assertMfaSatisfied(): Promise<void> {
 }
 
 /**
+ * Refuses a session that has an authenticator and has not passed it (D129), for
+ * the two routes that change what someone signs in with.
+ *
+ * Supabase refuses the same thing itself, in words no form can act on. This says
+ * which code to ask for. **An account with no authenticator passes**: someone who
+ * forgot their password before setting one up has to be able to choose a new one.
+ */
+export async function assertFactorPassed(supabase: SupabaseClient, user: User): Promise<void> {
+  if (!mfaApplies(user)) return;
+  const gate = gateFor(await readMfaState(supabase));
+  if (gate.status !== "challenge") return;
+  const { ApiError } = await import("../api");
+  throw new ApiError("MFA_REQUIRED", 403, gate.reason, { gate });
+}
+
+/**
  * Step-up enforcement for the action registry (D40).
  *
  * **Only human sessions are challenged.** A `token` actor never had a factor to

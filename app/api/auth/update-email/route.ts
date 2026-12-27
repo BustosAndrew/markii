@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, badRequest, handler, unauthorized } from "@/lib/api";
+import { assertFactorPassed } from "@/lib/auth/mfa";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { updateEmailSchema } from "@/lib/validation";
 
@@ -41,6 +42,7 @@ export const POST = handler(async (req) => {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw unauthorized("Sign in to change your email address");
+  await assertFactorPassed(supabase, user);
 
   /**
    * Refused rather than passed through. Supabase treats a no-op change as

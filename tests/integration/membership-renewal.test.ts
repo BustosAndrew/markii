@@ -273,6 +273,28 @@ describe.skipIf(!CONNECT_SECRET)("recurring membership renewal", () => {
       expect(reason).toContain("refund");
     });
 
+    /** Read from the counter each notice takes from: a test run has no provider to send Markii's own mail. */
+    it("tells the merchant whose Stripe account took the money, and no other", async () => {
+      await sql`update sites set status = 'paused' where id = ${siteId}`;
+      const key = `renewal-notice:site:${siteId}`;
+      const told = async () => Number((await sql`select count from rate_limit_counters where key = ${key}`)[0]?.count ?? 0);
+      const pay = async () => {
+        const now = Math.floor(Date.now() / 1000);
+        await invoicePaid({ invoiceId: `in_halted_told_${Date.now()}`, periodStart: now, periodEnd: now + 30 * DAY });
+        await new Promise((r) => setTimeout(r, 1500));
+      };
+
+      await sql`update customer_memberships set stripe_account_id = 'acct_somebody_else' where id = ${membershipId}`;
+      const before = await told();
+      await pay();
+      expect(await told()).toBe(before);
+
+      await sql`update customer_memberships set stripe_account_id = ${CONNECTED_ACCOUNT} where id = ${membershipId}`;
+      await pay();
+      expect(await told()).toBe(before + 1);
+      await sql`update customer_memberships set stripe_account_id = null where id = ${membershipId}`;
+    }, 60_000);
+
     it("does not meter revenue for access it just refused", async () => {
       await sql`update sites set status = 'paused' where id = ${siteId}`;
       const before = await renewalUsage();

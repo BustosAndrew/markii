@@ -4,6 +4,7 @@ import {
   endMembershipSubscription,
   markTrialOver,
   membershipSubscriptionOwner,
+  noSuchSubscription,
   recurringPrice,
   trialOverInJapanese,
   trialOverLine,
@@ -299,5 +300,28 @@ describe("the card statement line for a first full charge", () => {
       expect(await markTrialOver("acct_1", "in_1")).toMatchObject({ ok: true, japanese: "refused" });
       expect(sent).toHaveLength(3);
     });
+  });
+});
+
+describe("whether a paid subscription can be given up on (D130)", () => {
+  const ask = async (status: number, error: unknown) => {
+    stripeAnswers({ status, body: { error } });
+    const owner = await membershipSubscriptionOwner("acct_1", "sub_1");
+    if (owner.ok) throw new Error("expected a refusal");
+    return noSuchSubscription(owner);
+  };
+
+  it("only when Stripe says there is no such subscription, or no such account to ask", async () => {
+    expect(await ask(404, { code: "resource_missing", message: "No such subscription" })).toBe(true);
+    expect(await ask(403, { code: "account_invalid", message: "No access" })).toBe(true);
+  });
+
+  it("not when Stripe is down, busy, or refuses the key", async () => {
+    expect(await ask(500, undefined)).toBe(false);
+    expect(await ask(429, { code: "rate_limit", message: "Slow down" })).toBe(false);
+    expect(await ask(401, { message: "Invalid API Key" })).toBe(false);
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    const owner = await membershipSubscriptionOwner("acct_1", "sub_1");
+    expect(!owner.ok && noSuchSubscription(owner)).toBe(false);
   });
 });

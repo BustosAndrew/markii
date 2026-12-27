@@ -113,10 +113,11 @@ export async function closePeriod(input: {
   const entitlements = entitlementsFor(org);
 
   /**
-   * Production only, and converted amounts only — the same two exclusions the
-   * meter applies, for the same reasons: test orders never count (§4.1), and a
-   * record with no FX conversion is a known gap rather than a zero.
+   * Production only, and only sales in the account's own currency — the same two
+   * exclusions the meter applies, for the same reasons: test orders never count
+   * (§4.1), and nothing here can convert, so another currency is a known gap.
    */
+  const counted = eq(usageRecords.currency, org.currency);
   const production = (from: Date, to: Date) =>
     and(
       eq(usageRecords.orgId, input.orgId),
@@ -133,10 +134,10 @@ export async function closePeriod(input: {
     const rows = await handle
       .select({
         productClass: usageRecords.productClass,
-        total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
+        total: sql<string>`coalesce(sum(${usageRecords.amountMinor}) filter (where ${counted}), 0)`,
         n: sql<number>`count(*)::int`,
-        taken: sql<string>`coalesce(sum(${usageRecords.feeMinor}), 0)`,
-        unsettled: sql<number>`count(*) filter (where ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
+        taken: sql<string>`coalesce(sum(${usageRecords.feeMinor}) filter (where ${counted}), 0)`,
+        unsettled: sql<number>`count(*) filter (where ${counted} and ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
       })
       .from(usageRecords)
       .where(production(from, to))
@@ -323,13 +324,14 @@ export async function reconcileAssessment(
     const rows = await handle
       .select({
         productClass: usageRecords.productClass,
-        total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
+        total: sql<string>`coalesce(sum(${usageRecords.amountMinor}), 0)`,
       })
       .from(usageRecords)
       .where(
         and(
           eq(usageRecords.orgId, row.orgId),
           eq(usageRecords.environment, "production"),
+          eq(usageRecords.currency, row.currency),
           gte(usageRecords.occurredAt, from),
           lt(usageRecords.occurredAt, row.periodEnd),
         ),

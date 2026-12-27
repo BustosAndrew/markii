@@ -19,6 +19,11 @@ describe("who may act in an organization", () => {
     expect(def.riskTier).not.toBe("high");
   });
 
+  it("leaves a member's API tokens alone unless asked to revoke them", () => {
+    const parsed = getAction("team.removeMember")!.input.parse({ memberId: "stf_1" });
+    expect(parsed).toEqual({ memberId: "stf_1", revokeTokens: false });
+  });
+
   it("never offers the owner role", () => {
     expect(getAction("team.invite")!.input.safeParse({ email: "a@example.com", role: "owner" }).success).toBe(false);
     expect(getAction("team.updateMember")!.input.safeParse({ memberId: "x", role: "owner" }).success).toBe(false);

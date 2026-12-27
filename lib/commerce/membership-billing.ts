@@ -917,6 +917,15 @@ export async function membershipSubscriptionOwner(
 }
 
 /**
+ * Whether Stripe **answered** that it has no such subscription, or that this
+ * account is not one Markii may ask about (D130). Anything else, a timeout or an
+ * outage or a rejected key, says nothing about the member who has just paid.
+ */
+export function noSuchSubscription(res: MembershipBillingFailure): boolean {
+  return res.stripeCode === "resource_missing" || res.stripeCode === "account_invalid";
+}
+
+/**
  * Stops the renewal at period end.
  *
  * Never immediate. The member paid through the end of the period, and cutting

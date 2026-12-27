@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { StaffMember } from "@/lib/api/org";
+import type { ScopedToken, StaffMember } from "@/lib/api/org";
 import { StaffPanel } from "./staff-panel";
 
 const api = vi.hoisted(() => ({ inviteStaff: vi.fn(), resendInvitation: vi.fn(), deleteStaff: vi.fn(), updateStaff: vi.fn(), transferOwnership: vi.fn() }));
@@ -11,9 +11,9 @@ const member = (over: Partial<StaffMember>): StaffMember => ({
   id: "stf_1", orgId: "org_1", userId: "", name: "", email: "sam@example.com",
   role: "viewer", storeIds: "all", status: "invited", lastActiveAt: null, ...over,
 });
-const show = (staff: StaffMember[], callerRole: "owner" | "administrator" = "owner") =>
+const show = (staff: StaffMember[], callerRole: "owner" | "administrator" = "owner", tokens: ScopedToken[] = []) =>
   render(
-    <StaffPanel staff={staff} seatLimit={5} currentUserId="u_owner" callerRole={callerRole} callerStoreIds="all" sites={[]} />,
+    <StaffPanel staff={staff} seatLimit={5} currentUserId="u_owner" callerRole={callerRole} callerStoreIds="all" sites={[]} tokens={tokens} />,
   );
 const invite = () => {
   fireEvent.change(screen.getByLabelText("Invite by email"), { target: { value: "sam@example.com" } });
@@ -71,4 +71,33 @@ it("offers it to nobody but the owner, and for nobody who has not joined", () =>
   unmount();
   show([member({})]);
   expect(screen.queryByRole("button", { name: "Make owner" })).toBeNull();
+});
+
+it("names the API tokens someone leaving had made, and revokes them only when asked", async () => {
+  api.deleteStaff.mockResolvedValue({});
+  const token = (id: string, label: string, createdByUserId: string): ScopedToken => ({
+    id, label, createdByUserId, role: "developer", prefix: `mk_live_${id}`, storeIds: "all", createdAt: "2026-12-01T00:00:00Z", lastUsedAt: null,
+  });
+  const joined = member({ status: "active", userId: "u_2" });
+  show([joined], "owner", [token("a", "Stock sync", "u_2"), token("b", "Somebody else's", "u_3")]);
+
+  const remove = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    return within(screen.getByRole("dialog"));
+  };
+  let dialog = remove();
+  expect(dialog.getByText("Stock sync")).toBeTruthy();
+  expect(dialog.queryByText("Somebody else's")).toBeNull();
+  fireEvent.click(dialog.getByRole("checkbox"));
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+
+  // A tick does not carry over to the next time the dialog opens.
+  dialog = remove();
+  fireEvent.click(dialog.getByRole("button", { name: "Remove member" }));
+  await waitFor(() => expect(api.deleteStaff).toHaveBeenCalledWith("stf_1", { revokeTokens: false }));
+
+  dialog = remove();
+  fireEvent.click(dialog.getByRole("checkbox"));
+  fireEvent.click(dialog.getByRole("button", { name: "Remove member" }));
+  await waitFor(() => expect(api.deleteStaff).toHaveBeenLastCalledWith("stf_1", { revokeTokens: true }));
 });

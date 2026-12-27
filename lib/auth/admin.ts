@@ -60,11 +60,12 @@ export async function setUserKind(
 }
 
 /**
- * Removes every MFA factor on a user (G12 — `platform.resetMfa`).
+ * Removes every MFA factor on a user, for `platform.resetMfa` (G12) and for a
+ * merchant's own recovery code (`/api/auth/mfa/recover`, D129).
  *
- * **Through the admin API, not the user's session.** The merchant's own
- * recovery path (`/api/auth/mfa/recover`) unenrolls with their session, which
- * is exactly what a locked-out merchant does not have. Unverified factors go
+ * **Through the admin API, not the user's session.** Supabase lets a session
+ * remove a confirmed factor only once it has passed that factor, which is
+ * exactly what a locked-out merchant cannot do. Unverified factors go
  * too: a half-finished enrolment left behind would be picked up by the next
  * `challenge` and confuse the fresh one.
  *

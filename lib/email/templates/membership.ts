@@ -193,6 +193,52 @@ function problemWords(ctx: RenewalProblem, store: string): { heading: string; li
   }
 }
 
+export type ChargedWithoutAccess = {
+  storeName: string;
+  tier: string | null;
+  memberEmail: string;
+  /** Zero when they started free: there is nothing to refund, but the next payment is still coming. */
+  amountMinor: number;
+  currency: string;
+  /** `offline`: the store was not serving. `not_sold`: what they bought no longer gives a membership. */
+  why: "offline" | "not_sold";
+  /** False for a first payment, which has no membership here to stop the next one through. */
+  renewal: boolean;
+  invoiceId: string;
+  url: string;
+};
+
+/** To the merchant: a member paid and got nothing for it (D130). Only the merchant can give the money back. */
+export function chargedWithoutAccessNotice(ctx: ChargedWithoutAccess): RenderedEmail {
+  const store = ctx.storeName.replace(/\s+/g, " ").trim().slice(0, 80);
+  const paid = ctx.amountMinor > 0;
+  const what = ctx.tier ? `the ${ctx.tier} membership` : "a membership";
+  const heading = paid ? "A member paid but did not get their membership" : "A new member did not get their membership";
+  const action = ctx.renewal ? "renew" : "join";
+  const lines = [
+    paid
+      ? `${ctx.memberEmail} was charged ${money(ctx.amountMinor, ctx.currency)} to ${action} ${what} on ${store}. ` +
+        (ctx.why === "offline"
+          ? `Your store was offline when the payment came in, so we did not ${ctx.renewal ? "extend" : "start"} their membership.`
+          : "What they bought no longer gives a membership, so there was nothing to start.")
+      : `${ctx.memberEmail} joined ${what} on ${store} with nothing to pay yet. ` +
+        (ctx.why === "offline"
+          ? "Your store was offline at that moment, so we did not start their membership."
+          : "What they chose no longer gives a membership, so there was nothing to start."),
+    ...(paid ? ["The money is in your Stripe account. Please refund it there, or give them the membership from their customer page."] : []),
+    ...(ctx.renewal
+      ? []
+      : ["Their subscription is still running in Stripe and will charge them again. Cancel it there too, unless you want them to stay."]),
+    `Look for this invoice in Stripe: ${ctx.invoiceId}`,
+    "Reply to this email to write to the member.",
+  ];
+  return {
+    subject: `${heading}: ${store}`,
+    html: renderHtml({ storeName: "Markii", heading, blocks: [...lines.map(paragraph), button("View customer", ctx.url)] }),
+    text: renderText([heading, "", ...lines, "", `View customer: ${ctx.url}`]),
+  };
+}
+
 export function renewalProblemNotice(ctx: RenewalProblem): RenderedEmail {
   const store = ctx.storeName.replace(/\s+/g, " ").trim().slice(0, 80);
   const { heading, lines } = problemWords(ctx, store);

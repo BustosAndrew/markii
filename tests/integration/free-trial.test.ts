@@ -158,7 +158,8 @@ describe("free trial standing", () => {
      * tokens exist.
      */
     it("pauses digital downloads with 409, keeping the link valid", async () => {
-      const res = await fetch(`${BASE_URL}/_sites/${site.slug}/download/any-token`, {
+      const res = await fetch(`${BASE_URL}/_sites/${site.slug}/api/download/any-token`, {
+        method: "POST",
         redirect: "manual",
       });
       /**
@@ -264,7 +265,8 @@ describe("free trial standing", () => {
       });
       expect(cart.status).toBeGreaterThanOrEqual(400);
 
-      const dl = await fetch(`${BASE_URL}/_sites/${site.slug}/download/any-token`, {
+      const dl = await fetch(`${BASE_URL}/_sites/${site.slug}/api/download/any-token`, {
+        method: "POST",
         redirect: "manual",
       });
       expect(dl.status).toBe(409);

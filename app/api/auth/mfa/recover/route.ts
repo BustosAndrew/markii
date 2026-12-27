@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, badRequest, conflict, handler, unauthorized } from "@/lib/api";
+import { isAdminConfigured, removeAllMfaFactors } from "@/lib/auth/admin";
 import { mfaApplies, readMfaState } from "@/lib/auth/mfa";
-import { consumeRecoveryCode, remainingRecoveryCodes } from "@/lib/auth/recovery-codes";
+import { consumeRecoveryCode, giveBackRecoveryCode, remainingRecoveryCodes } from "@/lib/auth/recovery-codes";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
@@ -25,6 +26,11 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
  *
  * That ordering matters. Removing the factor *before* re-enrolment is what makes
  * recovery possible at all; requiring the new factor first would need the old one.
+ *
+ * **Markii removes the factor, not the merchant's session** (D129). Supabase
+ * refuses to let a session drop a factor it has not passed, so doing it as the
+ * merchant worked only for someone who still had their authenticator, and used
+ * up a code each time it did not.
  */
 
 const schema = z.object({ code: z.string().min(1).max(40) });
@@ -52,6 +58,9 @@ export const POST = handler(async (req) => {
     throw conflict("This account has no authenticator to recover from.");
   }
 
+  /** Checked before a code is spent: without this key nothing could be removed. */
+  if (!isAdminConfigured()) throw new ApiError("INTERNAL", 503, "Account recovery is not configured");
+
   const spent = await consumeRecoveryCode(user.id, input.code);
   if (!spent.ok) {
     /**
@@ -63,32 +72,28 @@ export const POST = handler(async (req) => {
   }
 
   /**
-   * Remove **every** confirmed factor, not just one. A merchant recovering has
-   * lost the device; leaving a second factor from the same lost phone behind
-   * would put them straight back into a challenge they cannot answer.
+   * Remove **every** factor, not just one. A merchant recovering has lost the
+   * device; leaving a second factor from the same lost phone behind would put
+   * them straight back into a challenge they cannot answer.
    */
-  const failures: string[] = [];
-  for (const factorId of state.factorIds) {
-    const { error } = await supabase.auth.mfa.unenroll({ factorId });
-    if (error) failures.push(error.message);
-  }
-
-  if (failures.length > 0) {
-    /**
-     * The code is already spent and cannot be handed back — reissuing it would
-     * mean a used code works twice. So this reports the partial state honestly
-     * rather than pretending recovery worked; the merchant has other codes, and
-     * the alternative is a silent half-recovery they discover at the next
-     * sign-in.
-     */
+  const removal = await removeAllMfaFactors(user.id);
+  if (!removal.ok) {
+    console.error(`[auth] recovery could not remove a factor: ${removal.reason}`);
+    /** The authenticator still stands, so the code bought nothing and works again. */
+    await giveBackRecoveryCode(spent.codeId);
     throw new ApiError(
       "INTERNAL",
       502,
-      "The recovery code was accepted but the authenticator could not be removed. " +
-        "Try again with another code.",
-      { details: failures },
+      "The recovery code is right, but the authenticator could not be removed. Your code has not been used up. Try it again in a minute.",
     );
   }
+
+  /**
+   * Whoever holds the lost phone may be signed in on it, and that session passed
+   * the old authenticator. This one stays, to set up the new one.
+   */
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "others" });
+  if (signOutError) console.error(`[auth] recovery could not end the other sessions: ${signOutError.message}`);
 
   return NextResponse.json({
     recovered: true,

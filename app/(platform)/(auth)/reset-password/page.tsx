@@ -1,5 +1,7 @@
+import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth/auth-form";
 import { SetPasswordForm } from "@/components/auth/set-password-form";
+import { gateFor, mfaApplies, readMfaState } from "@/lib/auth/mfa";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
@@ -23,10 +25,19 @@ export const dynamic = "force-dynamic";
  * change: `POST /api/auth/update-password` re-reads the user from Supabase and
  * refuses on its own, so a stale or forged cookie gets a form and then a 401,
  * never a password change.
+ *
+ * **Someone with an authenticator is asked for it first** (D129). The emailed
+ * link signs them in without it, and Supabase will not change a password until
+ * it is passed. That screen also takes a recovery code, and both bring them back
+ * here, so a merchant who lost their phone and their password can still get in.
  */
 export default async function ResetPasswordPage() {
   const supabase = await getSupabaseServerClient();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+
+  if (supabase && mfaApplies(user) && gateFor(await readMfaState(supabase)).status === "challenge") {
+    redirect("/mfa/challenge?next=/reset-password");
+  }
 
   return user ? <SetPasswordForm /> : <AuthForm mode="reset-password" />;
 }

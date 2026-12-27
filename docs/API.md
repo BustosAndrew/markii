@@ -1788,7 +1788,7 @@ delivered when no mail service is wired.
 > | `POST /api/auth/mfa/enroll` | Start. Returns the TOTP secret/URI **once** |
 > | `PUT /api/auth/mfa/enroll` | Confirm with a code. Issues 10 recovery codes, shown **once** |
 > | `POST /api/auth/mfa/challenge` | `aal1` → `aal2`. Also the **step-up** endpoint |
-> | `POST /api/auth/mfa/recover` | Spend a recovery code; removes the factor and forces re-enrolment |
+> | `POST /api/auth/mfa/recover` | Spend a recovery code; removes the factor, signs out the person's other devices, and forces re-enrolment |
 >
 > **Enforcement lives in `getSession()`**, not in the wrappers. `requireSession` (used by `/api/me`)
 > and `requireAuthContext` (used by every `orgHandler` route) are both real entry points, so a check
@@ -1812,6 +1812,12 @@ delivered when no mail service is wired.
 > **Recovery codes are the reason this is shippable.** Supabase provides TOTP and no backup codes,
 > so without them a lost phone means a lost store. Ten per account, salted scrypt, single-use,
 > constant-time comparison, destructive regeneration.
+>
+> **They work without the authenticator since 2026-12-27** (D129), which is the only time anyone needs one. The
+> factor was removed with the merchant's own session, and Supabase refuses that until the factor has been passed: a
+> locked-out merchant got `502` and lost a code at each try. It now goes through Supabase's admin API. If the factor
+> cannot be removed the answer is still `502`, and the code is given back. `503` without the service key, before any
+> code is spent.
 >
 > The enrolment, challenge and recovery **screens** are built (`app/(auth)/mfa/*`, verified 2026-08-10 —
 > this note called them unbuilt until 2026-11-26).
@@ -1864,6 +1870,11 @@ delivered when no mail service is wired.
 > it is stale, and **an API token is refused with `HUMAN_APPROVAL_REQUIRED`** and may only propose.
 > **Removing** it needs neither, and works while the account is held or suspended. The REST routes
 > below delegate to them.
+>
+> **API tokens outlive the person who made them** (D132, 2026-12-27). `team.removeMember` answers with the ones still
+> working (`tokensStillActive: [{ id, label, role, prefix, lastUsedAt }]`), and `revokeTokens: true` revokes them in the
+> same transaction. Never done unasked: a token usually runs something the business needs. A token that reaches stores the
+> caller does not is left, and listed. `GET /api/org/tokens` items carry `createdByUserId`.
 >
 > ✅ **The owner can hand the account on** (2026-12-26, D107): `POST /api/actions/org.transferOwnership` with
 > `{ memberId }`, an active member. At once they hold `owner` and every store, and the caller becomes an
@@ -2043,7 +2054,7 @@ every store.
 | `POST` | `/api/auth/sign-in` | `{ email, password }` → sets the session cookie. Server-side (D30). **Rate limited** (below) |
 | `POST` | `/api/auth/sign-out` | Clears the session cookie |
 | `POST` | `/api/auth/reset-password` | `{ email }` → sends the reset mail. Always `200`, even for an unknown address — never confirm whether an account exists. **Rate limited** (below) |
-| `POST` | `/api/auth/update-password` | `{ password }`, authorized by the recovery session |
+| `POST` | `/api/auth/update-password` | `{ password }`, authorized by the recovery session. **`403 MFA_REQUIRED` (`gate.status: "challenge"`) until the account's authenticator is passed**, if it has one (D129); so does `update-email`. `/reset-password` asks for the code, or a recovery code, before showing the form |
 | `POST` | `/api/auth/update-email` | `{ email }` → `{ ok, pending, message }`. Requests a move; does not apply it. Both the current and new inboxes must confirm. `400` when the address is already on the account. Server-side (D30) |
 | `POST` | `/api/auth/update-name` | `{ name }` → `{ ok, name }`. Sets the signed-in user's display name (person or company, not a unique handle). Writes `user_metadata.name` and every `staff.name` row for this user. Cookie-only. Server-side (D30) |
 | `GET` | `/api/auth/callback` | Exchanges the emailed code for a session, then redirects. Confirmation, recovery, and any future OAuth land here |
@@ -2081,12 +2092,12 @@ whose window ended more than a day ago are swept by the nightly cron (§25).
 `429 RATE_LIMITED`, and its message always names `support@markii.shop`, so show it as it is. Overridable
 by env (`CONTACT_RATE_LIMIT_*`). A body that is not JSON is `400`.
 | `GET` | `/api/me` | Current user, org, role, entitlements — one call to boot the dashboard. **Cookie-only: answers `401` to an API token**, since a token has no user and no org switcher. Programmatic callers want `GET /api/org` |
-| `GET`/`PATCH` | `/api/org` | Org profile, billing email, currency. `GET` also returns `billingAddress` (G3, 2026-09-13) — **read-only here**; it moves through `billing.updateBillingAddress` because the write also goes to Stripe |
+| `GET`/`PATCH` | `/api/org` | Org profile, billing email, currency. **`409` on a new `currency` once the account has production sales this year or last month** (D131): the yearly threshold is counted in it. `GET` also returns `billingAddress` (G3, 2026-09-13) — **read-only here**; it moves through `billing.updateBillingAddress` because the write also goes to Stripe |
 | `GET` | `/api/org/staff` | List staff |
 | `POST` | `/api/org` | Makes a first organization for a signed-in person who has none → `201`. `403` if they already belong to one, or their access was turned off. Cookie-only |
 | `POST` | `/api/org/staff/invite` | `{ email, role, storeIds }` → `201`, `status: "invited"`, `inviteUrl`, `invitationEmail`. `409` when already invited or a member |
 | `POST` | `/api/org/staff/:id/resend` | Emails an open invitation again → same shape as invite. `409` once accepted |
-| `PATCH`/`DELETE` | `/api/org/staff/:id` | Change role/scope, remove (or cancel an invitation) |
+| `PATCH`/`DELETE` | `/api/org/staff/:id` | Change role/scope, remove (or cancel an invitation). `DELETE` → `{ deleted, id, tokensRevoked[], tokensStillActive[] }`; `?revokeTokens=true` also revokes the API tokens they made (D132) |
 | `GET` | `/api/invitations` | The signed-in person's own open invitations: `{ email, hasOrganization, items[] }`. Cookie-only; works with no organization |
 | `GET` | `/api/invitations/:id` | Public, by its unguessable id: `{ id, orgName, role, email, signedInAs, emailMatches }`. `404` once accepted or cancelled |
 | `POST` | `/api/invitations/:id/accept` | Joins, and makes that organization the active one → `{ orgId, orgName, role }`. `403` for another or unconfirmed address, or `MFA_REQUIRED`; `404` once used |
@@ -2289,7 +2300,7 @@ interface UsageRecord {            // immutable; written at event time, never de
   id: string; orgId: string; storeId: number; orderId: number;
   type: "sale" | "refund" | "chargeback_lost";
   amountMinor: number; currency: string;          // original
-  convertedMinor: number; fxRate: number;         // billing currency
+  convertedMinor: number | null; fxRate: number | null; // billing currency that day; never summed (D131)
   environment: "test" | "production";             // test NEVER counts
   occurredAt: string;
 }
@@ -2535,9 +2546,9 @@ shows *not yet measured*, never `0`.
 
 - `billingStatus: { charging, reason }` — false while Stripe is unwired, with the reason. The meter
   shows figures that look like a bill; it has to say they are not one.
-- `unconvertedRecordCount` — usage records whose currency could not be converted to the org's
-  billing currency. No FX provider is wired, so those store `convertedMinor: null` rather than an
-  invented rate (§4.1: "never retro-recompute"). Summing them as zero would understate a merchant's
+- `unconvertedRecordCount` — usage records in a currency other than the org's. No FX provider is
+  wired, so nothing is converted. **What counts is `amountMinor` where `currency` is the account's** (D131), never
+  `convertedMinor`, which was worked out against whatever the account's currency was that day. Summing them as zero would understate a merchant's
   threshold, so they are excluded **and counted**, making the gap visible rather than silent.
 
 **The engine is exact and tested against the published example.** `lib/billing/fees.test.ts`
@@ -3403,7 +3414,8 @@ is irrelevant for this segment.
 | `DELETE` | `/api/digital-assets/uploads/:id` | Gives an upload up and frees its allowance → `204` |
 | `POST` | `/api/digital-assets` | One `multipart/form-data` request, for scripts. Max **4 MB**; larger is `400` naming the route above |
 | `GET` | `/api/orders/:id` | `downloads` and `licenceKeys` for that order (§18.7) |
-| `GET` | `/_sites/:site/download/:token` | **Storefront.** Redeem a grant → 302 to a signed URL |
+| `GET` | `/_sites/:site/download/:token` | **Storefront.** The page an emailed link opens: the file's name and a Download button. **Uses nothing** (D133) |
+| `POST` | `/_sites/:site/api/download/:token` | **Storefront.** Redeem a grant → 303 to a signed URL. What the button posts to, and what a program calls. A refused press of the button goes back to the page (303); any other caller gets the JSON error |
 
 | Action | Risk | Notes |
 |---|---|---|
@@ -3434,7 +3446,11 @@ That separation is what makes a download limit enforceable at all — a URL, onc
 be counted or withdrawn. The link in a receipt therefore points at `/download/:token`, never at
 storage, or it would be dead before the email was opened.
 
-**Bytes never pass through a route handler** (G5). `/download/:token` authorises, meters, and 302s
+**Only a `POST` uses a download** (D133, 2026-12-27). Opening the link did, until mail scanners and link previews, which
+open every link in an email, were found to use up a buyer's downloads. Each item in a `delivery.downloads` list now has
+`fileRequest: { method: "POST", url }` beside `url`: an agent sends that request and follows the redirect to the file.
+
+**Bytes never pass through a route handler** (G5). `/api/download/:token` authorises, meters, and 303s
 with `cache-control: no-store`. Proxying would pay for the transfer twice and time out a function on a
 large file. The file is saved under its own name: Vercel names a download after the last part of the
 stored path, so that part is the merchant's file name in plain letters (`downloadName`).
@@ -3713,6 +3729,12 @@ pay at once, whether or not there is a card, so none is made until one is saved:
 price or discount moved in between, so nobody is signed up to a price they were not shown. Access still comes from
 `invoice.paid`, which Stripe sends for a bill of zero too. Cards only. The member is emailed a week before
 the first charge (D116, below).
+
+**A payment that gives the member nothing is retried or reported** (D130, 2026-12-27). On a first payment the membership is
+made from the subscription, read back from Stripe. When Stripe does not answer, the webhook now fails so that Stripe sends
+the event again; it used to be recorded as `ignored` and the member never got what they paid for. When the store was
+offline, or the product no longer grants a tier, nobody can be given anything, so the merchant is emailed to refund the
+payment and, on a first one, to cancel the subscription in Stripe. Only the merchant whose Stripe account it is.
 
 **A new member pays the price the store shows now** (2026-12-25, D93). The first Price made for a product
 used to be stored and reused for good, so after a price, currency or interval change, or for a second
@@ -5340,8 +5362,8 @@ filterable and the row is not.
 
 **MFA reset (2026-09-25).** For a merchant who has lost both their authenticator and their
 recovery codes, which had no way back short of the Supabase dashboard. `platform.resetMfa`
-deletes every factor through Supabase's **admin** MFA API (the merchant's own recover path uses
-their session, which is what they lack), voids their unused recovery codes, **ends every session
+deletes every factor through Supabase's **admin** MFA API (as the merchant's own recover path
+does), voids their unused recovery codes, **ends every session
 they hold**, and queues a notice to their **account** email (`auth.users.email`, not
 `staff.email`, which a Secure Email Change does not rewrite). Their next sign-in meets the
 enrolment gate and issues fresh codes. The factor deletion runs **first and inside `run`**, never
@@ -5775,7 +5797,7 @@ English is unchanged everywhere:
   has no `reason`.
 - **Rejected discount codes.** The island now shows the reason. A refused code had shown the
   shopper only "Unprocessable Entity", because the 422 carries `codeResult.reason`, not `error`.
-- **Downloads.** `/download/{token}` answers in the prefix's language, else **the order's
+- **Downloads.** `/download/{token}` and `/api/download/{token}` answer in the prefix's language, else **the order's
   language** (the link is opened from the receipt), else the store's. Expiry dates use the
   shopper's locale. A merchant's own revocation reason is shown as they wrote it.
 - **Forms.** JSON submissions name the field by its translated label (`details.fields[].field`

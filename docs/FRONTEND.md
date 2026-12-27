@@ -124,8 +124,8 @@ The flow, for reference:
    phone. A "copy" and a "download" button, and do not let the user dismiss without acknowledging.
 5. **Challenge** on later sign-ins: `POST /api/auth/mfa/challenge { code }`.
 6. **Recovery**: `POST /api/auth/mfa/recover { code }`. It removes the factor and returns
-   `mustEnroll: true` — send them straight to enrolment, **not** the dashboard. Note the session may
-   also be invalidated, so handle a `401` here by sending them to sign-in.
+   `mustEnroll: true` — send them straight to enrolment, **not** the dashboard. The same session carries on;
+   their other devices are signed out. Still handle a `401` here by sending them to sign-in.
 
 **Handling `403 MFA_REQUIRED` globally.** Any authenticated call can return it, including after an
 idle period. Treat it in the shared API client, not per screen: read `error.details.gate.status` and
@@ -1572,6 +1572,16 @@ made two small changes to your components so nothing regressed — review them.
 - **Draft list and allocate table (2026-10-23):** each imported row shows its own currency
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
+
+### 🟢 Changed 2026-12-27 — sign-in, downloads and team (D129–D133); screens built
+
+- **`/reset-password` asks for the authenticator first** when the account has one, then comes back to the form. `updatePassword` and
+  `updateEmail` answer `403 MFA_REQUIRED` until then; `lib/api/client.ts` already sends that to `/mfa/challenge`.
+- Recovery codes work for someone without their authenticator. A `502` from `recoverMfa` has **not** used the code up: show `message`.
+- `ScopedToken` has `createdByUserId`. `deleteStaff(id, { revokeTokens })` returns `tokensRevoked` and `tokensStillActive`. The Remove
+  dialog on the Team page names the person's tokens, with a box to revoke them that starts unticked.
+- `updateOrg({ currency })` can answer `409`, with the reason in `message`.
+- A download link (`delivery.downloads[].url`) opens a page with a button, and opening it counts nothing. Programs use `fileRequest`.
 
 ### 🟢 Changed 2026-12-27 — web addresses, add-ons and currencies (D124–D126); screens built
 
