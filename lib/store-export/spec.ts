@@ -325,6 +325,7 @@ export const LEFT_OUT: Record<string, string> = {
   usageRecords: "Markii's meter of the merchant's sales, for Markii's own fee.",
   feeAssessments: "Markii's fee invoices to the merchant.",
   t12NetSales: "Markii's fee rollup.",
+  exchangeRates: "This deployment's copy of the day's exchange rates, for Markii's own fee.",
   dunningNotices: "Markii's billing reminders to the merchant.",
   readinessIssueStates: "Derived per request; recomputed where the store now lives.",
   readinessSnapshots: "Derived per request; recomputed where the store now lives.",

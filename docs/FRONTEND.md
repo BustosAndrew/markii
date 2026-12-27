@@ -1573,6 +1573,13 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-27 — the threshold is in US dollars (D134); screens built
+
+- `GET /api/billing/usage` is always in `USD`, whatever the organization's currency. Format with its own `currency`, as before.
+- `unconvertedRecordCount` now means sales in a currency with no published exchange rate. They carry no fee.
+- `updateOrg({ currency })` works at any time. No screen offers it yet.
+- **Home and pricing headlines have no red underline.** `BrushUnderline` is gone; do not bring it back.
+
 ### 🟢 Changed 2026-12-27 — sign-in, downloads and team (D129–D133); screens built
 
 - **`/reset-password` asks for the authenticator first** when the account has one, then comes back to the form. `updatePassword` and
@@ -1580,7 +1587,6 @@ made two small changes to your components so nothing regressed — review them.
 - Recovery codes work for someone without their authenticator. A `502` from `recoverMfa` has **not** used the code up: show `message`.
 - `ScopedToken` has `createdByUserId`. `deleteStaff(id, { revokeTokens })` returns `tokensRevoked` and `tokensStillActive`. The Remove
   dialog on the Team page names the person's tokens, with a box to revoke them that starts unticked.
-- `updateOrg({ currency })` can answer `409`, with the reason in `message`.
 - A download link (`delivery.downloads[].url`) opens a page with a button, and opening it counts nothing. Programs use `fileRequest`.
 
 ### 🟢 Changed 2026-12-27 — web addresses, add-ons and currencies (D124–D126); screens built
@@ -1905,8 +1911,8 @@ skipped` against ten outstanding periods gave no hint that six were untouched. T
 
 So `skipped` now mixes two kinds of entry, and the `reason` string is what tells them apart:
 
-- **Refused** — nothing owed, no subscription for the line to ride on, a currency mismatch with no FX
-  provider. These are decisions, and re-running changes nothing until the cause is fixed.
+- **Refused** — nothing owed, no subscription for the line to ride on, a period closed in another
+  currency (none since D134). These are decisions, and re-running changes nothing until the cause is fixed.
 - **Not attempted** — the run stopped before reaching it. Still unbilled, and the next monthly sweep
   retries it.
 

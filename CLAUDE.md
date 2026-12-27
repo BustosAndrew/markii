@@ -134,7 +134,7 @@ so they cannot disagree about what a status grants.
 or sales from before D59. `billing.invoiceAssessments` turns a
 closed assessment into a Stripe invoice **item**, which rides onto the merchant's next subscription
 invoice as a named line showing its own arithmetic — one relationship, one invoice, one dunning
-path. It refuses to bill twice, to raise a zero line, to convert currencies with no FX provider, and
+path. It refuses to bill twice, to raise a zero line, to bill a period closed in another currency, and
 to create an item for an org with no subscription (a pending item with nothing to ride on is never
 billed and later attaches to whatever invoice appears). `charging` on the meter is now **per
 merchant, not per deployment** — the same rule that kept it false when only a credential existed.
@@ -514,8 +514,9 @@ or `orders.quantity`, which name the first item only.
 **Only Markii's admin access can remove an authenticator nobody has passed** (D129, 2026-12-27, `removeAllMfaFactors`): Supabase refuses it, and a new
 password or email, to a session that has not. Anything changing how a merchant signs in calls `assertFactorPassed` first, and a test of it
 signs in with a fresh client, since one that just enrolled has passed. **Only a `POST` uses a download** (D133): mail scanners open every
-link, so no `GET` may spend, confirm or cancel anything. **Sum `usage_records.amountMinor` where `currency` is the account's** (D131), never
-`convertedMinor`. **A webhook that cannot read Stripe after a payment throws** (D130), so Stripe sends it again; `ignored` is for an answer.
+link, so no `GET` may spend, confirm or cancel anything. **Every threshold is in US dollars** (D134; migration 0084,
+applied): count and bill from `usage_records.convertedMinor`, US cents at the day's rate (`lib/billing/usd.ts`), never `amountMinor`, and give
+anything that takes a sale back that sale's `fxRate`. No rate is null, uncounted and free of the fee. `exchange_rates` never sets a price. **A webhook that cannot read Stripe after a payment throws** (D130), so Stripe sends it again; `ignored` is for an answer.
 **API tokens outlive whoever made them** (D132): `team.removeMember` lists them, and revokes them only when asked.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is

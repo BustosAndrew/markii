@@ -76,7 +76,7 @@ describe("assessmentBillable", () => {
   });
 
   /**
-   * No FX provider is wired, so converting here would invent a rate — the same
+   * Markii bills in dollars, and converting here would invent a rate — the same
    * refusal the meter makes for unconverted usage records rather than summing
    * them as zero.
    */

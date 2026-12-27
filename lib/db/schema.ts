@@ -9,6 +9,7 @@ import {
   boolean,
   check,
   customType,
+  date,
   index,
   integer,
   jsonb,
@@ -694,6 +695,7 @@ export type FeeCollection = (typeof FEE_COLLECTIONS)[number];
 /** One checkout's sales fee per fee class, with the terms it was worked out on. */
 export type SaleFee = Record<
   "physical" | "digital",
+  /** The fee and the part of the sale it is on are in the sale's currency; the threshold is in US cents (D134). */
   { feeMinor: number; billableMinor: number; thresholdMinor: number; overageRateBps: number }
 >;
 
@@ -1468,7 +1470,7 @@ export const t12NetSales = pgTable(
       .references(() => organizations.id, { onDelete: "cascade" }),
     /** Null means "metered before the D39 split" — reported, never bucketed. */
     productClass: text("product_class", { enum: ["physical", "digital"] }),
-    /** Net sales in the window, in the org's billing currency, minor units. */
+    /** Net sales in the window, in US cents (D134). */
     netSalesMinor: integer("net_sales_minor").notNull().default(0),
     /**
      * Records inside the window that carry no converted amount, and so are
@@ -1955,13 +1957,13 @@ export const usageRecords = pgTable(
     amountMinor: integer("amount_minor").notNull(),
     currency: text("currency").notNull(),
     /**
-     * The same money in the org's billing currency **as it was then**. Null when
-     * the rate is not known: no FX provider is wired, and inventing one would
-     * corrupt a billing decision about real money. **Never sum this** (D131). It
-     * does not follow the account to another currency; what is counted is
-     * `amountMinor` where `currency` is the account's.
+     * The same money in **US cents**, which is what every yearly threshold is
+     * counted in (D134). Worked out once, when the row is written, and never again.
+     * **Null when nobody publishes a rate for the currency**: not counted, carries
+     * no fee, and reported on the meter as left out.
      */
     convertedMinor: integer("converted_minor"),
+    /** How much of `currency` one US dollar bought. A refund uses the rate of its sale, so the two cancel out. */
     fxRate: numeric("fx_rate", { precision: 18, scale: 8 }),
     /**
      * Markii's fee taken out of this sale (D59), in the sale's currency; negative
@@ -1970,6 +1972,8 @@ export const usageRecords = pgTable(
      * on the monthly invoice — which is how period close bills no sale twice.
      */
     feeMinor: integer("fee_minor"),
+    /** `feeMinor` in US cents, at `fxRate`. Null whenever either is. */
+    feeConvertedMinor: integer("fee_converted_minor"),
     /** Test never counts toward the threshold (§17, and the no-fabrication rule). */
     environment: text("environment", { enum: ["test", "production"] }).notNull(),
     /**
@@ -3216,6 +3220,17 @@ export const stripeWebhookEvents = pgTable(
     index("stripe_webhook_events_account_idx").on(t.stripeAccount),
   ],
 );
+
+/**
+ * What one US dollar buys in each currency, as last published by the European
+ * Central Bank (D134). One row per currency, replaced nightly: what a sale was
+ * counted at is on the sale (`usage_records.fx_rate`). The dollar itself has no row.
+ */
+export const exchangeRates = pgTable("exchange_rates", {
+  currency: text("currency").primaryKey(),
+  perUsd: numeric("per_usd", { precision: 18, scale: 8 }).notNull(),
+  publishedOn: date("published_on").notNull(),
+});
 
 /**
  * Every run of a scheduled job (D75), written when it starts and again when it

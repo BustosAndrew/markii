@@ -49,9 +49,9 @@ async function seedSale(amountMinor: number, feeMinor: number | null, occurredAt
   seeded += 1;
   await sql`insert into usage_records
     (id, org_id, site_id, type, product_class, amount_minor, currency, converted_minor,
-     fee_minor, occurred_at, environment, dedupe_key)
+     fee_minor, fee_converted_minor, occurred_at, environment, dedupe_key)
     values (${`ur_fee_${Date.now()}_${seeded}`}, ${orgId}, ${store.site.id}, 'sale', ${productClass},
-     ${amountMinor}, 'USD', ${amountMinor}, ${feeMinor}, ${occurredAt}, 'production',
+     ${amountMinor}, 'USD', ${amountMinor}, ${feeMinor}, ${feeMinor}, ${occurredAt}, 'production',
      ${`sale:fee-test:${Date.now()}:${seeded}`})`;
 }
 const resetLedger = async () => {
@@ -391,6 +391,41 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
     await refundedEvent(intent.latest_charge);
     await refundedEvent(intent.latest_charge);
     expect(await ledgerFee(orderId)).toBe(210 - 84);
+  }, 60_000);
+
+  it("counts a sale in euros as dollars, and takes the fee in euros", async () => {
+    await resetLedger();
+    const productId = store.products[2].id;
+    await seedSale(STARTER_THRESHOLD + 50_000, 0, earlier);
+    await sql`update products set currency = 'EUR' where id = ${productId}`;
+    try {
+      const { orderId, intent } = await buy(1);
+      expect(intent.currency).toBe("eur");
+      /** Wholly above the line, so 1.5% of 38.00 however the euro stands. */
+      expect(intent.application_fee_amount).toBe(57);
+      const [rate] = await sql`select per_usd from exchange_rates where currency = 'EUR'`;
+      const [sold] = await sql`select * from usage_records where order_id = ${orderId} and type = 'sale'`;
+      expect(sold).toMatchObject({ amount_minor: 3_800, currency: "EUR", fee_minor: 57, fx_rate: rate.per_usd });
+      expect(sold.converted_minor).toBe(Math.round(3_800 / Number(rate.per_usd)));
+      expect(sold.fee_converted_minor).toBe(Math.round(57 / Number(rate.per_usd)));
+      expect(JSON.stringify((await merchant.get(`/api/orders/${orderId}`)).json)).toContain("above your $1,000.00 yearly threshold");
+
+      /** The rate moves before the refund, which still uses the sale's, so nothing is left counted. */
+      await sql`update exchange_rates set per_usd = per_usd * 2 where currency = 'EUR'`;
+      try {
+        const [line] = await sql`select id from order_lines where order_id = ${orderId}`;
+        const refund = await merchant.invoke("orders.refund", { orderId, lines: [{ orderLineId: line.id, quantity: 1 }], method: "processor" });
+        expect(refund.status, JSON.stringify(refund.json)).toBe(200);
+        await refundedEvent(intent.latest_charge);
+      } finally {
+        await sql`update exchange_rates set per_usd = ${rate.per_usd} where currency = 'EUR'`;
+      }
+      const [left] = await sql`select sum(converted_minor)::int as sales, sum(fee_converted_minor)::int as fees
+        from usage_records where order_id = ${orderId}`;
+      expect(left).toEqual({ sales: 0, fees: 0 });
+    } finally {
+      await sql`update products set currency = 'USD' where id = ${productId}`;
+    }
   }, 60_000);
 
   it("returns the fee for a refund made in Stripe's own dashboard", async () => {

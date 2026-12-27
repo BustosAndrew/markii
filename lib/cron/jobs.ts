@@ -8,6 +8,7 @@ export const JOBS = {
   "abandoned-carts": { title: "Abandoned cart emails", everyHours: 1 },
   "account-erasure": { title: "Deleting closed accounts", everyHours: 24 },
   billing: { title: "Monthly billing", everyHours: 31 * 24 },
+  "exchange-rates": { title: "Updating exchange rates", everyHours: 24 },
   "google-sync": { title: "Google product sync", everyHours: 1 },
   "job-report": { title: "This report", everyHours: 24 },
   "low-stock": { title: "Low stock emails", everyHours: 1 },
@@ -23,8 +24,8 @@ export const JOBS = {
 export type JobName = keyof typeof JOBS;
 
 /**
- * The daily jobs run between 02:00 and 09:00 and the report at 11:00, so a run
- * missed today is at least 26 hours old by then and one made today at most nine.
+ * The daily jobs run between 01:00 and 09:00 and the report at 11:00, so a run
+ * missed today is at least 26 hours old by then and one made today at most ten.
  */
 const LATE_BY_HOURS = 1;
 

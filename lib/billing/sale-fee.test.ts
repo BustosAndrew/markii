@@ -13,10 +13,12 @@ import { collectsPerSale, describeSaleFee, feeForSale, feePercent, totalFee, wit
 
 /** Starter: a 1,000.00 threshold, 1.5% physical, 3% digital. */
 const starter = { gmvThresholdMinor: 100_000, overageRateBps: { physical: 150, digital: 300 } };
-const sale = (yearBeforeMinor: number, physical: number, digital = 0) =>
+const sale = (yearBeforeMinor: number, physical: number, digital = 0, currency = "USD", perUsd: string | null = "1") =>
   feeForSale({
     yearBeforeMinor,
     saleMinor: { physical, digital },
+    currency,
+    perUsd,
     entitlements: starter,
   });
 
@@ -69,6 +71,27 @@ describe("feeForSale", () => {
   });
 });
 
+describe("a sale in another currency (D134)", () => {
+  /** ¥32,000 at 160 to the dollar is $200.00. */
+  const yen = (yearBefore: number, minor: number) => sale(yearBefore, minor, 0, "JPY", "160").physical;
+
+  it("counts toward the threshold as dollars, and pays in its own currency", () => {
+    expect(yen(0, 32_000).feeMinor).toBe(0);
+    /** $900.00 before it: $100.00 of the $200.00 is above, so ¥16,000 of the ¥32,000. */
+    expect(yen(90_000, 32_000)).toMatchObject({ billableMinor: 16_000, feeMinor: 240, thresholdMinor: 100_000 });
+  });
+
+  it("pays the plain rate on all of it once above the line, whatever the exchange rate", () => {
+    for (const rate of ["0.93501636", "161.95418420", "18428.85460496"]) {
+      expect(sale(500_000, 123_457, 0, "EUR", rate).physical).toMatchObject({ billableMinor: 123_457, feeMinor: 1_852 });
+    }
+  });
+
+  it("owes nothing where nobody publishes a rate", () => {
+    expect(totalFee(sale(500_000, 10_000, 10_000, "AED", null))).toBe(0);
+  });
+});
+
 describe("feePercent", () => {
   it("never takes more than the fee, tax included in the total", () => {
     for (const [fee, total] of [
@@ -108,11 +131,12 @@ describe("collectsPerSale", () => {
 
 describe("describeSaleFee", () => {
   const plain = (minor: number) => (minor / 100).toFixed(2);
+  const dollars = (minor: number) => `$${plain(minor)}`;
 
   it("explains the fee, and says nothing when there was none", () => {
     const fee = sale(90_000, 30_000);
-    expect(describeSaleFee(fee, plain)).toContain("3.00: 1.50% of 200.00 of physical goods. That is the part of it above your 1000.00 yearly threshold.");
-    expect(describeSaleFee(withoutFee(fee), plain)).toBeNull();
+    expect(describeSaleFee(fee, plain, dollars)).toContain("3.00: 1.50% of 200.00 of physical goods. That is the part of it above your $1000.00 yearly threshold.");
+    expect(describeSaleFee(withoutFee(fee), plain, dollars)).toBeNull();
   });
 });
 

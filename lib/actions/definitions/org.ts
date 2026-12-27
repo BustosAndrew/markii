@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { SUPPORT_ADDRESS } from "../../account/closure";
 import { ApiError, conflict, forbidden, notFound } from "../../api";
@@ -6,10 +6,8 @@ import { isOrgOwner } from "../../auth/permissions";
 import { serializeOrg, serializeStaff } from "../../auth/serialize";
 import { accountStanding, eraseDate, serializeStanding } from "../../billing/standing";
 import { billingConfigured, syncCustomerBillingDetails } from "../../billing/stripe-billing";
-import { yearStart } from "../../billing/fees";
-import { previousPeriod } from "../../billing/meter";
 import { syncMembershipCollection } from "../../commerce/membership-holds";
-import { customerMemberships, customers, orders, organizations, products, sites, staff, usageRecords } from "../../db";
+import { customerMemberships, customers, orders, organizations, products, sites, staff } from "../../db";
 import { sendPlatformMail } from "../../email";
 import { accountClosed } from "../../email/templates/account-closure";
 import { ownershipMoved } from "../../email/templates/ownership";
@@ -34,8 +32,8 @@ export const updateProfile = defineAction({
   id: "org.updateProfile",
   description:
     "Change the organization's name, billing email, currency (three letters) or country (two letters). " +
-    "Only the fields supplied change. The currency is what the yearly sales threshold is counted in, and cannot change " +
-    "once there are sales this year. The plan is not here; that is billing.changePlan.",
+    "Only the fields supplied change. The currency is the one new products start in: prices already set keep theirs, " +
+    "and Markii's sales threshold is counted in US dollars whatever it is. The plan is not here; that is billing.changePlan.",
   input: orgProfileSchema.strict(),
   permission: "org.write",
   riskTier: "medium",
@@ -64,7 +62,6 @@ export const updateProfile = defineAction({
       (key) => next[key] !== undefined && next[key] !== org[key],
     );
     if (changed.length === 0) return serializeOrg(org);
-    if (changed.includes("currency")) await assertCurrencyCanChange(ctx, org);
     for (const path of changed) {
       ctx.recordDiff({ entity: "organization", entityId: org.id, path, before: org[path] ?? null, after: next[path] });
     }
@@ -94,28 +91,6 @@ export const updateProfile = defineAction({
     return serializeOrg(row);
   },
 });
-
-/**
- * The currency an account's yearly threshold and Markii's fee are counted in can
- * change only while there is nothing counted in the old one (D131). Nothing here
- * converts, so the year's sales would drop out of the count and the threshold
- * would start again from nothing. In January, December may not be billed yet.
- */
-async function assertCurrencyCanChange(ctx: ActionContext, org: { id: string; currency: string }): Promise<void> {
-  const now = new Date();
-  const from = new Date(Math.min(yearStart(now).getTime(), previousPeriod(now).start.getTime()));
-  const [sold] = await ctx.db
-    .select({ id: usageRecords.id })
-    .from(usageRecords)
-    .where(and(eq(usageRecords.orgId, org.id), eq(usageRecords.environment, "production"), gte(usageRecords.occurredAt, from)))
-    .limit(1);
-  if (!sold) return;
-  throw conflict(
-    `This account's sales are counted in ${org.currency}, and there are sales this year or last month. Changing the ` +
-      "currency would drop them from the count that decides Markii's sales fee. It can be changed at the start of a " +
-      "year, before the first sale, once December has been billed. Your products can be priced in any currency without this.",
-  );
-}
 
 /** Closing, reopening and handing on the account belong to the owner alone, and no role or token stands in for them. */
 async function ownOrg(ctx: ActionContext) {

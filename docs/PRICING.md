@@ -237,9 +237,10 @@ excludes: taxes, shipping charges, gift-card purchases (counted on redemption),
   explain. Renewals meter as **digital** (D39), keyed `renewal:{invoiceId}` so a redelivered webhook
   cannot double-count, and on the **tax-excluded** invoice figure like every other line above.
 
-- **Currency:** normalize to the org's billing currency at the settlement-date rate; store both the
-  original amount and the converted amount with the rate used. **Until there is a source of rates** only sales in the
-  account's own currency count, and that currency cannot change once the account has sales in the year (D131).
+- **Currency:** thresholds are in **US dollars for every account** (D134). Each sale is converted at the European Central
+  Bank's latest daily rate when it is recorded; the original amount, the dollars and the rate are all kept, and never
+  recomputed. A refund uses its sale's rate. The fee is taken in the currency the shopper paid. A sale in a currency the
+  bank publishes no rate for is not counted and carries no fee, and the meter says how many there were.
 - **All rails that move real money count** — the merchant's own Stripe account, Markii Payments, and PayPal when it exists. The threshold is
   about merchant size, not which rail they chose. **x402/USDC does not count** (D86): it settled on a test network, so its sales are
   recorded as `test`. It counts like the rest once it moves real money. Charging differently by rail would contradict rail neutrality.
@@ -306,7 +307,7 @@ that month, every month, with no threshold at all. That contrast is the product.
 | Trial | Subscription free; **the sales fee still applies**, taken from each card sale above the threshold as on any other day (D59). A merchant doing $1M during a free trial is not free |
 | Product class | Every metered event carries `physical` or `digital`, frozen at write time from whether the product delivers a file (§18.8) or confers a membership (§18.9). An add-on is classed by its own product, not by the item it was added to. Reclassifying later must never move money to another rate retroactively |
 | Multi-store org | Threshold is **per organization**, aggregated across stores — otherwise splitting stores becomes a fee-avoidance loophole |
-| Currency swing | Rate locked at settlement date, stored per order; never retro-recompute |
+| Currency swing | Rate locked when the sale is recorded, stored with it; never retro-recompute |
 | Backdated/imported orders | Excluded from metering by default; flag `origin: "imported"` |
 
 ### 4.5 Metering implementation
@@ -337,7 +338,7 @@ rest, on the merchant's own account. `lib/billing/sale-fee.ts` is the only place
   frozen with the quote. Two checkouts open at once each see the sales before both, so a fee can come
   out slightly low, never high.
 - **Zero, and never billed later, when Stripe cannot or should not carry it:** below the threshold; a
-  store that is not live; a sale in a currency other than the account's (no FX source); an x402
+  store that is not live; a sale in a currency with no published exchange rate; an x402
   payment; or Stripe refusing the fee, in which case the sale goes through without it.
 - **Memberships:** the first payment carries a percentage, rounded down, because Stripe finalises that
   invoice at once. Every renewal gets an exact amount, zero included, while it is still a draft.

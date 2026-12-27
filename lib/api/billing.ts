@@ -121,6 +121,7 @@ export type UpgradeSuggestion = {
 } | null;
 
 export type UsageResponse = {
+  /** Always `"USD"`, whatever the account's own currency (D134). Format every amount here with it. */
   currency: string;
   /** Null until a first production sale exists — never 0, which reads as "nothing sold". */
   yearNetSalesMinor: number | null;
@@ -152,7 +153,7 @@ export type UsageResponse = {
   /**
    * What really came out of this period's sales, less anything returned on
    * refunds. It can be lower than `feeAccruedMinor`, which is the formula over the
-   * whole period: x402 orders and sales in another currency carry no fee.
+   * whole period: x402 orders carry no fee.
    */
   feeTakenThisPeriodMinor: number | null;
   projectedPeriodFeeMinor: number | null;
@@ -171,9 +172,8 @@ export type UsageResponse = {
    */
   yearAsOf: string | null;
   /**
-   * Sales whose currency could not be converted, so the total above is
-   * known-incomplete. No FX provider is wired; these are excluded rather than
-   * summed as zero, and the count is what makes the gap visible.
+   * Sales in a currency nobody publishes an exchange rate for, so the total above
+   * is known-incomplete. They carry no fee, and the count makes the gap visible.
    */
   unconvertedRecordCount: number;
   /**

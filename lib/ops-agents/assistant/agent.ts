@@ -227,7 +227,7 @@ export function assistantTools(
           storageGb: p.media.storageGb,
           abandonedCartsKeptUpTo: `${p.abandonedCartMaxDays} days after they stop working`,
           aiAgentsPerMonth: usageAmounts(p.aiTokensPerMonth),
-          feeThreshold: `${formatMinor(p.gmvThresholdMinor, "USD")} of net sales per calendar year, physical and digital added together`,
+          feeThreshold: `${formatMinor(p.gmvThresholdMinor, "USD")} of net sales per calendar year, physical and digital added together, other currencies converted to US dollars`,
           feeAboveThreshold: {
             physical: percent(p.overageRateBps.physical),
             digital: percent(p.overageRateBps.digital),

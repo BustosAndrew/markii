@@ -20,6 +20,7 @@ import {
 } from "../db";
 import { formatMinor } from "@markii/renderer/money";
 import { collectsPerSale, describeSaleFee } from "../billing/sale-fee";
+import { BILLING_CURRENCY, perUsd, toUsdMinor } from "../billing/usd";
 import { ownOrAllocated } from "./allocation";
 import { deliverableItems, issueDelivery } from "./delivery";
 import { recordRedemptions, usesBy } from "./discounts";
@@ -103,10 +104,9 @@ async function settledFee(
 /**
  * Writes the metering event for an order (§17).
  *
- * Converts to the org's billing currency only when no conversion is needed. No
- * FX provider is wired, so a differing currency stores `null` — a visible gap
- * the meter must report rather than an invented rate summed into a number that
- * decides what a merchant is charged.
+ * Records what it is worth in US dollars at today's rate, once and for good (D134).
+ * A currency nobody publishes a rate for stores `null`: a gap the meter reports,
+ * rather than an invented rate in a number that decides what a merchant is charged.
  */
 export async function recordUsage(
   tx: DbHandle,
@@ -136,6 +136,11 @@ export async function recordUsage(
     productClass: ProductClass;
     /** Markii's fee settled with this event (D59). Omit when it belongs on the monthly invoice. */
     feeMinor?: number | null;
+    /**
+     * The rate of the sale this takes money back from, null included: a sale that was
+     * never counted has nothing to take off. Omit for a sale, which gets today's.
+     */
+    fxRate?: string | null;
     environment: "test" | "production";
     /**
      * What caused this event — `sale:{orderId}`, `refund:{refundId}`. Retrying
@@ -147,13 +152,9 @@ export async function recordUsage(
     occurredAt?: Date;
   },
 ): Promise<void> {
-  const [org] = await tx
-    .select({ currency: organizations.currency })
-    .from(organizations)
-    .where(eq(organizations.id, input.orgId))
-    .limit(1);
-
-  const sameCurrency = org?.currency === input.currency;
+  const fxRate = input.fxRate === undefined ? await perUsd(tx, input.currency) : input.fxRate;
+  const inUsd = (minor: number | null | undefined) =>
+    fxRate === null || minor == null ? null : toUsdMinor(minor, input.currency, fxRate);
 
   await tx
     .insert(usageRecords)
@@ -166,9 +167,10 @@ export async function recordUsage(
       amountMinor: input.amountMinor,
       currency: input.currency,
       productClass: input.productClass,
-      convertedMinor: sameCurrency ? input.amountMinor : null,
-      fxRate: sameCurrency ? "1" : null,
+      convertedMinor: inUsd(input.amountMinor),
+      fxRate,
       feeMinor: input.feeMinor ?? null,
+      feeConvertedMinor: inUsd(input.feeMinor),
       environment: input.environment,
       dedupeKey: input.dedupeKey,
       occurredAt: input.occurredAt ?? new Date(),
@@ -475,7 +477,11 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
 
     const feeNote =
       current.salesFee &&
-      describeSaleFee(current.salesFee, (minor) => formatMinor(minor, current.currency));
+      describeSaleFee(
+        current.salesFee,
+        (minor) => formatMinor(minor, current.currency),
+        (minor) => formatMinor(minor, BILLING_CURRENCY),
+      );
     if (feeNote) {
       await tx.insert(orderEvents).values({
         orderId: order.id,

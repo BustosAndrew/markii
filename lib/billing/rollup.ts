@@ -1,7 +1,7 @@
 import "server-only";
 
 import { and, eq, gte, inArray, lt, notInArray, sql } from "drizzle-orm";
-import { db, organizations, t12NetSales, usageRecords, type DbHandle } from "../db";
+import { db, t12NetSales, usageRecords, type DbHandle } from "../db";
 import { yearStart } from "./fees";
 
 /**
@@ -54,7 +54,7 @@ export type RollupRow = {
 };
 
 /**
- * Computes one org's sums for the year straight from the ledger.
+ * Computes one org's sums for the year straight from the ledger, in US cents (D134).
  *
  * Deliberately the *same shape* the meter derives, and deliberately not shared
  * code with it: the meter's version is the authority, and a rollup that reused
@@ -74,17 +74,14 @@ export async function computeYearSales(
     lt(usageRecords.occurredAt, end),
   );
 
-  /** Only what was sold in the currency the threshold is counted in now (D131). */
-  const counted = sql`${usageRecords.currency} = ${organizations.currency}`;
   const sums = await handle
     .select({
       productClass: usageRecords.productClass,
-      total: sql<string>`coalesce(sum(${usageRecords.amountMinor}) filter (where ${counted}), 0)`,
-      unconverted: sql<number>`count(*) filter (where not ${counted})::int`,
+      total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
+      unconverted: sql<number>`count(*) filter (where ${usageRecords.convertedMinor} is null and ${usageRecords.type} = 'sale')::int`,
       unclassified: sql<number>`count(*) filter (where ${usageRecords.productClass} is null)::int`,
     })
     .from(usageRecords)
-    .innerJoin(organizations, eq(organizations.id, usageRecords.orgId))
     .where(window)
     .groupBy(usageRecords.productClass);
 

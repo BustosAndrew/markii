@@ -481,6 +481,7 @@ export const refundOrder = defineAction({
           environment: usageRecords.environment,
           productClass: usageRecords.productClass,
           amountMinor: usageRecords.amountMinor,
+          fxRate: usageRecords.fxRate,
         })
         .from(usageRecords)
         .where(eq(usageRecords.orderId, order.id));
@@ -554,6 +555,7 @@ export const refundOrder = defineAction({
           amountMinor: -refundSplit[cls],
           currency: order.currency,
           productClass: cls,
+          fxRate: sales[0]?.fxRate,
           environment,
           dedupeKey: `refund:${refund.id}:${cls}`,
         });

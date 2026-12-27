@@ -4,8 +4,9 @@ import { eq } from "drizzle-orm";
 import { ownOrAllocated } from "../commerce/allocation";
 import { netSalesByClass, type ClassifiableLine, type ProductClass } from "../commerce/product-class";
 import { entitlementsFor, type Entitlements } from "../plans";
-import { computeThresholdFee } from "./fees";
+import { computeThresholdFee, roundHalfEven } from "./fees";
 import { computeYearSales } from "./rollup";
+import { perUsd, toUsdMinor } from "./usd";
 
 /**
  * Markii's fee on one sale (D59) — taken out of the payment as it happens rather
@@ -29,10 +30,22 @@ export function collectsPerSale(org: { planId: PlanId; feeCollection: FeeCollect
   return !(org.planId === "enterprise" && org.feeCollection === "invoice");
 }
 
-/** The fee for one sale, given everything sold since January 1 before it (D120). */
+/**
+ * The fee for one sale, given everything sold since January 1 before it (D120).
+ *
+ * **Measured in US dollars, taken in the currency the shopper pays** (D134). The
+ * dollars say how much of the sale is above the threshold; the same share of the sale
+ * itself carries the rate, so the exchange rate never decides what a sale wholly above
+ * the line pays.
+ */
 export function feeForSale(input: {
+  /** In US cents, like the threshold. */
   yearBeforeMinor: number;
+  /** In `currency`. */
   saleMinor: Record<ProductClass, number>;
+  currency: string;
+  /** What one US dollar buys of it, or null when nobody says: nothing is counted and nothing is owed. */
+  perUsd: string | null;
   entitlements: Pick<Entitlements, "gmvThresholdMinor" | "overageRateBps">;
 }): SaleFee {
   const { gmvThresholdMinor: thresholdMinor, overageRateBps } = input.entitlements;
@@ -40,13 +53,24 @@ export function feeForSale(input: {
     physical: Math.max(0, input.saleMinor.physical),
     digital: Math.max(0, input.saleMinor.digital),
   };
+  const usd = (minor: number) => (input.perUsd ? toUsdMinor(minor, input.currency, input.perUsd) : 0);
+  const saleUsd = { physical: usd(saleMinor.physical), digital: usd(saleMinor.digital) };
   const { byClass } = computeThresholdFee({
-    yearNetSalesMinor: input.yearBeforeMinor + saleMinor.physical + saleMinor.digital,
-    periodNetSalesMinor: saleMinor,
+    yearNetSalesMinor: input.yearBeforeMinor + saleUsd.physical + saleUsd.digital,
+    periodNetSalesMinor: saleUsd,
     thresholdMinor,
     overageRateBps,
   });
-  const one = (cls: ProductClass) => ({ ...byClass[cls], thresholdMinor, overageRateBps: overageRateBps[cls] });
+  const one = (cls: ProductClass) => {
+    const billableMinor =
+      saleUsd[cls] > 0 ? Math.round((saleMinor[cls] * byClass[cls].billableMinor) / saleUsd[cls]) : 0;
+    return {
+      billableMinor,
+      feeMinor: roundHalfEven((billableMinor * overageRateBps[cls]) / 10_000),
+      thresholdMinor,
+      overageRateBps: overageRateBps[cls],
+    };
+  };
   return { physical: one("physical"), digital: one("digital") };
 }
 
@@ -67,9 +91,8 @@ export function withoutFee(fee: SaleFee): SaleFee {
  *
  * Zero, not null, whenever a per-sale merchant owes nothing: below the threshold,
  * on a store that is not live (test sales never count, `docs/PRICING.md` §4.1),
- * or in a currency other than the one the threshold is in — there is no exchange
- * rate to measure that sale with, and guessing one would take the wrong amount
- * out of a real payment.
+ * or in a currency nobody publishes a rate for — guessing one would take the wrong
+ * amount out of a real payment.
  *
  * Sums the ledger live rather than reading the nightly rollup, which can be a day
  * old: a day of sales is exactly what decides whether this one crosses the line.
@@ -99,11 +122,11 @@ export async function saleFeeFor(
   const fee = feeForSale({
     yearBeforeMinor: soldThisYear.reduce((n, row) => n + row.netSalesMinor, 0),
     saleMinor: input.saleMinor,
+    currency: input.currency,
+    perUsd: await perUsd(handle, input.currency),
     entitlements: entitlementsFor(org),
   });
-  return input.production && org.currency.toUpperCase() === input.currency.toUpperCase()
-    ? fee
-    : withoutFee(fee);
+  return input.production ? fee : withoutFee(fee);
 }
 
 /**
@@ -137,15 +160,19 @@ export function feePercent(feeMinor: number, totalMinor: number): number {
   return Math.floor((feeMinor * 10_000) / totalMinor) / 100;
 }
 
-/** The order timeline's explanation of a fee, or null when none was taken. */
-export function describeSaleFee(fee: SaleFee, format: (minor: number) => string): string | null {
+/** The order timeline's explanation of a fee, or null when none was taken. `formatUsd` is for the threshold. */
+export function describeSaleFee(
+  fee: SaleFee,
+  format: (minor: number) => string,
+  formatUsd: (minor: number) => string,
+): string | null {
   const parts = CLASSES.filter((cls) => fee[cls].feeMinor > 0).map((cls) => {
     const f = fee[cls];
     return `${(f.overageRateBps / 100).toFixed(2)}% of ${format(f.billableMinor)} of ${cls} goods`;
   });
   return parts.length
     ? `Markii's sales fee on this order was ${format(totalFee(fee))}: ${parts.join(", plus ")}. ` +
-        `That is the part of it above your ${format(fee.physical.thresholdMinor)} yearly threshold. ` +
+        `That is the part of it above your ${formatUsd(fee.physical.thresholdMinor)} yearly threshold. ` +
         "It came out of your payout, not the shopper's price."
     : null;
 }

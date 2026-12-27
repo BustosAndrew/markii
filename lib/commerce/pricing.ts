@@ -717,8 +717,8 @@ export function snapshotLines(priced: PricedCart): CheckoutLineSnapshot[] {
 
 /**
  * The currency a product sells in, used to fix a cart's currency on first add.
- * Mixed-currency carts are refused rather than converted — see `usage_records`
- * for the same reasoning about inventing an FX rate.
+ * Mixed-currency carts are refused rather than converted (`addLine`). The rates in
+ * `exchange_rates` count sales toward Markii's threshold and never set a price.
  */
 export async function productCurrency(productId: number): Promise<string | null> {
   const [row] = await db

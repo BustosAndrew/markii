@@ -40,7 +40,7 @@ export function roundHalfEven(value: number): number {
 type ByClass = Record<ProductClass, number>;
 
 export type FeeInput = {
-  /** Net sales of every kind from January 1 to the period's end, in billing-currency minor units. */
+  /** Net sales of every kind from January 1 to the period's end, in US cents (D134). */
   yearNetSalesMinor: number;
   /** Net sales within this billing period. */
   periodNetSalesMinor: ByClass;

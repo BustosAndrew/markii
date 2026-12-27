@@ -11,6 +11,7 @@ import {
 import type { ProductClass } from "../commerce/product-class";
 import { entitlementsFor } from "../plans";
 import { computeThresholdFee, yearStart } from "./fees";
+import { BILLING_CURRENCY } from "./usd";
 
 /**
  * Period close (`docs/PRICING.md` §4.5) — the authoritative recompute.
@@ -113,11 +114,9 @@ export async function closePeriod(input: {
   const entitlements = entitlementsFor(org);
 
   /**
-   * Production only, and only sales in the account's own currency — the same two
-   * exclusions the meter applies, for the same reasons: test orders never count
-   * (§4.1), and nothing here can convert, so another currency is a known gap.
+   * Production only, and in US cents (D134): the same figures the meter shows. A
+   * sale in a currency nobody publishes a rate for has none, and is a known gap.
    */
-  const counted = eq(usageRecords.currency, org.currency);
   const production = (from: Date, to: Date) =>
     and(
       eq(usageRecords.orgId, input.orgId),
@@ -134,10 +133,10 @@ export async function closePeriod(input: {
     const rows = await handle
       .select({
         productClass: usageRecords.productClass,
-        total: sql<string>`coalesce(sum(${usageRecords.amountMinor}) filter (where ${counted}), 0)`,
+        total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
         n: sql<number>`count(*)::int`,
-        taken: sql<string>`coalesce(sum(${usageRecords.feeMinor}) filter (where ${counted}), 0)`,
-        unsettled: sql<number>`count(*) filter (where ${counted} and ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
+        taken: sql<string>`coalesce(sum(${usageRecords.feeConvertedMinor}), 0)`,
+        unsettled: sql<number>`count(*) filter (where ${usageRecords.convertedMinor} is not null and ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
       })
       .from(usageRecords)
       .where(production(from, to))
@@ -218,7 +217,7 @@ export async function closePeriod(input: {
         billableMinor,
         feeMinor: owedMinor,
         takenAtSaleMinor: takenMinor,
-        currency: org.currency,
+        currency: BILLING_CURRENCY,
         workings: {
           ...fee.workings,
           excessAtEndMinor: fee.excessAtEndMinor,
@@ -271,7 +270,7 @@ function summariseClose(rows: FeeAssessment[], alreadyClosed: boolean): CloseRes
     billableMinor: rows.reduce((n, r) => n + r.billableMinor, 0),
     feeMinor: rows.reduce((n, r) => n + r.feeMinor, 0),
     takenAtSaleMinor: rows.reduce((n, r) => n + r.takenAtSaleMinor, 0),
-    currency: first?.currency ?? "USD",
+    currency: first?.currency ?? BILLING_CURRENCY,
     recordCount: rows.reduce((n, r) => n + r.recordCount, 0),
     alreadyClosed,
     invoiced: rows.every((r) => r.invoiced) && rows.length > 0,
@@ -315,8 +314,8 @@ export async function reconcileAssessment(
     .limit(1);
   if (!row) throw new Error(`Assessment ${assessmentId} not found`);
 
-  /** Before D120 each kind had its own threshold over twelve months, and `workings` held one rate. */
-  if (row.productClass === null || typeof (row.workings as { overageRateBps?: unknown })?.overageRateBps !== "object") {
+  /** Before D120 each kind had its own threshold over twelve months, and `workings` held one rate. Before D134 it could be in another currency. */
+  if (row.currency !== BILLING_CURRENCY || row.productClass === null || typeof (row.workings as { overageRateBps?: unknown })?.overageRateBps !== "object") {
     throw new Error(`Assessment ${assessmentId} was closed under the earlier threshold rule.`);
   }
 
@@ -324,14 +323,13 @@ export async function reconcileAssessment(
     const rows = await handle
       .select({
         productClass: usageRecords.productClass,
-        total: sql<string>`coalesce(sum(${usageRecords.amountMinor}), 0)`,
+        total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
       })
       .from(usageRecords)
       .where(
         and(
           eq(usageRecords.orgId, row.orgId),
           eq(usageRecords.environment, "production"),
-          eq(usageRecords.currency, row.currency),
           gte(usageRecords.occurredAt, from),
           lt(usageRecords.occurredAt, row.periodEnd),
         ),

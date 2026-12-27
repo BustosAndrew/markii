@@ -185,34 +185,40 @@ describe("t12 rollup", () => {
     expect(meterRes.json.yearAsOf).toBeTruthy();
   });
 
-  /** Last: it adds a sale in another currency. */
-  describe("the account's currency (D131)", () => {
-    it("cannot change while this year has sales, and the refusal says why", async () => {
-      const res = await merchant.patch("/api/org", { currency: "EUR" });
-      expect(res.status).toBe(409);
-      expect(res.json.error.message).toMatch(/counted in USD/);
-      expect((await merchant.patch("/api/org", { currency: "usd" })).status).toBe(200);
-      expect((await merchant.get("/api/org")).json.currency).toBe("USD");
-    });
-
-    /** `converted_minor` is what the sale was worth to the account on the day, in whatever currency it had then. */
-    it("counts only sales in it, whatever an older conversion says", async () => {
-      await sql`delete from t12_net_sales where org_id = ${orgId}`;
-      const before = (await meter()).json;
-      const stamp = `${Date.now()}`;
+  /** Last: it adds sales in other currencies and changes the account's. */
+  describe("other currencies (D134)", () => {
+    const sell = async (amountMinor: number, currency: string, usdMinor: number | null) => {
+      const stamp = `${currency}${Date.now()}`;
       await sql`insert into usage_records
         (id, org_id, site_id, order_id, type, product_class, amount_minor, currency, converted_minor, occurred_at, environment, dedupe_key)
-        values (${`ur_eur_${stamp}`}, ${orgId}, ${site.id}, null, 'sale', 'physical', 500000, 'EUR', 500000, ${inWindow}, 'production', ${`sale:eur:${stamp}`})`;
+        values (${`ur_${stamp}`}, ${orgId}, ${site.id}, null, 'sale', 'physical', ${amountMinor}, ${currency}, ${usdMinor}, ${inWindow}, 'production', ${`sale:${stamp}`})`;
+    };
+
+    it("counts every sale in dollars, and says how many it could not", async () => {
+      await sql`delete from t12_net_sales where org_id = ${orgId}`;
+      const before = (await meter()).json;
+      await sell(500_000, "JPY", 3_087);
+      await sell(700_000, "AED", null);
 
       const live = (await meter()).json;
-      expect(live.yearNetSalesMinor).toBe(before.yearNetSalesMinor);
+      expect(live.currency).toBe("USD");
+      expect(live.yearNetSalesMinor).toBe(before.yearNetSalesMinor + 3_087);
       expect(live.unconvertedRecordCount).toBe(before.unconvertedRecordCount + 1);
       // The nightly figure is worked out separately, and has to agree.
       expect((await runRollupJob()).status).toBe(200);
       const cached = (await meter()).json;
       expect(cached.yearAsOf).not.toBeNull();
-      expect(cached.yearNetSalesMinor).toBe(before.yearNetSalesMinor);
+      expect(cached.yearNetSalesMinor).toBe(live.yearNetSalesMinor);
       expect(cached.unconvertedRecordCount).toBe(live.unconvertedRecordCount);
+    });
+
+    it("lets the account change currency mid-year, and counts the same sales against the same threshold", async () => {
+      const before = (await meter()).json;
+      const res = await merchant.patch("/api/org", { currency: "eur" });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      expect((await merchant.get("/api/org")).json.currency).toBe("EUR");
+      const after = (await meter()).json;
+      for (const key of ["currency", "yearNetSalesMinor", "thresholdMinor", "state"]) expect(after[key], key).toBe(before[key]);
     });
   });
 });

@@ -366,8 +366,8 @@ gets quietly reversed later.
 >   `orgsWithDrift` on the sweep). **Reported, never repaired** — overwriting the row would destroy
 >   the evidence of which side is wrong, and the next nightly run rewrites it anyway. It runs inside
 >   its own `try`, so a cache disagreement can never turn a successful close into a failed one.
-> - **Sales in another currency are excluded *and counted*** (`unconvertedRecordCount`), by the record's own
->   `currency`, never by `convertedMinor` (D131). No FX provider is wired; summing them as zero
+> - **Sales are counted in US dollars** (`convertedMinor`, D134), and one in a currency with no published rate is
+>   excluded *and counted* (`unconvertedRecordCount`). Summing them as zero
 >   would understate a merchant's threshold, and inventing a rate would corrupt what they are
 >   charged.
 
@@ -497,7 +497,7 @@ historical orders is lossy and painful.
   (§18.9) is digital — and frozen there, because a merchant detaching a file later must not move
   last quarter's sales onto a different rate. A null class means "metered before the split";
   the meter reports those separately rather than bucketing them into either.
-- Store both original and billing-currency amounts **with the FX rate used**. Never retro-recompute.
+- Store both the original and the US dollar amounts **with the rate used** (D134). Never retro-recompute.
 - **Test-mode orders never count** — enforce at write time, not by filtering at read time.
 - **Idempotency keys on every write.** Stripe webhooks retry; double-counted revenue is a billing
   dispute with a merchant.

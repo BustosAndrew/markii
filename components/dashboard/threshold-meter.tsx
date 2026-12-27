@@ -138,6 +138,7 @@ export function ThresholdMeter({
             />
           </div>
           <p className="mt-2 text-xs text-muted">Counts from January 1 to December 31 (UTC), then starts again from zero.</p>
+          <p className="mt-1 text-xs text-muted">In US dollars. A sale in another currency is converted at the exchange rate on the day.</p>
           {usage.byClass.length > 0 ? (
             <dl className="mt-3 space-y-1.5 text-sm">
               {usage.byClass.map((m) => (
@@ -225,15 +226,15 @@ export function ThresholdMeter({
           </p>
 
           {/*
-            No FX provider is wired, so cross-currency sales are excluded rather
-            than converted at an invented rate. Saying how many are missing is
-            what stops the total reading as complete.
+            Nobody publishes a rate for some currencies, and none is invented.
+            Saying how many sales are missing stops the total reading as complete.
           */}
           {usage.unconvertedRecordCount > 0 ? (
             <p className="mt-3 text-sm leading-6 text-muted">
               {usage.unconvertedRecordCount} sale
-              {usage.unconvertedRecordCount === 1 ? " is" : "s are"} in another currency and could
-              not be converted, so they are not counted above.
+              {usage.unconvertedRecordCount === 1 ? " is" : "s are"} in a currency with no published
+              exchange rate, so {usage.unconvertedRecordCount === 1 ? "it is" : "they are"} not counted above and{" "}
+              {usage.unconvertedRecordCount === 1 ? "carries" : "carry"} no Markii fee.
             </p>
           ) : null}
           {usage.upgradeSuggestion ? (

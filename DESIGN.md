@@ -181,10 +181,7 @@ more space. Shared pieces live in `components/marketing/`.
 - **Type:** headlines are Geist semibold at `-0.04em`, roughly 32–60px by page and viewport; section
   headings are 30–36px at `-0.035em`. Body copy is `foreground` at 75% and small print at 70%, not
   `text-muted`, so it stays readable at length.
-- **Brush underline:** a hand-drawn `brand-primary` stroke under one phrase of the headline, on home
-  and pricing only. It is the one decorative use of the accent; never more than one per page. Use
-  `BrushUnderline`: it sits just under the baseline, behind the letters, and stops before the full stop.
-  Underline what the merchant gets ("your store", "free month"), not "AI agents".
+- **No decorative underlines.** The red brush stroke under a headline phrase was removed on 2026-12-27 (owner).
 - **Link previews:** `app/(platform)/opengraph-image.png` is the picture every shared Markii link shows,
   2400×1260. Logo, headline and figures stay inside the middle square, because some apps crop to one, and
   the file stays under 300 KB, because some skip larger ones.

@@ -116,6 +116,7 @@ export async function returnSalesFee(
             productClass: usageRecords.productClass,
             feeMinor: usageRecords.feeMinor,
             environment: usageRecords.environment,
+            fxRate: usageRecords.fxRate,
           })
           .from(usageRecords)
           .where(and(eq(usageRecords.orderId, order.id), eq(usageRecords.type, "sale")))
@@ -138,6 +139,8 @@ export async function returnSalesFee(
         currency: order?.currency ?? (charge.currency ?? "usd").toUpperCase(),
         productClass,
         feeMinor: -amount,
+        /** A membership payment has no order to find its sale by, so its fee goes back at today's rate. */
+        fxRate: sales[0]?.fxRate,
         environment: sales[0]?.environment ?? (source.livemode ? "production" : "test"),
         dedupeKey: `fee_return:${feeId}:${returnedMinor}:${productClass}`,
       });

@@ -21,5 +21,6 @@ export const KEPT: Record<string, string> = {
   themePurchases: "Another merchant's licence, or the record of a sale to this one.",
   stripeWebhookEvents: "Event ids, which stop a replay being acted on twice. The contents are emptied.",
   jobRuns: "Which of Markii's own jobs ran and what failed. Deleted after 90 days.",
+  exchangeRates: "What one dollar buys in each currency. Nobody's data.",
   rateLimitCounters: "Counts under a hash, with nothing personal, swept nightly.",
 };

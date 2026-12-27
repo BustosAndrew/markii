@@ -21,9 +21,8 @@ export type Entitlements = {
   /** `null` = unlimited. Every plan has unlimited seats (D1) — this kills the per-seat add-on. */
   staffSeatLimit: number | null;
   /**
-   * Annual threshold in **billing-currency minor units**, not dollars. USD has
-   * two decimals, so $150k is 15_000_000 — but the exponent is the currency's,
-   * never a hardcoded 100 (D31).
+   * Annual threshold in **US cents, for every account** (D134). Sales in other
+   * currencies are turned into dollars before they are counted against it.
    */
   gmvThresholdMinor: number;
   /**

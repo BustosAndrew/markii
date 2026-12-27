@@ -42,7 +42,7 @@ function PhonePlans({ yearly }: { yearly: boolean }) {
           </tbody>
         ))}
       </table>
-      <p className="border-t border-border pt-3 text-sm leading-6 text-foreground/75">Everything you sell counts toward the yearly limit, which starts again on January 1. You only pay the fee on the part above it.</p>
+      <p className="border-t border-border pt-3 text-sm leading-6 text-foreground/75">Everything you sell counts toward the yearly limit, which starts again on January 1. You only pay the fee on the part above it. Sales in other currencies are converted to US dollars first.</p>
       <ButtonLink href="/sign-up" className="mt-4 w-full py-3">Start free <ArrowRight size={16} /></ButtonLink>
       <p className="mt-2 text-center text-sm text-foreground/75">You choose a plan later.</p>
     </div>

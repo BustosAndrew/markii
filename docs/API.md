@@ -2092,7 +2092,7 @@ whose window ended more than a day ago are swept by the nightly cron (§25).
 `429 RATE_LIMITED`, and its message always names `support@markii.shop`, so show it as it is. Overridable
 by env (`CONTACT_RATE_LIMIT_*`). A body that is not JSON is `400`.
 | `GET` | `/api/me` | Current user, org, role, entitlements — one call to boot the dashboard. **Cookie-only: answers `401` to an API token**, since a token has no user and no org switcher. Programmatic callers want `GET /api/org` |
-| `GET`/`PATCH` | `/api/org` | Org profile, billing email, currency. **`409` on a new `currency` once the account has production sales this year or last month** (D131): the yearly threshold is counted in it. `GET` also returns `billingAddress` (G3, 2026-09-13) — **read-only here**; it moves through `billing.updateBillingAddress` because the write also goes to Stripe |
+| `GET`/`PATCH` | `/api/org` | Org profile, billing email, currency. `currency` can change at any time (D134): it is what new products start in, and the threshold is in US dollars whatever it is. `GET` also returns `billingAddress` (G3, 2026-09-13) — **read-only here**; it moves through `billing.updateBillingAddress` because the write also goes to Stripe |
 | `GET` | `/api/org/staff` | List staff |
 | `POST` | `/api/org` | Makes a first organization for a signed-in person who has none → `201`. `403` if they already belong to one, or their access was turned off. Cookie-only |
 | `POST` | `/api/org/staff/invite` | `{ email, role, storeIds }` → `201`, `status: "invited"`, `inviteUrl`, `invitationEmail`. `409` when already invited or a member |
@@ -2234,7 +2234,7 @@ showing its own arithmetic. An item, not a separate invoice: one relationship, o
 dunning path.
 
 The refusals are the design (`assessmentBillable`). It will not bill an assessment twice, will not
-raise a zero-fee line, will not convert currencies with no FX provider wired, and — most
+raise a zero-fee line, will not bill a period closed in another currency (none since D134), and — most
 importantly — **will not create an item for an org with no active subscription**, because a pending
 invoice item with nothing to ride on is never billed, never expires, and later attaches to whatever
 invoice eventually appears.
@@ -2300,7 +2300,9 @@ interface UsageRecord {            // immutable; written at event time, never de
   id: string; orgId: string; storeId: number; orderId: number;
   type: "sale" | "refund" | "chargeback_lost";
   amountMinor: number; currency: string;          // original
-  convertedMinor: number | null; fxRate: number | null; // billing currency that day; never summed (D131)
+  convertedMinor: number | null;                  // US cents at the day's rate; null when there is none (D134)
+  fxRate: number | null;                          // how much of `currency` one US dollar bought
+  feeMinor: number | null; feeConvertedMinor: number | null; // the fee, and the same in US cents
   environment: "test" | "production";             // test NEVER counts
   occurredAt: string;
 }
@@ -2546,9 +2548,9 @@ shows *not yet measured*, never `0`.
 
 - `billingStatus: { charging, reason }` — false while Stripe is unwired, with the reason. The meter
   shows figures that look like a bill; it has to say they are not one.
-- `unconvertedRecordCount` — usage records in a currency other than the org's. No FX provider is
-  wired, so nothing is converted. **What counts is `amountMinor` where `currency` is the account's** (D131), never
-  `convertedMinor`, which was worked out against whatever the account's currency was that day. Summing them as zero would understate a merchant's
+- `unconvertedRecordCount` — sales in a currency the European Central Bank publishes no rate for (the UAE
+  dirham, for one). **Everything here is in US dollars** (D134, `currency` is always `USD`): each sale's `convertedMinor`,
+  worked out once at the latest daily rate. A sale with none is not counted and carries no fee. Summing them as zero would understate a merchant's
   threshold, so they are excluded **and counted**, making the gap visible rather than silent.
 
 **The engine is exact and tested against the published example.** `lib/billing/fees.test.ts`
@@ -4693,6 +4695,13 @@ Answers `{ ok, findings: [{ title, lines[] }], sent, problems? }`.
 **Every scheduled job runs inside `recordRun`** (`lib/cron/runs.ts`), which writes a `job_runs` row before the work and how it
 went after it; rows are kept 90 days. A request with a query string is a person retrying something and is not recorded. A new job
 is added to `JOBS` (`lib/cron/jobs.ts`) as well as `vercel.json`; a unit test holds the two together.
+
+### `GET /api/cron/exchange-rates` — ✅ LIVE (D134)
+
+Nightly at `0 1 * * *`. Saves the European Central Bank's latest reference rates (`lib/billing/exchange-rates.ts`, table
+`exchange_rates`), which turn each sale into US dollars. Answers `{ publishedOn, currencies, problems[] }`. If the bank does
+not answer, or sends a file that is cut short, the saved rates stay in use and the daily report says so; it also names any
+currency with no new rate for a week. Checkout reads only what is saved.
 
 ### `GET /api/cron/t12-rollup` — ✅ LIVE (§4.5)
 

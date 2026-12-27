@@ -104,10 +104,9 @@ async function touch(cartId: number): Promise<Cart> {
 /**
  * Adds an item, or raises the quantity if it is already in the cart.
  *
- * The currency is fixed by the first item and enforced for the rest. Refusing a
- * mixed-currency cart is the same judgement as leaving `usage_records.fx_rate`
- * null: there is no exchange rate available, and a quietly converted total
- * would be a made-up price.
+ * The currency is fixed by the first item and enforced for the rest. A mixed cart is
+ * refused rather than converted: a quietly converted total would be a price the
+ * merchant never set.
  */
 export async function addLine(
   site: Site,

@@ -589,6 +589,13 @@
       "when": 1798331998042,
       "tag": "0083_rate_and_discount_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798369861784,
+      "tag": "0084_usd_threshold",
+      "breakpoints": true
     }
   ]
 }

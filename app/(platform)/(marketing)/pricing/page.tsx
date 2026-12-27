@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, ChevronDown } from "lucide-react";
-import { BrushUnderline } from "@/components/marketing/brush-underline";
 import { FeeEstimate } from "@/components/marketing/fee-estimate";
 import { NextStep } from "@/components/marketing/next-step";
 import { planNames, planPrice } from "@/components/marketing/price";
@@ -33,6 +32,7 @@ const questions = [
   ["Do I pay more to use my own Stripe account?", "No. Stripe charges its processing fees whether you connect your own account or open one through Markii Payments. Markii’s plans and sales fee are the same either way."],
   ["Who pays the sales fee?", "You do, out of the payout. Shoppers pay your normal price. When a card sale goes above your threshold, Stripe sends Markii its fee and pays you the rest. If you refund the order, Markii returns the same share of its fee."],
   ["What counts toward the threshold?", "Everything you sell, after discounts and refunds and without shipping and taxes. Physical goods, downloads, memberships and membership renewals are added together, across all the stores on your account."],
+  ["What if I sell in another currency?", "The threshold is in US dollars. Each sale is converted at the European Central Bank’s latest daily rate, and that amount never changes afterwards. Any fee comes out in the currency the shopper paid."],
   ["Does crossing the threshold change my plan?", "No. Only the part of your sales above it carries a fee, and the count starts again from zero every January 1 (UTC)."],
   ["How large can my uploads be?", `Each file you sell can be up to ${limitLabel(MAX_FILE_BYTES)}. Together your files can use ${storage.slice(0, -1).join(", ")} and ${storage.at(-1)}. Product photos can be up to ${limitLabel(MAX_PHOTO_BYTES)} each and don’t use up that storage.`],
   ["How much AI use is included?", `Every plan includes Markii’s AI agents, which are in beta. Each month your whole team shares one allowance. In tokens with Sonnet, that is ${aiUse.slice(0, -1).join(", ")} and ${aiUse.at(-1)}. The free month includes the Starter amount, and Enterprise the Scale amount. You choose the model for each message: the same allowance covers 20 times as many tokens with Haiku, or half as many with Opus. Tokens are the pieces of text an agent reads and writes, including its instructions and the store details it looks up. When the allowance runs out, the agents stop until the 1st of the next month. You aren’t charged extra.`],
@@ -49,7 +49,7 @@ export default function PricingPage() {
         <div className="mx-auto max-w-2xl text-center">
           <h1 className="text-4xl leading-[1.08] font-semibold tracking-[-0.04em] text-balance sm:text-6xl">
             Start with a{" "}
-            <BrushUnderline>free month</BrushUnderline>
+            <span className="whitespace-nowrap">free month.</span>
           </h1>
           <p className="mx-auto mt-7 max-w-xl text-lg leading-8 text-pretty text-foreground/75">
             No card required. Choose a paid plan to stay online after your trial. Every plan includes unlimited staff.

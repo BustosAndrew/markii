@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { AssistantChat } from "@/components/marketing/assistant-chat";
-import { BrushUnderline } from "@/components/marketing/brush-underline";
 import { BuilderExample } from "@/components/marketing/builder-example";
 import { DeliveryStory } from "@/components/marketing/delivery-story";
 import { NextStep } from "@/components/marketing/next-step";
@@ -31,7 +30,7 @@ export default function Home() {
       <section className="mx-auto grid max-w-5xl items-center gap-5 px-6 pt-8 pb-14 md:grid-cols-2 md:gap-7 md:py-20 lg:gap-12 lg:py-24">
         <div className="max-md:mx-auto max-md:max-w-xl max-md:text-center">
           <h1 className="text-[clamp(2rem,10vw,3.25rem)] leading-[1.06] font-semibold tracking-[-0.04em] text-balance md:text-[clamp(2.625rem,5.6vw,3.75rem)]">
-            <span className="block">Build <BrushUnderline>your store</BrushUnderline></span>{" "}
+            <span className="block">Build your store.</span>{" "}
             Sell to people and{" "}
             <span className="whitespace-nowrap">AI agents.</span>
           </h1>

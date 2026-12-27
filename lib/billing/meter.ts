@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { db, organizations, usageRecords, type DbHandle, type FeeCollection } from "../db";
 import type { ProductClass } from "../commerce/product-class";
 import { entitlementsFor, planCatalog, pricingFor } from "../plans";
@@ -13,6 +13,7 @@ import {
 } from "./fees";
 import { statusGrantsPlan } from "./mirror";
 import { collectsPerSale } from "./sale-fee";
+import { BILLING_CURRENCY } from "./usd";
 
 /**
  * The threshold meter (§17 `GET /api/billing/usage`).
@@ -82,22 +83,16 @@ export function previousPeriod(now = new Date()): { start: Date; end: Date } {
 }
 
 /**
- * Net sales over a window, in the org's billing currency.
+ * Net sales over a window, in US cents (D134): each at the rate of its own day, so
+ * the total never moves with the exchange rate, or with the account's currency.
  *
- * **Sales in any other currency are left out and counted separately.** No FX
- * provider is wired. Summing them as zero would understate a merchant's
- * threshold; inventing a rate would corrupt a number that decides what they are
- * charged. So they are reported as a gap, and the meter says so.
- *
- * Decided by the record's own currency, not by `convertedMinor` (D131): that was
- * worked out against the account's currency on the day, and is wrong in either
- * direction once the account's currency has changed.
+ * **A sale nobody publishes a rate for is left out and counted separately.** Summing
+ * it as zero would hide it; inventing a rate would corrupt a number that decides what
+ * a merchant is charged. So it is reported as a gap, and the meter says so.
  */
 async function netSalesBetween(
   handle: DbHandle,
   orgId: string,
-  /** The account's: sales in any other are counted as a gap, not summed. */
-  currency: string,
   from: Date,
   to: Date,
 ): Promise<NetSalesWindow & { feeTakenMinor: number; unsettledSales: number }> {
@@ -108,15 +103,15 @@ async function netSalesBetween(
     lt(usageRecords.occurredAt, to),
   );
 
-  const counted = eq(usageRecords.currency, currency);
+  const uncounted = and(isNull(usageRecords.convertedMinor), eq(usageRecords.type, "sale"));
 
   /** Grouped by fee class: they share one threshold, but each has its own rate above it (D120). */
   const rows = await handle
     .select({
       productClass: usageRecords.productClass,
-      total: sql<string>`coalesce(sum(${usageRecords.amountMinor}) filter (where ${counted}), 0)`,
-      feeTaken: sql<string>`coalesce(sum(${usageRecords.feeMinor}) filter (where ${counted}), 0)`,
-      unsettled: sql<number>`count(*) filter (where ${counted} and ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
+      total: sql<string>`coalesce(sum(${usageRecords.convertedMinor}), 0)`,
+      feeTaken: sql<string>`coalesce(sum(${usageRecords.feeConvertedMinor}), 0)`,
+      unsettled: sql<number>`count(*) filter (where ${usageRecords.convertedMinor} is not null and ${usageRecords.type} = 'sale' and ${usageRecords.feeMinor} is null)::int`,
     })
     .from(usageRecords)
     .where(window)
@@ -139,7 +134,7 @@ async function netSalesBetween(
   const [gap] = await handle
     .select({ n: sql<number>`count(*)::int` })
     .from(usageRecords)
-    .where(and(window, ne(usageRecords.currency, currency)));
+    .where(and(window, uncounted));
 
   const [unclassified] = await handle
     .select({ n: sql<number>`count(*)::int` })
@@ -181,6 +176,7 @@ export type ClassMeter = {
 };
 
 export type UsageMeter = {
+  /** Always US dollars, whatever the account's currency (D134). */
   currency: string;
   /** Null until a first production sale exists — never 0, which reads as "nothing sold". */
   yearNetSalesMinor: number | null;
@@ -214,7 +210,7 @@ export type UsageMeter = {
    * say which it is showing.
    */
   yearAsOf: string | null;
-  /** Records whose currency could not be converted, so the number is known-incomplete. */
+  /** Sales in a currency nobody publishes a rate for, so the number is known-incomplete. */
   unconvertedRecordCount: number;
   /**
    * Records metered before physical and digital split. They are in
@@ -276,10 +272,10 @@ export async function usageMeterFor(
         unconvertedCount: cached.unconvertedCount,
         unclassifiedCount: cached.unclassifiedCount,
       }
-    : await netSalesBetween(handle, orgId, org.currency, yearStart(now), now);
+    : await netSalesBetween(handle, orgId, yearStart(now), now);
   /** Null when the figure was summed live just now. */
   const yearAsOf = cached ? cached.computedAt.toISOString() : null;
-  const inPeriod = await netSalesBetween(handle, orgId, org.currency, period.start, now);
+  const inPeriod = await netSalesBetween(handle, orgId, period.start, now);
 
   const [everRow] = await handle
     .select({ n: sql<number>`count(*)::int` })
@@ -304,7 +300,7 @@ export async function usageMeterFor(
    */
   if (!hasProductionSales) {
     return {
-      currency: org.currency,
+      currency: BILLING_CURRENCY,
       yearNetSalesMinor: null,
       year,
       thresholdMinor: entitlements.gmvThresholdMinor,
@@ -363,13 +359,13 @@ export async function usageMeterFor(
     state !== "above" || org.planId === "enterprise"
       ? null
       : suggestUpgrade({
-          annualNetSalesMinor: (await netSalesBetween(handle, orgId, org.currency, trailing12Start(now), now)).byClass,
+          annualNetSalesMinor: (await netSalesBetween(handle, orgId, trailing12Start(now), now)).byClass,
           current: { ...entitlements, planId: org.planId, monthlyPriceMinor: pricingFor(org).monthlyPriceMinor },
           candidates: planCatalog(),
         });
 
   return {
-    currency: org.currency,
+    currency: BILLING_CURRENCY,
     yearNetSalesMinor: soldThisYear.totalMinor,
     year,
     thresholdMinor: entitlements.gmvThresholdMinor,

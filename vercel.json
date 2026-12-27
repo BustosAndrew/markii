@@ -26,6 +26,10 @@
       "schedule": "20 * * * *"
     },
     {
+      "path": "/api/cron/exchange-rates",
+      "schedule": "0 1 * * *"
+    },
+    {
       "path": "/api/cron/t12-rollup",
       "schedule": "0 2 * * *"
     },

@@ -13,6 +13,7 @@ import {
 import { statusGrantsPlan } from "../../billing/mirror";
 import { describePlatformTax, resolvePlatformTax } from "../../billing/platform-tax";
 import { closePeriod } from "../../billing/close";
+import { BILLING_CURRENCY } from "../../billing/usd";
 import { periodStartingAt, previousPeriod } from "../../billing/meter";
 import {
   billingConfigured,
@@ -1117,7 +1118,8 @@ export const invoiceAssessments = defineAction({
     const context = {
       customerId: org.stripeCustomerId,
       subscriptionActive: statusGrantsPlan(org.subscriptionStatus ?? ""),
-      billingCurrency: org.currency,
+      /** Markii bills everyone in dollars, whatever the account's own currency is. */
+      billingCurrency: BILLING_CURRENCY,
     };
 
     const billed: { id: string; feeMinor: number; invoiceItemId: string | null }[] = [];
@@ -1223,7 +1225,7 @@ export const invoiceAssessments = defineAction({
       billed,
       skipped,
       chargedMinor,
-      currency: org.currency,
+      currency: BILLING_CURRENCY,
       /**
        * True only when something was actually raised. A run that settled nothing
        * but zero-fee periods moved no money, and saying otherwise would be the

@@ -131,6 +131,7 @@ async function reverseOrder(orderId: number, lostMinor: number, disputeId: strin
         amountMinor: -amount,
         currency: order.currency,
         productClass: cls,
+        fxRate: sale.fxRate,
         /** Read from the sale, so a test sale's reversal never touches a real threshold. */
         environment: sale.environment,
         dedupeKey: `chargeback_lost:${disputeId}:${cls}`,
@@ -202,6 +203,7 @@ async function reverseMembershipPayment(
       amountMinor: -amount,
       currency: sale.currency,
       productClass: sale.productClass ?? "digital",
+      fxRate: sale.fxRate,
       environment: sale.environment,
       dedupeKey: `renewal_reversed:${invoiceId}:${due}`,
     });

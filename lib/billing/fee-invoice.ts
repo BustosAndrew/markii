@@ -113,9 +113,8 @@ export function assessmentBillable(
   }
   if (assessment.currency.toUpperCase() !== context.billingCurrency.toUpperCase()) {
     /**
-     * Stripe will not pull an item onto an invoice in a different currency, and
-     * converting here would invent an FX rate — the same refusal the meter makes
-     * for unconverted usage records rather than summing them as zero.
+     * Stripe will not pull an item onto an invoice in a different currency. A
+     * period closed since D134 is always in dollars, so this is only ever an older one.
      */
     return {
       ok: false,
@@ -123,7 +122,7 @@ export function assessmentBillable(
       message:
         `Assessment is in ${assessment.currency} but the customer bills in ` +
         `${context.billingCurrency}; Stripe cannot combine them.`,
-      resolution: "No FX provider is wired. Bill this period by hand rather than inventing a rate.",
+      resolution: "Bill this period by hand rather than inventing a rate.",
     };
   }
   return { ok: true };
