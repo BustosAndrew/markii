@@ -167,6 +167,46 @@ describe("catalogue rules", () => {
     expect(cart.json, JSON.stringify(cart.json)).toMatchObject({ currency: "ISK", subtotalMinor: 333_300, totalMinor: 283_300 });
   }, 60_000);
 
+  it("takes a dinar's two decimals, a tax rate's three, and no order too large to store (D137)", async () => {
+    const site = await merchant.post("/api/sites", { name: `Dinar ${stamp}`, slug: `dinar-${stamp}` });
+    expect(site.status, JSON.stringify(site.json)).toBe(201);
+    const id = site.json.id;
+    cleanup.siteIds.push(id);
+    const base = { siteId: id, currency: "KWD", requiresShipping: false, trackStock: false };
+    const bad = await merchant.post("/api/products", { ...base, name: "Three", priceCents: 5_125 });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(bad.json)).toContain("two decimals");
+    expect((await merchant.post("/api/products", { ...base, name: "Huge", priceCents: 2_147_483_650 })).status).toBe(400);
+    const made = await merchant.post("/api/products", { ...base, name: "Oud", priceCents: 100_000_000 });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+
+    // The rate is kept as typed, and the worked-out tax ends in a zero, as Stripe asks of a dinar.
+    const rate = (rateBps: number) =>
+      merchant.invoke("tax.updateSettings", { siteId: id, provider: "manual", pricesIncludeTax: false, manualRates: [{ country: "US", province: "NY", rateBps, name: "NYC" }] });
+    expect((await rate(887.555)).status).toBe(400);
+    expect((await rate(887.5)).status).toBe(200);
+    const [saved] = await sql`select manual_rates from tax_settings where site_id = ${id}`;
+    expect(saved.manual_rates[0].rateBps).toBe(887.5);
+
+    await sql`update sites set status = 'live' where id = ${id}`;
+    const buyer = new Client();
+    const base_ = `/_sites/dinar-${stamp}/api`;
+    const cart = await buyer.post(`${base_}/cart`, { productId: made.json.id, quantity: 1 });
+    await trackCart(cleanup, cart.json.token);
+    const at = await buyer.patch(`${base_}/cart/${cart.json.token}`, {
+      email: `dinar-${stamp}@example.com`,
+      shippingAddress: { name: "A", line1: "1 Main St", city: "New York", province: "NY", postalCode: "10001", country: "US" },
+    });
+    expect(at.status, JSON.stringify(at.json)).toBe(200);
+    expect(at.json, JSON.stringify(at.json)).toMatchObject({ currency: "KWD", totalMinor: 108_875_000 });
+    const line = at.json.lines[0].id;
+    const many = await buyer.patch(`${base_}/cart/${cart.json.token}`, { setQuantity: { lineId: line, quantity: 50 } });
+    expect(many.status, JSON.stringify(many.json)).toBe(200);
+    const pay = await buyer.post(`${base_}/checkout/session`, { cartToken: cart.json.token, rail: "stripe" });
+    expect(pay.status, JSON.stringify(pay.json)).toBe(409);
+    expect(JSON.stringify(pay.json)).toMatch(/too large/);
+  }, 60_000);
+
   it("prices a product in what the store sells in when nobody says", async () => {
     const site = await merchant.post("/api/sites", { name: `Euro ${stamp}`, slug: `euro-${stamp}` });
     expect(site.status, JSON.stringify(site.json)).toBe(201);

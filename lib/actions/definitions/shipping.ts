@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, notFound } from "../../api";
 import { shippingRates, shippingZones, sites, taxSettings } from "../../db";
+import { MAX_AMOUNT_MINOR, formatMinor } from "@markii/renderer/money";
 import { assertChargeable } from "../../commerce/chargeable";
 import { mainCurrency } from "../../commerce/store-currency";
 import { ownSites, siteScope } from "../../tenancy";
@@ -176,8 +177,8 @@ const rateShape = {
   priceMinor: z.number().int().min(0),
   minWeightGrams: z.number().int().min(0).nullish(),
   maxWeightGrams: z.number().int().min(0).nullish(),
-  minSubtotalMinor: z.number().int().min(0).nullish(),
-  maxSubtotalMinor: z.number().int().min(0).nullish(),
+  minSubtotalMinor: z.number().int().min(0).max(MAX_AMOUNT_MINOR).nullish(),
+  maxSubtotalMinor: z.number().int().min(0).max(MAX_AMOUNT_MINOR).nullish(),
   enabled: z.boolean().default(true),
   position: z.number().int().min(0).default(0),
 };
@@ -262,7 +263,7 @@ export const createShippingRate = defineAction({
       entityId: String(row.id),
       path: "created",
       before: null,
-      after: `${row.name} @ ${row.priceMinor} ${row.currency}`,
+      after: `${row.name} @ ${formatMinor(row.priceMinor, row.currency)}`,
     });
     return row;
   },
@@ -381,8 +382,11 @@ export const updateTaxSettings = defineAction({
         z.object({
           country: z.string().length(2).regex(/^[A-Za-z]{2}$/),
           province: z.string().min(1).max(10).nullish(),
-          /** Basis points: 875 is 8.75%. Capped at 100% — above that is a typo. */
-          rateBps: z.number().int().min(0).max(10000),
+          /** Basis points: 875 is 8.75%, 887.5 is 8.875%. Capped at 100% — above that is a typo. */
+          rateBps: z.number().min(0).max(10000).refine(
+            (n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6,
+            "A tax rate can have up to four decimals of a percent.",
+          ),
           name: z.string().min(1).max(120),
         }),
       )

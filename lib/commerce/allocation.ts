@@ -60,9 +60,11 @@ export function allocate(amountMinor: number, weights: number[], step = 1): numb
   }
 
   // Remainders compared as integers (`amount × weight mod total`) rather than as
-  // fractions, so no float ever decides who gets the extra penny.
-  const shares = weights.map((w) => Math.floor((amountMinor * w) / total));
-  const remainders = weights.map((w) => (amountMinor * w) % total);
+  // fractions, so no float ever decides who gets the extra penny. BigInt, because a
+  // rupiah amount times a rupiah line is past what a number holds exactly.
+  const products = weights.map((w) => BigInt(amountMinor) * BigInt(w));
+  const shares = products.map((p) => Number(p / BigInt(total)));
+  const remainders = products.map((p) => Number(p % BigInt(total)));
   let leftover = amountMinor - shares.reduce((s, n) => s + n, 0);
 
   const order = weights

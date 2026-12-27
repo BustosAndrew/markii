@@ -9,7 +9,8 @@ import {
   type Discount,
   type DiscountInput,
 } from "@/lib/api/commerce";
-import { decimalMinor, formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
+import { decimalMinor, formatMinor, parseDecimalToMinor, parsePercent } from "@markii/renderer/money";
+import { amountHelp } from "@/lib/amount-help";
 import { ApiClientError, type Site } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -97,17 +98,17 @@ export function DiscountForm({
     };
 
     if (type === "percentage") {
-      const pct = Number(percent);
-      if (!Number.isFinite(pct) || pct <= 0 || pct > 100) {
-        setError("Enter a percentage between 0 and 100.");
+      const bps = parsePercent(percent, 2);
+      if (!bps || bps > 10_000) {
+        setError("Enter a percentage between 0 and 100, with no more than two decimals.");
         return null;
       }
-      body.percentageBps = Math.round(pct * 100);
+      body.percentageBps = bps;
       body.valueMinor = null;
     } else if (type === "fixed") {
       const valueMinor = parseMinorInput(fixedAmount, currency);
       if (valueMinor == null) {
-        setError("Enter a valid fixed amount.");
+        setError(`Enter a valid fixed amount. ${amountHelp(currency)}`);
         return null;
       }
       body.valueMinor = valueMinor;

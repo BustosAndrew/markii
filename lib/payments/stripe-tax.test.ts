@@ -28,12 +28,11 @@ describe("normalizeBreakdown", () => {
     ).toBe(2000);
   });
 
-  it("rounds a sub-basis-point rate rather than truncating it", () => {
-    // 7.375% is 737.5 bps. Truncating would under-state the rate on the receipt
-    // against an amount Stripe already computed at the full precision.
+  it("keeps a rate with three decimals as it is (D136)", () => {
+    // 7.375% is 737.5 bps. Rounded, the receipt would state a rate nobody charged.
     expect(
       normalizeBreakdown([row({ tax_rate_details: { percentage_decimal: "7.375" } })])[0].rateBps,
-    ).toBe(738);
+    ).toBe(737.5);
   });
 
   it("never yields NaN when Stripe sends no percentage", () => {

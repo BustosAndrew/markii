@@ -8,6 +8,7 @@ import {
   type StripeTaxFacts,
   type TaxSettings,
 } from "@/lib/api/tax-shipping";
+import { parsePercent } from "@markii/renderer/money";
 import { ApiClientError } from "@/lib/api/types";
 import { TaxPreviewPanel } from "@/components/dashboard/tax-preview";
 import { Badge } from "@/components/ui/badge";
@@ -40,14 +41,15 @@ function draftsToRates(drafts: RateDraft[]): ManualTaxRate[] {
   return drafts
     .filter((d) => d.country.trim())
     .map((d) => {
-      const percent = Number(d.percent);
-      if (!Number.isFinite(percent) || percent < 0) {
-        throw new ApiClientError(400, "VALIDATION_ERROR", "Each rate needs a valid percentage.");
+      /** Four decimals, because real ones have three: 8.875% in New York City (D136). */
+      const rateBps = parsePercent(d.percent, 4);
+      if (rateBps === null) {
+        throw new ApiClientError(400, "VALIDATION_ERROR", "Each rate needs a valid percentage, like 8.875.");
       }
       return {
         country: d.country.trim().toUpperCase(),
         province: d.province.trim() || null,
-        rateBps: Math.round(percent * 100),
+        rateBps,
         name: d.name.trim() || null,
       };
     });

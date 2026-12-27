@@ -10,7 +10,7 @@ import { importableCurrency } from "@/lib/importer";
 import { ownSites } from "@/lib/tenancy";
 import { addressFor, sameName, serializeCategories, serializeProducts, uniqueCategorySlug } from "@/lib/queries";
 import { mainCurrency } from "@/lib/commerce/store-currency";
-import { isChargeable } from "@markii/renderer/money";
+import { MAX_AMOUNT_MINOR, isChargeable } from "@markii/renderer/money";
 import { slugSaysItAll, slugify } from "@/lib/slug";
 import { importCommitSchema } from "@/lib/validation";
 
@@ -167,8 +167,8 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
       failed.push({ tempId: alloc.tempId, reason: `"${currency}" is not a currency code` });
       continue;
     }
-    if (![item.priceCents, ...(item.variants ?? []).flatMap((v) => [v.priceCents, v.compareAtCents ?? 0])].every((n) => isChargeable(n, currency))) {
-      failed.push({ tempId: alloc.tempId, reason: `price is more precise than ${currency} allows` });
+    if (![item.priceCents, ...(item.variants ?? []).flatMap((v) => [v.priceCents, v.compareAtCents ?? 0])].every((n) => n <= MAX_AMOUNT_MINOR && isChargeable(n, currency))) {
+      failed.push({ tempId: alloc.tempId, reason: `price is too large, or more precise than ${currency} allows` });
       continue;
     }
 

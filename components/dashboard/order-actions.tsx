@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { invokeAction } from "@/lib/api/actions";
 import { formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
+import { amountHelp } from "@/lib/amount-help";
 import type { OrderDetail } from "@/lib/api/orders";
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
@@ -134,7 +135,7 @@ export function OrderActions({ order }: { order: OrderDetail }) {
     } else {
       const amountMinor = parseMinorInput(refundAmount, currency);
       if (amountMinor == null) {
-        setError("Enter a valid refund amount.");
+        setError(`Enter a valid refund amount. ${amountHelp(currency)}`);
         return;
       }
       if (amountMinor > order.totals.refundableMinor) {

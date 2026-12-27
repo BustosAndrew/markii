@@ -2,16 +2,12 @@
 
 import { useState } from "react";
 import { previewTax, type TaxPreview } from "@/lib/api/tax-shipping";
-import { formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
+import { formatMinor, parseDecimalToMinor, percentText } from "@markii/renderer/money";
+import { amountHelp } from "@/lib/amount-help";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label } from "@/components/ui/field";
-
-/** The shared parser, with the thousands separators a merchant may paste. */
-function parsePrice(value: string, currency: string): number | null {
-  return parseDecimalToMinor(value.replace(/,/g, ""), currency);
-}
 
 function previewBadge(state: TaxPreview["state"]): {
   variant: "success" | "warning" | "neutral";
@@ -70,17 +66,17 @@ export function TaxPreviewPanel({
         onSubmit={async (event) => {
           event.preventDefault();
           const code = previewCurrency.trim().toUpperCase() || currency;
-          const amountMinor = parsePrice(amount, code);
+          const amountMinor = parseDecimalToMinor(amount, code);
           if (amountMinor === null) {
-            setError("Enter a valid amount.");
+            setError(`Enter a valid amount. ${amountHelp(code)}`);
             return;
           }
           const shippingTrimmed = shipping.trim();
           const shippingMinor = shippingTrimmed
-            ? parsePrice(shippingTrimmed, code)
+            ? parseDecimalToMinor(shippingTrimmed, code)
             : undefined;
           if (shippingTrimmed && shippingMinor === null) {
-            setError("Enter a valid shipping amount, or leave it blank.");
+            setError(`Enter a valid shipping amount, or leave it blank. ${amountHelp(code)}`);
             return;
           }
           if (!country.trim()) {
@@ -224,7 +220,7 @@ export function TaxPreviewPanel({
               {result.breakdown.map((item, index) => (
                 <li key={`${item.name}-${index}`} className="flex justify-between gap-4">
                   <span className="text-muted">
-                    {item.name + ` (${(item.rateBps / 100).toFixed(2)}%)`}
+                    {item.name + ` (${percentText(item.rateBps)}%)`}
                   </span>
                   <span className="tabular-nums text-foreground">
                     {formatMinor(item.amountMinor, resultCurrency)}

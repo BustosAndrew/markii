@@ -15,6 +15,7 @@ import {
   type VariantMatrix,
 } from "@/lib/api/commerce";
 import { decimalMinor, formatMinor, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
+import { amountHelp } from "@/lib/amount-help";
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -48,11 +49,6 @@ function optionsToDrafts(options: ProductOption[]): OptionDraft[] {
   }));
   while (drafts.length < 3) drafts.push({ name: "", valuesText: "" });
   return drafts.slice(0, 3);
-}
-
-/** The shared parser, with the thousands separators a merchant may paste. */
-function parsePrice(value: string, currency: string): number | null {
-  return parseDecimalToMinor(value.replace(/,/g, ""), currency);
 }
 
 function variantDraftFromRow(v: Variant, currency: string): VariantDraft {
@@ -261,10 +257,10 @@ export function VariantEditor({
                   const defaultPriceMinor =
                     defaultPriceInput.trim() === ""
                       ? undefined
-                      : parsePrice(defaultPriceInput, currency) ?? undefined;
+                      : parseDecimalToMinor(defaultPriceInput, currency) ?? undefined;
 
                   if (defaultPriceInput.trim() !== "" && defaultPriceMinor === undefined) {
-                    throw new ApiClientError(400, "VALIDATION_ERROR", "Enter a valid default price.");
+                    throw new ApiClientError(400, "VALIDATION_ERROR", `Enter a valid default price. ${amountHelp(currency)}`);
                   }
 
                   const outcome = await setProductOptions({
@@ -515,12 +511,12 @@ export function VariantEditor({
                             disabled={busy !== null}
                             onClick={() =>
                               void run(`variant-${v.id}`, async () => {
-                                const priceMinor = parsePrice(draft.priceInput, currency);
+                                const priceMinor = parseDecimalToMinor(draft.priceInput, currency);
                                 if (priceMinor === null) {
                                   throw new ApiClientError(
                                     400,
                                     "VALIDATION_ERROR",
-                                    `Enter a valid price for ${v.title}.`,
+                                    `Enter a valid price for ${v.title}. ${amountHelp(currency)}`,
                                   );
                                 }
                                 const weightGrams = draft.weight.trim() ? Number(draft.weight.trim()) : null;

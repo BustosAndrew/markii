@@ -1,5 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { formatMinor } from "@markii/renderer/money";
 import { missingFrom, normalizeAddress } from "../../address";
 import { ApiError, badRequest, conflict, notFound } from "../../api";
 import {
@@ -617,8 +618,8 @@ export const refundOrder = defineAction({
        * starts.
        */
       message:
-        `Refunded ${computed.amountMinor} ${order.currency}` +
-        (computed.shippingMinor > 0 ? ` (including ${computed.shippingMinor} shipping)` : "") +
+        `Refunded ${formatMinor(computed.amountMinor, order.currency)}` +
+        (computed.shippingMinor > 0 ? ` (including ${formatMinor(computed.shippingMinor, order.currency)} shipping)` : "") +
         (executed
           ? ` via Stripe on the ${rail} rail (refund ${executed.refundId ?? "not issued — dry run"}` +
             `, status ${executed.status}).`

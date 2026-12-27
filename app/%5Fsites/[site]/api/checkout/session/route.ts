@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canDeliverTo } from "@/lib/address";
+import { MAX_AMOUNT_MINOR } from "@markii/renderer/money";
 import { handler, shopperBadRequest, shopperConflict, tenantBaseUrl } from "@/lib/api";
 import { shopperWords } from "@/lib/i18n/error-language";
 import { saleFeeFor, splitSale, totalFee, withoutFee } from "@/lib/billing/sale-fee";
@@ -144,6 +145,9 @@ export const POST = handler(async (req, { params }) => {
   if (priced.issues.length > 0) {
     throw shopperConflict("cartHasIssues");
   }
+
+  /** More than can be stored, and more than nearly any card would pay (D136). */
+  if (priced.totalMinor > MAX_AMOUNT_MINOR || priced.subtotalMinor > MAX_AMOUNT_MINOR) throw shopperConflict("orderTooLarge");
 
   /** A guest's membership is held for their address (D89), so there has to be one. */
   const guestMembership = cart.customerId === null && priced.lines.some((l) => l.grantsMembership);

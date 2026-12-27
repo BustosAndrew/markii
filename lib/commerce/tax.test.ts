@@ -83,6 +83,16 @@ describe("rateFor", () => {
   });
 });
 
+/** New York City is 8.875% and Quebec 9.975%. Rounded to basis points, both overcharged (D137). */
+describe("a rate finer than a basis point", () => {
+  it("is charged as it is", () => {
+    expect(taxOn(100_000, 887.5)).toBe(8875);
+    expect(taxOn(100_000, 997.5)).toBe(9975);
+    // Exact at the largest amount there is, and at the largest rate.
+    expect(taxOn(2_147_483_647, 10_000)).toBe(2_147_483_647);
+  });
+});
+
 describe("inclusive tax extraction", () => {
   /**
    * The formula `calculateTax` uses for tax-inclusive prices. Duplicated here
@@ -359,6 +369,16 @@ describe("calculateTax with the merchant's own rates", () => {
     expect(await calculateTax({ ...input, currency: "HUF" })).toMatchObject({ amountMinor: 9_990 });
     const krona = await calculateTax({ ...input, currency: "ISK" });
     expect(krona).toMatchObject({ amountMinor: 10_000, lineTaxes: { "line:1": 3_300, "line:3": 6_700 } });
+  });
+
+  it("charges and shows a rate with three decimals as it is, whether added or included (D137)", async () => {
+    const manualRates = [{ country: "US", province: "CO", rateBps: 887.5, name: "NYC" }];
+    const big = { ...shirt, amountMinor: 99_200 };
+    expect(await run([big], { manualRates })).toMatchObject({ amountMinor: 8_875, breakdown: [{ rateBps: 887.5, amountMinor: 8_875 }] });
+    expect((await calculateTax({ siteId: 1, settings: { ...settings, pricesIncludeTax: true }, address: addr("US", "CO"), lines: [{ ...shirt, amountMinor: 11_000 }], shippingMinor: 0, currency: "USD" })).note).toBe("Includes CO of $10.00 (prices are tax-inclusive).");
+    // 108,875 with the tax in it is 100,000 and 8,875.
+    const held = await run([{ ...shirt, amountMinor: 108_075 }], { manualRates, pricesIncludeTax: true });
+    expect(held.breakdown).toEqual([{ name: "NYC", rateBps: 887.5, amountMinor: 8_875 }]);
   });
 
   it("counts only taxed goods as holding tax when prices include it", async () => {

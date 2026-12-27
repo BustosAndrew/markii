@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/products";
 import type { TaxProvider } from "@/lib/api/tax-shipping";
 import { decimalMinor, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
+import { amountHelp } from "@/lib/amount-help";
 import { uploadProductImage } from "@/lib/api/uploads";
 import { PHOTO_LIMIT_TEXT } from "@/lib/upload-limits";
 import { publicErrorMessage } from "@/lib/api/public-copy";
@@ -202,9 +203,7 @@ export function ProductForm({
     const priceCents = parseDecimalToMinor(price, currency);
     if (!siteId || !name.trim() || priceCents === null) {
       setError(
-        hasNoFractions(currency)
-          ? `Site, name, and a valid price are required — ${currency} prices are whole numbers.`
-          : "Site, name, and a valid price are required.",
+        `Site, name, and a valid price are required. ${amountHelp(currency)}`,
       );
       return;
     }

@@ -1,4 +1,5 @@
 import { decimalMinor, formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
+import { amountHelp } from "@/lib/amount-help";
 import type { ShippingRate } from "@/lib/api/tax-shipping";
 
 /** The shipping form's arithmetic, kept out of the component so it can be tested alone. */
@@ -54,7 +55,7 @@ export function readDraft(
   const free = draft.type === "free_over_threshold";
   const priceMinor = free ? 0 : parseDecimalToMinor(draft.price, currency);
   if (priceMinor === null) {
-    return fail(`Enter a price in ${currency}, like ${decimalMinor(599, currency)}.`);
+    return fail(`Enter a valid price. ${amountHelp(currency)}`);
   }
 
   const rate: RateInput = { name, type: draft.type, currency, priceMinor, enabled: draft.enabled };
@@ -78,7 +79,7 @@ export function readDraft(
       : parseDecimalToMinor(text, currency);
     if (value === null) {
       return fail(
-        weight ? "Enter weights in whole grams, like 1000." : `Enter order totals in ${currency}.`,
+        weight ? "Enter weights in whole grams, like 1000." : `Enter valid order totals. ${amountHelp(currency)}`,
       );
     }
     rate[bound] = value;

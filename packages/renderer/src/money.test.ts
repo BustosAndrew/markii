@@ -7,6 +7,8 @@ import {
   hasNoFractions,
   isChargeable,
   parseDecimalToMinor,
+  parsePercent,
+  percentText,
   roundToCharge,
 } from "./money";
 
@@ -41,11 +43,39 @@ describe("a currency's decimals", () => {
       expect(roundToCharge(500_050, c)).toBe(500_100);
       expect(roundToCharge(500_049, c)).toBe(500_000);
     }
-    for (const c of ["USD", "HUF", "JPY", "KWD"]) {
+    for (const c of ["USD", "HUF", "JPY"]) {
       expect(isChargeable(1, c), c).toBe(true);
       expect(roundToCharge(333, c), c).toBe(333);
     }
     expect(["JPY", "ISK", "HUF", "USD"].map(hasNoFractions)).toEqual([true, true, false, false]);
+  });
+
+  /** Stripe: "Currency KWD has three decimals, but the last decimal place must be zero." */
+  it("allows a dinar two decimals of its three", () => {
+    for (const c of ["BHD", "JOD", "KWD", "OMR", "TND"]) {
+      expect(parseDecimalToMinor("5.12", c), c).toBe(5120);
+      expect(parseDecimalToMinor("5.120", c), c).toBe(5120);
+      expect(parseDecimalToMinor("5.125", c), c).toBeNull();
+      expect(roundToCharge(5125, c)).toBe(5130);
+      expect(hasNoFractions(c)).toBe(false);
+    }
+  });
+
+  /** Every currency code there is: ISO 4217's own decimals, but for the one Stripe counts differently (MGA). */
+  it("knows every currency", () => {
+    const iso: Record<number, string[]> = {
+      0: "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF".split(" "),
+      3: "BHD IQD JOD KWD LYD OMR TND".split(" "),
+      4: "CLF UYW".split(" "),
+    };
+    const stripes: Record<string, number> = { ISK: 2, UGX: 2, MGA: 0 };
+    for (const c of Intl.supportedValuesOf("currency")) {
+      const expected = stripes[c] ?? Number(Object.keys(iso).find((n) => iso[Number(n)].includes(c)) ?? 2);
+      expect(currencyExponent(c), c).toBe(expected);
+      // What is stored, printed and typed back is one amount.
+      const minor = roundToCharge(1_234_567, c);
+      expect(parseDecimalToMinor(decimalMinor(minor, c), c), c).toBe(minor);
+    }
   });
 
   it("shows a whole amount without decimals where that is how it is written", () => {
@@ -130,7 +160,40 @@ describe("parseDecimalToMinor", () => {
     expect(parseDecimalToMinor("19.99", "USD")).toBe(1999);
     expect(parseDecimalToMinor("19.9", "USD")).toBe(1990);
     expect(parseDecimalToMinor("1500", "JPY")).toBe(1500);
-    expect(parseDecimalToMinor("5.125", "KWD")).toBe(5125);
+  });
+
+  it("reads a decimal comma, and thousands however they are written", () => {
+    for (const [value, currency, minor] of [
+      ["19,99", "EUR", 1999],
+      ["1.299,00", "EUR", 129900],
+      ["1,299.00", "USD", 129900],
+      ["1,299", "USD", 129900],
+      ["1 299,50", "EUR", 129950],
+      ["1\u202f299,50", "EUR", 129950],
+      ["1'299.50", "CHF", 129950],
+      ["12,99,000", "INR", 129900000],
+      ["1.250.000", "IDR", 125000000],
+      ["50,000", "JPY", 50000],
+      ["0,500", "EUR", 50],
+      ["5.120", "KWD", 5120],
+    ] as const) {
+      expect(parseDecimalToMinor(value, currency), `${value} ${currency}`).toBe(minor);
+    }
+  });
+
+  /** Guessing wrong here is a price a thousand times out. */
+  it("refuses what could be two amounts", () => {
+    for (const [value, currency] of [
+      ["50.000", "IDR"],
+      ["19.990", "CLP"],
+      ["1.299", "EUR"],
+      ["5,120", "KWD"],
+      ["1,2.345", "USD"],
+      ["1,299,00", "USD"],
+      ["19.99.99", "USD"],
+    ]) {
+      expect(parseDecimalToMinor(value, currency), `${value} ${currency}`).toBeNull();
+    }
   });
 
   /** Rounding a price is the merchant's call; a form refuses instead. */
@@ -151,10 +214,26 @@ describe("parseDecimalToMinor", () => {
     for (const [minor, currency] of [
       [1999, "USD"],
       [1500, "JPY"],
-      [5125, "KWD"],
+      [5120, "KWD"],
       [0, "USD"],
     ] as const) {
       expect(parseDecimalToMinor(decimalMinor(minor, currency), currency)).toBe(minor);
     }
+  });
+});
+
+describe("percentages", () => {
+  it("keeps a real tax rate exactly, and refuses what it would have to round", () => {
+    expect(parsePercent("8.875", 4)).toBe(887.5);
+    expect(parsePercent("9,975", 4)).toBe(997.5);
+    expect(parsePercent("20", 4)).toBe(2000);
+    expect(parsePercent("0.07", 2)).toBe(7);
+    expect(parsePercent("7.50000", 2)).toBe(750);
+    for (const v of ["8.87501", "", "-1", "abc", "1e2", "1000"]) expect(parsePercent(v, 4), v).toBeNull();
+    expect(parsePercent("33.333", 2)).toBeNull();
+  });
+
+  it("shows two decimals, and more only when the rate has them", () => {
+    expect([875, 2000, 887.5, 887.55].map(percentText)).toEqual(["8.75", "20.00", "8.875", "8.8755"]);
   });
 });

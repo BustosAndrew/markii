@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { decimalMinor, parseDecimalToMinor } from "@markii/renderer/money";
+import { amountHelp } from "@/lib/amount-help";
 import {
   createThemeListing,
   submitThemeListing,
@@ -56,7 +57,8 @@ export function parseTiers(tiers: TierDraft[], currency: string): LicenceOption[
       stores = Number(storesText);
     }
     const priceMinor = parseDecimalToMinor(t.price.trim(), currency);
-    if (priceMinor === null || priceMinor <= 0) return "Give every licence a price, or make the theme free.";
+    if (priceMinor === null && t.price.trim()) return `Give every licence a valid price. ${amountHelp(currency)}`;
+    if (!priceMinor) return "Give every licence a price, or make the theme free.";
     out.push({ stores, priceMinor });
   }
   return out;

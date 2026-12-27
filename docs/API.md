@@ -88,7 +88,9 @@ Mode flag with a persistent indicator, and must never be presented as production
   wrong. **The decimals are Stripe's** (D136, `currencyExponent` in `@markii/renderer/money`), because the
   amount stored is the amount charged. Never take them from `Intl`, which gives HUF, IDR, COP, ISK and UGX
   none: here they have 2, so 1,500 króna is `150000`. **ISK and UGX take no fraction**: an amount not ending in
-  `00` is refused with `400`, and discounts, tax and part refunds in them are worked out whole. **The legacy `Cents` fields in §1–8
+  `00` is refused with `400`, and discounts, tax and part refunds in them are worked out whole. **BHD, JOD, KWD, OMR
+  and TND amounts end in `0`** for the same reason: 5.12 KWD is `5120`, and `5125` is refused (D137). The largest price or
+  order is 2,147,483,647 minor units: above it a price is refused with `400` and a checkout with `409`. **The legacy `Cents` fields in §1–8
   keep their names but are minor units too** (D49, 2026-10-29): checkout always charged
   `priceCents` as the currency's own minor unit, and display now agrees, so ¥1,500 is
   `priceCents: 1500`. They were described as "USD-shaped" until then, and every reader that
@@ -814,7 +816,8 @@ differently the second time gets nowhere.
   a pricing currency (no product schema accepts four letters) — x402 *settles* in it.
 - **Prices** are parsed as decimal strings into integers of the **currency's own minor unit** —
   `"1,500"` JPY is 1500, `"19.99"` USD is 1999 — with no float arithmetic, and a price more precise
-  than the currency allows (`19.995` USD, `1500.5` JPY) is refused rather than rounded. A
+  than the currency allows (`19.995` USD, `1500.5` JPY) is refused rather than rounded. So is one that could be two amounts: `50.000` may be fifty or
+  fifty thousand (D137). `1.299,00`, `1 299,00` and `1,299` are read. A
   WooCommerce store whose configured decimals differ from ISO (yen shown with two) is converted
   exactly or refused.
 - **Catalogue size.** Shopify and WooCommerce are paged up to **1,000 products**
@@ -3170,7 +3173,7 @@ free-shipping threshold, the selection stops applying and the total goes back to
 rather than quietly staying free.
 
 **Tax providers:** `none` (no tax line; prices stand as listed), `manual` (the merchant's own rates
-by country/province, in **basis points** so a rate is an integer), and `stripe` (Stripe Tax — the
+by country/province, in **basis points**, to two decimals of one: 887.5 is 8.875%, D137), and `stripe` (Stripe Tax — the
 decided provider, `docs/DECISIONS.md` G3, ✅ **LIVE 2026-08-17**). Manual rates resolve
 most-specific-first like zones. With `pricesIncludeTax` the tax is **extracted** from the price
 (`p × r / (1 + r)`), never added — adding it would charge the shopper twice. All arithmetic is
@@ -3230,6 +3233,9 @@ covers everything that is taxed, so two different non-zero rates need Stripe Tax
 read returns it. New variants start from the product's value. **Once `stockTrackedBy` is `"variants"` the
 product's own flag taxes nothing**, so `PATCH` refuses to change it with `409`, the way it refuses `stock`; use
 `catalog.updateVariant`. Duplicating a product copies it. An import sets every product taxable.
+
+**`rateBps` may have decimals** (D137): 887.5 is 8.875%. `tax.updateSettings` takes up to two, which is four of a
+percent, and refuses more. Show one with `percentText`, never `toFixed(2)`.
 
 **The cart's `tax` component carries a `breakdown`** — `{ name, rateBps, amountMinor }[]`, empty
 rather than absent. Both engines produce one (a manual rate has a name and a rate; Stripe Tax returns

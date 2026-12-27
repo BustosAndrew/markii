@@ -102,7 +102,7 @@ function sampleOrder(over: Partial<OrderDetail> = {}): OrderDetail {
         id: 1,
         orderId: 42,
         type: "refunded",
-        message: "Refunded 2500 USD via Stripe on the stripe rail.",
+        message: "Refunded $25.00 via Stripe on the stripe rail.",
         data: {
           membershipsShortened: [{ tierName: "Gold", endsAt: "2027-01-15T00:00:00.000Z" }],
           membershipsRevoked: 1,

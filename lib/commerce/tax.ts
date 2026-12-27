@@ -14,7 +14,7 @@ import { getIntegration } from "../integrations";
 import type { ShopperWording } from "../i18n/errors";
 import { stripeConfigured } from "../payments";
 import { createTaxCalculation, type StripeTaxLine } from "../payments/stripe-tax";
-import { chargeStep, roundToCharge } from "@markii/renderer/money";
+import { chargeStep, formatMinor, roundToCharge } from "@markii/renderer/money";
 import { manualLineTaxes, manualTaxBase, nothingTaxable, type TaxableLine } from "./tax-lines";
 
 /**
@@ -96,15 +96,28 @@ export function rateFor(rates: ManualTaxRate[], address: CartAddress | null): Ma
   return inCountry.find((r) => !r.province) ?? null;
 }
 
+/** An amount in a sentence somebody reads: `$8.69`, never `869`. */
+function said(amountMinor: number, currency?: string): string {
+  return currency ? formatMinor(amountMinor, currency) : String(amountMinor);
+}
+
 /**
  * Tax on a taxable base.
  *
- * Rounded half-up on an integer basis-point multiplication — no float math ever
- * touches the amount (`CLAUDE.md`, D31). `875` basis points on `1999` minor
- * units is `(1999 * 875 + 5000) / 10000 = 175`, computed entirely in integers.
+ * Rounded half-up in integers: no float ever touches the amount (`CLAUDE.md`, D31).
+ * `875` basis points on `1999` minor units is 175.
  */
 export function taxOn(baseMinor: number, rateBps: number): number {
-  return Math.floor((baseMinor * rateBps + 5000) / 10000);
+  return Math.floor((baseMinor * perMillion(rateBps) + 500_000) / 1_000_000);
+}
+
+/**
+ * A rate in whole parts per million. Basis points alone cannot hold New York City's
+ * 8.875% or Quebec's 9.975%, so `rateBps` may be 887.5 (D136), and is turned back
+ * into an integer here before it meets an amount.
+ */
+function perMillion(rateBps: number): number {
+  return Math.round(rateBps * 100);
 }
 
 /**
@@ -270,10 +283,10 @@ async function stripeTax(input: {
         lineTaxes: cart.result.lineTaxes ?? null,
         calculationId: cart.id,
         note: cart.result.inclusive
-          ? `Includes ${cart.result.taxAmountMinor} of tax (prices are tax-inclusive).`
+          ? `Includes ${said(cart.result.taxAmountMinor, input.currency)} of tax (prices are tax-inclusive).`
           : undefined,
         noteWording: cart.result.inclusive
-          ? words("taxIncludes", { amount: cart.result.taxAmountMinor })
+          ? words("taxIncludes", { amount: said(cart.result.taxAmountMinor, input.currency) })
           : undefined,
       };
     }
@@ -350,9 +363,9 @@ async function stripeTax(input: {
     lineTaxes: calc.lineTaxes,
     calculationId: calc.calculationId,
     note: settings.pricesIncludeTax
-      ? `Includes ${taxAmountMinor} of tax (prices are tax-inclusive).`
+      ? `Includes ${said(taxAmountMinor, input.currency)} of tax (prices are tax-inclusive).`
       : undefined,
-    noteWording: settings.pricesIncludeTax ? words("taxIncludes", { amount: taxAmountMinor }) : undefined,
+    noteWording: settings.pricesIncludeTax ? words("taxIncludes", { amount: said(taxAmountMinor, input.currency) }) : undefined,
   };
 }
 
@@ -441,8 +454,9 @@ export async function calculateTax(input: {
    * `p × r / (1 + r)`. Adding it instead would charge the shopper twice.
    */
   const baseMinor = manualTaxBase(input.lines, input.shippingMinor ?? 0);
+  const ppm = perMillion(rate.rateBps);
   const exactMinor = settings.pricesIncludeTax
-    ? Math.floor((baseMinor * rate.rateBps + (10000 + rate.rateBps) / 2) / (10000 + rate.rateBps))
+    ? Math.floor((baseMinor * ppm + (1_000_000 + ppm) / 2) / (1_000_000 + ppm))
     : taxOn(baseMinor, rate.rateBps);
   const amountMinor = input.currency ? roundToCharge(exactMinor, input.currency) : exactMinor;
 
@@ -454,10 +468,10 @@ export async function calculateTax(input: {
     breakdown: [{ name: rate.name, rateBps: rate.rateBps, amountMinor }],
     lineTaxes: input.lines.length > 0 ? manualLineTaxes(settings.pricesIncludeTax ? 0 : amountMinor, input.lines, input.currency ? chargeStep(input.currency) : 1) : null,
     note: settings.pricesIncludeTax
-      ? `Includes ${rate.name} of ${amountMinor} (prices are tax-inclusive).`
+      ? `Includes ${rate.name} of ${said(amountMinor, input.currency)} (prices are tax-inclusive).`
       : undefined,
     noteWording: settings.pricesIncludeTax
-      ? words("taxIncludesRate", { rate: rate.name, amount: amountMinor })
+      ? words("taxIncludesRate", { rate: rate.name, amount: said(amountMinor, input.currency) })
       : undefined,
   };
 }

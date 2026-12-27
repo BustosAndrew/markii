@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { decimalMinor, formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
+import { decimalMinor, formatMinor, parseDecimalToMinor, parsePercent } from "@markii/renderer/money";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
@@ -47,7 +47,7 @@ const toValues = (t: EnterpriseTerms): Values => ({
 
 const whole = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : null);
 /** "0.25" → 25. Two decimals of a percent is one basis point, the unit the fee is held in. */
-const bps = (s: string) => (/^\d+(\.\d{1,2})?$/.test(s.trim()) ? Math.round(Number(s) * 100) : null);
+const bps = (s: string) => parsePercent(s, 2);
 
 /** The typed terms, or null while any box is empty or unreadable. The server holds the limits. */
 function parseTerms(v: Values): EnterpriseTerms | null {

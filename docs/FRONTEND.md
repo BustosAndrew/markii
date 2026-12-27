@@ -1573,6 +1573,15 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-27 — amounts and rates as people write them (D137); screens built
+
+- **Read a typed amount only with `parseDecimalToMinor(value, currency)`**, as typed: never strip commas or call `Number` first. It
+  takes `19,99`, `1.299,00` and `1 299.00`, and returns null for what could be two amounts (`50.000`). Say how to write it with
+  `amountHelp(currency)` (`lib/amount-help.ts`).
+- **Read a typed percentage with `parsePercent(value, decimals)`**: 4 for a tax rate, 2 for a discount or a fee.
+- **`rateBps` can be 887.5.** Print a tax rate with `percentText`, never `(rateBps / 100).toFixed(2)`.
+- Checkout can answer `409` for an order too large to store. The sentence is in every storefront language; show `message`.
+
 ### 🟢 Changed 2026-12-27 — decimals are Stripe's (D136); screens built
 
 - **Read and show every price through `@markii/renderer/money`.** `currencyExponent` no longer asks `Intl`: HUF, IDR, COP, ISK

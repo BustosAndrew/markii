@@ -177,10 +177,10 @@ export function alreadyFiled(failure: StripeTaxFailure, because: "calculation" |
   return said && (said[2].toLowerCase() === "from tax calculation") === (because === "calculation") ? said[1] : null;
 }
 
-/** `8.25` (percent, as Stripe sends it) → `825` basis points. Never a float total. */
+/** `8.875` (percent, as Stripe sends it) → `887.5` basis points, for showing. The amount is Stripe's own. */
 function bpsFrom(percentageDecimal: unknown): number {
   const pct = typeof percentageDecimal === "string" ? Number(percentageDecimal) : NaN;
-  return Number.isFinite(pct) ? Math.round(pct * 100) : 0;
+  return Number.isFinite(pct) ? Math.round(pct * 10_000) / 100 : 0;
 }
 
 const TAX_TYPE_NAMES: Record<string, string> = {

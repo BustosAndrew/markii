@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { previewDiscounts, type DiscountPreview } from "@/lib/api/commerce";
 import { formatMinor, parseDecimalToMinor } from "@markii/renderer/money";
+import { amountHelp } from "@/lib/amount-help";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,7 @@ export function DiscountPreviewPanel({
             .map((code) => code.trim())
             .filter(Boolean);
           if (siteId == null || subtotalMinor === null) {
-            setError("Choose a store and enter a valid subtotal.");
+            setError(`Choose a store and enter a valid subtotal. ${amountHelp(currency)}`);
             return;
           }
           if (parsedCodes.length === 0) {

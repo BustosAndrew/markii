@@ -47,7 +47,8 @@ export function manualTaxBase(lines: TaxableLine[], shippingMinor: number): numb
   const taxed = lines.reduce((n, l) => n + (untaxed(l) ? 0 : l.amountMinor), 0);
   // Goods that came to nothing have no proportion to give, so delivery is taxed whole.
   if (goods === 0) return nothingTaxable(lines) ? 0 : shippingMinor;
-  return taxed + Math.floor((shippingMinor * taxed + Math.floor(goods / 2)) / goods);
+  // BigInt for the same reason as in `allocate`.
+  return taxed + Number((BigInt(shippingMinor) * BigInt(taxed) + BigInt(Math.floor(goods / 2))) / BigInt(goods));
 }
 
 /** A manual rate's tax by line: on the lines it was charged for, and none on the untaxed ones. */

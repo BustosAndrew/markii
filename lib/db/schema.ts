@@ -3420,7 +3420,7 @@ export type CachedTaxCalculation = {
 export type ManualTaxRate = {
   country: string;
   province?: string | null;
-  /** Basis points, so a rate is an integer and never a float (D31 reasoning). */
+  /** Basis points, to two decimals of one: 887.5 is 8.875% (D136). `taxOn` makes it an integer. */
   rateBps: number;
   name: string;
 };

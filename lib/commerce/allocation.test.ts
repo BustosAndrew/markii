@@ -163,6 +163,13 @@ describe("ownOrAllocated", () => {
   });
 });
 
+/** Two rupiah amounts multiplied are past what a number holds exactly (D137). */
+it("shares out the largest amounts without losing a unit", () => {
+  const max = 2_147_483_647;
+  expect(allocate(max, [max - 1, 1])).toEqual([max - 1, 1]);
+  expect(allocate(max, [max, max, max])).toEqual([715_827_883, 715_827_882, 715_827_882]);
+});
+
 /** Stripe refuses to charge or refund a fraction of a króna (D136), so no share may be one. */
 describe("amounts in steps", () => {
   it("shares out whole steps, and still loses nothing", () => {

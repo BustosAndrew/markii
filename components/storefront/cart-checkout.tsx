@@ -8,7 +8,7 @@ import {
   useStripe,
 } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
-import { formatMinor as formatMinorIn } from "@markii/renderer/money";
+import { formatMinor as formatMinorIn, percentText } from "@markii/renderer/money";
 import { languageInfo } from "@markii/renderer/languages";
 import { fill, fillNodes, labelsFor, type StoreLabels } from "@markii/renderer/i18n";
 
@@ -728,7 +728,7 @@ export function CartCheckout({
           {cart.tax.breakdown.map((row) => (
             <div key={`${row.name}-${row.rateBps}`} className="sf-component-note">
               <dt className="sf-muted">
-                {row.name} ({(row.rateBps / 100).toFixed(2)}%)
+                {row.name} ({percentText(row.rateBps)}%)
               </dt>
               <dd className="sf-muted">{formatMinor(row.amountMinor, cart.currency)}</dd>
             </div>

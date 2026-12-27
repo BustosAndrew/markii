@@ -42,13 +42,19 @@ describe("parsePriceToMinor", () => {
     ["19,99", 1999],
     ["1,299", 129900],
     ["0", 0],
-    ["19.990", 1999],
+    ["0,500", 50],
+    ["1299.000", 129900],
+    ["1.250.000", 125000000],
+    ["12,99,000", 129900000],
+    ["1 299,00 kr.", 129900],
+    ["Rs.1,299", 129900],
+    ["19.- CHF", 1900],
   ])("reads %j as %i", (input, cents) => {
     expect(parsePriceToMinor(input)).toBe(cents);
   });
 
   /** Rounding a price is a decision about money; the importer refuses instead. */
-  it.each([["19.995"], ["-5"], ["abc"], [""], [null], ["1e3"]])("refuses %j", (input) => {
+  it.each([["19.995"], ["-5"], ["abc"], [""], [null], ["1e3"], ["50.000"], ["19.990"], ["$19.99 - $29.99"], ["1,299,00"]])("refuses %j", (input) => {
     expect(parsePriceToMinor(input)).toBeNull();
   });
 
@@ -65,6 +71,9 @@ describe("parsePriceToMinor", () => {
     expect(parsePriceToMinor("1500.00", 0)).toBe(1500);
     expect(parsePriceToMinor("5.125", 3)).toBe(5125);
     expect(parsePriceToMinor("5.1", 3)).toBe(5100);
+    // A JSON number has no thousands, so three decimals are not in doubt.
+    expect(parsePriceToMinor(5.125, 3)).toBe(5125);
+    expect(parsePriceToMinor("5,125", 3)).toBeNull();
   });
 
   it("refuses precision the currency does not have", () => {
@@ -180,6 +189,25 @@ describe("Shopify", () => {
     expect(one({ requires_shipping: false, grams: 0 })).toMatchObject({ requiresShipping: false });
     expect(one({ grams: 0 })).not.toHaveProperty("weightGrams");
     expect(one({})).not.toHaveProperty("requiresShipping");
+  });
+
+  it("reports a product when one option's price cannot be read, rather than leave that option out (D137)", () => {
+    const { items, failed } = fromShopify(
+      {
+        products: [
+          shopifyProduct({
+            options: [{ name: "Size", values: ["S", "M"] }],
+            variants: [
+              { title: "S", option1: "S", price: "5000.00" },
+              { title: "M", option1: "M", price: "5000.50" },
+            ],
+          }),
+        ],
+      },
+      "ISK",
+    );
+    expect(items).toEqual([]);
+    expect(failed[0].reason).toContain("one of its options");
   });
 
   /** It used to keep the first variant and drop the rest. */

@@ -210,7 +210,7 @@ describe("storefront cart totals", () => {
         {
           amountMinor: 0,
           state: "calculated",
-          note: "Includes Colorado sales tax of 869 (prices are tax-inclusive).",
+          note: "Includes Colorado sales tax of $8.69 (prices are tax-inclusive).",
           breakdown: [{ name: "Colorado sales tax", rateBps: 875, amountMinor: 869 }],
         },
         10800,
@@ -230,7 +230,7 @@ describe("storefront cart totals", () => {
         {
           amountMinor: 0,
           state: "calculated",
-          note: "Includes Colorado sales tax of 869 (prices are tax-inclusive).",
+          note: "Includes Colorado sales tax of $8.69 (prices are tax-inclusive).",
           breakdown: [{ name: "Colorado sales tax", rateBps: 875, amountMinor: 869 }],
         },
         10800,

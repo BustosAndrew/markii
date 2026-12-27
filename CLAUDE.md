@@ -518,7 +518,9 @@ link, so no `GET` may spend, confirm or cancel anything. **Every threshold is in
 applied): count and bill from `usage_records.convertedMinor`, US cents at the day's rate (`lib/billing/usd.ts`), never `amountMinor`, and give
 anything that takes a sale back that sale's `fxRate`. No rate is null, uncounted and free of the fee. `exchange_rates` never sets a price. A screen that lets
 someone choose a currency offers `ACCOUNT_CURRENCIES` (D135, `lib/currencies.ts`). **A currency's decimals are Stripe's, from the table in `@markii/renderer/money`, never `Intl`** (D136): ISK and UGX
-take no fraction, so a worked-out amount goes through `roundToCharge` or a `chargeStep`, and an action that saves a price calls `assertChargeable`. **A webhook that cannot read Stripe after a payment throws** (D130), so Stripe sends it again; `ignored` is for an answer.
+take no fraction and a dinar two decimals of its three, so a worked-out amount goes through `roundToCharge` or a `chargeStep`, and an action that saves a price calls `assertChargeable`.
+**Read a typed amount only with `parseDecimalToMinor` and a percentage with `parsePercent`** (D137), which refuse what they would have to guess or
+round; `rateBps` on a tax rate may be 887.5, so print it with `percentText`. **A webhook that cannot read Stripe after a payment throws** (D130), so Stripe sends it again; `ignored` is for an answer.
 **API tokens outlive whoever made them** (D132): `team.removeMember` lists them, and revokes them only when asked.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is

@@ -4,7 +4,7 @@ import { badRequest } from "@/lib/api";
 import { isPublicAddress } from "@/lib/http/public-address";
 import { publicFetch } from "@/lib/http/public-fetch";
 import { slugPart, slugify } from "@/lib/slug";
-import { currencyExponent, isChargeable } from "@markii/renderer/money";
+import { currencyExponent, isChargeable, parseAmount } from "@markii/renderer/money";
 
 /**
  * The importer (§5) — parse a CSV, or read a Shopify / WooCommerce / JSON-LD
@@ -120,45 +120,26 @@ export function importableCurrency(code: string): boolean {
 }
 
 /**
- * A decimal price — `"19.99"`, `19.9`, `"1,299.00"`, `"19,99"` — as integer
- * minor units of a currency with `exponent` decimals (2 for USD, 0 for JPY,
- * 3 for KWD), without floating-point arithmetic.
- *
- * Returns null for anything that is not a non-negative amount, or that has
- * real precision below the currency's minor unit (`"19.995"` in USD, `"1500.5"`
- * in JPY): rounding a price is a decision about money, and an importer should
- * not be the one making it.
+ * A price from another shop, with or without its symbol, as integer minor units of a
+ * currency with `exponent` decimals. `parseAmount` reads it, and refuses what it
+ * cannot be sure of: rounding or guessing a price is a decision about money, and an
+ * importer should not be the one making it.
  */
 export function parsePriceToMinor(value: unknown, exponent = 2): number | null {
-  if (value == null || value === "") return null;
-  let s = (typeof value === "number" ? String(value) : String(value)).trim();
-  if (/e/i.test(s)) return null;
-  s = s.replace(/[^0-9.,-]/g, "");
-  if (!s || s.startsWith("-")) return null;
-
-  const lastDot = s.lastIndexOf(".");
-  const lastComma = s.lastIndexOf(",");
-  if (lastDot >= 0 && lastComma >= 0) {
-    // Whichever comes last is the decimal separator; the other groups thousands.
-    s = lastDot > lastComma ? s.replace(/,/g, "") : s.replace(/\./g, "").replace(",", ".");
-  } else if (lastComma >= 0) {
-    // "1,299" groups thousands; "19,99" is a decimal comma.
-    s = /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".");
-  }
-
-  const m = /^(\d+)(?:\.(\d*))?$/.exec(s);
-  if (!m) return null;
-  const whole = m[1];
-  let frac = m[2] ?? "";
-  if (frac.length > exponent) {
-    if (/[^0]/.test(frac.slice(exponent))) return null;
-    frac = frac.slice(0, exponent);
-  }
-  const minor = Number(whole) * 10 ** exponent + Number(frac.padEnd(exponent, "0") || "0");
-  return Number.isSafeInteger(minor) ? minor : null;
+  if (typeof value === "number") return Number.isFinite(value) ? readPlain(String(value), exponent) : null;
+  if (typeof value !== "string" || /\d\s*e\s*[+-]?\d/i.test(value)) return null;
+  // The number and what separates its digits; a symbol, code or "Rs." around it is dropped. A minus sign is not.
+  const s = value.replace(/^[^\d-]+|[^\d]+$/g, "");
+  return parseAmount(s, exponent);
 }
 
-/** `parsePriceToMinor` for a currency: null too for a fraction of one that has none to charge, like the króna (D136). */
+/** A JSON number has no thousands to mistake its decimals for. */
+function readPlain(s: string, exponent: number): number | null {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(s);
+  return m ? parseAmount(`${m[1]}.${(m[2] ?? "").padEnd(4, "0")}`, exponent) : null;
+}
+
+/** `parsePriceToMinor` for a currency: null too for a fraction it cannot be charged in, like half a króna (D136). */
 function priceIn(value: unknown, currency: string): number | null {
   const minor = parsePriceToMinor(value, currencyExponent(currency));
   return minor != null && isChargeable(minor, currency) ? minor : null;
@@ -352,7 +333,7 @@ export function importFromCsv(text: string, opts: { defaultCurrency: string }): 
       failed.push({
         row: rowNum,
         name,
-        reason: `price is not a number, or is more precise than ${currency} allows`,
+        reason: `price is not a number, could be read two ways (50.000), or is more precise than ${currency} allows`,
       });
       return;
     }
@@ -537,15 +518,19 @@ export function fromShopify(
   const items: StagedProduct[] = [];
   const failed: ImportResult["failed"] = [];
   const clipped: string[] = [];
-  const exponent = currencyExponent(currency);
 
   for (const p of data?.products ?? []) {
     if (!p?.title) continue;
     const rawVariants: any[] = Array.isArray(p.variants) ? p.variants : [];
     const first = rawVariants[0];
-    const priceCents = parsePriceToMinor(first?.price, exponent);
+    const priceCents = priceIn(first?.price, currency);
     if (priceCents == null) {
-      failed.push({ name: p.title, reason: "no readable price" });
+      failed.push({ name: p.title, reason: `no price that can be read for certain in ${currency}` });
+      continue;
+    }
+    // Reported whole: leaving out one option would sell the rest and tell nobody.
+    if (rawVariants.some((v) => priceIn(v?.price, currency) == null)) {
+      failed.push({ name: p.title, reason: `one of its options has no price that can be read for certain in ${currency}` });
       continue;
     }
 
@@ -580,13 +565,13 @@ export function fromShopify(
           const value = v?.[`option${i + 1}`];
           if (value != null) optionValues[o.name] = String(value).trim();
         });
-        const vPrice = parsePriceToMinor(v?.price, exponent);
+        const vPrice = priceIn(v?.price, currency);
         if (vPrice == null || Object.keys(optionValues).length !== options.length) continue;
         variants.push({
           title: String(v?.title ?? Object.values(optionValues).join(" / ")),
           optionValues,
           priceCents: vPrice,
-          compareAtCents: parsePriceToMinor(v?.compare_at_price, exponent),
+          compareAtCents: priceIn(v?.compare_at_price, currency),
           sku: v?.sku ? String(v.sku) : null,
           ...(Number.isInteger(v?.inventory_quantity) ? { stock: Math.max(0, v.inventory_quantity) } : {}),
           ...shopifyDelivery(v),
@@ -816,7 +801,7 @@ export function fromWoo(
       ? convertTo(currency, raw, minorUnit)
       : null;
     if (priceCents == null) {
-      failed.push({ name, reason: "no readable price" });
+      failed.push({ name, reason: `no price that can be read for certain in ${currency}` });
       continue;
     }
 
@@ -951,7 +936,7 @@ export function productsFromJsonLd(html: string, pageUrl: string | null = null):
         const currency = String(offer?.priceCurrency ?? "").toUpperCase();
         const rawPrice = offer?.price ?? offer?.lowPrice;
         if (rawPrice == null || rawPrice === "") {
-          failed.push({ name, reason: "no readable price" });
+          failed.push({ name, reason: `no price that can be read for certain in ${currency}` });
           continue;
         }
         if (!currency) {
@@ -964,7 +949,7 @@ export function productsFromJsonLd(html: string, pageUrl: string | null = null):
         }
         const priceCents = priceIn(rawPrice, currency);
         if (priceCents == null) {
-          failed.push({ name, reason: "no readable price" });
+          failed.push({ name, reason: `no price that can be read for certain in ${currency}` });
           continue;
         }
         const availability = String(offer?.availability ?? "");

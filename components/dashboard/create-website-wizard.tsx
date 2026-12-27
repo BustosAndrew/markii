@@ -22,6 +22,7 @@ import {
 } from "@/lib/api/types";
 import { THEMES } from "@markii/renderer/themes";
 import { formatCents, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
+import { amountHelp } from "@/lib/amount-help";
 import {
   commitImport,
   type ImportedCategory,
@@ -235,9 +236,7 @@ export function CreateWebsiteWizard({
     const priceCents = parseDecimalToMinor(productPrice, orgCurrency);
     if (!name || priceCents == null) {
       setError(
-        hasNoFractions(orgCurrency)
-          ? `Product name and a valid price are required — ${orgCurrency} prices are whole numbers.`
-          : "Product name and a valid price are required.",
+        `Product name and a valid price are required. ${amountHelp(orgCurrency)}`,
       );
       return;
     }

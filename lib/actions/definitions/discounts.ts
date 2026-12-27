@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, conflict, notFound } from "../../api";
 import { discounts, sites } from "../../db";
+import { MAX_AMOUNT_MINOR } from "@markii/renderer/money";
 import { assertChargeable } from "../../commerce/chargeable";
 import { mainCurrency } from "../../commerce/store-currency";
 import { ownSites, siteScope } from "../../tenancy";
@@ -86,7 +87,7 @@ const shape = {
   valueMinor: z.number().int().min(0).nullish(),
   appliesToScope: z.enum(["order", "products", "collections"]).default("order"),
   appliesToIds: z.array(z.number().int().positive()).max(500).default([]),
-  minimumSubtotalMinor: z.number().int().min(0).nullish(),
+  minimumSubtotalMinor: z.number().int().min(0).max(MAX_AMOUNT_MINOR).nullish(),
   customerEligibility: z.enum(["all", "specific"]).default("all"),
   eligibleCustomerIds: z.array(z.number().int().positive()).max(1000).default([]),
   usageLimit: z.number().int().positive().nullish(),

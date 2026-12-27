@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { chargeStep } from "@markii/renderer/money";
+import { chargeStep, formatMinor } from "@markii/renderer/money";
 import { badRequest, conflict } from "../api";
 import {
   inventoryLedger,
@@ -138,7 +138,7 @@ export function computeRefund(
   const shippingRemaining = ctx.order.shippingMinor - ctx.shippingAlreadyRefundedMinor;
   if (shippingMinor > shippingRemaining) {
     throw badRequest(
-      `Only ${shippingRemaining} of shipping is left to refund on this order; ${shippingMinor} requested`,
+      `Only ${formatMinor(shippingRemaining, ctx.order.currency)} of shipping is left to refund on this order; ${formatMinor(shippingMinor, ctx.order.currency)} requested`,
     );
   }
 
@@ -221,9 +221,10 @@ export function computeRefund(
 function assertWithinRemaining(ctx: RefundContext, amountMinor: number): void {
   const remaining = ctx.order.amountCents - ctx.order.refundedMinor;
   if (amountMinor > remaining) {
+    const say = (minor: number) => formatMinor(minor, ctx.order.currency);
     throw conflict(
-      `Refunding ${amountMinor} would exceed the ${remaining} left on this order ` +
-        `(paid ${ctx.order.amountCents}, already refunded ${ctx.order.refundedMinor}).`,
+      `Refunding ${say(amountMinor)} would exceed the ${say(remaining)} left on this order ` +
+        `(paid ${say(ctx.order.amountCents)}, already refunded ${say(ctx.order.refundedMinor)}).`,
     );
   }
 }

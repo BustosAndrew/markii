@@ -142,7 +142,7 @@ Markii does not buy labels or handle fulfillment logistics; you mark orders fulf
 
 Three options per store:
 - None. No tax is charged.
-- Manual rates. One rate per country or province; the most specific match wins. The same rate applies to everything you tax.
+- Manual rates. One rate per country or province; the most specific match wins. The same rate applies to everything you tax. A rate can have up to four decimals, such as 8.875%.
 - Stripe Tax. Calculated on your own connected Stripe account, which Stripe bills per calculation. It only collects where you have added registrations in Stripe — with none, it calculates zero everywhere and the store looks configured while collecting nothing. Each sale and refund is added to your Stripe Tax report. If one does not get there, Markii keeps trying for 90 days, and emails your billing address after a day.
 
 To sell something untaxed, untick Charge tax on this product on its page. If the product has options, untick Taxable on each variant instead. That works with both manual rates and Stripe Tax. With manual rates, delivery is taxed in proportion to how much of the order is taxable, so an order with nothing taxable in it has no tax at all.
@@ -218,7 +218,7 @@ You can import a catalog from a CSV file (up to ${limitLabel(MAX_CSV_BYTES)}), a
 - WooCommerce products keep their variations too, up to 500 variations per import. A product whose variations cannot all be read — or that uses WooCommerce's "any" option value — comes in as the base product, and the import names it.
 - Stock counts usually are not published by the source store, so those products come in at 0 and cannot be bought until you set the real quantity or attach the file they deliver. The import tells you which ones.
 - Product photos are copied to Markii, so they keep working after the old store closes. A photo that cannot be copied (over ${limitLabel(MAX_PHOTO_BYTES)}, or not a PNG, JPG or WebP) keeps loading from the old store, and the import names the product so you can upload it yourself.
-- Prices keep the source store's currency, including currencies without decimal places such as yen. A price more precise than its currency allows is not rounded; that product is listed as not imported.
+- Prices keep the source store's currency, including currencies without decimal places such as yen. A price more precise than its currency allows, or one that could be read two ways (50.000 could be fifty or fifty thousand), is not guessed; that product is listed as not imported.
 - Up to 1,000 products per store import; for more, use a CSV export.
 - Running the same store import again skips products it already brought in, even if they were renamed at the source.
 - Each imported product records where it came from: the platform, its page there, and when it was imported.

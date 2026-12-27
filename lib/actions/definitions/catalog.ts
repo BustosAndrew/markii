@@ -1,6 +1,6 @@
 import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { hasNoFractions } from "@markii/renderer/money";
+import { MAX_AMOUNT_MINOR, chargeStep } from "@markii/renderer/money";
 import { ApiError, badRequest, conflict, notFound } from "../../api";
 import { availableKeys, keysPromised } from "../../commerce/licence-keys";
 import {
@@ -332,7 +332,7 @@ export const updateVariant = defineAction({
     barcode: z.string().max(120).nullish(),
     priceMinor: z.number().int().nonnegative().optional(),
     compareAtMinor: z.number().int().nonnegative().nullish(),
-    costMinor: z.number().int().nonnegative().nullish(),
+    costMinor: z.number().int().nonnegative().max(MAX_AMOUNT_MINOR).nullish(),
     weightGrams: z.number().int().nonnegative().nullish(),
     requiresShipping: z.boolean().optional(),
     taxable: z.boolean().optional(),
@@ -566,7 +566,7 @@ export const updateProduct = defineAction({
       assertChargeable(currency, input.priceCents ?? product.priceCents);
     }
     // Its variants keep their numbers, so those have to be ones the new currency can charge.
-    if (currency !== product.currency && hasNoFractions(currency)) {
+    if (currency !== product.currency && chargeStep(currency) > 1) {
       const own = await ctx.db
         .select({ priceMinor: variants.priceMinor, compareAtMinor: variants.compareAtMinor })
         .from(variants)
