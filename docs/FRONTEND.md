@@ -286,7 +286,8 @@ creators and digital-goods sellers as the **beachhead segment**.
   being the product. Never render or construct one.
 - `attachAsset` · `detachAsset` · `deleteAsset` · `setDownloadPolicy` · `reissueDownload` ·
   `revokeDownload` — all actions. **Detach ≠ delete**: detach removes the attachment, delete removes
-  the file that buyers already hold grants against. Worth different confirmation copy.
+  the file that buyers already hold grants against. Worth different confirmation copy. **Replace** (`replaceAsset`, D146) is how buyers
+  get a newer version.
 - On `setDownloadPolicy`, `null` means **unlimited**, not unset. Render it as unlimited or a merchant
   reads a blank box as something they still need to fill in.
 
@@ -524,7 +525,7 @@ No type changed; what changes is what a store-scoped member gets back:
   levels, and the overview, analytics and finances pages used to show every store to a scoped member.
   They now show that member's stores only. Totals are over those stores, so don't label them
   "all stores" for a scoped member (`me.storeIds !== "all"`).
-- **`delivery.deleteAsset` answers `403 FORBIDDEN`** for a file with no store (shared by every store)
+- **`delivery.deleteAsset` and `delivery.replaceFile` answer `403 FORBIDDEN`** for a file with no store (shared by every store)
   unless the caller reaches all stores. Show its message; offer *detach* instead.
 - An empty `storeIds: []` reaches nothing, and every store-specific screen will be empty. That is
   correct, not a loading bug.
@@ -1222,9 +1223,9 @@ database. Nothing new to flip — `BLOG_API_LIVE` and `BUILDER_API_LIVE` already
   sentence) beside the counts; then `importRedirects` with the same body. Offer *Replace existing* →
   `replace: true`. Import is not undoable; single create/update/delete are (the usual undo toast).
 - Help: `lib/ops-agents/assistant/help.ts` (`site_design`) names the Redirects tab.
-- **Renames make redirects on their own (2026-11-22):** changing a product's slug or a collection's
+- **Renames make redirects on their own (2026-11-22; categories since 2026-12-27):** changing a product's or category's slug or a collection's
   handle, and publishing a page whose handle changed, leaves a redirect from the old address. On the
-  product and collection forms, a checkbox beside the slug/handle field when it changes —
+  product, category and collection forms, a checkbox beside the slug/handle field when it changes —
   *"Send the old link here"*, checked — sends `redirectOldLink: false` when unchecked. Those
   redirects appear in the list like any other.
 
@@ -1572,6 +1573,19 @@ made two small changes to your components so nothing regressed — review them.
 - **Draft list and allocate table (2026-10-23):** each imported row shows its own currency
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
+
+### 🟢 Changed 2026-12-27 — duplicates, replacing a file, returned emails, search pages, sitemaps (D145–D149); screens built
+
+- **A duplicate is off sale, and complete.** Both duplicate calls answer `notCopied` (`NotCopied` in `lib/api/products.ts`). Go to the
+  copy with `copyQuery(copy.notCopied)` in the address, and its page draws `CopyNotice`, which says what is missing.
+- `updateCategory` takes `redirectOldLink`; the category form has the same "Send the old link here" checkbox as a product's.
+- **`replaceAsset(assetId, newAssetId)`** (`lib/api/delivery.ts`): upload the new file first, then call it. Say that past buyers get
+  the new version and are not emailed. If it is refused, the new upload is still there as a file of its own.
+- `OrderDownload.fileDeleted`: the merchant deleted the file. Show the record, and offer nothing that would send the link again.
+- A returned email is an `email_failed` line on the order's timeline; no new field to read.
+- `ConfirmDialog` has `confirmDisabled` for "not ready yet". `busy` also locks Cancel, so keep it for work in progress.
+- Storefront search shows 48 a page with a true count, and `/api/search` has `total` and `offset`. An exported store needs a new export
+  for the pages and for a split sitemap.
 
 ### 🟢 Changed 2026-12-27 — exported stores load and page like Markii's own (D144); no dashboard screen changes
 

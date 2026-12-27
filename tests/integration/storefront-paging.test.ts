@@ -71,6 +71,47 @@ describe("long product lists", () => {
     expect(map.html).not.toContain("/p/bulk-7<");
   });
 
+  it("finds every match a page at a time, and says how many there are (D148)", async () => {
+    const pages = await Promise.all([1, 2, 3].map((n) => page(`/search?q=bulk${n === 1 ? "" : `&page=${n}`}`)));
+    expect(pages.map((p) => p.status)).toEqual([200, 200, 200]);
+    expect(pages.map((p) => listed(p.html).length)).toEqual([48, 48, 4]);
+    expect(new Set(pages.flatMap((p) => listed(p.html))).size).toBe(100);
+    for (const p of pages) expect(p.html).toContain("100 products");
+    expect(pages[0].html).toContain("/search?q=bulk&amp;page=2");
+    expect(pages[1].html).toMatch(/\/search\?q=bulk"[^>]*rel="prev"/);
+    for (const bad of ["/search?q=bulk&page=4", "/search?q=bulk&page=x", "/search?q=nothing&page=2"]) expect((await page(bad)).status, bad).toBe(404);
+    expect((await page("/search?q=nothing")).status).toBe(200);
+
+    const api = (extra: string) => shopper.get(`/_sites/${slug}/api/search?q=bulk${extra}`);
+    const [first, last, past, plain] = [await api("&limit=50"), await api("&limit=50&offset=50"), await api("&offset=500"), await api("")];
+    expect(first.json).toMatchObject({ total: 100, count: 50, offset: 0 });
+    expect(last.json).toMatchObject({ total: 100, count: 50, offset: 50 });
+    expect(past.json).toMatchObject({ total: 100, count: 0, results: [] });
+    expect(plain.json).toMatchObject({ total: 100, count: 20 });
+    expect(new Set([...first.json.results, ...last.json.results].map((r: any) => r.slug)).size).toBe(100);
+  }, 60_000);
+
+  it("splits a sitemap too big for one file, naming every product once (D149)", async () => {
+    const big = await createTestStore(cleanup, "sitemap");
+    // Long addresses reach the size limit with fewer rows.
+    await sql`insert into products (site_id, name, slug, price_cents, currency, stock, enabled)
+      select ${big.site.id}, 'P' || n, 'p-' || n || '-' || repeat('long-', 36), 1000, 'USD', 5, true from generate_series(1, 18000) n`;
+    const read = async (query = "") => {
+      const res = await fetch(`${BASE_URL}/_sites/${big.slug}/sitemap.xml${query}`, { headers: { "x-forwarded-for": shopper.address } });
+      return { status: res.status, xml: await res.text() };
+    };
+    const index = (await read()).xml;
+    expect(index).toContain("<sitemapindex");
+    const parts = [...index.matchAll(/<loc>[^<]*\/sitemap\.xml(\?part=\d+)<\/loc>/g)].map((m) => m[1]);
+    expect(parts.length).toBeGreaterThan(1);
+    const files = await Promise.all(parts.map(read));
+    for (const f of files) expect(Buffer.byteLength(f.xml)).toBeLessThan(4_500_000);
+    const locs = files.flatMap((f) => [...f.xml.matchAll(/<loc>[^<]*\/p\/(p-\d+)-[^<]*<\/loc>/g)].map((m) => m[1]));
+    expect(locs).toHaveLength(18_000);
+    expect(new Set(locs).size).toBe(18_000);
+    for (const bad of [`?part=${parts.length + 1}`, "?part=0", "?part=x"]) expect((await read(bad)).status, bad).toBe(404);
+  }, 60_000);
+
   it("gives a program the same products, a page at a time", async () => {
     const first = await shopper.get(`/_sites/${slug}/api/products?limit=60`);
     const second = await shopper.get(`/_sites/${slug}/api/products?limit=60&offset=60`);

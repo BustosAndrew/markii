@@ -172,6 +172,26 @@ describe("storefront redirects", () => {
     expect(hit.location).toMatch(/\/collections\/renamed$/);
   });
 
+  it("keeps a renamed category's old link working, and undo reverses it (D145)", async () => {
+    const { result } = await ok("catalog.createCategory", { siteId, name: "Green teas", slug: "green-teas" });
+    const saved = await merchant.patch(`/api/categories/${result.id}`, { slug: "greens" });
+    expect(saved.status, JSON.stringify(saved.json)).toBe(200);
+    const hit = await visit("/c/green-teas");
+    expect(hit.status).toBe(308);
+    expect(hit.location).toMatch(/\/c\/greens$/);
+
+    const again = await ok("catalog.updateCategory", { categoryId: result.id, slug: "leafy" });
+    // One hop from the first address, not two.
+    expect((await visit("/c/green-teas")).location).toMatch(/\/c\/leafy$/);
+    const undo = await merchant.post("/api/actions/catalog.updateCategory/undo", { invocationId: again.invocationId });
+    expect(undo.status, JSON.stringify(undo.json)).toBe(200);
+    expect((await visit("/c/greens")).status).toBe(200);
+    expect((await visit("/c/green-teas")).location).toMatch(/\/c\/greens$/);
+
+    await merchant.patch(`/api/categories/${result.id}`, { slug: "quiet", redirectOldLink: false });
+    expect((await visit("/c/greens")).status).toBe(404);
+  });
+
   it("moves a builder page's old link only when the new address is published", async () => {
     await ok("builder.startDesign", { siteId });
     const page = await ok("builder.createPage", { siteId, handle: "team", title: "Team" });

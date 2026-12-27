@@ -398,6 +398,68 @@ describe("digital delivery", () => {
     }
   });
 
+  it("replaces a file for past buyers and future ones, then keeps their record when it is deleted (D146)", async () => {
+    const upload = async (name: string, bytes: number) => {
+      const form = new FormData();
+      form.set("file", new Blob([new Uint8Array(bytes).fill(66)], { type: "application/pdf" }), name);
+      form.set("siteId", String(site.id));
+      const res = await merchant.postForm("/api/digital-assets", form);
+      expect(res.status, JSON.stringify(res.json)).toBe(201);
+      return res.json as { id: number; storagePath: string };
+    };
+    const listed = async () => (await merchant.get("/api/digital-assets")).json.items as { id: number; fileName: string }[];
+    const v1 = await upload("guide-v1.pdf", 1000);
+    assetIds.push(v1.id);
+    const attached = await merchant.invoke("delivery.attachAsset", { productId: digitalProduct.id, assetId: v1.id });
+    const paid = await buy();
+    const link = paid.delivery.downloads.find((d: any) => d.fileName === "guide-v1.pdf");
+    expect((await redeem(link)).status).toBe(303);
+
+    const v2 = await upload("guide-v2.pdf", 3000);
+    // A file that is itself on sale is not an upload waiting to take another's place.
+    expect((await merchant.invoke("delivery.replaceFile", { assetId: v2.id, newAssetId: v1.id })).status).toBe(409);
+    const replaced = await merchant.invoke("delivery.replaceFile", { assetId: v1.id, newAssetId: v2.id });
+    expect(replaced.status, JSON.stringify(replaced.json)).toBe(200);
+    expect(replaced.json.result).toMatchObject({ id: v1.id, fileName: "guide-v2.pdf", sizeBytes: 3000, activeGrants: 1 });
+    expect((await listed()).filter((a) => a.fileName.startsWith("guide")).map((a) => a.id)).toEqual([v1.id]);
+    const again = await redeem(link);
+    expect(again.status).toBe(303);
+    const served = await fetch(again.headers.get("location")!);
+    expect((await served.arrayBuffer()).byteLength).toBe(3000);
+    expect((await buy()).delivery.downloads.map((d: any) => d.fileName)).toContain("guide-v2.pdf");
+
+    const stored = async () => (await merchant.get("/api/digital-assets")).json.usage.storageBytes as number;
+    const before = await stored();
+    const deleted = await merchant.invoke("delivery.deleteAsset", { assetId: v1.id });
+    expect(deleted.status, JSON.stringify(deleted.json)).toBe(200);
+    expect(deleted.json.result).toMatchObject({ deleted: true, activeGrantsBroken: 2 });
+    const gone = await redeem(link);
+    expect(gone.status).toBe(410);
+    expect((await gone.json()).error.code).toBe("GONE");
+    const shown = await fetch(localDownload(link.url));
+    expect(shown.status).toBe(200);
+    expect(await shown.text()).toContain("guide-v2.pdf");
+    const order = (await merchant.get(`/api/orders/${paid.orderId}`)).json;
+    expect(order.downloads.find((d: any) => d.fileName === "guide-v2.pdf")).toMatchObject({ fileDeleted: true, redeemable: false, downloadsUsed: 2 });
+
+    // It is gone from everywhere that sells it, and takes up no space.
+    expect(await stored()).toBe(before - 3000);
+    expect((await listed()).map((a) => a.id)).not.toContain(v1.id);
+    expect((await sql`select id from product_digital_assets where id = ${attached.json.result.id}`)).toHaveLength(0);
+    expect((await buy()).delivery.downloads.map((d: any) => d.fileName)).not.toContain("guide-v2.pdf");
+    expect((await merchant.invoke("delivery.attachAsset", { productId: digitalProduct.id, assetId: v1.id })).status).toBe(404);
+
+    // A new upload gives it back to them.
+    const v3 = await upload("guide-v3.pdf", 500);
+    expect((await merchant.invoke("delivery.replaceFile", { assetId: v1.id, newAssetId: v3.id })).status).toBe(200);
+    expect((await redeem(link)).status).toBe(303);
+
+    // One nobody bought leaves nothing behind.
+    const unsold = await upload("unsold.pdf", 10);
+    await merchant.invoke("delivery.deleteAsset", { assetId: unsold.id });
+    expect(await sql`select id from digital_assets where id = ${unsold.id}`).toHaveLength(0);
+  }, 60_000);
+
   it("keeps another org out of the assets and grants", async () => {
     const outsider = new Client();
     const { email } = await signUpMerchant(outsider, "delivery-outsider");

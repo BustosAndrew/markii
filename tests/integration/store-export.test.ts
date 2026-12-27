@@ -98,6 +98,12 @@ describe("store export and import", () => {
     await sql`insert into product_digital_assets (product_id, asset_id) values (${p0.id}, ${asset.id})`;
     await sql`insert into download_grants (token, order_id, order_line_id, asset_id, customer_id)
       values (${`grant-${stamp}`}, ${order.id}, ${line.id}, ${asset.id}, ${customer.id})`;
+    // One the merchant deleted, which this customer had bought (D146): the record travels, and there is no file to.
+    const [removed] = await sql`insert into digital_assets (org_id, storage_path, file_name, content_type, size_bytes)
+      values (${orgId}, ${`pending-${stamp}`}, 'withdrawn.txt', 'text/plain', 9) returning id`;
+    await sql`update digital_assets set storage_path = ${`removed/${removed.id}`} where id = ${removed.id}`;
+    await sql`insert into download_grants (token, order_id, order_line_id, asset_id, customer_id)
+      values (${`gone-${stamp}`}, ${order.id}, ${line.id}, ${removed.id}, ${customer.id})`;
     await sql`insert into licence_keys (org_id, product_id, key, order_id, customer_id) values (${orgId}, ${p0.id}, ${`KEY-${stamp}`}, ${order.id}, ${customer.id})`;
     await sql`insert into site_designs (site_id, draft_theme_id, draft_head_html, published_head_html)
       values (${site}, 'studio', '<script>track()</script>', '<script>track()</script>')`;
@@ -125,7 +131,7 @@ describe("store export and import", () => {
     const res = await merchant.post(`/api/actions/store.export?dryRun=1`, { siteId: ids.site });
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     expect(res.json.dryRun).toBe(true);
-    expect(res.json.result).toMatchObject({ url: "", counts: { products: 3, customers: 1, orders: 1, digitalAssets: 1 } });
+    expect(res.json.result).toMatchObject({ url: "", counts: { products: 3, customers: 1, orders: 1, digitalAssets: 2 } });
   });
 
   it("exports through the action, and keeps the link out of the audit log", async () => {
@@ -154,13 +160,13 @@ describe("store export and import", () => {
     expect(text).not.toContain("inv_source_only");
     expect(doc.tables.digitalAssets[0]).not.toHaveProperty("storagePath");
     expect(doc.tables.sites[0]).not.toHaveProperty("orgId");
-    expect(doc.counts).toMatchObject({ categories: 2, variants: 1, inventoryLedger: 1, refunds: 1, downloadGrants: 1, licenceKeys: 1, siteDesignVersions: 1 });
+    expect(doc.counts).toMatchObject({ categories: 2, variants: 1, inventoryLedger: 1, refunds: 1, downloadGrants: 2, licenceKeys: 1, siteDesignVersions: 1 });
   });
 
   it("imports into another org with every link pointing at the new store", async () => {
-    // Download tokens are unique across a deployment, so the source's grant must be gone — as it is
+    // Download tokens are unique across a deployment, so the source's grants must be gone — as it is
     // when the source store lives on another deployment, which is the case this exists for.
-    await sql`delete from download_grants where token = ${`grant-${stamp}`}`;
+    await sql`delete from download_grants where token in (${`grant-${stamp}`}, ${`gone-${stamp}`})`;
     imported = await importStore({ db, doc, orgId: targetOrg, slug: `imported-${stamp}`, storage });
     const site = imported.siteId;
     expect(site).not.toBe(ids.site);
@@ -217,7 +223,9 @@ describe("store export and import", () => {
     expect(asset.id).not.toBe(ids.asset);
     const copy = await downloadFile(PRIVATE_BUCKET, asset.storage_path);
     expect(copy.ok && new Uint8Array(copy.bytes)).toEqual(fileBytes);
-    const [grant] = await sql`select asset_id, order_line_id, token from download_grants where order_id = ${order.id}`;
+    const [grant] = await sql`select asset_id, order_line_id, token from download_grants where order_id = ${order.id} order by id`;
+    const [gone] = await sql`select a.id, a.storage_path, a.org_id from download_grants g join digital_assets a on a.id = g.asset_id where g.token = ${`gone-${stamp}`}`;
+    expect(gone).toEqual({ id: gone.id, storage_path: `removed/${gone.id}`, org_id: targetOrg });
     expect(grant).toMatchObject({ asset_id: asset.id, order_line_id: line.id, token: `grant-${stamp}` });
     const [key] = await sql`select org_id, order_id from licence_keys where product_id = ${one.id}`;
     expect(key).toMatchObject({ org_id: targetOrg, order_id: order.id });

@@ -4,6 +4,7 @@ import {
   MAX_LIMIT,
   MAX_QUERY_LENGTH,
   clampLimit,
+  clampOffset,
   likePattern,
   normalizeQuery,
 } from "./search";
@@ -28,6 +29,14 @@ describe("normalizeQuery", () => {
   it("caps a pasted wall of text rather than refusing it", () => {
     const long = "x".repeat(MAX_QUERY_LENGTH * 3);
     expect(normalizeQuery(long)).toHaveLength(MAX_QUERY_LENGTH);
+  });
+});
+
+describe("clampOffset", () => {
+  it("starts at the first result unless told a number", () => {
+    expect([null, "", "x", "-5"].map(clampOffset)).toEqual([0, 0, 0, 0]);
+    expect(clampOffset("96")).toBe(96);
+    expect(clampOffset("9".repeat(30))).toBe(1_000_000);
   });
 });
 

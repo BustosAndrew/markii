@@ -46,14 +46,14 @@ export function PageLinks({
   at,
 }: {
   baseUrl: string;
-  /** The list's path on the store: `/`, `/c/{slug}`, `/collections/{handle}`. */
+  /** The list's path on the store: `/`, `/c/{slug}`, `/collections/{handle}`, `/search?q=…`. */
   path: string;
   labels: Pick<StoreLabels["nav"], "pages" | "previousPage" | "nextPage">;
   at: { page: number; pages: number };
 }) {
   if (at.pages < 2) return null;
   const list = `${baseUrl.replace(/\/$/, "")}${path}`;
-  const href = (page: number) => (page === 1 ? list : `${list}?page=${page}`);
+  const href = (page: number) => (page === 1 ? list : `${list}${path.includes("?") ? "&" : "?"}page=${page}`);
   return (
     <nav className="sf-pager" aria-label={labels.pages}>
       {at.page > 1 ? <a href={href(at.page - 1)} rel="prev">{labels.previousPage}</a> : <span />}

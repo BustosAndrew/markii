@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { contentTranslations, db, products } from "@/lib/db";
 import { applyProduct } from "@/lib/i18n/content";
 import { withLiveStock, type StorefrontProduct } from "@/lib/commerce/live-stock";
@@ -41,6 +41,15 @@ export function clampLimit(raw: string | number | null | undefined): number {
   return Math.min(MAX_LIMIT, Math.max(1, Math.trunc(n)));
 }
 
+/** The most results a request may skip. Past it Postgres is only counting rows to throw away. */
+const MAX_OFFSET = 1_000_000;
+
+/** How many results to skip. Anything unreadable starts at the first. */
+export function clampOffset(raw: string | number | null | undefined): number {
+  const n = typeof raw === "number" ? raw : parseInt(raw ?? "", 10);
+  return Number.isFinite(n) ? Math.min(MAX_OFFSET, Math.max(0, Math.trunc(n))) : 0;
+}
+
 /**
  * Escapes a search term for use inside an `ILIKE '%…%'` pattern. `%` and `_`
  * are wildcards there, and a shopper typing "100%" should match "100%" — not
@@ -56,8 +65,12 @@ export type SearchResult = {
   rank: number;
 };
 
+/** One page of the results, and how many there are in all. */
+export type SearchPage = { results: SearchResult[]; total: number };
+
 /**
- * Enabled products on one site matching `query`, best first.
+ * Enabled products on one site matching `query`, best first, with how many match in
+ * all: a page of results that looked like the whole answer hid the rest (D148).
  *
  * Two matchers are combined in one query rather than run in sequence:
  *
@@ -84,46 +97,52 @@ export type SearchResult = {
 export async function searchProducts(
   siteId: number,
   query: string,
-  limit = DEFAULT_LIMIT,
-  language: string | null = null,
-): Promise<SearchResult[]> {
+  { limit = DEFAULT_LIMIT, offset = 0, language = null }: { limit?: number; offset?: number; language?: string | null } = {},
+): Promise<SearchPage> {
   const q = normalizeQuery(query);
-  if (!q) return [];
+  if (!q) return { results: [], total: 0 };
+  const size = clampLimit(limit);
+  const skip = clampOffset(offset);
 
   const tsquery = sql`websearch_to_tsquery('english', ${q})`;
   const rank = sql<number>`ts_rank_cd(${products.searchVector}, ${tsquery})`;
   const pattern = likePattern(q);
 
+  const matching = and(
+    eq(products.siteId, siteId),
+    eq(products.enabled, true),
+    or(
+      sql`${products.searchVector} @@ ${tsquery}`,
+      ilike(products.name, pattern),
+      ilike(products.sku, pattern),
+      ...(language
+        ? [
+            sql`${products.id} in (
+              select ${contentTranslations.entityId} from ${contentTranslations}
+              where ${contentTranslations.siteId} = ${siteId}
+                and ${contentTranslations.language} = ${language}
+                and ${contentTranslations.kind} = 'product'
+                and (${contentTranslations.fields} -> 'name' ->> 'value' ilike ${pattern}
+                  or ${contentTranslations.fields} -> 'description' ->> 'value' ilike ${pattern})
+            )`,
+          ]
+        : []),
+    ),
+  );
   const rows = await db
     .select({ product: products, rank })
     .from(products)
-    .where(
-      and(
-        eq(products.siteId, siteId),
-        eq(products.enabled, true),
-        or(
-          sql`${products.searchVector} @@ ${tsquery}`,
-          ilike(products.name, pattern),
-          ilike(products.sku, pattern),
-          ...(language
-            ? [
-                sql`${products.id} in (
-                  select ${contentTranslations.entityId} from ${contentTranslations}
-                  where ${contentTranslations.siteId} = ${siteId}
-                    and ${contentTranslations.language} = ${language}
-                    and ${contentTranslations.kind} = 'product'
-                    and (${contentTranslations.fields} -> 'name' ->> 'value' ilike ${pattern}
-                      or ${contentTranslations.fields} -> 'description' ->> 'value' ilike ${pattern})
-                )`,
-              ]
-            : []),
-        ),
-      ),
-    )
+    .where(matching)
     .orderBy(desc(rank), asc(products.name), asc(products.id))
-    .limit(clampLimit(limit));
+    .limit(size)
+    .offset(skip);
+  // A page that is not full is the last one, so only the others need counting.
+  const total =
+    rows.length < size && (rows.length > 0 || skip === 0)
+      ? skip + rows.length
+      : Number((await db.select({ n: count() }).from(products).where(matching))[0]?.n ?? 0);
 
   const translations = language ? await translationsFor(siteId, language, "product") : null;
   const live = await withLiveStock(rows.map((r) => (translations ? applyProduct(r.product, translations.get(r.product.id)) : r.product)));
-  return rows.map((r, i) => ({ product: live[i], rank: Number(r.rank) }));
+  return { total, results: rows.map((r, i) => ({ product: live[i], rank: Number(r.rank) })) };
 }

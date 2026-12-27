@@ -19,6 +19,7 @@ import { uploadProductImage } from "@/lib/api/uploads";
 import { PHOTO_LIMIT_TEXT } from "@/lib/upload-limits";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { ApiClientError, type Category, type Product, type Site } from "@/lib/api/types";
+import { copyQuery } from "@/components/dashboard/copy-notice";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/field";
@@ -912,7 +913,7 @@ export function ProductForm({
                           siteId: product.siteId,
                         });
                         router.push(
-                          `/dashboard/products/${copy.slug}?siteId=${copy.siteId}`,
+                          `/dashboard/products/${copy.slug}?siteId=${copy.siteId}&${copyQuery(copy.notCopied)}`,
                         );
                       } catch (err) {
                         setError(

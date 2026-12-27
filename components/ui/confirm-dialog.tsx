@@ -11,6 +11,7 @@ export function ConfirmDialog({
   confirmLabel = "Confirm",
   danger,
   busy,
+  confirmDisabled,
   onConfirm,
   onClose,
   children,
@@ -21,6 +22,8 @@ export function ConfirmDialog({
   confirmLabel?: string;
   danger?: boolean;
   busy?: boolean;
+  /** Something in `children` is still to be filled in. Canceling stays possible. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
   /** Detail under the description: what exactly is affected. */
@@ -92,7 +95,7 @@ export function ConfirmDialog({
           <Button
             className={danger ? "bg-error-text hover:bg-brand-hover" : undefined}
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
           >
             {busy ? "Working…" : confirmLabel}
           </Button>

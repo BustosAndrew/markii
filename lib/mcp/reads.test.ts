@@ -35,6 +35,7 @@ const READ_BY: Record<string, string> = {
   licenceKeyIds: "read_order",
   locationId: "read_locations",
   assetId: "read_digital_assets",
+  newAssetId: "read_digital_assets",
   discountId: "read_discounts",
   /** Products or collections, by the discount's own `appliesTo`. */
   appliesToIds: "read_products",

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { sendMerchantMail, sendPlatformMail } from "@/lib/email";
 import { retryReceipts } from "@/lib/email/receipt-retries";
+import { recordReturned } from "@/lib/email/undelivered";
 import { Cleanup, createTestStore, sql } from "./helpers";
 import { BASE_URL } from "./setup";
 
@@ -54,7 +55,7 @@ beforeEach(async () => {
   [shopper, merchant, works] = [[], [], true];
   await sql`delete from email_deliveries where org_id = ${orgId}`;
   await sql`delete from orders where site_id = ${siteId}`;
-  await sql`delete from rate_limit_counters where key like 'receipt-%'`;
+  await sql`delete from rate_limit_counters where key like 'receipt-%' or key like 'undelivered-%'`;
   await sql`update organizations set suspended_at = null where id = ${orgId}`;
 });
 afterAll(async () => {
@@ -184,5 +185,73 @@ describe("GET /api/cron/receipts", () => {
     const ok = await fetch(`${BASE_URL}/api/cron/receipts?test=1`, { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ failed: 0, problems: [] });
+  });
+});
+
+describe("order emails that came back (D147)", () => {
+  const bounced = async (id: number, template = "order_confirmation") => {
+    const [d] = await sql`select provider_message_id from email_deliveries where order_id = ${id} and template = ${template} order by id desc limit 1`;
+    await recordReturned(d.provider_message_id, { reason: "bounce", detail: "550 no such user buyer@example.com" });
+    return d.provider_message_id as string;
+  };
+
+  it("says so on the order once, however often it is delivered", async () => {
+    const id = await order(1);
+    await deliver(id, "order_confirmation", "sent", 1);
+    const message = await bounced(id);
+    await recordReturned(message, { reason: "bounce" });
+    await recordReturned("unknown", { reason: "bounce" });
+    expect((await notes(id)).map((e) => e.type)).toEqual(["email_failed"]);
+    expect((await notes(id))[0].message).toBe('"s" did not reach buyer@example.com. Their mail server sent it back.');
+    expect((await sql`select status, reason from email_deliveries where order_id = ${id}`)[0]).toEqual({ status: "bounced", reason: "550 no such user buyer@example.com" });
+  });
+
+  it("emails the merchant once, with every order in it", async () => {
+    const [a, b] = [await order(1), await order(2)];
+    for (const t of ["order_confirmation", "digital_delivery"]) {
+      await deliver(a, t, "sent", 1);
+      await bounced(a, t);
+    }
+    // Not sent at all, because earlier mail to the same address came back.
+    await deliver(b, "order_confirmation", "suppressed", 1);
+    expect(await run()).toMatchObject({ told: 1, problems: [] });
+    expect(merchant).toHaveLength(1);
+    expect(merchant[0].subject).toMatch(/^Your order emails are not reaching 2 customers/);
+    for (const id of [a, b]) expect(merchant[0].text).toContain(`Order #${id}:`);
+    expect((await run(1)).told).toBe(0);
+
+    // Another email to the same address is old news. A corrected address that bounces too is not.
+    await deliver(a, "shipping_notice", "suppressed");
+    expect((await run(2)).told).toBe(0);
+    await sql`update orders set email = 'second@example.com' where id = ${a}`;
+    expect((await run(3)).told).toBe(0);
+    await deliver(a, "order_confirmation", "sent");
+    await sql`update email_deliveries set to_email = 'second@example.com' where id = (select max(id) from email_deliveries where order_id = ${a})`;
+    await bounced(a);
+    expect((await run(4)).told).toBe(1);
+    expect(merchant[1].subject).toMatch(/not reaching a customer/);
+  });
+
+  it("stays quiet when there is nothing left to put right", async () => {
+    const fixed = await order(3);
+    await deliver(fixed, "order_confirmation", "bounced", 3);
+    await deliver(fixed, "order_confirmation", "sent", 1);
+    const refunded = await order(1, { financial: "refunded" });
+    await deliver(refunded, "order_confirmation", "bounced", 1);
+    const spam = await order(1);
+    await deliver(spam, "order_confirmation", "complained", 1);
+    const old = await order(100);
+    await deliver(old, "order_confirmation", "bounced", 80);
+    expect((await run()).told).toBe(0);
+  });
+
+  it("tries again when the merchant could not be told", async () => {
+    const id = await order(1);
+    await deliver(id, "order_confirmation", "bounced", 1);
+    const down = (async () => ({ sent: false, provider: "resend", reason: "down" })) as unknown as typeof sendPlatformMail;
+    const failed = await retryReceipts(new Date(), { onlyOrgId: orgId, send, tell: down });
+    expect(failed.told).toBe(0);
+    expect(failed.problems).toHaveLength(1);
+    expect((await run(1)).told).toBe(1);
   });
 });

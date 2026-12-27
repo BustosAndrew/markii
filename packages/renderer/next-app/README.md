@@ -97,7 +97,7 @@ here for the next visitor.
 
 `/llms.txt`, `/llms-full.txt`, `/agent.md` and `/sitemap.xml` are your store's own documents, served
 from here with your pages pointed at this site — in each of your store's languages too (`/fr/llms.txt`). Product and collection pages carry the same
-Schema.org structured data as on Markii. Agents that buy are pointed at your store's APIs on Markii.
+Schema.org structured data as on Markii. A very large store's sitemap comes in parts, listed at `/sitemap.xml`. Agents that buy are pointed at your store's APIs on Markii.
 
 ## Updating
 

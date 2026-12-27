@@ -1,7 +1,7 @@
 import type { StorefrontProduct } from "@/lib/commerce/live-stock";
 import { isSellable, publicStock } from "@markii/renderer/stock";
 import type { SiteData } from "@/lib/storefront";
-import type { SearchResult } from "./search";
+import type { SearchPage } from "./search";
 
 /**
  * The JSON `GET /api/search` answers with. Pure, so the shape `agent.md`
@@ -38,6 +38,11 @@ export type SearchResultJson = {
 export type SearchResponseJson = {
   query: string;
   limit: number;
+  /** Results skipped, as asked. */
+  offset: number;
+  /** Every match, however many of them are in `results`. More are waiting while `offset + count < total`. */
+  total: number;
+  /** How many are in `results`. */
   count: number;
   results: SearchResultJson[];
 };
@@ -70,12 +75,14 @@ export function searchResultJson(data: SiteData, product: StorefrontProduct): Se
 export function searchResultsJson(
   data: SiteData,
   query: string,
-  limit: number,
-  results: SearchResult[],
+  { limit, offset }: { limit: number; offset: number },
+  { results, total }: SearchPage,
 ): SearchResponseJson {
   return {
     query,
     limit,
+    offset,
+    total,
     count: results.length,
     results: results.map((r) => searchResultJson(data, r.product)),
   };

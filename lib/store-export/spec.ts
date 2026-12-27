@@ -209,8 +209,8 @@ export const STORE_TABLES: StoreTable[] = [
     scope: {
       kind: "custom",
       reason:
-        "An asset belongs to the org and may be shared between its stores, so the store's own assets " +
-        "and every asset attached to one of its products both travel.",
+        "An asset belongs to the org and may be shared between its stores, so the store's own assets, " +
+        "every asset attached to one of its products and every one its customers were given all travel.",
     },
   },
   { key: "productDigitalAssets", table: schema.productDigitalAssets, scope: { kind: "parent", column: "productId", parent: "products" } },

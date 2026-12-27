@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { receiptsMissing } from "./receipts-missing";
+import { undelivered } from "./undelivered";
 import { taxNotRecorded } from "./tax-not-recorded";
 import { refundAlert, type RefundAlert } from "./refund-alert";
 
@@ -41,6 +42,22 @@ describe("the missing receipts email", () => {
     expect(mail([order(7)], true).html).toContain("https://markii.shop/dashboard/orders/7");
     expect(mail([order(7)], true).text).toContain("in a day");
     expect(mail(Array.from({ length: 33 }, (_, i) => order(i + 1))).text).toContain("and 3 more");
+  });
+});
+
+describe("the returned order emails email", () => {
+  const mail = (n: number) =>
+    undelivered({
+      storeName: "Acme <b>",
+      orders: Array.from({ length: n }, (_, i) => ({ orderId: i + 1, url: `https://markii.shop/dashboard/orders/${i + 1}` })),
+      ordersUrl: "https://markii.shop/dashboard/orders?siteId=1",
+    });
+
+  it("links a single order, and shortens a long list", () => {
+    expect(mail(1).subject).toBe("Your order emails are not reaching a customer: Acme <b>");
+    expect(mail(1).html).toContain("https://markii.shop/dashboard/orders/1");
+    expect(mail(1).html).not.toContain("<b>");
+    expect(mail(33).text).toContain("and 3 more");
   });
 });
 

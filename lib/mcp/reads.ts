@@ -346,7 +346,7 @@ export const READ_TOOLS: ReadTool[] = [
   {
     name: "read_digital_assets",
     description:
-      "Files the store sells as downloads, with the ids delivery_attachAsset takes, and storage " +
+      "Files the store sells as downloads, with the ids delivery_attachAsset and delivery_replaceFile take, and storage " +
       "used against the plan. There is no link to the file itself, by design.",
     handler: digitalAssetsGET,
     path: () => "/api/digital-assets",

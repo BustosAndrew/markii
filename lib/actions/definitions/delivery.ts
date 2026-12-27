@@ -1,4 +1,4 @@
-import { and, eq, isNull, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { badRequest, conflict, forbidden, notFound } from "../../api";
 import {
@@ -15,6 +15,7 @@ import {
 import { expiryFor } from "../../commerce/delivery";
 import { availableKeys, lockKeyPool, settleOwedKeys } from "../../commerce/licence-keys";
 import { stockNeverCounted } from "../../commerce/live-stock";
+import { hasFile, isRemoved, removedPath } from "../../commerce/removed-files";
 import { sendOwedKeys } from "../../email/receipts";
 import { deleteFile, PRIVATE_BUCKET } from "../../storage";
 import { currentStoreScope } from "../../store-scope";
@@ -53,7 +54,7 @@ async function setTrackStock(ctx: ActionContext, productId: number, trackStock: 
   ctx.recordDiff({ entity: "product", entityId: String(productId), path: "trackStock", before: !trackStock, after: trackStock });
 }
 
-async function ownedAsset(ctx: ActionContext, assetId: number) {
+async function ownedAsset(ctx: ActionContext, assetId: number, opts: { removedToo?: boolean } = {}) {
   if (!ctx.actor.orgId) throw notFound("Digital asset");
   const [row] = await ctx.db
     .select()
@@ -61,15 +62,42 @@ async function ownedAsset(ctx: ActionContext, assetId: number) {
     .where(
       and(
         eq(digitalAssets.id, assetId),
+        opts.removedToo ? undefined : hasFile,
         eq(digitalAssets.orgId, ctx.actor.orgId),
         // A store's own asset is reachable from that store only; a shared one
-        // (no store) from any — `deleteAsset` asks more of a shared one.
+        // (no store) from any — `deleteAsset` and `replaceFile` ask more of a shared one.
         or(isNull(digitalAssets.siteId), siteScope(ctx.actor.orgId, digitalAssets.siteId)),
       ),
     )
     .limit(1);
   if (!row) throw notFound("Digital asset");
   return row;
+}
+
+/**
+ * A shared file may be sold by every store, so changing it reaches buyers in stores
+ * this caller is not scoped to. That takes reach over all of them.
+ */
+function assertReachesBuyers(asset: { siteId: number | null }, doing: "delete" | "replace"): void {
+  if (asset.siteId == null && currentStoreScope() !== "all") {
+    throw forbidden(`This file is shared by every store. Only someone with access to all stores can ${doing} it.`);
+  }
+}
+
+/** Held while a file goes or changes, so a sale cannot hand it out in between. In id order: two may be locked. */
+async function lockAssets(ctx: ActionContext, ids: number[]): Promise<void> {
+  await ctx.db.select({ id: digitalAssets.id }).from(digitalAssets).where(inArray(digitalAssets.id, ids)).orderBy(asc(digitalAssets.id)).for("update");
+}
+
+async function grantsOf(ctx: ActionContext, assetId: number): Promise<{ all: number; active: number }> {
+  const [row] = await ctx.db
+    .select({
+      all: sql<number>`count(*)::int`,
+      active: sql<number>`(count(*) filter (where ${downloadGrants.revokedAt} is null))::int`,
+    })
+    .from(downloadGrants)
+    .where(eq(downloadGrants.assetId, assetId));
+  return { all: Number(row.all), active: Number(row.active) };
 }
 
 // ---------------------------------------------------------------------------
@@ -221,28 +249,32 @@ export const detachDigitalAsset = defineAction({
 export const deleteDigitalAsset = defineAction({
   id: "delivery.deleteAsset",
   description:
-    "Delete an uploaded file permanently, removing it from storage. **Past buyers lose access** " +
-    "— their download links will report the file as gone. Detach it instead if you only want to " +
-    "stop selling it.",
+    "Delete an uploaded file permanently, removing it from storage and from every product. **Past buyers " +
+    "lose access** — their download links will report the file as gone. The record of who bought and " +
+    "downloaded it is kept. To give them a newer version use delivery.replaceFile, and to only stop " +
+    "selling it, delivery.detachAsset.",
   input: z.object({ assetId: z.number().int().positive() }).strict(),
   permission: "catalog.write",
   /** Irreversible, and it reaches backwards into orders people already paid for. */
   riskTier: "high",
   undoable: false,
   async run(input, ctx) {
+    assertReachesBuyers(await ownedAsset(ctx, input.assetId), "delete");
+    await lockAssets(ctx, [input.assetId]);
+    // Read again under the lock: someone may have just replaced or deleted it.
     const asset = await ownedAsset(ctx, input.assetId);
-    // A shared asset may be sold by every store, so deleting it cuts off buyers
-    // in stores this caller is not scoped to. That takes reach over all of them.
-    if (asset.siteId == null && currentStoreScope() !== "all") {
-      throw forbidden("This file is shared by every store. Only someone with access to all stores can delete it.");
+    const grants = await grantsOf(ctx, asset.id);
+
+    // The row stays while a buyer's record points at it (`lib/commerce/removed-files.ts`).
+    if (grants.all === 0) {
+      await ctx.db.delete(digitalAssets).where(eq(digitalAssets.id, asset.id));
+    } else {
+      await ctx.db.delete(productDigitalAssets).where(eq(productDigitalAssets.assetId, asset.id));
+      await ctx.db
+        .update(digitalAssets)
+        .set({ storagePath: removedPath(asset.id), updatedAt: new Date() })
+        .where(eq(digitalAssets.id, asset.id));
     }
-
-    const [{ n }] = await ctx.db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(downloadGrants)
-      .where(and(eq(downloadGrants.assetId, asset.id), isNull(downloadGrants.revokedAt)));
-
-    await ctx.db.delete(digitalAssets).where(eq(digitalAssets.id, asset.id));
 
     /**
      * The object is removed only after the transaction commits. Storage cannot
@@ -266,7 +298,81 @@ export const deleteDigitalAsset = defineAction({
       deleted: true,
       id: asset.id,
       /** Stated back, because it is the consequence a merchant most needs to see. */
-      activeGrantsBroken: Number(n),
+      activeGrantsBroken: grants.active,
+    };
+  },
+});
+
+export const replaceDigitalFile = defineAction({
+  id: "delivery.replaceFile",
+  description:
+    "Replace a file being sold with a newer one. Upload the new file first and pass its id as newAssetId. " +
+    "Every product keeps delivering the file under its old id, and **past buyers get the new version from the " +
+    "link they already have**; nobody is emailed, and their download limits stay as they are. The old file is " +
+    "deleted. Also puts a file back for the buyers of one that was deleted.",
+  input: z
+    .object({
+      assetId: z.number().int().positive(),
+      /** The upload that takes its place. It stops being a file of its own. */
+      newAssetId: z.number().int().positive(),
+    })
+    .strict(),
+  permission: "catalog.write",
+  /** Irreversible, and it changes what people who already paid are given. */
+  riskTier: "high",
+  undoable: false,
+  async run(input, ctx) {
+    if (input.assetId === input.newAssetId) throw badRequest("The new file must be a different upload.");
+    assertReachesBuyers(await ownedAsset(ctx, input.assetId, { removedToo: true }), "replace");
+    await ownedAsset(ctx, input.newAssetId);
+    await lockAssets(ctx, [input.assetId, input.newAssetId]);
+    const asset = await ownedAsset(ctx, input.assetId, { removedToo: true });
+    const upload = await ownedAsset(ctx, input.newAssetId);
+
+    const [attached] = await ctx.db
+      .select({ id: productDigitalAssets.id })
+      .from(productDigitalAssets)
+      .where(eq(productDigitalAssets.assetId, upload.id))
+      .limit(1);
+    if (attached || (await grantsOf(ctx, upload.id)).all > 0) {
+      throw conflict("That file is already being sold as a file of its own. Upload the new version separately.");
+    }
+
+    // First: a stored file belongs to one row.
+    await ctx.db.delete(digitalAssets).where(eq(digitalAssets.id, upload.id));
+    const [row] = await ctx.db
+      .update(digitalAssets)
+      .set({
+        storagePath: upload.storagePath,
+        fileName: upload.fileName,
+        contentType: upload.contentType,
+        sizeBytes: upload.sizeBytes,
+        updatedAt: new Date(),
+      })
+      .where(eq(digitalAssets.id, asset.id))
+      .returning();
+
+    // After the commit, for the reason `deleteAsset` gives.
+    if (!isRemoved(asset)) {
+      ctx.effect(`delete ${asset.storagePath} from storage`, async () => {
+        await deleteFile(PRIVATE_BUCKET, asset.storagePath);
+      });
+    }
+    ctx.recordDiff({
+      entity: "digitalAsset",
+      entityId: String(asset.id),
+      path: "file",
+      before: { fileName: asset.fileName, sizeBytes: asset.sizeBytes },
+      after: { fileName: row.fileName, sizeBytes: row.sizeBytes },
+    });
+    return {
+      id: row.id,
+      fileName: row.fileName,
+      contentType: row.contentType,
+      sizeBytes: row.sizeBytes,
+      updatedAt: row.updatedAt.toISOString(),
+      /** Purchases whose link now gives the new file. */
+      activeGrants: (await grantsOf(ctx, row.id)).active,
     };
   },
 });

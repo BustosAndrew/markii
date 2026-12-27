@@ -5,7 +5,10 @@ import { ApiError, badRequest, conflict, notFound } from "../../api";
 import { availableKeys, keysPromised } from "../../commerce/licence-keys";
 import {
   categories,
+  digitalAssets,
   inventoryLedger,
+  licenceKeys,
+  productDigitalAssets,
   products,
   productOptions,
   sites,
@@ -748,16 +751,20 @@ export const createProduct = defineAction({
 export const duplicateProduct = defineAction({
   id: "catalog.duplicateProduct",
   description:
-    "Copy a product, within its store or to another of the organization's stores. The copy gets its own slug and " +
-    "no SKU. Variants, memberships and digital files are not copied.",
+    "Copy a product, within its store or to another of the organization's stores, with its options, variants, " +
+    "files, membership settings, suggestions and add-ons. The copy gets its own slug and no SKU, and is off sale " +
+    "until it is turned on with catalog.updateProduct (enabled: true). Licence keys are never copied. Another " +
+    "store's copy leaves out what belongs to this store. `notCopied` in the result lists whatever was left out.",
   input: z.object({
     productId: z.number().int().positive(),
     /** The store to copy it to. Left out, its own. */
     siteId: z.number().int().positive().optional(),
+    /** A category of the target store, or null for none. Left out, the original's when the copy stays in its store. */
     categoryId: z.number().int().positive().nullish(),
   }),
   permission: "catalog.write",
   riskTier: "low",
+  /** Delete the copy: it may have been edited, or sold, by then. */
   undoable: false,
   redactResult: rowForAudit,
   async run(input, ctx) {
@@ -766,52 +773,169 @@ export const duplicateProduct = defineAction({
     const sameSite = targetSiteId === product.siteId;
     if (!sameSite) await assertOwnSite(ctx, targetSiteId, "Target site");
 
-    const categoryId =
-      input.categoryId !== undefined ? input.categoryId : sameSite ? product.categoryId : null;
+    // The original's category only makes sense inside its own store.
+    const categoryId = input.categoryId !== undefined ? input.categoryId : sameSite ? product.categoryId : null;
     if (categoryId != null) {
-      const category = await categoryInScope(ctx, categoryId);
+      const category = await categoryInScope(ctx, categoryId, "Target category");
       if (category.siteId !== targetSiteId) throw badRequest("category belongs to a different site");
     }
 
-    const [copy] = await ctx.db
-      .insert(products)
-      .values({
-        ...copiedFields(product),
-        siteId: targetSiteId,
-        categoryId,
-        slug: await uniqueProductSlug(targetSiteId, sameSite ? `${product.slug}-copy` : product.slug, ctx.db),
-        suggestedProductIds: sameSite ? product.suggestedProductIds : [],
-        addOns: sameSite ? product.addOns : [],
-      })
-      .returning();
+    const { row, notCopied } = await copyProduct(ctx, product, { siteId: targetSiteId, categoryId });
     ctx.recordDiff({
       entity: "product",
-      entityId: String(copy.id),
+      entityId: String(row.id),
       path: "created",
       before: null,
-      after: { siteId: copy.siteId, name: copy.name, slug: copy.slug, copiedFrom: product.id },
+      after: { siteId: row.siteId, name: row.name, slug: row.slug, copiedFrom: product.id },
     });
-    return copy;
+    return { ...row, notCopied };
   },
 });
 
-/** What a copy of a product takes with it, whichever store it lands in. */
-function copiedFields(product: Product) {
-  return {
-    name: product.name,
-    description: product.description,
-    priceCents: product.priceCents,
-    currency: product.currency,
-    sku: null, // SKUs identify one sellable item; copies get their own
-    stock: product.stock,
-    images: product.images,
-    enabled: product.enabled,
-    taxable: product.taxable,
-    requiresShipping: product.requiresShipping,
-    weightGrams: product.weightGrams,
-    trackStock: product.trackStock,
-    showStock: product.showStock,
-  };
+/** What a copy of a product was made without, for a person to add (D145). */
+export type NotCopied = "membership" | "files" | "related_products" | "licence_keys";
+
+/**
+ * A copy of a product that sells what the original does, **off sale** (D145).
+ *
+ * It used to go on sale at once with its options, files and membership settings
+ * missing: a copied download delivered nothing, and a copy of a members-only
+ * product was open to everyone.
+ *
+ * Tiers, suggestions and add-ons are one store's, and so is a file kept for that
+ * store, so another store's copy goes without them and says so. A licence key is
+ * one customer's, so no copy ever has any.
+ */
+async function copyProduct(
+  ctx: ActionContext,
+  product: Product,
+  to: { siteId: number; categoryId: number | null },
+): Promise<{ row: Product; notCopied: NotCopied[] }> {
+  const sameSite = to.siteId === product.siteId;
+  const notCopied = new Set<NotCopied>();
+
+  const [row] = await ctx.db
+    .insert(products)
+    .values({
+      name: product.name,
+      description: product.description,
+      priceCents: product.priceCents,
+      currency: product.currency,
+      sku: null, // SKUs identify one sellable item; copies get their own
+      stock: product.stock,
+      images: product.images,
+      enabled: false,
+      taxable: product.taxable,
+      requiresShipping: product.requiresShipping,
+      weightGrams: product.weightGrams,
+      trackStock: product.trackStock,
+      showStock: product.showStock,
+      downloadLimit: product.downloadLimit,
+      downloadExpiryDays: product.downloadExpiryDays,
+      ...(sameSite
+        ? {
+            requiresTierId: product.requiresTierId,
+            grantsTierId: product.grantsTierId,
+            grantsDurationDays: product.grantsDurationDays,
+            grantsRenewalInterval: product.grantsRenewalInterval,
+            suggestedProductIds: product.suggestedProductIds,
+            addOns: product.addOns,
+          }
+        : {}),
+      siteId: to.siteId,
+      categoryId: to.categoryId,
+      slug: await uniqueProductSlug(to.siteId, sameSite ? `${product.slug}-copy` : product.slug, ctx.db),
+    })
+    .returning();
+  if (!sameSite) {
+    if (product.requiresTierId !== null || product.grantsTierId !== null) notCopied.add("membership");
+    if (product.suggestedProductIds.length + product.addOns.length > 0) notCopied.add("related_products");
+  }
+
+  const variantIds = await copyVariants(ctx, product.id, row);
+
+  const files = await ctx.db
+    .select({ attachment: productDigitalAssets, fileSiteId: digitalAssets.siteId })
+    .from(productDigitalAssets)
+    .innerJoin(digitalAssets, eq(digitalAssets.id, productDigitalAssets.assetId))
+    .where(eq(productDigitalAssets.productId, product.id))
+    .orderBy(asc(productDigitalAssets.id));
+  const attach = files.flatMap(({ attachment: a, fileSiteId }) => {
+    // Kept for an option that is no longer offered, so the original does not sell it either.
+    if (a.variantId !== null && !variantIds.has(a.variantId)) return [];
+    if (fileSiteId !== null && fileSiteId !== to.siteId) {
+      notCopied.add("files");
+      return [];
+    }
+    const variantId = a.variantId === null ? null : variantIds.get(a.variantId)!;
+    return [{ productId: row.id, variantId, assetId: a.assetId, position: a.position }];
+  });
+  if (attach.length > 0) await ctx.db.insert(productDigitalAssets).values(attach);
+
+  const [key] = await ctx.db.select({ id: licenceKeys.id }).from(licenceKeys).where(eq(licenceKeys.productId, product.id)).limit(1);
+  if (key) notCopied.add("licence_keys");
+  return { row, notCopied: [...notCopied] };
+}
+
+/** The options and variants on offer, with the stock each has. Answers with each variant's copy. */
+async function copyVariants(ctx: ActionContext, fromProductId: number, copy: Product): Promise<Map<number, number>> {
+  const options = await ctx.db.select().from(productOptions).where(eq(productOptions.productId, fromProductId)).orderBy(asc(productOptions.id));
+  const originals = await ctx.db
+    .select()
+    .from(variants)
+    .where(and(eq(variants.productId, fromProductId), offered))
+    .orderBy(asc(variants.id));
+  if (originals.length === 0) return new Map();
+
+  if (options.length > 0) {
+    await ctx.db
+      .insert(productOptions)
+      .values(options.map(({ name, position, values }) => ({ productId: copy.id, name, position, values })));
+  }
+  const created = await ctx.db
+    .insert(variants)
+    .values(
+      originals.map((v) => ({
+        productId: copy.id,
+        title: v.title,
+        optionValues: v.optionValues,
+        // Its SKU and barcode name the original's units.
+        priceMinor: v.priceMinor,
+        compareAtMinor: v.compareAtMinor,
+        costMinor: v.costMinor,
+        weightGrams: v.weightGrams,
+        requiresShipping: v.requiresShipping,
+        taxable: v.taxable,
+        taxCode: v.taxCode,
+        imageId: v.imageId,
+        inventoryPolicy: v.inventoryPolicy,
+        position: v.position,
+      })),
+    )
+    .returning({ id: variants.id, optionValues: variants.optionValues });
+  const byOptions = new Map(created.map((v) => [optionKey(v.optionValues), v.id]));
+  const copies = new Map(originals.map((v) => [v.id, byOptions.get(optionKey(v.optionValues))!]));
+
+  const levels = await ctx.db
+    .select({ variantId: inventoryLedger.variantId, available: sql<string>`sum(${inventoryLedger.availableDelta})` })
+    .from(inventoryLedger)
+    .where(inArray(inventoryLedger.variantId, originals.map((v) => v.id)))
+    .groupBy(inventoryLedger.variantId);
+  const stocked = levels.filter((l) => Number(l.available) > 0);
+  if (stocked.length > 0) {
+    const locationId = await ensureLocation(ctx.db, copy.siteId);
+    await ctx.db.insert(inventoryLedger).values(
+      stocked.map((l) => ({
+        variantId: copies.get(l.variantId)!,
+        locationId,
+        availableDelta: Number(l.available),
+        reason: "opening stock",
+        actorType: ctx.actor.type,
+        actorId: ctx.actor.id,
+      })),
+    );
+  }
+  return copies;
 }
 
 export const deleteProduct = defineAction({
@@ -977,7 +1101,8 @@ export const updateCategory = defineAction({
   description:
     "Change a category's name, slug, description, image, parent or whether it is shown. Only the fields supplied " +
     "change. parentId is another category of the same store, or null for the top level. Passing siteId moves the " +
-    "category to another of the organization's stores, with its subcategories and all their products.",
+    "category to another of the organization's stores, with its subcategories and all their products. A slug " +
+    "change leaves a redirect from the old /c/ address unless redirectOldLink is false.",
   input: categoryUpdateSchema.extend({ categoryId: z.number().int().positive() }),
   permission: "catalog.write",
   /** `medium` for the move, which can carry a whole branch of the catalogue to another store. */
@@ -988,9 +1113,10 @@ export const updateCategory = defineAction({
     idField: "categoryId",
     // What came along may have been given a new slug on arrival, which a move back would not restore.
     map: { movedWith: () => null },
+    ignore: ["redirect"],
   }),
   redactResult: rowForAudit,
-  async run({ categoryId, ...input }, ctx) {
+  async run({ categoryId, redirectOldLink, ...input }, ctx) {
     const category = await categoryInScope(ctx, categoryId);
     const targetSiteId = input.siteId ?? category.siteId;
     const siteChanged = targetSiteId !== category.siteId;
@@ -1074,6 +1200,17 @@ export const updateCategory = defineAction({
       .set({ ...Object.fromEntries(changed), updatedAt: new Date() })
       .where(eq(categories.id, category.id))
       .returning();
+
+    // As for a product: a move to another store is not followed, since the old one no longer has it.
+    if (!siteChanged && row.slug !== category.slug && redirectOldLink !== false) {
+      const moved = await redirectMovedPath(ctx.db, {
+        siteId: category.siteId,
+        fromPath: `/c/${category.slug}`,
+        toPath: `/c/${row.slug}`,
+        createdBy: `${ctx.actor.type}:${ctx.actor.id}`,
+      });
+      for (const d of movedPathDiffs(moved)) ctx.recordDiff(d);
+    }
     return row;
   },
 });
@@ -1116,7 +1253,8 @@ export const duplicateCategory = defineAction({
   id: "catalog.duplicateCategory",
   description:
     "Copy a category, within its store or to another of the organization's stores, with copies of its products " +
-    "unless includeProducts is false. Subcategories and variants are not copied.",
+    "unless includeProducts is false, each as catalog.duplicateProduct makes it. The new category is hidden and " +
+    "its products are off sale until they are turned on. Subcategories are not copied.",
   input: z.object({
     categoryId: z.number().int().positive(),
     /** The store to copy it to. Left out, its own. */
@@ -1142,20 +1280,18 @@ export const duplicateCategory = defineAction({
         slug: await uniqueCategorySlug(targetSiteId, sameSite ? `${category.slug}-copy` : category.slug, ctx.db),
         description: category.description,
         imageUrl: category.imageUrl,
-        enabled: category.enabled,
+        // Its products start off sale, so it would be an empty page in the store's menu.
+        enabled: false,
       })
       .returning();
 
     const originals = input.includeProducts
-      ? await ctx.db.select().from(products).where(eq(products.categoryId, category.id))
+      ? await ctx.db.select().from(products).where(eq(products.categoryId, category.id)).orderBy(asc(products.id))
       : [];
+    const notCopied = new Set<NotCopied>();
     for (const p of originals) {
-      await ctx.db.insert(products).values({
-        ...copiedFields(p),
-        siteId: targetSiteId,
-        categoryId: copy.id,
-        slug: await uniqueProductSlug(targetSiteId, sameSite ? `${p.slug}-copy` : p.slug, ctx.db),
-      });
+      const made = await copyProduct(ctx, p, { siteId: targetSiteId, categoryId: copy.id });
+      for (const left of made.notCopied) notCopied.add(left);
     }
     ctx.recordDiff({
       entity: "category",
@@ -1164,6 +1300,6 @@ export const duplicateCategory = defineAction({
       before: null,
       after: { siteId: copy.siteId, name: copy.name, slug: copy.slug, copiedFrom: category.id, products: originals.length },
     });
-    return copy;
+    return { ...copy, notCopied: [...notCopied] };
   },
 });

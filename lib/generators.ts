@@ -338,10 +338,11 @@ This store is machine-readable. ${discoveryBlurb(opts)}
 
 \`GET ${baseUrl}/api/search?q={query}&limit={1..50}\` — full-text search over this store's
 products by name, description and SKU, best match first. Use it instead of crawling every
-product page. \`q\` accepts quoted phrases and \`-excluded\` words. Answers JSON:
+product page. \`q\` accepts quoted phrases and \`-excluded\` words. \`total\` is how many match;
+ask for the rest with \`&offset=\`, the number to skip. Answers JSON:
 
 \`\`\`json
-{ "query": "...", "limit": 20, "count": 1,
+{ "query": "...", "limit": 20, "offset": 0, "total": 1, "count": 1,
   "results": [ { "name": "...", "slug": "...", "url": "${baseUrl}/p/{slug}", "sku": null,
                  "description": "...", "priceMinor": 1200, "priceMaxMinor": null, "currency": "USD",
                  "stock": 3, "inStock": true, "continueSelling": false, "trackStock": true, "category": { "name": "...", "slug": "..." },
@@ -472,12 +473,22 @@ export function websiteJsonLd(siteName: string, baseUrl: string) {
  */
 export type SitemapLanguages = { codes: string[]; defaultLanguage: string; rootUrl: string };
 
-export function generateSitemapXml(
+/**
+ * How much one sitemap file may hold (D149). Search engines read at most 50,000
+ * addresses and 50 MB from one, and Vercel sends no answer over 4.5 MB, which a
+ * store in seven languages passes at about 700 products. Well under that, because an
+ * exported store puts its own domain in every address, and it may be a longer one.
+ */
+export const SITEMAP_FILE_LIMITS = { addresses: 50_000, bytes: 3_000_000 };
+
+/** The store's sitemap, in as many files as it takes. Nearly every store needs one. */
+export function generateSitemaps(
   bundle: Pick<Bundle, "categories" | "collections"> & { products: { slug: string }[] },
   baseUrl: string,
   pagePaths: string[] = [],
   languages?: SitemapLanguages,
-): string {
+  limits = SITEMAP_FILE_LIMITS,
+): string[] {
   const paths = [
     "/",
     // Published builder pages (M5); the home page is the line above.
@@ -495,17 +506,39 @@ export function generateSitemapXml(
       ].join("");
       return languages.codes.map((code) => `  <url><loc>${escapeHtml(at(path, code))}</loc>${links}</url>`);
     });
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${entries.join("\n")}
-</urlset>
-`;
+    return sitemapFiles(entries, ` xmlns:xhtml="http://www.w3.org/1999/xhtml"`, limits);
   }
   const urls = paths.map((p) => (p === "/" ? `${baseUrl}/` : `${baseUrl}${p}`));
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${escapeHtml(u)}</loc></url>`).join("\n")}
+  return sitemapFiles(urls.map((u) => `  <url><loc>${escapeHtml(u)}</loc></url>`), "", limits);
+}
+
+function sitemapFiles(entries: string[], namespace: string, limits: typeof SITEMAP_FILE_LIMITS): string[] {
+  const files: string[][] = [];
+  let room = { addresses: 0, bytes: 0 };
+  for (const entry of entries) {
+    const bytes = Buffer.byteLength(entry) + 1;
+    if (files.length === 0 || room.addresses < 1 || room.bytes < bytes) {
+      files.push([]);
+      room = { ...limits };
+    }
+    files.at(-1)!.push(entry);
+    room = { addresses: room.addresses - 1, bytes: room.bytes - bytes };
+  }
+  return files.map(
+    (lines) => `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${namespace}>
+${lines.join("\n")}
 </urlset>
+`,
+  );
+}
+
+/** What `/sitemap.xml` answers with when one file will not do: where the others are. */
+export function sitemapIndexXml(addresses: string[]): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${addresses.map((a) => `  <sitemap><loc>${escapeHtml(a)}</loc></sitemap>`).join("\n")}
+</sitemapindex>
 `;
 }
 

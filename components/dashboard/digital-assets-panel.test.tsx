@@ -32,6 +32,9 @@ beforeEach(() => {
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     if (path.endsWith("/finish")) return json({ ...saved, usage: usage(6 * GB) }, 201);
     if (refusal) return json({ error: refusal }, 409);
+    if (path.startsWith("/api/actions/")) {
+      return json({ ok: true, result: { id: 3, fileName: "course.zip", contentType: "application/zip", sizeBytes: 2 * GB, updatedAt: "2026-12-27T00:00:00.000Z", activeGrants: 4 } });
+    }
     return json({ uploadId: "u1", pathname: "org/files/u1/course.zip", expiresAt: "2026-12-25T00:00:00.000Z" }, 201);
   }));
 });
@@ -114,5 +117,31 @@ describe("uploading a file to sell", () => {
     await send();
     expect(screen.getByText(/10 GB storage allowance\. Delete files you no longer sell\./)).toBeTruthy();
     expect(uploadPresigned).not.toHaveBeenCalled();
+  });
+});
+
+describe("replacing a file (D146)", () => {
+  const old = { ...saved, id: 3, fileName: "old.zip", sizeBytes: GB };
+  const pick = (size: number) => {
+    const file = new File(["x"], "course.zip", { type: "application/zip" });
+    Object.defineProperty(file, "size", { value: size });
+    fireEvent.change(screen.getByLabelText("New file"), { target: { files: [file] } });
+  };
+  const confirm = () => screen.getByRole("button", { name: "Upload and replace" }) as HTMLButtonElement;
+
+  it("sends the new one, puts it in the old one's place, and says who gets it", async () => {
+    uploadPresigned.mockResolvedValue(undefined);
+    render(<DigitalAssetsPanel initial={{ ...initial, items: [old] } as unknown as DigitalAssetList} sites={[]} selectedSiteId={null} canEdit />);
+    fireEvent.click(screen.getByRole("button", { name: "Replace old.zip" }));
+    expect(confirm().disabled).toBe(true);
+    pick(5 * GB + 1);
+    expect(confirm().disabled).toBe(true);
+    pick(2 * GB);
+    await act(async () => void fireEvent.click(confirm()));
+    expect(calls).toEqual(["POST /api/digital-assets/uploads", "POST /api/digital-assets/uploads/u1/finish", "POST /api/actions/delivery.replaceFile"]);
+    expect(screen.getByText("old.zip replaced with course.zip. 4 past purchases now download the new file.")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Replace / })).toHaveLength(1);
+    // 6 GB with both stored, less the old one.
+    expect(screen.getByText(/with 5\.00 GB left/)).toBeTruthy();
   });
 });

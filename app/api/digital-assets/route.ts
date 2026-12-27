@@ -4,6 +4,7 @@ import { badRequest, intParam, pagination } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { assertFileStore, assertStorageRoom } from "@/lib/commerce/file-uploads";
 import { mediaQuotaFrom, mediaUsageFor } from "@/lib/commerce/media-usage";
+import { hasFile } from "@/lib/commerce/removed-files";
 import { db, digitalAssets } from "@/lib/db";
 import { entitlementsFor } from "@/lib/plans";
 import { siteScope } from "@/lib/tenancy";
@@ -34,6 +35,7 @@ export const GET = orgHandler(
 
     const conds: SQL[] = [
       eq(digitalAssets.orgId, orgId),
+      hasFile,
       // Shared files and the caller's own stores' files (D52) — `siteScope`
       // narrows to the caller's stores.
       or(isNull(digitalAssets.siteId), siteScope(orgId, digitalAssets.siteId))!,

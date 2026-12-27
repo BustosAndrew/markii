@@ -1,7 +1,8 @@
 import { asc, getTableColumns, sql, type SQL } from "drizzle-orm";
 import { getTableConfig, type PgColumn } from "drizzle-orm/pg-core";
 import type { DbHandle } from "../db";
-import { digitalAssets, productDigitalAssets } from "../db/schema";
+import { digitalAssets, downloadGrants, productDigitalAssets } from "../db/schema";
+import { isRemoved } from "../commerce/removed-files";
 import {
   SCHEMA_TAG,
   STORE_EXPORT_FILE_TTL_SECONDS,
@@ -42,7 +43,8 @@ function whereFor(spec: StoreTable, siteId: number): SQL {
       return sql`${column(spec, scope.column)} in (${idsOf(scope.parent, siteId)})`;
     case "custom":
       if (spec.key === "digitalAssets") {
-        return sql`(${digitalAssets.siteId} = ${siteId} or ${digitalAssets.id} in (select ${productDigitalAssets.assetId} from ${productDigitalAssets} where ${productDigitalAssets.productId} in (${idsOf("products", siteId)})))`;
+        return sql`(${digitalAssets.siteId} = ${siteId} or ${digitalAssets.id} in (select ${productDigitalAssets.assetId} from ${productDigitalAssets} where ${productDigitalAssets.productId} in (${idsOf("products", siteId)}))
+          or ${digitalAssets.id} in (select ${downloadGrants.assetId} from ${downloadGrants} where ${downloadGrants.orderId} in (${idsOf("orders", siteId)})))`;
       }
       throw new Error(`store export: no custom scope for ${spec.key}`);
   }
@@ -126,6 +128,8 @@ export async function buildStoreExport(input: {
   const unsigned: string[] = [];
   for (const row of tables.digitalAssets) {
     const path = String(row.storagePath);
+    // Deleted by the merchant (D146): there is no file to travel, and the path is what says so.
+    if (isRemoved({ storagePath: path })) continue;
     const url = await input.signAsset(path);
     if (!url) unsigned.push(String(row.fileName));
     else {

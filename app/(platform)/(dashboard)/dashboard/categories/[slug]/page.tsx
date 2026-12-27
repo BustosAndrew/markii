@@ -4,6 +4,7 @@ import { firstParam, loadOrError } from "@/lib/api/load";
 import { canEditCatalog } from "@/lib/api/org";
 import { PageHeader } from "@/components/ui/page-header";
 import { FetchError } from "@/components/dashboard/fetch-error";
+import { CopyNotice } from "@/components/dashboard/copy-notice";
 import { CategoryForm } from "@/components/dashboard/category-form";
 
 export default async function CategoryDetailPage({
@@ -51,6 +52,7 @@ export default async function CategoryDetailPage({
         title={categoryResult.data.name}
         description="Reassign site or parent, enable, duplicate, or delete."
       />
+      <CopyNotice copied={firstParam(sp.copied)} enabled={categoryResult.data.enabled} what="category" />
       <CategoryForm
         mode="edit"
         category={categoryResult.data}

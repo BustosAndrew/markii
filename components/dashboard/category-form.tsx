@@ -9,6 +9,7 @@ import {
   updateCategory,
 } from "@/lib/api/categories";
 import { ApiClientError, type Category, type Site } from "@/lib/api/types";
+import { copyQuery } from "@/components/dashboard/copy-notice";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/field";
@@ -40,6 +41,8 @@ export function CategoryForm({
   );
   const [imageUrl, setImageUrl] = useState(category?.imageUrl ?? "");
   const [enabled, setEnabled] = useState(category?.enabled ?? true);
+  const [redirectOldLink, setRedirectOldLink] = useState(true);
+  const slugChanged = mode === "edit" && slug.trim() !== "" && slug.trim() !== category?.slug;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -78,9 +81,11 @@ export function CategoryForm({
           `/dashboard/categories/${created.slug}?siteId=${created.siteId}`,
         );
       } else if (category) {
-        const updated = await updateCategory(category.slug, body, {
-          siteId: category.siteId,
-        });
+        const updated = await updateCategory(
+          category.slug,
+          { ...body, redirectOldLink: slugChanged ? redirectOldLink : undefined },
+          { siteId: category.siteId },
+        );
         if (updated.slug !== category.slug) {
           router.replace(
             `/dashboard/categories/${updated.slug}?siteId=${updated.siteId}`,
@@ -139,6 +144,12 @@ export function CategoryForm({
               onChange={(e) => setSlug(e.target.value)}
               placeholder="auto from name"
             />
+            {slugChanged ? (
+              <label className="mt-2 flex items-center gap-2 text-sm text-foreground">
+                <input type="checkbox" checked={redirectOldLink} onChange={(e) => setRedirectOldLink(e.target.checked)} />
+                Send the old link here
+              </label>
+            ) : null}
           </div>
         </div>
 
@@ -213,7 +224,7 @@ export function CategoryForm({
                         siteId: category.siteId,
                       });
                       router.push(
-                        `/dashboard/categories/${copy.slug}?siteId=${copy.siteId}`,
+                        `/dashboard/categories/${copy.slug}?siteId=${copy.siteId}&${copyQuery(copy.notCopied)}`,
                       );
                     } catch (err) {
                       setError(

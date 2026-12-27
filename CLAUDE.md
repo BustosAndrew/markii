@@ -529,6 +529,11 @@ lists everything calls `catalogueOf`. A list that can be long takes `?page=` and
 gains fields, since stores exported earlier still call it. **Stopping a renewal asks `accountToStop`** (D138),
 which still works after a disconnect in Markii; anything that charges or refunds asks `accountForPayment` or `paymentAccount`. Disconnecting Stripe ends renewals only when told to.
 **A write that breaks a unique rule answers `409` through `asSaveConflict`** (D141, `lib/db/conflict.ts`): give a new unique index its sentence there.
+**A copy of a product or category is off sale and complete** (D145, 2026-12-27, `copyProduct` in `catalog.ts`): a new product column or a new table hanging
+off a product is copied there, or named in `notCopied`. **A sold file that is deleted keeps its row** (D146, `lib/commerce/removed-files.ts`), so any query that lists,
+attaches, delivers or adds up `digital_assets` filters on `hasFile`; a newer version goes through `delivery.replaceFile`, which keeps the old id. **Order mail that
+came back is told to the merchant once per order and address** (D147, `lib/email/undelivered.ts`, by the hourly receipts job). Search counts everything it matches (D148), and
+`/sitemap.xml` becomes a list of parts above 3 MB (D149).
 **Stripe's smallest payment is only ever a warning here** (D143, `lib/minimum-charge.ts`): Stripe decides, and its `amount_too_small` is what refuses a shopper.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
@@ -936,9 +941,8 @@ storefront would 404** — every route that 404s a missing product, category, co
 `redirectOrNotFound` (`lib/storefront/redirects.ts`) instead of `notFound()`, and the catch-all
 `[...path]` route catches paths no route claims; **a new storefront route that 404s a missing thing
 should do the same**. **Renames leave one behind** (2026-11-22): a product slug, a collection handle
-and a builder page handle at publish each call `redirectMovedPath`, which keeps the merchant's own rule
-from the old address, re-points rules at it, and drops one from the new address back. Category slugs
-are not followed (their route predates the registry). **The blog is built (2026-11-22)** —
+a category slug (since 2026-12-27) and a builder page handle at publish each call `redirectMovedPath`, which keeps the merchant's own rule
+from the old address, re-points rules at it, and drops one from the new address back. **The blog is built (2026-11-22)** —
 **migration 0052** (`blog_posts`, applied); `blog.*` actions, `/blog`, `/blog/{handle}`,
 `/blog/feed.xml`, and posts in the sitemap, `llms.txt` and `llms-full.txt`. **Posts are not builder
 documents and must not become them**: the design publishes site-wide and restores from snapshots, and

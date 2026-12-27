@@ -23,6 +23,7 @@ import { resolveSender } from "../email/identity";
 import { ownSites } from "../tenancy";
 import { expiredHolds } from "../commerce/held-stock";
 import { liveStockByProduct } from "../commerce/live-stock";
+import { hasFile } from "../commerce/removed-files";
 import { issueId, productFindings, shippedItems, storeFindings, type ProductFacts, type RuleFinding, type StoreFacts } from "./rules";
 import { buildReport, compareIssues } from "./score";
 import type { AgentReadinessReport, ReadinessIssue } from "./types";
@@ -557,6 +558,6 @@ export async function digitalAssetCount(orgId: string): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(digitalAssets)
-    .where(eq(digitalAssets.orgId, orgId));
+    .where(and(eq(digitalAssets.orgId, orgId), hasFile));
   return Number(row?.n ?? 0);
 }

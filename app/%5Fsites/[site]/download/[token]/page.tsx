@@ -4,6 +4,7 @@ import { fill } from "@markii/renderer/i18n";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { checkRedeemable } from "@/lib/commerce/delivery";
+import { isRemoved } from "@/lib/commerce/removed-files";
 import { shopperErrorText, type ErrorVars, type ShopperErrorId } from "@/lib/i18n/errors";
 import { DOWNLOAD_RATE_LIMIT, decide, windowStartFor } from "@/lib/rate-limit";
 import { PRIVATE_BUCKET, isStorageConfigured } from "@/lib/storage";
@@ -58,6 +59,7 @@ export default async function DownloadPage({ params, searchParams }: Props) {
   }
   const refusal = checkRedeemable(grant);
   if (refusal) return show(asset.fileName, [redemptionRefusalText(refusal, data.lang)]);
+  if (isRemoved(asset)) return show(asset.fileName, [say("fileGone"), say("fileGoneResolution")]);
 
   const { problem } = await searchParams;
   if (problem === "daily_limit") {

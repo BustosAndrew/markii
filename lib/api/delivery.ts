@@ -202,11 +202,29 @@ export function detachAsset(body: { attachmentId: number }, init?: RequestInit) 
   return invokeAction("delivery.detachAsset", body, init);
 }
 
+/** What a replaced file now is, under the id it always had. */
+export type ReplacedFile = Pick<DigitalAsset, "id" | "fileName" | "contentType" | "sizeBytes" | "updatedAt"> & {
+  /** Purchases whose link now gives the new file. */
+  activeGrants: number;
+};
+
+/**
+ * Puts a newer file in place of one being sold (D146). Upload it first with
+ * {@link uploadDigitalAsset}; `newAssetId` is that upload, which stops being a
+ * file of its own. Products keep it, past buyers get it from the link they
+ * have, and the old file is deleted. Not undoable.
+ */
+export function replaceAsset(body: { assetId: number; newAssetId: number }, init?: RequestInit) {
+  return invokeAction<ReplacedFile>("delivery.replaceFile", body, init);
+}
+
 /**
  * Deletes the underlying file.
  *
  * Distinct from detaching, and the more serious of the two: buyers who already
  * paid hold grants against this asset. Worth a confirmation step that says so.
+ * Their records stay (`OrderDownload.fileDeleted`), and their links say the file
+ * is gone.
  */
 export function deleteAsset(body: { assetId: number }, init?: RequestInit) {
   return invokeAction("delivery.deleteAsset", body, init);

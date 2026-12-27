@@ -8,11 +8,12 @@ import { formatPriceRange } from "@/lib/generators";
 import { contentLanguage, loadSite, storefrontHalted } from "@/lib/storefront";
 import { normalizeQuery, searchProducts } from "@/lib/storefront/search";
 import { fill } from "@markii/renderer/i18n";
+import { PRODUCTS_PER_PAGE, PageLinks, pageAsked, pageOf } from "@markii/renderer/paging";
 import { stockLine } from "@markii/renderer/stock";
 
 type Props = {
   params: Promise<{ site: string }>;
-  searchParams: Promise<{ q?: string | string[] }>;
+  searchParams: Promise<{ q?: string | string[]; page?: string | string[] }>;
 };
 
 /**
@@ -48,7 +49,10 @@ export default async function SearchPage({ params, searchParams }: Props) {
   const data = await loadSite((await params).site);
   if (!data || storefrontHalted(data)) notFound();
   const { site, baseUrl } = data;
-  const q = normalizeQuery(firstParam((await searchParams).q));
+  const asked = await searchParams;
+  const q = normalizeQuery(firstParam(asked.q));
+  const page = pageAsked(asked.page);
+  if (page === null) notFound();
 
   await logTraffic({
     siteId: site.id,
@@ -56,7 +60,13 @@ export default async function SearchPage({ params, searchParams }: Props) {
     userAgent: (await headers()).get("user-agent"),
   });
 
-  const results = q ? await searchProducts(site.id, q, undefined, contentLanguage(data)) : [];
+  const { results, total } = await searchProducts(site.id, q, {
+    limit: PRODUCTS_PER_PAGE,
+    offset: (page - 1) * PRODUCTS_PER_PAGE,
+    language: contentLanguage(data),
+  });
+  const at = pageOf(total, page, PRODUCTS_PER_PAGE);
+  if (page > at.pages) notFound();
   const themeId = site.themeId ?? "studio";
 
   return (
@@ -71,11 +81,11 @@ export default async function SearchPage({ params, searchParams }: Props) {
           <p className="sf-lede">
             {!q
               ? data.labels.search.hint
-              : results.length === 0
+              : total === 0
                 ? data.labels.search.noResults
-                : results.length === 1
+                : total === 1
                   ? data.labels.search.foundOne
-                  : fill(data.labels.search.foundMany, { count: results.length })}
+                  : fill(data.labels.search.foundMany, { count: total })}
           </p>
         </header>
         {results.length > 0 ? (
@@ -94,6 +104,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
             ))}
           </ul>
         ) : null}
+        <PageLinks baseUrl={baseUrl} path={`/search?q=${encodeURIComponent(q)}`} labels={data.labels.nav} at={at} />
       </main>
       <StoreFooter data={data} />
     </ThemeRoot>

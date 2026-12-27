@@ -61,12 +61,14 @@ export function OrderDownloads({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <p className="font-medium text-foreground">{download.fileName}</p>
-                <p className="text-xs text-muted">{formatBytes(download.sizeBytes)}</p>
+                <p className="text-xs text-muted">
+                  {download.fileDeleted ? "You deleted this file, so it can no longer be downloaded." : formatBytes(download.sizeBytes)}
+                </p>
               </div>
               {download.redeemable ? (
                 <Badge variant="success">Redeemable</Badge>
               ) : (
-                <Badge variant="error">Revoked</Badge>
+                <Badge variant="error">{download.revokedAt ? "Revoked" : "File deleted"}</Badge>
               )}
             </div>
 
@@ -81,7 +83,7 @@ export function OrderDownloads({
               <p className="mt-1 text-sm text-muted">Revoked: {download.revokedReason}</p>
             ) : null}
 
-            {canEdit ? (
+            {canEdit && !download.fileDeleted ? (
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="rounded-[var(--radius-control)] border border-border p-3">
                   <Label htmlFor={`reissue-extend-${download.id}`}>Extend by days (optional)</Label>

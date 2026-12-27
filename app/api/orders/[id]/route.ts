@@ -20,6 +20,7 @@ import {
   refunds,
 } from "@/lib/db";
 import { owedForOrder } from "@/lib/commerce/licence-keys";
+import { isRemoved } from "@/lib/commerce/removed-files";
 import { getIntegration } from "@/lib/integrations";
 import { serializeDispute } from "@/lib/payments/disputes";
 import { serializeOrders } from "@/lib/queries";
@@ -209,7 +210,9 @@ export const GET = orgHandler(
          * grant id. Putting it here would leak the file to anyone who ever saw
          * the dashboard or a support screenshot.
          */
-        redeemable: grant.revokedAt == null,
+        redeemable: grant.revokedAt == null && !isRemoved(asset),
+        /** The merchant deleted the file (D146). The record of the purchase stays. */
+        fileDeleted: isRemoved(asset),
         createdAt: grant.createdAt.toISOString(),
       })),
       licenceKeys: keys.map((k) => ({

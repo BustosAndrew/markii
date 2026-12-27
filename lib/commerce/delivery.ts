@@ -12,6 +12,7 @@ import {
   type DownloadGrant,
 } from "../db";
 import { issueKeys, owedForOrder } from "./licence-keys";
+import { hasFile } from "./removed-files";
 
 /**
  * Digital delivery (§18.8) — the D5 beachhead.
@@ -276,7 +277,7 @@ export async function deliveryForOrder(
     .select({ grant: downloadGrants, asset: digitalAssets })
     .from(downloadGrants)
     .innerJoin(digitalAssets, eq(digitalAssets.id, downloadGrants.assetId))
-    .where(and(eq(downloadGrants.orderId, orderId), isNull(downloadGrants.revokedAt)));
+    .where(and(eq(downloadGrants.orderId, orderId), isNull(downloadGrants.revokedAt), hasFile));
 
   const keys = await tx
     .select({ key: licenceKeys.key, productId: licenceKeys.productId })

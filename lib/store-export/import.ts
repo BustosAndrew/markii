@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import { ensureLocation } from "../commerce/locations";
+import { isRemoved, removedPath } from "../commerce/removed-files";
 import { currenciesInOrder } from "../commerce/store-currency";
 import type { DbHandle } from "../db";
 import { customerMemberships, downloadGrants, organizations, sites } from "../db/schema";
@@ -143,7 +144,8 @@ export async function importStore(input: {
   }
 
   const filesFor = new Map(doc.files.digitalAssets.map((f) => [f.assetId, f]));
-  const missing = rowsOf("digitalAssets").filter((r) => !filesFor.has(Number(r.id)));
+  const deleted = (r: Row) => typeof r.storagePath === "string" && isRemoved({ storagePath: r.storagePath });
+  const missing = rowsOf("digitalAssets").filter((r) => !filesFor.has(Number(r.id)) && !deleted(r));
   if (missing.length) {
     throw new StoreImportError(`The export lists ${missing.length} sold file(s) with no download link (${missing.map((r) => r.fileName).join(", ")}). Export again.`);
   }
@@ -254,7 +256,9 @@ export async function importStore(input: {
 
         if (own) row.id = own.get(Number(source.id));
         if (spec.key === "sites") row.slug = slug;
-        if (spec.key === "digitalAssets") row.storagePath = assetPath.get(Number(source.id));
+        if (spec.key === "digitalAssets") {
+          row.storagePath = deleted(source) ? removedPath(Number(row.id)) : assetPath.get(Number(source.id));
+        }
 
         for (const [k, col] of Object.entries(byKey)) {
           const v = row[k];

@@ -12,6 +12,7 @@ import {
 import { firstParam, loadOrError } from "@/lib/api/load";
 import { canEditCatalog } from "@/lib/api/org";
 import { FetchError } from "@/components/dashboard/fetch-error";
+import { CopyNotice } from "@/components/dashboard/copy-notice";
 import { ProductDeliveryPanel } from "@/components/dashboard/product-delivery-panel";
 import { ProductForm } from "@/components/dashboard/product-form";
 import { VariantEditor } from "@/components/dashboard/variant-editor";
@@ -110,6 +111,7 @@ export default async function ProductDetailPage({
         </p>
       )}
       <ImportProvenance product={product} />
+      <CopyNotice copied={firstParam(sp.copied)} enabled={product.enabled} what="product" />
       <ProductForm
         // Losing its last option gives the product a price and stock of its own, which the form must show.
         key={product.stockTrackedBy}

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { handler, notFound } from "@/lib/api";
 import { checkRedeemable } from "@/lib/commerce/delivery";
+import { isRemoved } from "@/lib/commerce/removed-files";
 import { siteHalted } from "@/lib/billing/standing-guard";
 import { db, digitalAssets, downloadEvents, downloadGrants, orders, sites } from "@/lib/db";
 import { shopperErrorText, type ErrorVars, type ShopperErrorId } from "@/lib/i18n/errors";
@@ -181,8 +182,6 @@ export const POST = handler(async (req, { params }) => {
       .from(digitalAssets)
       .where(eq(digitalAssets.id, grant.assetId))
       .limit(1);
-    // The asset was deleted after the sale. The buyer is owed something the
-    // store can no longer produce, and saying so is better than a broken link.
     if (!asset) return { kind: "asset_gone" as const };
 
     // A grant belongs to the store that sold it. Without this, a token from one
@@ -191,6 +190,9 @@ export const POST = handler(async (req, { params }) => {
 
     const refusal = checkRedeemable(grant);
     if (refusal) return { kind: "refused" as const, refusal, grant };
+    // The file was deleted after the sale. The buyer is owed something the
+    // store can no longer produce, and saying so is better than a broken link.
+    if (isRemoved(asset)) return { kind: "asset_gone" as const };
 
     const [updated] = await tx
       .update(downloadGrants)

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   deleteAsset,
+  replaceAsset,
   type DigitalAsset,
   type DigitalAssetList,
   type StorageQuotaExceeded,
@@ -86,6 +87,9 @@ export function DigitalAssetsPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DigitalAsset | null>(null);
+  /** The file being replaced, and the newer one once it is picked. */
+  const [replaceTarget, setReplaceTarget] = useState<DigitalAsset | null>(null);
+  const [replacement, setReplacement] = useState<File | null>(null);
   const [configurationRequired, setConfigurationRequired] = useState(false);
 
   const siteNameById = useMemo(() => new Map(sites.map((site) => [site.id, site.name])), [sites]);
@@ -102,6 +106,63 @@ export function DigitalAssetsPanel({
     return () => window.removeEventListener("beforeunload", warn);
   }, [uploading]);
   useEffect(() => () => sending.current?.abort(), []);
+
+  /** Sends one file with the progress bar showing. Null when it was canceled or refused, and says why. */
+  async function sendFile(picked: File, opts: { siteId?: number; label?: string }) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    setConfigurationRequired(false);
+    setProgress(0);
+    const controller = new AbortController();
+    sending.current = controller;
+    try {
+      const uploaded = await uploadDigitalAsset(picked, { ...opts, onProgress: setProgress, signal: controller.signal });
+      setUsage(uploaded.usage);
+      return uploaded;
+    } catch (uploadError) {
+      if (controller.signal.aborted) {
+        setNotice("Upload canceled.");
+        return null;
+      }
+      setConfigurationRequired(isConfigurationRequired(uploadError));
+      const message = publicErrorMessage(uploadError, "Upload failed.");
+      // A storage-quota refusal says what to do about it; show that too.
+      const resolution =
+        uploadError instanceof ApiClientError && uploadError.code === "QUOTA_EXCEEDED"
+          ? (uploadError.details as StorageQuotaExceeded | undefined)?.resolution
+          : undefined;
+      setError(resolution ? `${message} ${resolution}` : message);
+      return null;
+    } finally {
+      setProgress(null);
+      setBusy(false);
+    }
+  }
+
+  async function replaceWith(target: DigitalAsset, picked: File) {
+    setReplaceTarget(null);
+    setReplacement(null);
+    const uploaded = await sendFile(picked, { siteId: target.siteId ?? undefined });
+    if (!uploaded) return;
+    setBusy(true);
+    try {
+      const { activeGrants, ...now } = (await replaceAsset({ assetId: target.id, newAssetId: uploaded.id })).result!;
+      setItems((prev) => prev.map((a) => (a.id === target.id ? { ...a, ...now } : a)));
+      setUsage((u) => ({ ...u, storageBytes: Math.max(0, u.storageBytes - target.sizeBytes) }));
+      setNotice(
+        `${target.fileName} replaced with ${now.fileName}.` +
+          (activeGrants > 0 ? ` ${activeGrants === 1 ? "1 past purchase now downloads" : `${activeGrants} past purchases now download`} the new file.` : ""),
+      );
+      router.refresh();
+    } catch (replaceError) {
+      // It is uploaded, so it is listed as the separate file it still is.
+      setItems((prev) => [...prev, uploaded]);
+      setError(`${publicErrorMessage(replaceError, "The file could not be replaced.")} The new file was uploaded as a separate one.`);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -139,44 +200,14 @@ export function DigitalAssetsPanel({
               setError("Choose a file to upload.");
               return;
             }
-            setBusy(true);
-            setError(null);
-            setNotice(null);
-            setConfigurationRequired(false);
-            setProgress(0);
-            const controller = new AbortController();
-            sending.current = controller;
-            try {
-              const uploaded = await uploadDigitalAsset(file, {
-                siteId: uploadSiteId ?? undefined,
-                label: label.trim() || undefined,
-                onProgress: setProgress,
-                signal: controller.signal,
-              });
-              setItems((prev) => [...prev, uploaded]);
-              setUsage(uploaded.usage);
-              setLabel("");
-              setFile(null);
-              if (fileInput.current) fileInput.current.value = "";
-              setNotice(`${uploaded.fileName} uploaded.`);
-              router.refresh();
-            } catch (uploadError) {
-              if (controller.signal.aborted) {
-                setNotice("Upload canceled.");
-                return;
-              }
-              setConfigurationRequired(isConfigurationRequired(uploadError));
-              const message = publicErrorMessage(uploadError, "Upload failed.");
-              // A storage-quota refusal says what to do about it; show that too.
-              const resolution =
-                uploadError instanceof ApiClientError && uploadError.code === "QUOTA_EXCEEDED"
-                  ? (uploadError.details as StorageQuotaExceeded | undefined)?.resolution
-                  : undefined;
-              setError(resolution ? `${message} ${resolution}` : message);
-            } finally {
-              setProgress(null);
-              setBusy(false);
-            }
+            const uploaded = await sendFile(file, { siteId: uploadSiteId ?? undefined, label: label.trim() || undefined });
+            if (!uploaded) return;
+            setItems((prev) => [...prev, uploaded]);
+            setLabel("");
+            setFile(null);
+            if (fileInput.current) fileInput.current.value = "";
+            setNotice(`${uploaded.fileName} uploaded.`);
+            router.refresh();
           }}
         >
           <div className="min-w-0 flex-1">
@@ -339,6 +370,20 @@ export function DigitalAssetsPanel({
                     </td>
                     <td className="px-4 py-3 text-right">
                       {!canEdit ? null : asset.siteId != null || reachesAllStores ? (
+                        <>
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          aria-label={`Replace ${asset.fileName}`}
+                          onClick={() => {
+                            setReplaceTarget(asset);
+                            setReplacement(null);
+                            setError(null);
+                            setNotice(null);
+                          }}
+                        >
+                          Replace
+                        </Button>
                         <Button
                           variant="ghost"
                           className="text-error-text"
@@ -351,6 +396,7 @@ export function DigitalAssetsPanel({
                         >
                           Delete
                         </Button>
+                        </>
                       ) : (
                         <span className="text-xs text-muted">
                           Shared — detach it from a product instead
@@ -366,9 +412,38 @@ export function DigitalAssetsPanel({
       </section>
 
       <ConfirmDialog
+        open={replaceTarget !== null}
+        title={`Replace ${replaceTarget?.fileName ?? "this file"}?`}
+        description="Products keep selling it, and everyone who already bought it gets the new version from the link they have. We do not email them. The old file is deleted, and this cannot be undone."
+        confirmLabel="Upload and replace"
+        busy={busy}
+        confirmDisabled={!replacement || replacement.size > MAX_FILE_BYTES}
+        onClose={() => setReplaceTarget(null)}
+        onConfirm={() => {
+          if (replaceTarget && replacement) void replaceWith(replaceTarget, replacement);
+        }}
+      >
+        <div className="mt-4">
+          <Label htmlFor="replacement-file">New file</Label>
+          <Input
+            id="replacement-file"
+            type="file"
+            aria-describedby="replacement-limits"
+            onChange={(event) => setReplacement(event.target.files?.[0] ?? null)}
+          />
+          <p id="replacement-limits" className="mt-2 text-xs leading-5 text-muted">
+            Any file type, up to {limitLabel(MAX_FILE_BYTES)}. Your plan needs room for both files until the old one is deleted.
+          </p>
+          {replacement && replacement.size > MAX_FILE_BYTES ? (
+            <FieldError>{`Files can be up to ${limitLabel(MAX_FILE_BYTES)} each. This one is ${formatBytes(replacement.size)}.`}</FieldError>
+          ) : null}
+        </div>
+      </ConfirmDialog>
+
+      <ConfirmDialog
         open={deleteTarget !== null}
         title="Delete this file?"
-        description="Past buyers lose access immediately because their download grants point at this asset. Detaching a product keeps the file; deleting removes it."
+        description="Anyone who bought it can no longer download it. To give them a newer version, replace the file instead. To only stop selling it, detach it from the product. This cannot be undone."
         confirmLabel="Delete file"
         danger
         busy={busy}

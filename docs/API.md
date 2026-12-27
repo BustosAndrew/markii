@@ -645,13 +645,17 @@ Any subset. Covers the whole category slug page:
 
 `400 VALIDATION_ERROR` if `parentId` would create a cycle or crosses sites.
 
+A changed `slug` leaves a permanent redirect from `/c/{old}` to `/c/{new}` (D145, 2026-12-27), as a product's does (§19);
+`redirectOldLink: false` skips it. A move to another store leaves none.
+
 ### `DELETE /api/categories/:idOrSlug`
 Products in it become uncategorized (`categoryId: null`); child categories are promoted to
 top-level. → `{ "deleted": true, "id": 5 }`
 
 ### `POST /api/categories/:idOrSlug/duplicate`
 Optional body: `{ "siteId": 2, "includeProducts": true }` (defaults: same site, products
-duplicated too). New slug gets a `-copy` suffix. → `201` **Category**.
+duplicated too). New slug gets a `-copy` suffix. → `201` **Category** plus `notCopied`, as for a product below.
+**The copy is hidden and its products are off sale** until switched on (D145, 2026-12-27).
 
 ---
 
@@ -737,8 +741,14 @@ the buyer's key would be deleted too. Set `enabled: false` instead. A key a refu
 while a customer still waits for one (D97).
 
 ### `POST /api/products/:idOrSlug/duplicate`
-Optional body: `{ "siteId": 2, "categoryId": 8 }`. Slug gets `-copy` suffix, SKU cleared,
-stock and the two stock settings copied. → `201` **Product**.
+Optional body: `{ "siteId": 2, "categoryId": 8 }`. Slug gets a `-copy` suffix. → `201` **Product** plus `notCopied`.
+
+**The copy is whole, and off sale** (D145, 2026-12-27; it was on sale at once, with its options, files and membership
+settings missing). It has the options and variants on offer with their stock, the attached files and the download, tax,
+shipping, stock and membership settings. SKUs and barcodes are cleared, since each belongs to one item. `notCopied` lists
+what the original has and the copy does not: `licence_keys` always (a key is sold once), and in another store also
+`membership`, `related_products` (suggestions and add-ons) and `files` that belong to the first store. Translations and
+hand-picked collections do not carry over.
 
 ### `POST /api/uploads`
 Image upload for the product form. `multipart/form-data` with field `file` (png/jpg/webp,
@@ -2045,7 +2055,7 @@ interface StaffMember {
 or an API token narrows every org-scoped read and write — list and single-item routes and every
 registry action — not only the list routes that called `siteScopeForStaff`. Another store's item
 answers `404`, like a missing one. `[]` reaches no store. A digital asset with no store can be
-attached from any store, but `delivery.deleteAsset` refuses it (`403`) unless the caller reaches
+attached from any store, but `delivery.deleteAsset` and `delivery.replaceFile` refuse it (`403`) unless the caller reaches
 every store.
 
 **Role says what, `storeIds` says where, and both bound what a caller can hand out**
@@ -2948,7 +2958,7 @@ a cart can never be created against a different store than the one being browsed
 | `POST` | `/api/checkout/session` | Freeze the quote → reserve inventory → start payment on `rail` (`stripe` or `x402`; omitted, card, unless the store takes only x402 — D58) |
 | `POST` | `/api/checkout/session/:id/complete` | Verify payment → Order → redemptions → **UsageRecord (§17)** |
 | `GET`/`POST` | `/api/checkout` | The x402 one-shot (402 challenge → pay → present hash). **USD prices only** (2026-10-29): USDC is dollar-pegged and there is no FX source, so a product priced in any other currency answers `409` before a challenge is issued — it used to quote €19.99 as 19.99 USDC. `checkout/session` refuses the `x402` rail the same way (`409`, rail `unavailable`), and the product page's "Buy via agent" block and the cart's x402 option are hidden for such prices. **Variants (2026-12-13):** body/query takes `variantId`, required when the product has more than one variant — without it the answer is `409` listing each variant's `id`, `title` and `priceMinor`, and an unknown or foreign id is `404`. It charges **the variant's own price**, as `priceCart` does; it used to buy the first variant at the product's price. The product page's JSON-LD offers a variant product per variant (`AggregateOffer` → an `Offer` per variant, `identifier` = variant id; one variant is a single `Offer` at its price), on Markii and in the Next.js export alike. **Members-only products and recurring memberships are refused** (`409`) before the challenge — there is no signed-in shopper to check or renew; it used to sell both. **Required add-ons (2026-12-13)** are charged with every unit, priced and filtered exactly as `priceCart` does (the add-on product's stored price; a gone or disabled one is dropped), and recorded on the order line's `addOns` — this rail used to leave them out, so an agent paid less than a shopper. The `402` body carries a `quote { currency, quantity, unitPriceMinor, addOns[{ productId, name, unitPriceMinor, required }], totalMinor }` beside the x402 challenge, and the success response echoes `order.addOns`. **Optional add-ons (2026-12-17):** `addOnIds` in the body buys them; an id the product does not offer answers `409` with `addOns[{ productId, name, priceMinor, required }]` before any challenge |
-| `GET` | `/api/search?q=…&limit=…` | **Catalogue search (G6, ✅ LIVE 2026-09-13).** Postgres full-text over name, SKU and description with a substring fallback, best match first; enabled products only, gated ones flagged `membersOnly`. Advertised in `agent.md` and `llms.txt` so a buyer agent retrieves instead of crawling. `q` required (400 when empty — an empty list would read as an answer about the catalogue); `limit` clamped to 1–50. Money as `priceMinor` + `currency`. Same query, same filters as the `/search` page |
+| `GET` | `/api/search?q=…&limit=…&offset=…` | **Catalogue search (G6, ✅ LIVE 2026-09-13).** Postgres full-text over name, SKU and description with a substring fallback, best match first; enabled products only, gated ones flagged `membersOnly`. Advertised in `agent.md` and `llms.txt` so a buyer agent retrieves instead of crawling. `q` required (400 when empty — an empty list would read as an answer about the catalogue); `limit` clamped to 1–50, 20 by default. **`total` is how many match in all**, and `offset` asks for the rest (D148, 2026-12-27). Money as `priceMinor` + `currency`. Same query, same filters as the `/search` page |
 
 **A cart with something to deliver needs a name, street, city and country before `checkout/session` opens** (D88): without
 them it answers `409`. A rate is still quoted from less.
@@ -3443,7 +3453,8 @@ is irrelevant for this segment.
 | Action | Risk | Notes |
 |---|---|---|
 | `delivery.attachAsset` · `detachAsset` | low | Which files a product delivers. Omit `variantId` for all variants |
-| `delivery.deleteAsset` | high | Removes the object. **Past buyers lose access** — reports how many grants it breaks |
+| `delivery.deleteAsset` | high | Removes the file from storage and from every product. **Past buyers lose access** — reports how many grants it breaks. Their download records stay (D146), and their links answer that the file is no longer available |
+| `delivery.replaceFile` | high | **D146.** `{ assetId, newAssetId }` → `{ id, fileName, contentType, sizeBytes, updatedAt, activeGrants }`. The newer upload takes the old file's place under the old id, so every product and **every past buyer's link** gives the new version. The old file is deleted and `newAssetId` stops existing. Nobody is emailed and download limits stay as they were. Works on a deleted file too. `409` when the new upload is already attached or sold. Not undoable |
 | `delivery.setDownloadPolicy` | low | Per-product download cap and expiry. Null means unlimited |
 | `delivery.reissueDownload` | medium | Reset the counter, extend expiry, un-revoke |
 | `delivery.revokeDownload` | medium | Withdraw access — fraud, chargebacks |
@@ -3468,6 +3479,10 @@ expiry, and the revocation. A signed Vercel Blob link is minted per redemption a
 That separation is what makes a download limit enforceable at all — a URL, once handed out, cannot
 be counted or withdrawn. The link in a receipt therefore points at `/download/:token`, never at
 storage, or it would be dead before the email was opened.
+
+**A deleted file that somebody bought keeps its `digital_assets` row** (D146, 2026-12-27, `lib/commerce/removed-files.ts`), with
+`storage_path` `removed/{id}`: the buyers' download records hang off it. Anything that lists, attaches, delivers or adds up files
+filters on `hasFile`. On `GET /api/orders/:id` such a download has `fileDeleted: true` and `redeemable: false`.
 
 **Only a `POST` uses a download** (D133, 2026-12-27). Opening the link did, until mail scanners and link previews, which
 open every link in an email, were found to use up a buyer's downloads. Each item in a `delivery.downloads` list now has
@@ -4083,8 +4098,8 @@ wrote win: an existing redirect *from* the old address is kept; redirects *point
 to the new address (one hop, not a chain); a redirect from the new address back to the old is removed,
 since the new address answers now. That is how an **undo** of a rename comes out: the old address
 works again, and the renamed one redirects back to it. Each redirect written shows in the action's
-audit diff under path `redirect`. Category slugs (`PATCH /api/categories/:id`) are not followed — that
-route predates the registry and mutates outside it.
+audit diff under path `redirect`. **A category's slug is followed too since 2026-12-27** (`catalog.updateCategory`, D145), from
+`/c/{old}`.
 
 **Blog — ✅ LIVE (2026-11-22, `docs/BUILDER.md` §15 step 12).** **Migration 0052** adds `blog_posts`
 (RLS on) — applied to the shared database 2026-11-22. Typed client: `lib/api/blog.ts`.
@@ -4629,6 +4644,11 @@ and 64 hours after the order, then dropped. Mail that was accepted, bounced or s
 an order that was cancelled or refunded in full, or a suspended or closed account's.
 
 After four hours the merchant is emailed, one email per store listing its orders, and each order is told about once.
+**The same job tells the merchant about order mail that came back** (D147, 2026-12-27, `lib/email/undelivered.ts`): the customer's
+mail server returned it, or it was withheld because earlier mail to that address was. One email per store listing its orders, once
+per order and address, for mail from the last three days. Nothing is sent about an order cancelled or refunded in full, one whose
+address has been corrected, or one whose email has since gone out.
+
 Only a success is added to the order's timeline. Mints no actor. Answers `{ due, sent, failed, told, problems[] }`.
 
 ### `GET /api/cron/tax-filing` — ✅ LIVE (D121, §18.6)
@@ -4783,7 +4803,7 @@ preview tabs):
 | `/llms.txt` | LLM-readable store summary; lists the store's published pages (§19 M5) | ✅ LIVE |
 | `/llms-full.txt` | the full text of the store's published pages as Markdown, home first; noindex pages left out; `404` with none published or agent discovery off | ✅ LIVE (2026-11-12, §19 M5) |
 | `/agent.md` | agent protocol + purchase instructions: by card through `/api/cart` and `/cart?recover={token}`, in the product's own currency (D57, 2026-12-21), and x402 on Base Sepolia (a test network) | ✅ LIVE |
-| `/sitemap.xml` | sitemap — catalogue, collections, and published builder pages except noindex ones | ✅ LIVE |
+| `/sitemap.xml` | sitemap — catalogue, collections, and published builder pages except noindex ones. **Over 50,000 addresses or 3 MB it is a sitemap index** of `/sitemap.xml?part=1`, `?part=2`… (D149, 2026-12-27); a part that does not exist is `404` | ✅ LIVE |
 | `/api/checkout` | x402 payment endpoint (402 challenge → settle) | ✅ LIVE |
 | `/api/cart*` · `/api/checkout/session*` | cart + checkout API | ✅ LIVE (§18.4) — both rails (this row said "card rail PLANNED" for weeks after Stripe Connect direct charges shipped) |
 | `/cart` | the human cart page (§18.4) — the sanctioned island; checkout continues from it | ✅ LIVE (this row said PLANNED for weeks after `app/%5Fsites/[site]/cart/page.tsx` shipped) |
@@ -5061,6 +5081,8 @@ customers, and the damage would look exactly like a deliverability problem. So:
 - Events are attributed to an org through `email_deliveries.providerMessageId`. An event that
   cannot be attributed is **dropped, never applied globally** — guessing wrong silences a
   merchant's mail to a customer who never complained about them.
+- **A bounce or a spam report about an order is written on its timeline** (D147), as `email_failed` with `data.returned`
+  (`bounced` or `complained`), for staff only. The hourly receipts job emails the merchant (§25).
 - Once the signature verifies, the answer is always `200`. SNS retries a non-2xx for an hour then
   disables the subscription, and losing every future bounce because one lookup failed is far worse
   than dropping one event.

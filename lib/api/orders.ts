@@ -253,7 +253,10 @@ export type OrderDownload = {
   revokedAt: string | null;
   revokedReason: string | null;
   lastDownloadedAt: string | null;
+  /** False once revoked, or once the file is deleted. */
   redeemable: boolean;
+  /** The merchant deleted the file, so nobody can download it. Reissuing changes nothing. */
+  fileDeleted: boolean;
   createdAt: string;
 };
 

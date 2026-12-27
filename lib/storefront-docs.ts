@@ -8,7 +8,8 @@ import {
   generateAgentMd,
   generateLlmsFullTxt,
   generateLlmsTxt,
-  generateSitemapXml,
+  generateSitemaps,
+  sitemapIndexXml,
   type DiscoveryPage,
 } from "./generators";
 import { defaultWallet } from "./integrations";
@@ -159,16 +160,24 @@ export async function renderLlmsFullTxt(data: SiteData): Promise<string | null> 
   return generateLlmsFullTxt({ site: { name: site.name } }, baseUrl, rendered, postSections) + otherLanguages(data, "llms-full.txt");
 }
 
-export async function renderSitemapXml(data: SiteData): Promise<string> {
+/**
+ * `/sitemap.xml` (D149): the store's one sitemap or, when it is too big for one file,
+ * a list of its parts. A part is `/sitemap.xml?part=2`, and null when there is no such
+ * part. Every language's address lists the same thing, so the parts are named once,
+ * under the store's own.
+ */
+export async function renderSitemapXml(data: SiteData, part?: string | null): Promise<string | null> {
   const [pages, posts] = await Promise.all([listedPages(data), listedPosts(data)]);
   const blog = posts.length > 0 ? ["/blog", ...posts.map((p) => `/blog/${p.handle}`)] : [];
   const addresses = {
     ...bundleFromDb(data.site, data.cats, [], data.colls),
     products: (await productAddresses(data)).map((slug) => ({ slug })),
   };
-  return generateSitemapXml(addresses, data.baseUrl, [...pages.map((p) => p.path), ...blog], {
+  const files = generateSitemaps(addresses, data.baseUrl, [...pages.map((p) => p.path), ...blog], {
     codes: data.languages,
     defaultLanguage: data.defaultLanguage,
     rootUrl: data.rootUrl,
   });
+  if (part != null) return /^[1-9]\d{0,4}$/.test(part) ? (files[Number(part) - 1] ?? null) : null;
+  return files.length === 1 ? files[0] : sitemapIndexXml(files.map((_, i) => `${data.rootUrl}/sitemap.xml?part=${i + 1}`));
 }

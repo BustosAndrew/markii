@@ -1,11 +1,13 @@
 import "server-only";
 
 import { sql } from "drizzle-orm";
+import { hasFile } from "../commerce/removed-files";
 import { db, orderEvents } from "../db";
 import { consumeRateLimit } from "../rate-limit-store";
 import { sendMerchantMail, sendPlatformMail } from "./index";
 import { sendCompletionTemplate, type CompletionTemplate } from "./receipts";
 import { loadSendingCap } from "./sending-cap-guard";
+import { tellAboutUndelivered } from "./undelivered";
 import { isSesConfigured } from "./ses";
 import { receiptsMissing } from "./templates/receipts-missing";
 
@@ -17,8 +19,9 @@ import { receiptsMissing } from "./templates/receipts-missing";
  * for three days: about 1, 2, 4, 8, 16, 32 and 64 hours after the order. Licence keys
  * an order was owed (D97) count from when it was given them instead.
  *
- * **Only what never left.** Mail that was accepted is done, bounced or not, and an
- * address on the suppression list is never tried again.
+ * **Only what never left.** Mail that was accepted is not sent again, bounced or not,
+ * and an address on the suppression list is never tried again. The merchant is told
+ * about those instead (`undelivered.ts`).
  */
 
 const MINUTE_MS = 60_000;
@@ -96,8 +99,8 @@ async function missingMail(now: Date, onlyOrgId: string | undefined, want: "due"
         )
         -- Download links only for what the sale itself delivered, not for what the merchant added later.
         and (t.template <> 'digital_delivery'
-          or exists (select 1 from download_grants d where d.order_id = o.id and d.revoked_at is null
-            and d.created_at < o.created_at + interval '1 minute')
+          or exists (select 1 from download_grants d join digital_assets on digital_assets.id = d.asset_id
+            where d.order_id = o.id and d.revoked_at is null and ${hasFile} and d.created_at < o.created_at + interval '1 minute')
           or exists (select 1 from licence_keys k where k.order_id = o.id and k.revoked_at is null
             and k.assigned_at < o.created_at + interval '1 minute'))
         ${onlyOrgId ? sql`and s.org_id = ${onlyOrgId}` : sql``}
@@ -153,6 +156,7 @@ export async function retryReceipts(
   }
 
   await tellMerchants(await missingMail(now, opts.onlyOrgId, "tell"), now, opts.tell ?? sendPlatformMail, result);
+  await tellAboutUndelivered(now, opts.onlyOrgId, opts.tell ?? sendPlatformMail, result);
   return result;
 }
 

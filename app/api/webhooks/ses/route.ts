@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db, emailDeliveries } from "@/lib/db";
+import { recordReturned } from "@/lib/email/undelivered";
 import {
   confirmSubscription,
   suppressionSignals,
@@ -115,16 +116,9 @@ export const POST = async (req: Request) => {
     }
   }
 
-  // The delivery's own outcome, so a merchant looking at one order sees what
-  // happened to its email rather than only a platform-level list.
-  await db
-    .update(emailDeliveries)
-    .set({
-      status: signals[0].reason === "complaint" ? "complained" : "bounced",
-      reason: signals[0].detail,
-    })
-    .where(eq(emailDeliveries.providerMessageId, messageId))
-    .catch((e) => console.error("[ses-webhook] could not update delivery status", e));
+  // The delivery's own outcome, and a line on the order it was about. The hourly
+  // receipts job emails the merchant from it.
+  await recordReturned(messageId, signals[0]).catch((e) => console.error("[ses-webhook] could not update delivery status", e));
 
   return NextResponse.json({ ok: true, suppressed });
 };

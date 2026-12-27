@@ -4,7 +4,8 @@ import {
   generateAgentMd,
   generateLlmsFullTxt,
   generateLlmsTxt,
-  generateSitemapXml,
+  generateSitemaps,
+  sitemapIndexXml,
   websiteJsonLd,
   type Bundle,
 } from "@/lib/generators";
@@ -149,13 +150,13 @@ describe("the discovery documents list the store's pages", () => {
   });
 
   it("the sitemap gains each page once, and the home page stays one entry", () => {
-    const xml = generateSitemapXml(bundle, "https://leaf.test", ["/", "/pages/shipping"]);
+    const [xml] = generateSitemaps(bundle, "https://leaf.test", ["/", "/pages/shipping"]);
     expect(xml).toContain("<loc>https://leaf.test/pages/shipping</loc>");
     expect(xml.match(/<loc>https:\/\/leaf\.test\/<\/loc>/g)).toHaveLength(1);
   });
 
   it("a store in several languages lists every page once per language, each with all its alternates", () => {
-    const xml = generateSitemapXml(bundle, "https://leaf.test/fr", ["/", "/pages/shipping"], {
+    const [xml] = generateSitemaps(bundle, "https://leaf.test/fr", ["/", "/pages/shipping"], {
       codes: ["en", "fr"],
       defaultLanguage: "en",
       rootUrl: "https://leaf.test",
@@ -172,6 +173,26 @@ describe("the discovery documents list the store's pages", () => {
     expect(shipping).toContain('<xhtml:link rel="alternate" hreflang="fr" href="https://leaf.test/fr/pages/shipping"/>');
     expect(shipping).toContain('<xhtml:link rel="alternate" hreflang="x-default" href="https://leaf.test/pages/shipping"/>');
     expect(xml.match(/<url>/g)).toHaveLength(2 * xml.match(/<loc>https:\/\/leaf\.test\/fr[/<]/g)!.length);
+  });
+
+  it("a sitemap too big for one file is split, losing nothing and repeating nothing", () => {
+    const many = { ...bundle, products: Array.from({ length: 100 }, (_, i) => ({ slug: `p-${i}` })) };
+    const languages = { codes: ["en", "fr"], defaultLanguage: "en", rootUrl: "https://leaf.test" };
+    const locs = (xml: string) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    const [whole, ...others] = generateSitemaps(many, "https://leaf.test", ["/"], languages);
+    expect(others).toEqual([]);
+    for (const limits of [{ addresses: 30, bytes: 4_000_000 }, { addresses: 50_000, bytes: 5_000 }]) {
+      const files = generateSitemaps(many, "https://leaf.test", ["/"], languages, limits);
+      expect(files.length).toBeGreaterThan(3);
+      expect(files.flatMap(locs)).toEqual(locs(whole));
+      for (const f of files) {
+        expect(locs(f).length).toBeLessThanOrEqual(limits.addresses);
+        expect(Buffer.byteLength(f)).toBeLessThan(limits.bytes + 300);
+        expect(f).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+        expect(f.trim().endsWith("</urlset>")).toBe(true);
+      }
+    }
+    expect(sitemapIndexXml(["https://leaf.test/sitemap.xml?part=1"])).toContain("<sitemap><loc>https://leaf.test/sitemap.xml?part=1</loc></sitemap>");
   });
 
   it("llms-full.txt is each page's text under its title and address", () => {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { invokeAction } from "@/lib/actions";
 import { intParam } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
+import type { NotCopied } from "@/lib/actions/definitions/catalog";
 import type { Product } from "@/lib/db";
 import { resolveProduct, serializeProductDetail } from "@/lib/queries";
 
@@ -13,7 +14,7 @@ const bodySchema = z
   })
   .default({});
 
-/** Delegates to `catalog.duplicateProduct` (§22 rule 1). */
+/** Delegates to `catalog.duplicateProduct` (§22 rule 1). The copy is off sale; `notCopied` says what it was made without (D145). */
 export const POST = orgHandler(async (req, { params, orgId, session }) => {
   const { idOrSlug } = await params;
   const sp = new URL(req.url).searchParams;
@@ -21,10 +22,11 @@ export const POST = orgHandler(async (req, { params, orgId, session }) => {
 
   const raw = await req.text();
   const body = bodySchema.parse(raw ? JSON.parse(raw) : undefined);
-  const outcome = await invokeAction<Product>(
+  const outcome = await invokeAction<Product & { notCopied: NotCopied[] }>(
     "catalog.duplicateProduct",
     { ...body, productId: product.id },
     { actor: session.actor },
   );
-  return NextResponse.json(await serializeProductDetail(outcome.result!), { status: 201 });
+  const { notCopied, ...copy } = outcome.result!;
+  return NextResponse.json({ ...(await serializeProductDetail(copy)), notCopied }, { status: 201 });
 }, { permission: "catalog.write" });

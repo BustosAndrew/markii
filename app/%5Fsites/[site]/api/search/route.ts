@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { logTraffic } from "@/lib/agents";
 import { badRequest, handler, notFound } from "@/lib/api";
 import { contentLanguage, loadSite, storefrontHalted } from "@/lib/storefront";
-import { clampLimit, normalizeQuery, searchProducts } from "@/lib/storefront/search";
+import { clampLimit, clampOffset, normalizeQuery, searchProducts } from "@/lib/storefront/search";
 import { searchResultsJson } from "@/lib/storefront/search-response";
 
 /**
- * `GET /api/search?q=…&limit=…` on a storefront host (G6) — the catalogue
+ * `GET /api/search?q=…&limit=…&offset=…` on a storefront host (G6) — the catalogue
  * search agents are pointed at from `agent.md` and `llms.txt`.
  *
  * The human page at `/search` and this route run the same `searchProducts`
@@ -32,7 +32,7 @@ export const GET = handler(async (req, { params }) => {
   const sp = new URL(req.url).searchParams;
   const q = normalizeQuery(sp.get("q"));
   if (!q) throw badRequest("q is required");
-  const limit = clampLimit(sp.get("limit"));
+  const slice = { limit: clampLimit(sp.get("limit")), offset: clampOffset(sp.get("offset")) };
 
   await logTraffic({
     siteId: data.site.id,
@@ -40,8 +40,8 @@ export const GET = handler(async (req, { params }) => {
     userAgent: req.headers.get("user-agent"),
   });
 
-  const results = await searchProducts(data.site.id, q, limit, contentLanguage(data));
-  return NextResponse.json(searchResultsJson(data, q, limit, results), {
+  const found = await searchProducts(data.site.id, q, { ...slice, language: contentLanguage(data) });
+  return NextResponse.json(searchResultsJson(data, q, slice, found), {
     headers: { "cache-control": "public, max-age=60" },
   });
 });

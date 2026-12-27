@@ -200,7 +200,10 @@ export const categoryCreateSchema = z.object({
   enabled: z.boolean().optional(),
 });
 
-export const categoryUpdateSchema = categoryCreateSchema.partial();
+export const categoryUpdateSchema = categoryCreateSchema.partial().extend({
+  /** A slug change leaves a redirect from the old `/c/` address unless this is false. */
+  redirectOldLink: z.boolean().optional(),
+});
 
 // ---------- products ----------
 

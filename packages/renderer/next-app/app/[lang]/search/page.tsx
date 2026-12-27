@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { formatPriceRange } from "@markii/renderer/format";
 import { fill } from "@markii/renderer/i18n";
+import { PRODUCTS_PER_PAGE, PageLinks, pageAsked, pageOf } from "@markii/renderer/paging";
 import { stockLine } from "@markii/renderer/stock";
 import { labelsOf, localeOf } from "../../../lib/language";
 import { getStore, siteBase, storeBase } from "../../../lib/markii";
 import { StorePage } from "../../../lib/page";
 
-type Props = { params: Promise<{ lang: string }>; searchParams: Promise<{ q?: string }> };
+type Props = { params: Promise<{ lang: string }>; searchParams: Promise<{ q?: string | string[]; page?: string | string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const store = await getStore((await params).lang);
@@ -25,12 +26,19 @@ export default async function SearchRoute({ params, searchParams }: Props) {
   const { lang } = await params;
   const store = await getStore(lang);
   if (!store) notFound();
-  const q = ((await searchParams).q ?? "").trim().slice(0, 200);
-  let results: Result[] = [];
+  const asked = await searchParams;
+  const q = ((Array.isArray(asked.q) ? asked.q[0] : asked.q) ?? "").trim().slice(0, 200);
+  const page = pageAsked(asked.page);
+  if (page === null) notFound();
+  let found: { results: Result[]; total: number } = { results: [], total: 0 };
   if (q) {
-    const res = await fetch(`${storeBase(lang)}/api/search?q=${encodeURIComponent(q)}&limit=50`, { next: { revalidate: 60 } });
-    if (res.ok) results = ((await res.json()) as { results: Result[] }).results;
+    const slice = `limit=${PRODUCTS_PER_PAGE}&offset=${(page - 1) * PRODUCTS_PER_PAGE}`;
+    const res = await fetch(`${storeBase(lang)}/api/search?q=${encodeURIComponent(q)}&${slice}`, { next: { revalidate: 60 } });
+    if (res.ok) found = (await res.json()) as typeof found;
   }
+  const { results, total } = found;
+  const at = pageOf(total, page, PRODUCTS_PER_PAGE);
+  if (page > at.pages) notFound();
   const base = siteBase(lang);
   const labels = labelsOf(store.store);
   const locale = localeOf(store.store);
@@ -42,11 +50,11 @@ export default async function SearchRoute({ params, searchParams }: Props) {
           <p className="sf-lede">
             {!q
               ? labels.search.hint
-              : results.length === 0
+              : total === 0
                 ? labels.search.noResults
-                : results.length === 1
+                : total === 1
                   ? labels.search.foundOne
-                  : fill(labels.search.foundMany, { count: results.length })}
+                  : fill(labels.search.foundMany, { count: total })}
           </p>
         </header>
         {results.length > 0 ? (
@@ -65,6 +73,7 @@ export default async function SearchRoute({ params, searchParams }: Props) {
             ))}
           </ul>
         ) : null}
+        <PageLinks baseUrl={base} path={`/search?q=${encodeURIComponent(q)}`} labels={labels.nav} at={at} />
       </main>
     </StorePage>
   );

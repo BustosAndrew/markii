@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost, buildQuery } from "./client";
+import type { NotCopied } from "./products";
 import type { Category, Paginated } from "./types";
 
 /**
@@ -41,9 +42,10 @@ export function createCategory(
   return apiPost<Category>("/api/categories", body, init);
 }
 
+/** A new slug leaves a redirect from the old `/c/` address, unless `redirectOldLink` is false (D145). */
 export function updateCategory(
   idOrSlug: string,
-  body: Partial<Category>,
+  body: Partial<Category> & { redirectOldLink?: boolean },
   scope?: Scope,
   init?: RequestInit,
 ) {
@@ -58,13 +60,14 @@ export function deleteCategory(
   return apiDelete<{ deleted: boolean; id: number }>(scoped(idOrSlug, scope), init);
 }
 
+/** The copy is hidden and its products are off sale until each is turned on (D145). */
 export function duplicateCategory(
   idOrSlug: string,
   body?: { siteId?: number; includeProducts?: boolean },
   scope?: Scope,
   init?: RequestInit,
 ) {
-  return apiPost<Category>(
+  return apiPost<Category & { notCopied: NotCopied[] }>(
     `/api/categories/${encodeURIComponent(idOrSlug)}/duplicate${buildQuery(scope)}`,
     body ?? {},
     init,

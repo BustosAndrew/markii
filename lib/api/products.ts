@@ -64,13 +64,20 @@ export function deleteProduct(
   return apiDelete<{ deleted: boolean }>(scoped(idOrSlug, scope), init);
 }
 
+/** What a copy was made without, for the merchant to add. All but `licence_keys` happen only when copying to another store. */
+export type NotCopied = "membership" | "files" | "related_products" | "licence_keys";
+
+/**
+ * A copy with the original's options, files and membership settings, **off sale**
+ * (`enabled: false`) until {@link updateProduct} turns it on (D145).
+ */
 export function duplicateProduct(
   idOrSlug: string,
   body?: { siteId?: number; categoryId?: number },
   scope?: Scope,
   init?: RequestInit,
 ) {
-  return apiPost<Product>(
+  return apiPost<Product & { notCopied: NotCopied[] }>(
     `/api/products/${encodeURIComponent(idOrSlug)}/duplicate${buildQuery(scope)}`,
     body ?? {},
     init,

@@ -1,6 +1,7 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { digitalAssets, downloadEvents, type DbHandle } from "../db";
 import type { Entitlements } from "../plans";
+import { hasFile } from "./removed-files";
 
 /**
  * Storage and egress metering against the G5 quotas.
@@ -122,7 +123,7 @@ export async function mediaUsageFor(
   const [stored] = await db
     .select({ bytes: sql<string>`coalesce(sum(${digitalAssets.sizeBytes}), 0)` })
     .from(digitalAssets)
-    .where(eq(digitalAssets.orgId, orgId));
+    .where(and(eq(digitalAssets.orgId, orgId), hasFile));
 
   const [delivered] = await db
     .select({ bytes: sql<string>`coalesce(sum(${downloadEvents.bytes}), 0)` })

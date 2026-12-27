@@ -1,8 +1,11 @@
-import { isValidElement, type ReactElement } from "react";
+import { Fragment, createElement, isValidElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CategoryRoute from "@/packages/renderer/next-app/app/[lang]/c/[slug]/page";
 import CollectionRoute from "@/packages/renderer/next-app/app/[lang]/collections/[handle]/page";
 import Home from "@/packages/renderer/next-app/app/[lang]/page";
+import SearchRoute from "@/packages/renderer/next-app/app/[lang]/search/page";
+import { GET as sitemap } from "@/packages/renderer/next-app/app/[lang]/sitemap.xml/route";
 import { renderContext } from "@/packages/renderer/next-app/lib/page";
 import { getStore } from "@/packages/renderer/next-app/lib/markii";
 
@@ -84,5 +87,36 @@ describe("an exported store's product lists", () => {
     await ctx.productsOf({ categoryId: 8, limit: 12 });
     expect(await ctx.productsOf({ ids: [], limit: 4 })).toEqual([]);
     expect(asked).toEqual(["/api/products?limit=1&offset=0&slug=tea", "/api/products?limit=12&offset=0&categoryIds=8"]);
+  });
+});
+
+describe("an exported store's search and sitemap", () => {
+  let paths: string[];
+  beforeEach(() => {
+    paths = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname === "/api/store") return Response.json(store);
+      paths.push(url.pathname + url.search);
+      if (url.pathname === "/sitemap.xml") return new Response("<loc>https://leaf.test/sitemap.xml?part=1</loc>");
+      return Response.json({ total: TOTAL, results: [{ ...product(1), membersOnly: false }] });
+    });
+  });
+  const search = (q: Record<string, string>) => SearchRoute({ params: Promise.resolve({ lang: "_" }), searchParams: Promise.resolve(q) });
+
+  it("shows how many match and links to the rest (D148)", async () => {
+    const html = renderToStaticMarkup(createElement(Fragment, null, (await search({ q: "tea & cup", page: "2" })).props.children));
+    expect(paths).toEqual(["/api/search?q=tea%20%26%20cup&limit=48&offset=48"]);
+    expect(html).toContain("100 products");
+    expect(html).toContain('href="https://shop.test/search?q=tea%20%26%20cup"');
+    expect(html).toContain('href="https://shop.test/search?q=tea%20%26%20cup&amp;page=3"');
+    await expect(search({ q: "tea", page: "4" })).rejects.toThrow(/404/);
+    await expect(search({ q: "tea", page: "x" })).rejects.toThrow(/404/);
+  });
+
+  it("passes on which part of the sitemap was asked for (D149)", async () => {
+    const res = await sitemap(new Request("https://shop.test/sitemap.xml?part=2"), { params: Promise.resolve({ lang: "_" }) });
+    expect(paths).toEqual(["/sitemap.xml?part=2"]);
+    expect(await res.text()).toBe("<loc>https://shop.test/sitemap.xml?part=1</loc>");
   });
 });
