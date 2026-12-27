@@ -1573,13 +1573,19 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-27 — exported stores load and page like Markii's own (D144); no dashboard screen changes
+
+- An exported store shows 48 products a page with the same links. A merchant who exported before this must download the export again.
+- Read API additions, all optional to use: `store.productCount`; `ids`, `categoryIds` and `slug` on `/api/products`; `offset`, `total` and
+  `next` on `/api/collections/{handle}`; `relatedProducts` on `/api/products/{slug}`. Shapes in `lib/storefront/read-api.ts`.
+
 ### 🟢 Changed 2026-12-27 — disconnecting, domains, long lists and small prices (D138–D143); screens built
 
 - `RailStatus.renewingMembers` (Stripe): memberships still renewing on the merchant's own account. `disconnectRail("stripe", "keep" | "end")`
   decides what happens to them, and answers `renewingMembers` and `renewalsEnded`. The dialog must offer both, with keep as the default.
 - `SiteDomain.inUseElsewhere`: another Markii store answers on this domain today. Never say or guess which.
 - **`SiteData` has no product list.** A storefront page asks `lib/storefront/catalogue.ts` for what it draws: `productBySlug`, `productsById`,
-  `productPage`, `collectionPage`. Draw `PageLinks` (`components/storefront/page-links.tsx`) under a list that can be long. In the renderer package a
+  `productPage`, `collectionPage`. Draw `PageLinks` (`@markii/renderer/paging`, shared with exported stores) under a list that can be long. In the renderer package a
   block asks `ctx.productsOf({ ids, slug, categoryId, limit })`; `ctx.products` is gone.
 - Show `smallPriceNote(amountMinor, currency)` (`lib/minimum-charge.ts`) beside a price field. It is a warning: never block the save.
 - Health has a new code, `PRICE_TOO_SMALL_FOR_CARD`. A clash between two saves is a `409` with a sentence to show, no longer a `500`.

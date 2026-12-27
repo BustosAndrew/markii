@@ -6,6 +6,7 @@ import { languageInfo } from "@markii/renderer/languages";
 import type { ThemePackage } from "@markii/renderer/theme-package";
 import type { SiteData } from "@/lib/storefront";
 import type { StorefrontProduct } from "@/lib/commerce/live-stock";
+import type { ProductFilter } from "@/lib/storefront/catalogue";
 import { isSellable, publicStock } from "@markii/renderer/stock";
 
 /**
@@ -166,6 +167,12 @@ export type StorefrontProductDetailJson = StorefrontProductJson & {
    * `PATCH /api/cart/{token}` `add`). Members-only products are never offered here.
    */
   optionalAddOns: StorefrontAddOnJson[];
+  /**
+   * The products in `suggestedProductIds`, whole, so a page showing them needs no
+   * second request (D144): a headless store's server is one address to the
+   * storefront's request limit. In no order; `suggestedProductIds` has the merchant's.
+   */
+  relatedProducts: StorefrontProductJson[];
 };
 
 export type StorefrontStoreJson = {
@@ -184,6 +191,8 @@ export type StorefrontStoreJson = {
     purchasesEnabled: boolean;
     /** The rails checkout accepts (`POST /api/checkout/session` `rail`). */
     rails: { stripe: boolean; x402: boolean };
+    /** How many products are on sale here: enabled, in any category or none. */
+    productCount: number;
     /** The language this answer is in — the `/{code}/` it was asked under, else the store's own. */
     language: string;
     /** The store's own language: the one with no prefix. */
@@ -271,6 +280,7 @@ export function storeJson(
       rails: { stripe: Boolean(site.paymentProviders?.stripe), x402: Boolean(site.paymentProviders?.x402) },
       language: data.lang,
       defaultLanguage: data.defaultLanguage,
+      productCount: data.productCount,
       languages: data.languages.map((code) => ({
         code,
         nativeName: languageInfo(code).nativeName,
@@ -452,14 +462,33 @@ export const PRODUCT_PAGE_MAX = 250;
 export const PRODUCT_PAGE_DEFAULT = 50;
 
 /** `limit`/`offset` from a query string, clamped — a bad value is the default, never a 400. */
-export function pageParams(sp: URLSearchParams): { limit: number; offset: number } {
+export function pageParams(sp: URLSearchParams, defaultLimit = PRODUCT_PAGE_DEFAULT): { limit: number; offset: number } {
   const limit = Number.parseInt(sp.get("limit") ?? "", 10);
   const offset = Number.parseInt(sp.get("offset") ?? "", 10);
   return {
-    limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, PRODUCT_PAGE_MAX) : PRODUCT_PAGE_DEFAULT,
-    offset: Number.isFinite(offset) && offset > 0 ? offset : 0,
+    limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, PRODUCT_PAGE_MAX) : defaultLimit,
+    offset: Number.isFinite(offset) && offset > 0 ? Math.min(offset, MAX_ID) : 0,
   };
 }
+
+/**
+ * Which products were asked for (D144). **A filter that names nothing readable
+ * matches nothing**: ignoring it would answer with the whole catalogue.
+ */
+export function productFilter(sp: URLSearchParams): ProductFilter {
+  const ids = (name: string) =>
+    sp.has(name)
+      ? (sp.get(name) ?? "")
+          .split(",")
+          .filter((v) => /^[1-9]\d{0,9}$/.test(v) && Number(v) <= MAX_ID)
+          .slice(0, PRODUCT_PAGE_MAX)
+          .map(Number)
+      : undefined;
+  return { ids: ids("ids"), categoryIds: ids("categoryIds"), slug: sp.get("slug") ?? undefined };
+}
+
+/** The most an id column holds; past it Postgres answers with an error, not with nothing. */
+const MAX_ID = 2_147_483_647;
 
 /**
  * Headers every read answers with. **Any origin may read, and none may send

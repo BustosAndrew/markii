@@ -4,13 +4,13 @@ import { notFound } from "next/navigation";
 import { StorefrontBuilderPage } from "@/components/storefront/builder-page";
 import { ProductCard } from "@/components/storefront/product-card";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
-import { PageLinks } from "@/components/storefront/page-links";
+import { PageLinks, pageAsked } from "@markii/renderer/paging";
 import { StorePaused } from "@/components/storefront/paused";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
 import { websiteJsonLd } from "@/lib/generators";
 import { loadSite, pageFor, storefrontHalted } from "@/lib/storefront";
-import { pageAsked, productPage } from "@/lib/storefront/catalogue";
+import { productPage } from "@/lib/storefront/catalogue";
 import { pageSocialMetadata } from "@/lib/storefront-meta";
 import { fill, fillNodes } from "@markii/renderer/i18n";
 
@@ -126,7 +126,7 @@ export default async function StorePage({ params, searchParams }: Props) {
             />
           ))}
         </ul>
-        <PageLinks data={data} path="/" at={at} />
+        <PageLinks baseUrl={baseUrl} labels={data.labels.nav} path="/" at={at} />
       </main>
       <StoreFooter data={data} />
     </ThemeRoot>

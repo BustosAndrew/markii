@@ -1,7 +1,7 @@
 import { and, asc, count, eq, getTableColumns, inArray, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import type { ProductQuery } from "@markii/renderer/catalog";
-import type { PageNode } from "@markii/renderer/types";
+import { pageOf, PRODUCTS_PER_PAGE } from "@markii/renderer/paging";
 import { withLiveStock, type StorefrontProduct } from "@/lib/commerce/live-stock";
 import { countMembers, membersOf } from "@/lib/commerce/collection-queries";
 import { db, products, type Collection, type Product } from "@/lib/db";
@@ -19,9 +19,6 @@ import type { SiteData } from "@/lib/storefront";
  * too. Only a document that lists everything (`llms.txt`, the sitemap) calls
  * `catalogueOf`.
  */
-
-/** How many products a category, a collection or the plain home page shows at once. */
-export const PRODUCTS_PER_PAGE = 48;
 
 type Shown = Pick<SiteData, "site" | "lang" | "defaultLanguage">;
 
@@ -91,17 +88,32 @@ export async function productsById(data: Shown, ids: number[]): Promise<Storefro
   return ids.length === 0 ? [] : productsOf(data)({ ids, limit: ids.length });
 }
 
-/** The catalogue from `offset` on, for the read API (§23). */
-export function productsFrom(data: Shown, offset: number, limit: number): Promise<StorefrontProduct[]> {
-  return read(data, undefined, { limit, offset });
+/** Which products a reader of the API wants (§23): every filter given applies. */
+export type ProductFilter = { ids?: number[]; slug?: string; categoryIds?: number[] };
+
+/** Part of the catalogue for the read API (§23), and how many products match in all. */
+export async function productSlice(
+  data: Shown,
+  { ids, slug, categoryIds }: ProductFilter,
+  { offset, limit }: { offset: number; limit: number },
+): Promise<{ total: number; items: StorefrontProduct[] }> {
+  if (ids?.length === 0 || categoryIds?.length === 0) return { total: 0, items: [] };
+  const where = and(
+    ids ? inArray(products.id, ids) : undefined,
+    slug !== undefined ? eq(products.slug, slug) : undefined,
+    categoryIds ? inArray(products.categoryId, categoryIds) : undefined,
+  );
+  const [total, items] = await Promise.all([countOf(data, where), read(data, where, { limit, offset })]);
+  return { total, items };
+}
+
+async function countOf(data: Shown, where: SQL | undefined): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(products).where(inStore(data, where));
+  return Number(row?.n ?? 0);
 }
 
 /** One page of a list that may be long. */
 export type ProductPage = { items: StorefrontProduct[]; total: number; page: number; pages: number; offset: number };
-
-function pageOf(total: number, page: number, size: number) {
-  return { total, page, pages: Math.max(1, Math.ceil(total / size)), offset: (page - 1) * size };
-}
 
 export async function productPage(
   data: Shown,
@@ -110,9 +122,13 @@ export async function productPage(
   size = PRODUCTS_PER_PAGE,
 ): Promise<ProductPage> {
   const where = within.categoryIds ? inArray(products.categoryId, within.categoryIds) : undefined;
-  const [row] = await db.select({ n: count() }).from(products).where(inStore(data, where));
-  const at = pageOf(Number(row?.n ?? 0), page, size);
+  const at = pageOf(await countOf(data, where), page, size);
   return { ...at, items: await read(data, where, { limit: size, offset: at.offset }) };
+}
+
+/** How many products a collection shows: enabled only. */
+export async function collectionCount(collection: Collection): Promise<number> {
+  return (await countMembers([collection], { enabledOnly: true })).get(collection.id) ?? 0;
 }
 
 /** A collection's products in the merchant's order, minus anything switched off (§18.2). */
@@ -122,28 +138,11 @@ export async function collectionPage(
   page: number,
   size = PRODUCTS_PER_PAGE,
 ): Promise<ProductPage> {
-  const total = (await countMembers([collection], { enabledOnly: true })).get(collection.id) ?? 0;
+  const total = await collectionCount(collection);
   /** A design that lists none still says in its structured data what the collection holds. */
   if (size === 0) return { items: await storefrontMembersOf(data, collection, PRODUCTS_PER_PAGE), total, page, pages: 1, offset: 0 };
   const at = pageOf(total, page, size);
   return { ...at, items: await storefrontMembersOf(data, collection, size, at.offset) };
-}
-
-/**
- * How many products one page of a collection template draws: its largest listing
- * of the collection. With none it is 0, and the page has no other pages.
- */
-export function collectionListSize(tree: PageNode): number {
-  let size = 0;
-  const walk = (n: PageNode) => {
-    const p = n.props as { source?: string; limit?: number };
-    if ((n.type === "productGrid" && p.source === "current") || (n.type === "repeater" && p.source === "collection.products")) {
-      size = Math.max(size, Number(p.limit ?? 12));
-    }
-    n.children?.forEach(walk);
-  };
-  walk(tree);
-  return size;
 }
 
 export async function storefrontMembersOf(data: Shown, collection: Collection, limit: number, offset = 0): Promise<StorefrontProduct[]> {
@@ -174,11 +173,4 @@ export async function bundleOf(data: SiteData): Promise<Bundle> {
 export async function productAddresses(data: Shown): Promise<string[]> {
   const rows = await db.select({ slug: products.slug }).from(products).where(inStore(data)).orderBy(asc(products.id));
   return rows.map((r) => r.slug);
-}
-
-/** `?page=` as asked. Null for anything that is not a page number, which is a 404 like any other wrong address. */
-export function pageAsked(raw: string | string[] | undefined): number | null {
-  const v = Array.isArray(raw) ? raw[0] : raw;
-  if (v === undefined || v === "") return 1;
-  return /^[1-9]\d{0,5}$/.test(v) ? Number(v) : null;
 }

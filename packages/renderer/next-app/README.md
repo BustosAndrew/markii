@@ -74,6 +74,12 @@ stays unprefixed. **Add new pages under `app/[lang]/` too.** A file you put in `
 it is — but name it with an extension (`robots.txt`, `logo.png`), because `proxy.ts` treats any path
 whose last part has no dot as a page.
 
+## Long product lists
+
+The home page, categories and collections show 48 products at a time, with links to the rest at
+`?page=2`. A home page you designed on Markii shows what its blocks say, and a collection design sets
+its own number. Each page asks Markii only for the products it shows.
+
 ## Blog
 
 Posts you publish on Markii appear at `/blog` and `/blog/{handle}`, drawn as Markii draws them, with the

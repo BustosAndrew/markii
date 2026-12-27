@@ -1,7 +1,8 @@
 import "server-only";
 import { cache } from "react";
-import type { RenderCategory, RenderCollection, RenderPost, RenderProduct } from "@markii/renderer/catalog";
+import type { ProductQuery, RenderCategory, RenderCollection, RenderPost, RenderProduct } from "@markii/renderer/catalog";
 import type { FormField } from "@markii/renderer/forms";
+import { pageOf, PRODUCTS_PER_PAGE } from "@markii/renderer/paging";
 import type { ThemePackage } from "@markii/renderer/theme-package";
 import { isLanguageParam, languagePrefix, OWN_LANGUAGE, type StoreLanguages } from "./language";
 import { currentShopperEmail } from "./shopper";
@@ -55,6 +56,8 @@ export type StoreJson = {
     agentDiscovery: boolean;
     purchasesEnabled: boolean;
     rails: { stripe: boolean; x402: boolean };
+    /** Every product on sale, in any category or none. */
+    productCount: number;
   } & StoreLanguages;
   categories: RenderCategory[];
   collections: (RenderCollection & { url: string })[];
@@ -121,6 +124,8 @@ export type ProductDetailJson = ProductJson & {
   requiredAddOns?: AddOnJson[];
   /** On offer: the buy form ticks them and posts their ids as `addOnIds`. Absent from a Markii that predates it. */
   optionalAddOns?: AddOnJson[];
+  /** The products in `suggestedProductIds`, in no order. Absent from a Markii that predates it. */
+  relatedProducts?: ProductJson[];
 };
 
 /** The API's product as the renderer draws it — the one place the two shapes meet. */
@@ -160,25 +165,55 @@ async function read<T>(lang: string, path: string): Promise<T | null> {
  */
 export const getStore = cache((lang: string) => read<StoreJson>(lang, "/api/store"));
 
-/** Every enabled product, paged through. */
-export const getProducts = cache(async (lang: string): Promise<RenderProduct[]> => {
-  const out: RenderProduct[] = [];
-  let offset: number | null = 0;
-  while (offset !== null) {
-    const page: { products: ProductJson[]; next: number | null } | null = await read(lang, `/api/products?limit=250&offset=${offset}`);
-    if (!page) break;
-    out.push(...page.products.map(toRenderProduct));
-    offset = page.next;
-  }
-  return out;
+type ProductList = { items: RenderProduct[]; total: number };
+
+const productList = cache(async (lang: string, path: string): Promise<ProductList> => {
+  const res = await read<{ products: ProductJson[]; total: number }>(lang, path);
+  return res ? { items: res.products.map(toRenderProduct), total: res.total } : { items: [], total: 0 };
 });
+
+/**
+ * The products a page draws, and never the whole catalogue: a store can have
+ * thousands. `total` is how many match in all.
+ */
+export function getProducts(
+  lang: string,
+  { ids, slug, categoryId, categoryIds, limit, offset = 0 }: ProductQuery & { categoryIds?: number[]; offset?: number },
+): Promise<ProductList> {
+  if (ids?.length === 0) return Promise.resolve({ items: [], total: 0 });
+  const q = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (ids) q.set("ids", ids.join(","));
+  if (slug !== undefined) q.set("slug", slug);
+  const categories = categoryId !== undefined ? [categoryId] : categoryIds;
+  if (categories) q.set("categoryIds", categories.join(","));
+  return productList(lang, `/api/products?${q}`);
+}
+
+/** One page of a list that may be long. */
+export type ProductPage = { items: RenderProduct[]; total: number; page: number; pages: number; offset: number };
+
+/** A page of the catalogue, or of some categories. */
+export async function getProductPage(lang: string, page: number, within: { categoryIds?: number[] } = {}): Promise<ProductPage> {
+  const { items, total } = await getProducts(lang, { ...within, limit: PRODUCTS_PER_PAGE, offset: (page - 1) * PRODUCTS_PER_PAGE });
+  return { ...pageOf(total, page, PRODUCTS_PER_PAGE), items };
+}
 
 export const getProduct = cache((lang: string, slug: string) => read<ProductDetailJson>(lang, `/api/products/${encodeURIComponent(slug)}`));
 
-export const getCollectionProducts = cache(async (lang: string, handle: string, limit: number): Promise<RenderProduct[]> => {
-  const res = await read<{ products: ProductJson[] }>(lang, `/api/collections/${encodeURIComponent(handle)}?limit=${limit}`);
-  return res ? res.products.map(toRenderProduct) : [];
-});
+export function getCollectionProducts(lang: string, handle: string, limit: number, offset = 0): Promise<ProductList> {
+  return productList(lang, `/api/collections/${encodeURIComponent(handle)}?limit=${limit}&offset=${offset}`);
+}
+
+/**
+ * A page of a collection, in your order. `size` is how many the collection's
+ * design lists; with a design that lists none, the first are still read for the
+ * page's structured data, and there are no other pages.
+ */
+export async function getCollectionPage(lang: string, handle: string, page: number, size: number): Promise<ProductPage> {
+  if (size === 0) return { ...(await getCollectionProducts(lang, handle, PRODUCTS_PER_PAGE)), page, pages: 1, offset: 0 };
+  const { items, total } = await getCollectionProducts(lang, handle, size, (page - 1) * size);
+  return { ...pageOf(total, page, size), items };
+}
 
 /** A store form as Markii serves it (`GET /api/forms/{handle}`) — what a `form` block and `/forms/{handle}` draw. */
 export type FormJson = {

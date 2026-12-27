@@ -3,7 +3,7 @@ import type { Category, Collection } from "@/lib/db";
 import type { StorefrontProduct as Product } from "@/lib/commerce/live-stock";
 import type { SiteData } from "@/lib/storefront";
 import type { ThemePackage } from "@markii/renderer/theme-package";
-import { pageParams, PRODUCT_PAGE_MAX, productJson, READ_API_HEADERS, storeJson } from "./read-api";
+import { pageParams, PRODUCT_PAGE_MAX, productFilter, productJson, READ_API_HEADERS, storeJson } from "./read-api";
 
 const product = (over: Partial<Product>): Product =>
   ({
@@ -48,7 +48,7 @@ describe("the storefront read API's shapes (D53)", () => {
     const design = { format: "markii.theme", version: 1, theme: { themeId: "atlas", tokens: {}, customCss: "" }, documents: [], savedBlocks: [{ name: "x", node: { type: "text" } }] } as unknown as ThemePackage;
     const json = storeJson(data, design);
     expect(json.store).toEqual({
-      name: "Leaf", slug: "leaf", url: "https://leaf.test", themeId: "atlas", agentDiscovery: true, purchasesEnabled: true,
+      name: "Leaf", slug: "leaf", url: "https://leaf.test", themeId: "atlas", agentDiscovery: true, purchasesEnabled: true, productCount: 2,
       rails: { stripe: true, x402: false },
       language: "en", defaultLanguage: "en", languages: [{ code: "en", nativeName: "English", url: "https://leaf.test" }],
     });
@@ -75,6 +75,19 @@ describe("the storefront read API's shapes (D53)", () => {
   it("clamps paging rather than refusing it", () => {
     expect(pageParams(new URLSearchParams("limit=9999&offset=-4"))).toEqual({ limit: PRODUCT_PAGE_MAX, offset: 0 });
     expect(pageParams(new URLSearchParams("limit=abc"))).toEqual({ limit: 50, offset: 0 });
+  });
+
+  it("takes the default page size a route gives, and an offset Postgres can hold", () => {
+    expect(pageParams(new URLSearchParams(""), PRODUCT_PAGE_MAX).limit).toBe(PRODUCT_PAGE_MAX);
+    expect(pageParams(new URLSearchParams("offset=99999999999999")).offset).toBe(2_147_483_647);
+  });
+
+  it("reads the product filters, and a filter naming nothing usable matches nothing rather than everything", () => {
+    const filter = (q: string) => productFilter(new URLSearchParams(q));
+    expect(filter("limit=5")).toEqual({ ids: undefined, categoryIds: undefined, slug: undefined });
+    expect(filter("ids=3,1&categoryIds=7&slug=tea")).toEqual({ ids: [3, 1], categoryIds: [7], slug: "tea" });
+    expect(filter("ids=")).toMatchObject({ ids: [] });
+    expect(filter("ids=x,-1,0,1.5,2147483648,4")).toMatchObject({ ids: [4] });
   });
 
   it("any origin may read and none may send credentials", () => {

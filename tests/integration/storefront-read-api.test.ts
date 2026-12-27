@@ -60,6 +60,41 @@ describe("storefront read API", () => {
     }
   });
 
+  it("narrows the catalogue to the products, category or address asked for (D144)", async () => {
+    const ids = (r: { json: any }) => r.json.products.map((p: any) => p.id);
+    const [cat] = await sql`insert into categories (site_id, name, slug, enabled) values (${siteId}, 'Shelf', 'shelf', true) returning id`;
+    const [was] = await sql`select category_id from products where id = ${products[2].id}`;
+    await sql`update products set category_id = ${cat.id} where id = ${products[2].id}`;
+    await sql`update products set enabled = false where id = ${products[1].id}`;
+    try {
+      expect((await read("/api/store")).json.store.productCount).toBe(2);
+      const some = await read(`/api/products?ids=${products[2].id},${products[1].id},${products[0].id}&limit=1`);
+      expect(some.json, "a disabled product is not counted").toMatchObject({ total: 2, next: 1 });
+      expect(ids(await read(`/api/products?categoryIds=${cat.id}`))).toEqual([products[2].id]);
+      expect(ids(await read(`/api/products?slug=${products[0].slug}`))).toEqual([products[0].id]);
+      for (const none of ["ids=", "ids=abc", "categoryIds=2147483647", "slug=nope", "ids=99999999999"]) {
+        expect((await read(`/api/products?${none}`)).json, none).toMatchObject({ total: 0, next: null, products: [] });
+      }
+    } finally {
+      await sql`update products set enabled = true where id = ${products[1].id}`;
+      await sql`update products set category_id = ${was.category_id} where id = ${products[2].id}`;
+      await sql`delete from categories where id = ${cat.id}`;
+    }
+  });
+
+  it("answers a product with its related ones, leaving out what is switched off", async () => {
+    await sql`update products set suggested_product_ids = ${sql.json([products[2].id, products[1].id])} where id = ${products[0].id}`;
+    await sql`update products set enabled = false where id = ${products[1].id}`;
+    try {
+      const { json } = await read(`/api/products/${products[0].slug}`);
+      expect(json.suggestedProductIds).toEqual([products[2].id]);
+      expect(json.relatedProducts.map((p: any) => p.slug)).toEqual([products[2].slug]);
+    } finally {
+      await sql`update products set enabled = true where id = ${products[1].id}`;
+      await sql`update products set suggested_product_ids = '[]'::jsonb where id = ${products[0].id}`;
+    }
+  });
+
   it("answers one product with its options and variants, and 404s an unknown slug", async () => {
     const res = await read(`/api/products/${products[0].slug}`);
     expect(res.status).toBe(200);
@@ -81,6 +116,10 @@ describe("storefront read API", () => {
     expect(res.status).toBe(200);
     expect(res.json.collection).toMatchObject({ handle: `picks-${stamp}`, title: "Picks" });
     expect(res.json.products.map((p: any) => p.id)).toEqual([products[2].id, products[0].id]);
+    expect(res.json).toMatchObject({ total: 2, offset: 0, next: null });
+    const second = await read(`/api/collections/picks-${stamp}?limit=1&offset=1`);
+    expect(second.json).toMatchObject({ total: 2, limit: 1, offset: 1, next: null });
+    expect(second.json.products.map((p: any) => p.id)).toEqual([products[0].id]);
     expect((await read("/api/store")).json.collections.map((c: any) => c.handle)).toContain(`picks-${stamp}`);
   });
 

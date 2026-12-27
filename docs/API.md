@@ -4776,7 +4776,7 @@ preview tabs):
 | URL (on the site's domain) | What it serves | Status |
 |---|---|---|
 | `/` | server-rendered HTML catalog | ✅ LIVE |
-| `/c/{categorySlug}` | category page. **`/`, categories and collections show 48 products a page** (`?page=2`, D142); `404` past the last | ✅ LIVE |
+| `/c/{categorySlug}` | category page. **`/`, categories and collections show 48 products a page** (`?page=2`, D142); `404` past the last. An exported Next.js store does the same (D144) | ✅ LIVE |
 | `/p/{productSlug}` | product page + JSON-LD | ✅ LIVE |
 | `/search?q=…` | search results page — a plain `GET` form in the header, no island; `noindex` regardless of the site setting | ✅ LIVE (2026-09-13, G6) |
 | `/api/search?q=…` | the same search as JSON, for agents (§18.4 table) | ✅ LIVE (2026-09-13, G6) |
@@ -4819,14 +4819,14 @@ store); its `design` carries translated document text, members-only trees still 
 
 | Route | Answers |
 |---|---|
-| `GET /api/store` | `{ store: { name, slug, url, themeId, agentDiscovery, purchasesEnabled, rails: { stripe, x402 } }, categories[], collections[], design }` — `design` is the **published** theme package (§19, `format: "markii.theme"`) with `savedBlocks: []` and no head code, or `null` when nothing is published (render the fixed layout) |
-| `GET /api/products?limit=&offset=` | `{ total, limit, offset, next, products[] }` — enabled, oldest first; `limit` default 50, max 250, a bad value clamps rather than 400s |
+| `GET /api/store` | `{ store: { name, slug, url, themeId, agentDiscovery, purchasesEnabled, rails: { stripe, x402 }, productCount }, categories[], collections[], design }` — `design` is the **published** theme package (§19, `format: "markii.theme"`) with `savedBlocks: []` and no head code, or `null` when nothing is published (render the fixed layout) |
+| `GET /api/products?limit=&offset=&ids=&categoryIds=&slug=` | `{ total, limit, offset, next, products[] }` — enabled, oldest first; `limit` default 50, max 250, a bad value clamps rather than 400s. **Filters (2026-12-27, D144):** `ids` and `categoryIds` are comma-separated ids, `slug` is one product's address. Each given applies, `total` counts what matches, and a filter naming nothing usable matches nothing, never everything. A category does not bring its subcategories: name them too |
 | `GET /api/products/{slug}` | the product plus `options[]` and `variants[] { id, title, optionValues, priceMinor, available, inStock, continueSelling }` — the product page's own reads, **`blockedBy`** (`"add_on_currency"`: a required add-on is in another currency, so `inStock` is false throughout; else null, D128), plus **`requiredAddOns[] { productId, slug, name, priceMinor }`**
 (2026-12-14) — add-ons the cart adds to every unit whether chosen or not, so one costs `priceMinor` (or
 the variant's) **plus each of these**; show them beside the buy button. `name` is in the request's
 language. **`optionalAddOns[]`** (same shape, 2026-12-17) are on offer: send the chosen ids as
-`addOnIds` when adding to a cart (§18.4). **A variant is sellable when `inStock`** (2026-12-24; it was `available > 0 || continueSelling`, which is wrong for a private count): `continueSelling` is the merchant's `continue` inventory policy, which the cart has always honoured past zero while the storefront's picker called the variant out of stock; `404` for unknown or disabled |
-| `GET /api/collections/{handle}?limit=` | `{ collection, products[] }` in the merchant's order, rules evaluated, enabled only; `404` unless published |
+`addOnIds` when adding to a cart (§18.4). **A variant is sellable when `inStock`** (2026-12-24; it was `available > 0 || continueSelling`, which is wrong for a private count): `continueSelling` is the merchant's `continue` inventory policy, which the cart has always honoured past zero while the storefront's picker called the variant out of stock; `404` for unknown or disabled. **`relatedProducts[]`** (2026-12-27, D144) are the products in `suggestedProductIds`, whole, in no order |
+| `GET /api/collections/{handle}?limit=&offset=` | `{ collection, total, limit, offset, next, products[] }` (`limit` default and max 250; the paging fields since 2026-12-27, D144) in the merchant's order, rules evaluated, enabled only; `404` unless published |
 | `GET /api/forms/{handle}` | `{ handle, name, fields[], submitLabel, successMessage, url, submitUrl }` — what the form's page shows; **never `notifyEmail`**. `404` for an unknown form. Post to `submitUrl` (§19 "Storefront forms") |
 | `GET /api/blog/posts?page=&limit=` | `{ posts[], page, pages, total }` — **live** posts, newest first, as `/blog` lists them; `limit` default 20, max 50, a bad value clamps; a `page` past the last is an empty list with the real `pages`. Added 2026-11-25 |
 | `GET /api/blog/posts/{handle}` | the post plus `body` (the Markdown subset `@markii/renderer/article` draws), `description` and `seo { title?, description?, ogImage?, noindex? }`. A draft, a scheduled post and an unknown handle are the same `404`. **Members-only (§18.9):** `locked: true`, `body: ""` and `gate { tierName, join[{ name, slug, url }] }` unless the caller holds the tier — a signed-in shopper here, or an export's server with the storefront key and `Markii-Shopper-Email` — and `cache-control: private, no-store` either way |

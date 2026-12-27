@@ -47,7 +47,10 @@ export const GET = handler(async (_req, { params }) => {
   );
   // What the cart charges with it, named in the request's language.
   const names = language ? await productsById(data, product.addOns.map((a) => a.productId)) : undefined;
-  const addOns = await addOnsFor(data.site.id, product, names, language);
+  const [addOns, related] = await Promise.all([
+    addOnsFor(data.site.id, product, names, language),
+    productsById(data, product.suggestedProductIds),
+  ]);
   const body: StorefrontProductDetailJson = {
     ...productJson(data, product),
     ...(addOns.blocked ? { inStock: false } : {}),
@@ -64,6 +67,7 @@ export const GET = handler(async (_req, { params }) => {
     })),
     requiredAddOns: addOns.required,
     optionalAddOns: addOns.optional,
+    relatedProducts: related.map((p) => productJson(data, p)),
   };
   return NextResponse.json(body, { headers: READ_API_HEADERS });
 });

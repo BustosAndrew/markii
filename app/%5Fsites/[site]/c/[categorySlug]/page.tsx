@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { redirectOrNotFound } from "@/lib/storefront/redirects";
-import { PageLinks } from "@/components/storefront/page-links";
+import { PageLinks, pageAsked } from "@markii/renderer/paging";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
 import { formatPriceRange } from "@/lib/generators";
-import { pageAsked, productPage } from "@/lib/storefront/catalogue";
+import { productPage } from "@/lib/storefront/catalogue";
 import { fill } from "@markii/renderer/i18n";
 import { stockLine } from "@markii/renderer/stock";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
@@ -90,7 +90,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             </li>
           ))}
         </ul>
-        <PageLinks data={data} path={`/c/${category.slug}`} at={at} />
+        <PageLinks baseUrl={baseUrl} labels={data.labels.nav} path={`/c/${category.slug}`} at={at} />
       </main>
       <StoreFooter data={data} />
     </ThemeRoot>

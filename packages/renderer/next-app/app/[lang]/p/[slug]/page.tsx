@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { productsFrom } from "@markii/renderer/catalog";
 import { DEFAULT_TEMPLATE_TREES } from "@markii/renderer/presets";
 import { productStructuredData } from "@markii/renderer/structured-data";
 import { plainText, productView } from "@markii/renderer/views";
 import { BuyForm } from "../../../../components/buy-form";
 import { labelsOf, localeOf } from "../../../../lib/language";
-import { getProduct, getStore, memberTierIds, siteBase, toRenderProduct } from "../../../../lib/markii";
+import { getProduct, getProducts, getStore, memberTierIds, siteBase, toRenderProduct } from "../../../../lib/markii";
 import { documentOf, JsonLd, StorePage } from "../../../../lib/page";
 
 type Props = { params: Promise<{ lang: string; slug: string }>; searchParams: Promise<{ cart_error?: string }> };
@@ -31,6 +32,9 @@ export default async function ProductPage({ params, searchParams }: Props) {
   // The cart adds these to every unit, so the page shows them and the JSON-LD prices them in.
   const requiredAddOns = (product.requiredAddOns ?? []).map((a) => ({ ...a, href: `${baseUrl}/p/${a.slug}` }));
 
+  // The related products came with this one, so drawing them asks Markii for nothing more.
+  const related = product.relatedProducts && productsFrom(product.relatedProducts.map(toRenderProduct));
+
   return (
     <StorePage
       store={store}
@@ -44,6 +48,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
         product: productView(record, { baseUrl, categories: store.categories, locale: localeOf(store.store), labels: labels.product }),
       }}
       extra={{
+        productsOf: async (which) => (which.ids && related ? related(which) : (await getProducts(lang, which)).items),
         product: {
           record,
           purchase: {

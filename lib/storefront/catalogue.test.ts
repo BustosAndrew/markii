@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { productsFrom, type RenderProduct } from "@markii/renderer/catalog";
+import { collectionListSize, pageAsked, pageOf } from "@markii/renderer/paging";
 import type { PageNode } from "@markii/renderer/types";
-import { collectionListSize, pageAsked } from "./catalogue";
 
 describe("which page of a listing was asked for (D142)", () => {
   it("is the first when none is named", () => {
@@ -12,6 +12,14 @@ describe("which page of a listing was asked for (D142)", () => {
     expect(pageAsked("2")).toBe(2);
     expect(pageAsked(["3", "4"])).toBe(3);
     for (const bad of ["0", "-1", "1.5", "02", "2x", "1e3", "99999999"]) expect(pageAsked(bad), bad).toBeNull();
+  });
+});
+
+describe("where a page of a listing starts", () => {
+  it("counts a part-full last page, and gives an empty list one page", () => {
+    expect(pageOf(100, 3, 48)).toEqual({ total: 100, page: 3, pages: 3, offset: 96 });
+    expect(pageOf(96, 2, 48).pages).toBe(2);
+    expect(pageOf(0, 1, 48)).toMatchObject({ pages: 1, offset: 0 });
   });
 });
 

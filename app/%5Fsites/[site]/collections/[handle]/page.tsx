@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { redirectOrNotFound } from "@/lib/storefront/redirects";
 import type { CollectionPage as SchemaCollectionPage, WithContext } from "schema-dts";
-import { PageLinks } from "@/components/storefront/page-links";
+import { collectionListSize, PageLinks, pageAsked } from "@markii/renderer/paging";
 import { ProductCard } from "@/components/storefront/product-card";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
@@ -12,7 +12,7 @@ import { StorefrontBuilderPage } from "@/components/storefront/builder-page";
 import { collectionStructuredData } from "@markii/renderer/structured-data";
 import { collectionView } from "@markii/renderer/views";
 import { documentFor, loadSite, storefrontHalted } from "@/lib/storefront";
-import { collectionListSize, collectionPage, pageAsked } from "@/lib/storefront/catalogue";
+import { collectionPage } from "@/lib/storefront/catalogue";
 import { fill } from "@markii/renderer/i18n";
 
 type Props = {
@@ -99,7 +99,7 @@ export default async function CollectionPage({ params, searchParams }: Props) {
         before={collectionLd}
         scope={{ collection: collectionView(collection, { baseUrl, productCount: at.total }) }}
         extra={{ collectionProducts: items }}
-        after={<PageLinks data={data} path={path} at={at} />}
+        after={<PageLinks baseUrl={baseUrl} labels={data.labels.nav} path={path} at={at} />}
       />
     );
   }
@@ -136,7 +136,7 @@ export default async function CollectionPage({ params, searchParams }: Props) {
             ))}
           </ul>
         ) : null}
-        <PageLinks data={data} path={path} at={at} />
+        <PageLinks baseUrl={baseUrl} labels={data.labels.nav} path={path} at={at} />
       </main>
       <StoreFooter data={data} />
     </ThemeRoot>

@@ -423,7 +423,7 @@ Phase F with the chat UI.
   through the render context: **the catalogue as the renderer's own shapes** (`packages/renderer/src/catalog.ts`
   — database rows fit them as they are), **collection lookups as `membersOf(handle, limit)`** (Markii's
   side is `membersByHandle` in `lib/storefront/catalogue.ts`), **product lookups as `productsOf(which)`** (D142: a page asks for
-  what it draws, never for the whole catalogue), and **the cart as a rendered element**
+  what it draws, never for the whole catalogue; an export answers it from the read API, D144), and **the cart as a rendered element**
   (`ProductPurchase.buy` — the product route renders `AddToCart`, the renderer only places it).
   `formatPrice` and `ProductCard` moved in, and their old homes re-export them. **Stage 2 is built
   (2026-11-20): the drawing code is `packages/renderer/` (`@markii/renderer/*`), Apache 2.0 with

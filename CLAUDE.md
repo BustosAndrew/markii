@@ -524,7 +524,9 @@ round; `rateBps` on a tax rate may be 887.5, so print it with `percentText`. **A
 **API tokens outlive whoever made them** (D132): `team.removeMember` lists them, and revokes them only when asked.
 
 **A storefront page asks `lib/storefront/catalogue.ts` for the products it draws** (D142, 2026-12-27); `SiteData` has none, and only a document that
-lists everything calls `catalogueOf`. A list that can be long takes `?page=` and draws `PageLinks`. **Stopping a renewal asks `accountToStop`** (D138),
+lists everything calls `catalogueOf`. A list that can be long takes `?page=` and draws `PageLinks`
+(`@markii/renderer/paging`). **An exported store does the same through the read API** (D144): a page there never reads the whole catalogue, and the read API only
+gains fields, since stores exported earlier still call it. **Stopping a renewal asks `accountToStop`** (D138),
 which still works after a disconnect in Markii; anything that charges or refunds asks `accountForPayment` or `paymentAccount`. Disconnecting Stripe ends renewals only when told to.
 **A write that breaks a unique rule answers `409` through `asSaveConflict`** (D141, `lib/db/conflict.ts`): give a new unique index its sentence there.
 **Stripe's smallest payment is only ever a warning here** (D143, `lib/minimum-charge.ts`): Stripe decides, and its `amount_too_small` is what refuses a shopper.
