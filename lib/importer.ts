@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import * as cheerio from "cheerio";
 import { badRequest } from "@/lib/api";
 import { isPublicAddress } from "@/lib/http/public-address";
+import { publicFetch } from "@/lib/http/public-fetch";
 import { slugPart, slugify } from "@/lib/slug";
 import { currencyExponent } from "@markii/renderer/money";
 
@@ -441,15 +442,15 @@ const MAX_REDIRECTS = 3;
  * Following redirects automatically let a public host `302` the importer into
  * `169.254.169.254` or a private service — the URL was validated, the place it
  * ended up was not. Redirects are now followed by hand, re-validating each
- * `Location`. DNS rebinding between the check and the connection remains a
- * residual risk, as it is for any check-then-connect.
+ * `Location`. `publicFetch` checks again as it connects, so a name that answers
+ * differently the second time gets nowhere (D127).
  */
 export async function safeFetch(raw: string, headers: Record<string, string> = {}): Promise<Response | null> {
   let current = raw;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     try {
       await assertPublicUrl(current);
-      const res = await fetch(current, {
+      const res = await publicFetch(current, {
         headers: { ...FETCH_HEADERS, ...headers },
         redirect: "manual",
         signal: AbortSignal.timeout(10_000),

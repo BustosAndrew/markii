@@ -14,6 +14,9 @@ vi.mock("node:dns/promises", () => ({
   ),
 }));
 
+/** The real one connects for itself (`public-fetch.test.ts`). Here the answers are written by each test. */
+vi.mock("@/lib/http/public-fetch", () => ({ publicFetch: (...args: Parameters<typeof fetch>) => fetch(...args) }));
+
 const {
   fromShopify,
   fromWoo,

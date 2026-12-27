@@ -1020,7 +1020,8 @@ default; migration 0066, applied): platform mail to `billingEmail`, 200 a day pe
 **Every call to an outside service has a time limit** (D68, 2026-12-25): use `stripeFetch` / `fetchWithin`
 (`lib/http/outbound.ts`), never a bare `fetch` in server code; a unit test holds it. **No answer is not a refusal**: a write
 that timed out may have happened, so say so and make the retry safe. Stripe forgets an idempotency key after a day, so
-anything retried later looks for what it made first (`raisedItem` in `lib/billing/fee-invoice.ts`).
+anything retried later looks for what it made first (`raisedItem` in `lib/billing/fee-invoice.ts`). **An address somebody typed is fetched only through
+`publicFetch`** (D127, `lib/http/public-fetch.ts`; the importer's `safeFetch` follows redirects with it), which refuses private ones as it connects.
 
 **Google Merchant sync uses the Merchant API and sends every product** (D67, 2026-12-25, `lib/google-merchant/`), one page per
 `integrations.syncProducts` call. **Never hand a pasted Google credential to `GoogleAuth`**: some types make it read a server

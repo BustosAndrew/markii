@@ -6,6 +6,9 @@ vi.mock("node:dns/promises", () => ({
   lookup: vi.fn(async (host: string) => [{ address: host === "inside.test" ? "10.0.0.5" : "93.184.216.34", family: 4 }]),
 }));
 
+/** The real one connects for itself (`public-fetch.test.ts`). Here the answers are written by each test. */
+vi.mock("@/lib/http/public-fetch", () => ({ publicFetch: (...args: Parameters<typeof fetch>) => fetch(...args) }));
+
 const uploads: { path: string; contentType: string }[] = [];
 const BASE = "https://files.test/public-media/";
 let configured = true;

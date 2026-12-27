@@ -791,7 +791,8 @@ unrecognized platform) — message explains why. Scrape URLs are SSRF-filtered: 
 `*.local`/`*.internal`, cloud-metadata hosts, and any hostname resolving to a private or
 link-local address, IPv4 ones written as IPv6 included (D124), are rejected with `400 VALIDATION_ERROR`. **Redirects are followed by hand
 and every hop is re-checked** (since 2026-10-22) — previously a public host could `302` the
-importer into private space. DNS rebinding between check and connect remains a residual risk.
+importer into private space. **The address is checked again as the connection is made** (D127), so a domain that answers
+differently the second time gets nowhere.
 
 **What the importer will not invent** (2026-10-22 — each of these used to be guessed):
 
