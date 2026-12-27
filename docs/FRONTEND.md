@@ -1580,6 +1580,8 @@ made two small changes to your components so nothing regressed — review them.
 - A store address that cannot be used is refused with the reason in words (`siteSlugProblem`, `lib/validation.ts`). Show `message` as it is.
 - Offer only this store's products, in the same currency, as add-ons. An add-on's `product` now has `currency`.
 - A cart line can be `unavailable` with `cause: "currency_changed"`. The cart island words it in every language.
+- **An add-on in another currency blocks saving the product and selling it** (D128). Show the API's message, which says why. A cart
+  line then has `cause: "add_on_currency"`; `GET /api/products/{slug}` on a store has `blockedBy: "add_on_currency"` and `inStock: false`.
 - Always pass `siteId` with a slug: a slug can be all digits, and is then read as an id without it.
 
 ### 🟢 Changed 2026-12-26 — a currency on every delivery rate and discount (D122, migration 0083); screens built

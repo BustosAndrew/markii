@@ -35,8 +35,10 @@ export type AddOnRow = {
  * **A sold-out one is not offered either**, for the same reason: the cart would
  * refuse it. A required one stays listed, and the cart says what is missing.
  *
- * **Nor is one priced in another currency** (D126), required or not: its number
- * would be charged in the item's.
+ * **Nor is one priced in another currency** (D126): its number would be charged
+ * in the item's. When it is a required one, `blocked` is true and **the item
+ * cannot be sold** (D128): without it the store would sell what the merchant
+ * said is never sold alone.
  *
  * **A renewing membership is never an add-on and has none** (`renews`).
  *
@@ -52,8 +54,8 @@ export async function addOnsFor(
   product: Pick<Product, "addOns" | "grantsRenewalInterval" | "currency">,
   names?: { id: number; name: string }[],
   language: string | null = null,
-): Promise<{ required: AddOnRow[]; optional: AddOnRow[] }> {
-  if (product.addOns.length === 0 || renews(product)) return { required: [], optional: [] };
+): Promise<{ required: AddOnRow[]; optional: AddOnRow[]; blocked: boolean }> {
+  if (product.addOns.length === 0 || renews(product)) return { required: [], optional: [], blocked: false };
   const ids = product.addOns.map((a) => a.productId);
   const rows = await db
     .select({
@@ -71,9 +73,14 @@ export async function addOnsFor(
   const catalog = await addOnCatalog(ids);
   const required: AddOnRow[] = [];
   const optional: AddOnRow[] = [];
+  let blocked = false;
   for (const spec of product.addOns) {
     const r = rows.find((row) => row.id === spec.productId);
-    if (!r || !r.enabled || renews(r) || r.currency !== product.currency) continue;
+    if (!r || !r.enabled || renews(r)) continue;
+    if (r.currency !== product.currency) {
+      if (spec.mandatory) blocked = true;
+      continue;
+    }
     if (!spec.mandatory && (r.requiresTierId != null || !inStock(catalog, r.id))) continue;
     const options = optionsToChoose(catalog, r.id);
     const priceMinor = pickAddOn(catalog, r, null).priceMinor;
@@ -89,5 +96,5 @@ export async function addOnsFor(
     (spec.mandatory ? required : optional).push(row);
   }
   const titled = await translateAddOnOptions(siteId, language, [...required, ...optional]);
-  return { required: titled.slice(0, required.length), optional: titled.slice(required.length) };
+  return { required: titled.slice(0, required.length), optional: titled.slice(required.length), blocked };
 }

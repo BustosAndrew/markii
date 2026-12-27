@@ -114,7 +114,7 @@ export default async function ProductPage({ params }: Props) {
   // Each variant at its own price — what the cart and the agent checkout charge.
   const jsonLd = productJsonLd(
     bundle,
-    product,
+    addOns.blocked ? { ...product, inStock: false } : product,
     baseUrl,
     variantRows.map((v) => ({
       id: v.id,
@@ -123,6 +123,7 @@ export default async function ProductPage({ params }: Props) {
       priceMinor: v.priceMinor,
       available: availableOf(v.id),
       continueSelling: v.inventoryPolicy === "continue",
+      ...(addOns.blocked ? { inStock: false } : {}),
     })),
     requiredAddOns,
     optionalAddOns,
@@ -150,6 +151,7 @@ export default async function ProductPage({ params }: Props) {
     basePriceMaxMinor: product.priceMaxCents ?? null,
     cartHref: `${baseUrl}/cart`,
     locked,
+    blocked: addOns.blocked ? data.labels.product.addOnCurrency : null,
     // Only what the island reads — its props are serialised into the page.
     labels: addToCartLabels(data.labels.product),
     locale: data.locale,
@@ -172,6 +174,7 @@ export default async function ProductPage({ params }: Props) {
    * the first, since the checkout refuses to guess which one an agent meant.
    */
   const agentCheckout =
+    !addOns.blocked &&
     !dbProduct.requiresTierId &&
     dbProduct.grantsRenewalInterval === "none" &&
     site.agentDiscovery &&

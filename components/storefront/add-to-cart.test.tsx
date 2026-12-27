@@ -227,3 +227,10 @@ describe("stock the merchant does not count, or does not show", () => {
     expect(screen.getByText("Out of stock")).toBeTruthy();
   });
 });
+
+/** A required add-on in another currency (D128): the reason, and nothing to press. */
+it("shows why it cannot be bought in place of the button", () => {
+  render(<AddToCart productId={2} currency="USD" basePriceMinor={2000} cartHref="/cart" options={[]} variants={[]} blocked="Not right now." />);
+  expect(screen.getByText("Not right now.")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+});

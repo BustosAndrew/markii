@@ -4,7 +4,7 @@ import { Cleanup, Client, createTestStore, signUpMerchant, sql, trackCart } from
 import { BASE_URL } from "./setup";
 
 /**
- * What a store may point at, charge and be called (D124, D125, D126): only its
+ * What a store may point at, charge and be called (D124, D125, D126, D128): only its
  * own products, only in the item's currency, and at an address of its own
  * whatever script the name is in.
  */
@@ -79,19 +79,53 @@ describe("catalogue rules", () => {
   it("never charges an add-on in the item's currency when it is priced in another", async () => {
     const yen = await product({ name: `Yen gift ${stamp}`, priceCents: 1500, currency: "jpy", stock: 9 });
     expect(yen.json.currency).toBe("JPY");
-    const refusal = await merchant.patch(`/api/products/${products[1].id}`, { addOns: [{ productId: yen.json.id, mandatory: true }] });
-    expect(refusal.status).toBe(400);
-    expect(refusal.json.error.message).toContain("priced in JPY");
+    const mug = products[1];
+    const patch = (id: number, body: object) => merchant.patch(`/api/products/${id}`, body);
+    const list = (mandatory: boolean) => [{ productId: yen.json.id, mandatory }];
+    const why = "a payment is in one currency, and Markii does not convert prices";
+    for (const mandatory of [true, false]) {
+      const refusal = await patch(mug.id, { addOns: list(mandatory) });
+      expect(refusal.status).toBe(400);
+      expect(refusal.json.error.message).toContain(`"Yen gift ${stamp}" (JPY)`);
+      expect(refusal.json.error.message).toContain(why);
+    }
 
-    // As one whose currency changed after it was listed: required, and still not charged.
-    await sql`update products set add_ons = ${sql.json([{ productId: yen.json.id, mandatory: true }])} where id = ${products[1].id}`;
-    const page = await shopper.get(`/_sites/${slug}/api/products/${products[1].slug}`);
-    expect(JSON.stringify(page.json)).not.toContain(`Yen gift ${stamp}`);
-    const cart = await shopper.post(`/_sites/${slug}/api/cart`, { productId: products[1].id, quantity: 1 });
+    // Listed while both were in yen, neither can leave it.
+    const pair = await product({ name: `Yen mug ${stamp}`, currency: "JPY", addOns: list(true) });
+    expect(pair.status, JSON.stringify(pair.json)).toBe(201);
+    const own = await patch(pair.json.id, { currency: "USD" });
+    expect([own.status, own.json.error.message]).toEqual([400, expect.stringContaining(why)]);
+    const theirs = await patch(yen.json.id, { currency: "USD" });
+    expect([theirs.status, theirs.json.error.message]).toEqual([409, expect.stringContaining(`"Yen mug ${stamp}" (JPY)`)]);
+    expect((await patch(pair.json.id, { currency: "USD", addOns: [] })).status).toBe(200);
+
+    // A pair from before this was checked: the sale stops, and says why.
+    const at = (path: string) => `/_sites/${slug}${path}`;
+    await sql`update products set add_ons = ${sql.json(list(true))} where id = ${mug.id}`;
+    expect((await patch(mug.id, { name: mug.name, addOns: list(true) })).status).toBe(400);
+    expect((await patch(mug.id, { stock: 30 })).status).toBe(200);
+    const read = await shopper.get(at(`/api/products/${mug.slug}`));
+    expect(read.json).toMatchObject({ blockedBy: "add_on_currency", inStock: false, requiredAddOns: [] });
+    const page = await shopper.getRaw(at(`/p/${mug.slug}`));
+    expect(page.text).toContain("an item sold with it is priced in another currency");
+    expect(page.text).toContain("https://schema.org/OutOfStock");
+    expect(page.text).not.toContain("https://schema.org/InStock");
+
+    const blocked = expect.objectContaining({ code: "unavailable", cause: "add_on_currency", addOnId: yen.json.id });
+    const cart = await shopper.post(at("/api/cart"), { productId: mug.id, quantity: 1 });
     await trackCart(cleanup, cart.json.token);
+    expect(cart.json.issues).toEqual([blocked]);
     expect(cart.json.lines[0].addOns).toEqual([]);
-    expect(cart.json.subtotalMinor).toBe(products[1].price_cents);
-    await sql`update products set add_ons = '[]' where id = ${products[1].id}`;
+    const pay = await shopper.post(at("/api/checkout/session"), { cartToken: cart.json.token, rail: "x402" });
+    expect(pay.status).toBe(409);
+
+    // An optional one is not offered, and stops nothing until somebody has chosen it.
+    await sql`update products set add_ons = ${sql.json(list(false))} where id = ${mug.id}`;
+    expect((await shopper.get(at(`/api/products/${mug.slug}`))).json).toMatchObject({ blockedBy: null, inStock: true, optionalAddOns: [] });
+    expect((await shopper.get(at(`/api/cart/${cart.json.token}`))).json.issues).toEqual([]);
+    await sql`update cart_lines set add_on_ids = ${sql.json([yen.json.id])} where cart_id = (select id from carts where token = ${cart.json.token})`;
+    expect((await shopper.get(at(`/api/cart/${cart.json.token}`))).json.issues).toEqual([blocked]);
+    await sql`update products set add_ons = '[]' where id = ${mug.id}`;
   }, 60_000);
 
   it("stops a cart whose item is now priced in another currency", async () => {

@@ -47,6 +47,7 @@ export function BuyForm({
         ))}
       </select>
     ) : null;
+  if (product.blockedBy === "add_on_currency" && !locked) return <p className="sf-buy">{labels.product.addOnCurrency}</p>;
   return (
     <form className="sf-buy" method="post" action={`${languagePrefix(lang)}/cart/add`}>
       <input type="hidden" name="productId" value={product.id} />

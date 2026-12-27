@@ -198,6 +198,12 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
    * charge an agent for less than it asked for and let it believe otherwise.
    */
   const offered = await addOnsFor(site.id, product);
+  if (offered.blocked) {
+    return NextResponse.json(
+      { error: "an add-on this product is always sold with is priced in another currency, so it cannot be bought right now" },
+      { status: 409 },
+    );
+  }
   const listAddOns = () =>
     [...offered.required.map((a) => ({ ...a, required: true })), ...offered.optional.map((a) => ({ ...a, required: false }))].map(
       ({ productId, name, priceMinor, required, variants }) => ({ productId, name, priceMinor, required, ...(variants ? { variants } : {}) }),

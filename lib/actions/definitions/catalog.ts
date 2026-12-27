@@ -394,8 +394,8 @@ function sameValue(a: unknown, b: unknown): boolean {
  * One that is not yours and one that does not exist get the same answer.
  *
  * `keep` is what the product already lists. A form sends that back whole, so one
- * that has since moved store or changed currency must not stop it saving. The
- * storefront leaves such a one out (`addOnsFor`, `priceCart`).
+ * that has since moved store must not stop it saving. **One in another currency
+ * does**, listed before or not (D128): the product cannot be sold with it.
  */
 async function assertRelatedProducts(
   ctx: ActionContext,
@@ -404,21 +404,51 @@ async function assertRelatedProducts(
   keep?: Pick<Product, "suggestedProductIds" | "addOns">,
 ): Promise<void> {
   const suggested = (input.suggestedProductIds ?? []).filter((id) => !keep?.suggestedProductIds.includes(id));
-  const addOns = (input.addOns ?? []).map((a) => a.productId).filter((id) => !keep?.addOns.some((a) => a.productId === id));
+  const addOns = (input.addOns ?? []).map((a) => a.productId);
   const ids = [...new Set([...suggested, ...addOns])];
   if (ids.length === 0) return;
   const rows = await ctx.db
     .select({ id: products.id, name: products.name, currency: products.currency })
     .from(products)
     .where(and(inArray(products.id, ids), eq(products.siteId, store.siteId)));
-  const missing = ids.filter((id) => !rows.some((r) => r.id === id));
+  const added = [...suggested, ...addOns.filter((id) => !keep?.addOns.some((a) => a.productId === id))];
+  const missing = [...new Set(added)].filter((id) => !rows.some((r) => r.id === id));
   if (missing.length > 0) throw badRequest(`Not a product in this store: ${missing.join(", ")}.`);
-  const other = rows.find((r) => addOns.includes(r.id) && r.currency !== store.currency);
-  if (other) {
+  const other = rows.filter((r) => addOns.includes(r.id) && r.currency !== store.currency);
+  if (other.length > 0) {
     throw badRequest(
-      `"${other.name}" is priced in ${other.currency}, so it cannot be an add-on for something priced in ${store.currency}.`,
+      `This product is priced in ${store.currency}, and ${other.length === 1 ? "this add-on is" : "these add-ons are"} not: ` +
+        `${other.map((r) => `"${r.name}" (${r.currency})`).join(", ")}. ${ONE_CURRENCY} ` +
+        "Remove the add-on, or price both in the same currency.",
+      { addOnCurrency: other.map((r) => ({ productId: r.id, currency: r.currency })) },
     );
   }
+}
+
+/** Why two currencies cannot be sold together (D128). Said to the merchant, so in full. */
+const ONE_CURRENCY =
+  "A product and its add-ons are paid for together, a payment is in one currency, and Markii does not convert prices.";
+
+/** The other side of the same rule: a product keeps its currency while others in another one sell it as an add-on (D128). */
+async function assertAddOnCurrencyFree(ctx: ActionContext, product: Product, currency: string): Promise<void> {
+  const sellers = await ctx.db
+    .select({ id: products.id, name: products.name, currency: products.currency })
+    .from(products)
+    .where(
+      and(
+        eq(products.siteId, product.siteId),
+        ne(products.id, product.id),
+        ne(products.currency, currency),
+        sql`${products.addOns} @> ${JSON.stringify([{ productId: product.id }])}::jsonb`,
+      ),
+    )
+    .orderBy(products.id)
+    .limit(5);
+  if (sellers.length === 0) return;
+  throw conflict(
+    `"${product.name}" cannot be priced in ${currency}, because it is an add-on of ` +
+      `${sellers.map((r) => `"${r.name}" (${r.currency})`).join(", ")}. ${ONE_CURRENCY} Remove it from those add-ons first.`,
+  );
 }
 
 export const updateProduct = defineAction({
@@ -433,7 +463,8 @@ export const updateProduct = defineAction({
     "membership tiers. Only the fields supplied change. Passing siteId moves the product to " +
     "another of the organization's stores, which clears its category unless one on the target " +
     "store is given. A slug change leaves a redirect from the old /p/ address unless " +
-    "redirectOldLink is false. Use catalog.updateVariant for a variant's own price or SKU.",
+    "redirectOldLink is false. A product and its add-ons must be priced in one currency. " +
+    "Use catalog.updateVariant for a variant's own price or SKU.",
   input: productUpdateSchema.extend({
     productId: z.number().int().positive(),
     /** A slug change within the store leaves a redirect from the old `/p/` address (default). */
@@ -526,7 +557,15 @@ export const updateProduct = defineAction({
     ], ctx.db);
 
     const currency = input.currency?.toUpperCase() ?? product.currency;
-    await assertRelatedProducts(ctx, { siteId: targetSiteId, currency }, input, siteChanged ? undefined : product);
+    const newCurrency = !siteChanged && currency !== product.currency;
+    await assertRelatedProducts(
+      ctx,
+      { siteId: targetSiteId, currency },
+      // A new currency is checked against the add-ons it already has, though they were not sent.
+      { ...input, addOns: input.addOns ?? (newCurrency ? product.addOns : undefined) },
+      siteChanged ? undefined : product,
+    );
+    if (newCurrency) await assertAddOnCurrencyFree(ctx, product, currency);
     /** What it was sold with stays behind in the store it left, unless new ones were sent. */
     const left = siteChanged
       ? { suggestedProductIds: input.suggestedProductIds ?? [], addOns: input.addOns ?? [] }

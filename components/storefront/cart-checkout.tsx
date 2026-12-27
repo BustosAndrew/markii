@@ -74,6 +74,7 @@ function issueMessage(issue: CartIssue, item: string, l: CartLabels): string | n
       if (issue.cause === "option_needed") return fill(l.issueAddOnOption, { item });
       if (issue.cause === "option_gone") return fill(l.issueOptionGone, { item });
       if (issue.cause === "currency_changed") return fill(l.issueCurrencyChanged, { item });
+      if (issue.cause === "add_on_currency") return fill(l.issueAddOnCurrency, { item });
       return fill(l.issueNotForSale, { item });
   }
 }

@@ -704,9 +704,12 @@ The inventory page is this endpoint with no `siteId` filter; per-site product ta
 Only `siteId`, `name`, `priceCents` required. → `201` **Product**. Without `currency` it is the store's main one, not USD
 (D126).
 
-**`suggestedProductIds` and `addOns` name products of the same store**, and an add-on is priced in the product's own
-currency (D124, D126): `400` otherwise, on `PATCH` too. The message is the same for a product that is somebody else's and one
-that does not exist. Ids saved before this was checked may be sent back, and are never shown or sold.
+**`suggestedProductIds` and `addOns` name products of the same store**, and an add-on, required or not, is priced in the
+product's own currency (D124, D128): `400` otherwise, on `PATCH` too, with the reason and `details.addOnCurrency[{ productId,
+currency }]`. A new `currency` is checked against the add-ons a product already has, and is refused with `409` while a product
+in another currency lists this one as an add-on. The message is the same for a product that is somebody else's and one
+that does not exist. Ids saved before this was checked of another store may be sent back, and are never shown or sold. One in another currency may not: a
+`PATCH` that sends `addOns` or changes `currency` is refused until it is gone.
 
 ### `GET /api/products/:idOrSlug`
 → **Product** with `site`, `category`, expanded `suggestedProducts`, and expanded add-on
@@ -2821,6 +2824,7 @@ type MoneyComponent = {
 type LineIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
   | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" | "option_needed" | "currency_changed" }   // `reason` is English; word from `cause`
+  | { code: "unavailable"; reason: string; cause: "add_on_currency"; addOnId: number }   // an add-on on it is in another currency
   | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }   // `addOnId`: that add-on ran out, not the item
   | { code: "add_on_option"; addOnId: number };   // comes in several options, none picked
 ```
@@ -2830,8 +2834,9 @@ title }]`, unless there is only one, which is chosen. A line from before its pro
 `cause: "option_needed"`. Each line also says **`grantsMembership`**: it, or an add-on on it, gives a one-time membership.
 
 **A line is only ever charged in the cart's currency** (D126). If the product's currency has changed since, the line is
-priced 0 with `cause: "currency_changed"` and blocks checkout. An add-on priced in another currency is not offered and not
-charged, even a required one.
+priced 0 with `cause: "currency_changed"` and blocks checkout. An add-on priced in another currency is never charged:
+a required one, or an optional one already chosen, blocks checkout with `cause: "add_on_currency"` (D128), and an optional
+one nobody chose is not offered.
 
 **Required add-ons are on every line, chosen or not (fixed 2026-12-14).** A product's `mandatory`
 add-ons are priced onto each of its lines at the add-on product's stored price, and `lineTotalMinor`
@@ -4764,7 +4769,7 @@ store); its `design` carries translated document text, members-only trees still 
 |---|---|
 | `GET /api/store` | `{ store: { name, slug, url, themeId, agentDiscovery, purchasesEnabled, rails: { stripe, x402 } }, categories[], collections[], design }` — `design` is the **published** theme package (§19, `format: "markii.theme"`) with `savedBlocks: []` and no head code, or `null` when nothing is published (render the fixed layout) |
 | `GET /api/products?limit=&offset=` | `{ total, limit, offset, next, products[] }` — enabled, oldest first; `limit` default 50, max 250, a bad value clamps rather than 400s |
-| `GET /api/products/{slug}` | the product plus `options[]` and `variants[] { id, title, optionValues, priceMinor, available, inStock, continueSelling }` — the product page's own reads, plus **`requiredAddOns[] { productId, slug, name, priceMinor }`**
+| `GET /api/products/{slug}` | the product plus `options[]` and `variants[] { id, title, optionValues, priceMinor, available, inStock, continueSelling }` — the product page's own reads, **`blockedBy`** (`"add_on_currency"`: a required add-on is in another currency, so `inStock` is false throughout; else null, D128), plus **`requiredAddOns[] { productId, slug, name, priceMinor }`**
 (2026-12-14) — add-ons the cart adds to every unit whether chosen or not, so one costs `priceMinor` (or
 the variant's) **plus each of these**; show them beside the buy button. `name` is in the request's
 language. **`optionalAddOns[]`** (same shape, 2026-12-17) are on offer: send the chosen ids as

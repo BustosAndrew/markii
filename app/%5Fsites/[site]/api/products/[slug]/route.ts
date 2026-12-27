@@ -48,6 +48,8 @@ export const GET = handler(async (_req, { params }) => {
   const addOns = await addOnsFor(data.site.id, product, data.prods, language);
   const body: StorefrontProductDetailJson = {
     ...productJson(data, product),
+    ...(addOns.blocked ? { inStock: false } : {}),
+    blockedBy: addOns.blocked ? "add_on_currency" : null,
     requiresTier: tier ?? null,
     options: shownOptions,
     variants: variantRows.map((v) => ({
@@ -56,6 +58,7 @@ export const GET = handler(async (_req, { params }) => {
       optionValues: v.optionValues,
       priceMinor: v.priceMinor,
       ...variantStockJson(product, v, (levels.get(v.id) ?? []).reduce((sum, row) => sum + row.available, 0)),
+      ...(addOns.blocked ? { inStock: false } : {}),
     })),
     requiredAddOns: addOns.required,
     optionalAddOns: addOns.optional,

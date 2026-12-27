@@ -140,6 +140,12 @@ export type StorefrontProductDetailJson = StorefrontProductJson & {
   /** The tier's name, as the product page's lock shows it. Null when ungated, or the tier is gone. */
   requiresTier: { id: number; name: string } | null;
   /**
+   * Why it cannot be bought whatever its stock: `add_on_currency` is a required
+   * add-on priced in another currency (D128). `inStock` is then false, on every
+   * variant too. Null when nothing is in the way.
+   */
+  blockedBy: "add_on_currency" | null;
+  /**
    * `name` and `values` are what a variant's `optionValues` hold and what a
    * cart is matched on, in every language. `label` and `valueLabels[i]` (for
    * `values[i]`) are what to show, present only where the merchant has a

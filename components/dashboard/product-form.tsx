@@ -715,7 +715,10 @@ export function ProductForm({
                         <p className="text-xs text-muted">Hidden from the store — dropped at checkout.</p>
                       ) : listed && listed.currency !== currency ? (
                         <p className="text-xs text-warning-text">
-                          Priced in {listed.currency}, not {currency}, so it is not sold with this product.
+                          Priced in {listed.currency}, and this product in {currency}. They are paid for together, in
+                          one currency.{" "}
+                          {addOn.mandatory ? "Shoppers cannot buy this product until you" : "It is not offered. To save,"} remove
+                          it or give both the same currency.
                         </p>
                       ) : listed && listed.grantsRenewalInterval !== "none" ? (
                         <p className="text-xs text-warning-text">

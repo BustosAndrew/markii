@@ -53,6 +53,7 @@ export function AddToCart({
   variants,
   cartHref,
   locked = false,
+  blocked = null,
   labels: l = labelsFor(undefined).product,
   locale,
   optionalAddOns = [],
@@ -67,6 +68,8 @@ export function AddToCart({
   variants: StorefrontVariant[];
   cartHref: string;
   locked?: boolean;
+  /** Why it cannot be bought now, in the shopper's words (D128). Shown in place of the button. */
+  blocked?: string | null;
   /** The storefront's language (`@markii/renderer/i18n`) — the page passes its own. */
   labels?: AddToCartLabels;
   /** The page language's `Intl` locale, so the price reads as the product page's does. */
@@ -138,6 +141,7 @@ export function AddToCart({
   }
 
   if (locked) return null;
+  if (blocked) return <p className="sf-cart-island">{blocked}</p>;
 
   return (
     <div className="sf-cart-island">

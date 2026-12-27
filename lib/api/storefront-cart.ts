@@ -96,6 +96,7 @@ export type CartAddOnOption = { id: number; title: string; priceMinor: number; s
 export type CartIssue =
   | { code: "price_changed"; wasMinor: number; nowMinor: number }
   | { code: "unavailable"; reason: string; cause?: "removed" | "not_for_sale" | "option_gone" | "option_needed" | "currency_changed" }
+  | { code: "unavailable"; reason: string; cause: "add_on_currency"; addOnId: number }
   /** `addOnId` is the add-on that ran out, when it is not the item itself: name that one. */
   | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }
   /** An add-on that comes in several options, with none picked: checkout is refused until one is. */

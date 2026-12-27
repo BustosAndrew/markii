@@ -557,6 +557,13 @@ describe("storefront cart issues", () => {
     expect(issueMessages(withIssues([{ code: "unavailable", reason: "this option is no longer offered", cause: "option_gone" }]), l)[0]).not.toContain("option is no longer offered");
   });
 
+  it("says the item cannot be bought when its add-on is in another currency (D128)", () => {
+    const issue = { code: "unavailable", reason: "x", cause: "add_on_currency", addOnId: 9 };
+    expect(issueMessages(withIssues([issue], "Mug"), labelsFor("en").cart)).toEqual([
+      "“Mug” cannot be bought right now, because an add-on sold with it is priced in another currency. Remove it to check out.",
+    ]);
+  });
+
   it("asks for an option when the item now comes in several", () => {
     const issue = { code: "unavailable", reason: "it comes in options and none is chosen", cause: "option_needed" } as const;
     expect(issueMessages(withIssues([issue], "Shirt"), labelsFor("en").cart)).toEqual(["Choose an option for “Shirt”."]);

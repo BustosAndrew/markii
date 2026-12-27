@@ -85,6 +85,8 @@ export type LineIssue =
    * words from its own labels in the shopper's language (D55).
    */
   | { code: "unavailable"; reason: string; cause: "removed" | "not_for_sale" | "option_gone" | "option_needed" | "currency_changed" }
+  /** An add-on on it is priced in another currency, so the two cannot be one payment (D128). */
+  | { code: "unavailable"; reason: string; cause: "add_on_currency"; addOnId: number }
   /** `addOnId`: the line itself is in stock and this add-on on it is not. */
   | { code: "insufficient_stock"; available: number; requested: number; addOnId?: number }
   /** An add-on that comes in several options, with none chosen. Its options are on the line. */
@@ -377,7 +379,17 @@ export async function priceCart(cart: Cart): Promise<PricedCart> {
       .map(([id, variantId]) => {
         const spec = listed.find((a) => a.productId === id);
         const p = byProduct.get(id);
-        if (!spec || !p || !p.enabled || renews(p) || p.currency !== product.currency) return null;
+        if (!spec || !p || !p.enabled || renews(p)) return null;
+        // Not left off: a required one is never sold without, and a chosen one was asked for.
+        if (p.currency !== product.currency) {
+          issues.push({
+            code: "unavailable",
+            reason: `its add-on "${p.name}" is priced in ${p.currency}, and one payment cannot be in two currencies`,
+            cause: "add_on_currency",
+            addOnId: id,
+          });
+          return null;
+        }
         const picked = pickAddOn(catalog, p, variantId);
         // Sold with every unit of the line, so a line needs as many of each as of itself.
         if (picked.needsOption) issues.push({ code: "add_on_option", addOnId: id });

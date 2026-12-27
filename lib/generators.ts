@@ -56,6 +56,8 @@ export type Bundle = {
     /** The merchant's two choices about stock (D61). Absent: counted, and shown. */
     trackStock?: boolean;
     showStock?: boolean;
+    /** False: it cannot be bought now, whatever its stock (an add-on in another currency, D128). */
+    inStock?: boolean;
     images: string[];
   }[];
 };

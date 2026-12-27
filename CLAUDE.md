@@ -508,7 +508,8 @@ or `orders.quantity`, which name the first item only.
 **An address made from a name comes from `lib/slug.ts`, and a saved one from `newAddress` / `addressFor`** (D125, 2026-12-27,
 `lib/queries.ts`), which number names in other scripts and refuse the same thing twice. Whether a host is Markii's own is asked through
 `isPlatformHost`, and a new Markii hostname joins `RESERVED_SITE_SLUGS`. **A product id taken from a request is checked against its store**
-(`assertRelatedProducts`, D124), and **nothing is priced in a cart of another currency** (D126).
+(`assertRelatedProducts`, D124), and **nothing is priced in a cart of another currency** (D126). **A product and its add-ons are in one currency**
+(D128): an update that breaks it is refused, and a pair that exists anyway cannot be sold (`addOnsFor().blocked`), never sold without the add-on.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
 lifted only where `DEMO_SKIP_PAYMENT_VERIFICATION=1` outside production, for the tests. Never offer it, on a screen or in copy. Where this

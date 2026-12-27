@@ -104,6 +104,8 @@ export type AddOnJson = {
 
 export type ProductDetailJson = ProductJson & {
   requiresTier: { id: number; name: string } | null;
+  /** Why it cannot be bought whatever its stock. Absent from a Markii that predates it. */
+  blockedBy?: "add_on_currency" | null;
   /** `name` / `values` are what a variant matches on; `label` / `valueLabels` are what to show, when translated. */
   options: { name: string; position: number; values: string[]; label?: string; valueLabels?: string[] }[];
   /** `title` is in the page's language; `optionValues` never are. */
