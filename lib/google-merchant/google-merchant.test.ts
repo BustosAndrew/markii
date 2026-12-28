@@ -19,6 +19,9 @@ const product = (id: number, over: Partial<FeedProduct> = {}): FeedProduct => ({
   trackStock: true,
   requiresTierId: null,
   grantsRenewalInterval: "none",
+  brand: null,
+  gtin: null,
+  condition: "new",
   store: { url: "https://tea.example", language: "fr" },
   ...over,
 });

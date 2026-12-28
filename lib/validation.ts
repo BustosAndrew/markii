@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { badRequest } from "@/lib/api";
+import { cleanGtin, GTIN_HELP, isGtin } from "@/lib/gtin";
 import { MAX_LOW_STOCK } from "@/lib/low-stock";
 import { MAX_CART_DAYS, MIN_CART_DAYS } from "@/lib/retention";
 
@@ -222,6 +223,11 @@ export const productCreateSchema = z.object({
   /** ISO 4217. Without one, a new product is priced in what its store sells in (D126). */
   currency: z.string().length(3).optional(),
   sku: z.string().max(100).nullish(),
+  /** Who makes it. The longest Google takes. */
+  brand: z.string().trim().min(1).max(70).nullish(),
+  /** The barcode number (UPC, EAN, JAN or ISBN-13), for a product that comes in one option. */
+  gtin: z.string().max(40).overwrite(cleanGtin).refine(isGtin, GTIN_HELP).nullish(),
+  condition: z.enum(["new", "refurbished", "used"]).optional(),
   stock: z.number().int().nonnegative().optional(),
   images: z.array(z.string().max(2000)).max(20).optional(),
   enabled: z.boolean().optional(),

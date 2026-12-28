@@ -463,14 +463,13 @@ export const updateProduct = defineAction({
   id: "catalog.updateProduct",
   description:
     "Update a product's fields: name, description, price (priceCents, minor units of the store's " +
-    "currency), SKU, stock (only for a product without variants — theirs is adjusted with inventory.adjust), " +
+    "currency), SKU, brand, gtin (barcode number), condition, stock (only for a product without variants — theirs is adjusted with inventory.adjust), " +
     "trackStock (false: no stock is counted, variants included, so it is always available — usual for " +
     "downloads and memberships), showStock (false: shoppers are not told how many are left), " +
     "requiresShipping (true: shoppers must give an address one of the store's shipping zones covers, and pay its " +
     "rate) and weightGrams (both only without variants), images, category, slug, enabled, suggested products, add-ons, and " +
-    "membership tiers. Only the fields supplied change. Passing siteId moves the product to " +
-    "another of the organization's stores, which clears its category unless one on the target " +
-    "store is given. A slug change leaves a redirect from the old /p/ address unless " +
+    "membership tiers. Only the fields supplied change. siteId moves it to another of the " +
+    "organization's stores, clearing its category unless one there is given. A slug change leaves a redirect from the old /p/ address unless " +
     "redirectOldLink is false. A product and its add-ons must be priced in one currency. " +
     "Use catalog.updateVariant for a variant's own price or SKU.",
   input: productUpdateSchema.extend({
@@ -835,6 +834,8 @@ async function copyProduct(
       priceCents: product.priceCents,
       currency: product.currency,
       sku: null, // SKUs identify one sellable item; copies get their own
+      brand: product.brand,
+      condition: product.condition, // The barcode stays behind for the same reason as the SKU.
       stock: product.stock,
       images: product.images,
       enabled: false,

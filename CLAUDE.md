@@ -1020,7 +1020,15 @@ null is the store's own language. **A completed checkout now sends its own recei
 / the islands — **a new storefront price must take it**, or that page and its cart disagree; agent
 documents deliberately call it without one. Shopper account mail follows `user_metadata.lang`. **Storefront refusals are worded too** (`lib/i18n/errors.ts`): throw `shopperConflict`/`shopperNotFound`/… from `lib/api.ts`, or `shopperWords()` for a built response — **a new shopper-facing message goes into every catalogue** (a test holds keys and placeholders), and a client acts on `code`/`details`, never on `message`. **Cart notes, discount rejections, line issues (`cause`), downloads (falling back to the order's language), form errors, zod's and the 500's sentence, Supabase sign-up refusals and the throttle's 429 follow too** — markers carry a sentence id (`noteWording`, `wording`) and the route words it. **`<html lang>` is the page's**: storefronts have their own root layout (`app/%5Fsites/[site]/layout.tsx`) and Markii's own pages share one under `app/(platform)/` — **a new platform route group goes inside `(platform)`**, and fonts/CSS live in `app/root-html.tsx`. **The read API (§23) follows under `/{code}/api/…` too** (2026-12-08) — labels beside original values, `GET /api/store` lists the languages — **and so does the Next.js export**: its pages live under `packages/renderer/next-app/app/[lang]/` (a new export page goes there), and its own `proxy.ts` maps unprefixed paths to `lang = "_"`.
 
-**Still planned:** everything in §10–15 and §19–21.
+**Channels, the Test Lab and sales analytics are built** (2026-12-28, D159–D162, `docs/API.md` §10, §12, §14; migration 0088,
+applied). **A channel's status is worked out when asked, never stored** (`lib/channels/`), and only what exists is listed. Anything that tells
+another site about products goes through `asListed` (`lib/channels/catalog.ts`), which gives the price a shopper pays and a barcode only for
+one item. **Where a shopper came from is known only on the page they arrive at** (`lib/traffic-source.ts`): nothing is stored on their device, so
+never add a cookie for it, and "not known" is a row of its own. In analytics `null` is not measured yet, never 0, and every step covers the same
+days. **The Test Lab believes the model about reasons, never facts** (`lib/test-lab/run.ts`), and spends the agents' allowance through `openModel`
+(`lib/ops-agents/gate.ts`), as anything else that calls a model for a merchant must.
+
+**Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), §15 and §20–21.
 
 **Authorization on the v1 REST surface was closed 2026-08-11.** `orgHandler` authorizes **every
 role** when `permission` is omitted — there is no default — and the §1–8 write routes predate roles,
@@ -1227,9 +1235,8 @@ Team is two people (one frontend, one backend), so launch is a **subset** of the
 **Phase A** (auth/orgs) + **B** (billing, threshold fees) + **C** (commerce core, digital delivery)
 + **3–4 storefront themes** + the **rule-based readiness score**. Roughly 4–6 months.
 
-**Deferred past launch — do not start:** Channels,
-Agent Test Lab, the analytics funnel (E), Chargeback Assist (F), native email campaigns. Rationale
-in `docs/DECISIONS.md` §G10. **Agent Ops chat came off this list on 2026-10-15 (D47)** — it is
+**Deferred past launch — do not start:** Chargeback Assist (F), native email campaigns. Rationale
+in `docs/DECISIONS.md` §G10. **Channels, the Test Lab and sales analytics came off this list on 2026-12-28 (D159)**, at the owner's request. **Agent Ops chat came off this list on 2026-10-15 (D47)** — it is
 being built now as free-beta merchant agents, Catalog first (`docs/API.md` §27). **The site builder
 came off it on 2026-10-31 (D51)** — the owner asked for a brand agent that redesigns a storefront
 beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
@@ -1254,8 +1261,8 @@ beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
 
 - `app/api/` — dashboard REST API (contract: `docs/API.md`)
 - `app/(platform)/(dashboard)/` — merchant admin UI. Today: overview, inventory, categories, products,
-  websites, analytics, finances, integrations. Planned: catalog, collections, customers, orders,
-  discounts, channels, test-lab, health, automations, **site builder**, settings (team, billing,
+  websites, analytics, finances, integrations, channels, test-lab. Planned: catalog, collections, customers, orders,
+  discounts, health, automations, **site builder**, settings (team, billing,
   tax, shipping, domains) — with redirects from `inventory` → `catalog` and
   `finances` → `orders/settlements`
 - `app/%5Fsites/[site]/` — multi-tenant storefront renderer + `llms.txt` / `agent.md` /

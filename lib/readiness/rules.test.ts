@@ -20,6 +20,7 @@ const product = (over: Partial<ProductFacts> = {}): ProductFacts => ({
   currency: "USD",
   priceCents: 2500,
   sku: "TEE-BLUE",
+  gtin: null,
   images: ["https://example.test/tee.jpg"],
   enabled: true,
   variants: [{ id: 10, sku: "TEE-BLUE-M", barcode: "5012345678900", weightGrams: 180, requiresShipping: true, priceMinor: 2500 }],

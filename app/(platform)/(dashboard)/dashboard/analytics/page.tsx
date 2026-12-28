@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { getAnalyticsOverview, getMe } from "@/lib/api/server";
+import { dayFilters } from "@/lib/api/day-filters";
+import { getAnalyticsOverview, getMe, getSalesFunnel, getStoreSearches, listSites } from "@/lib/api/server";
 import { firstParam, loadOrError } from "@/lib/api/load";
 import { reachesAllStores } from "@/lib/api/org";
 import { ButtonLink } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { DateRangeFilters } from "@/components/ui/date-range-filters";
 import { BarChart, DaySparkBars } from "@/components/ui/charts";
 import { FetchError } from "@/components/dashboard/fetch-error";
+import { SalesAnalytics } from "@/components/dashboard/sales-analytics";
 import { PAGE_VIEW_MONTHS } from "@/lib/retention";
 
 export default async function AnalyticsPage({
@@ -18,12 +20,15 @@ export default async function AnalyticsPage({
 }) {
   const sp = await searchParams;
   const q = firstParam(sp.q);
-  const from = firstParam(sp.from);
-  const to = firstParam(sp.to);
+  const { from, to, tz } = await dayFilters(sp);
+  const siteId = Number(firstParam(sp.siteId)) || undefined;
 
-  const [overview, me] = await Promise.all([
-    loadOrError(() => getAnalyticsOverview({ q, from, to })),
+  const [overview, me, funnel, searches, stores] = await Promise.all([
+    loadOrError(() => getAnalyticsOverview({ q, from, to, tz })),
     loadOrError(() => getMe()),
+    loadOrError(() => getSalesFunnel({ siteId, from, to, tz })),
+    loadOrError(() => getStoreSearches({ siteId, from, to, tz })),
+    loadOrError(() => listSites({ limit: 100 })),
   ]);
   const { data, error } = overview;
 
@@ -41,14 +46,22 @@ export default async function AnalyticsPage({
         title="Analytics"
         description={
           reachesAllStores(me.data?.storeIds)
-            ? `Agent traffic across all websites. Views are kept for ${PAGE_VIEW_MONTHS} months.`
-            : `Agent traffic for the stores you can access. Views are kept for ${PAGE_VIEW_MONTHS} months.`
+            ? `Sales and visits across all websites. Kept for ${PAGE_VIEW_MONTHS} months.`
+            : `Sales and visits for the stores you can access. Kept for ${PAGE_VIEW_MONTHS} months.`
         }
       />
 
       <Suspense fallback={null}>
-        <DateRangeFilters searchPlaceholder="Search sites…" />
+        <DateRangeFilters
+          searchPlaceholder="Search sites…"
+          stores={(stores.data?.items ?? []).map((s) => ({ id: s.id, name: s.name }))}
+        />
       </Suspense>
+
+      <SalesAnalytics funnel={funnel} searches={searches} query={{ siteId, from, to, tz }} />
+
+      <h2 className="mb-1 text-lg font-medium text-foreground">Page views</h2>
+      <p className="mb-4 text-sm text-muted">Every page opened, by people, AI assistants and search engines.</p>
 
       {error ? (
         <FetchError title="Analytics unavailable" message={error} />
@@ -57,13 +70,13 @@ export default async function AnalyticsPage({
       {!error && data ? (
         <>
           <div className="mb-6 grid gap-4 sm:grid-cols-3">
-            <Stat label="Agent hits in range" value={data.total.toLocaleString()} />
+            <Stat label="Page views in range" value={data.total.toLocaleString()} />
             <Stat
               label="Busiest day"
               value={busiest ? formatDay(busiest.date) : "—"}
               detail={
                 busiest
-                  ? `${busiest.count.toLocaleString()} agent hits`
+                  ? `${busiest.count.toLocaleString()} page views`
                   : "no traffic in range"
               }
             />

@@ -14,6 +14,7 @@ import {
 import type { TaxProvider } from "@/lib/api/tax-shipping";
 import { decimalMinor, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
 import { amountHelp } from "@/lib/amount-help";
+import { cleanGtin, GTIN_HELP, isGtin } from "@/lib/gtin";
 import { smallPriceNote } from "@/lib/minimum-charge";
 import { uploadProductImage } from "@/lib/api/uploads";
 import { PHOTO_LIMIT_TEXT } from "@/lib/upload-limits";
@@ -84,6 +85,9 @@ export function ProductForm({
   );
   const smallNote = smallPriceNote(parseDecimalToMinor(price, currency), currency);
   const [sku, setSku] = useState(product?.sku ?? "");
+  const [brand, setBrand] = useState(product?.brand ?? "");
+  const [gtin, setGtin] = useState(product?.gtin ?? "");
+  const [condition, setCondition] = useState<Product["condition"]>(product?.condition ?? "new");
   /** Null until typed in: a sale while the page is open must not be undone by saving something else (D157). */
   const [stockEdit, setStockEdit] = useState<{ value: string; was: number } | null>(null);
   const stock = stockEdit?.value ?? String(product?.stock ?? 0);
@@ -227,6 +231,11 @@ export function ProductForm({
       return;
     }
 
+    if (gtin.trim() && !isGtin(cleanGtin(gtin))) {
+      setError(GTIN_HELP);
+      return;
+    }
+
     const weightGrams = weight.trim() ? Number(weight.trim()) : null;
     if (delivery === "ships" && weightGrams != null && (!Number.isInteger(weightGrams) || weightGrams < 0)) {
       setError("Enter the weight in whole grams, or leave it empty.");
@@ -243,6 +252,9 @@ export function ProductForm({
         priceCents,
         currency,
         sku: sku.trim() || null,
+        brand: brand.trim() || null,
+        gtin: cleanGtin(gtin) || null,
+        condition,
         ...(mode === "create"
           ? { stock: Number(stock) || 0 }
           : !stockByVariant && stockEdit && (Number(stock) || 0) !== stockEdit.was
@@ -419,6 +431,31 @@ export function ProductForm({
               />
             )}
           </div>
+        </div>
+
+        <div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="brand">Brand (optional)</Label>
+              <Input id="brand" value={brand} maxLength={70} onChange={(e) => setBrand(e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="gtin">Barcode number (optional)</Label>
+              <Input id="gtin" inputMode="numeric" value={gtin} onChange={(e) => setGtin(e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="condition">Condition</Label>
+              <Select id="condition" value={condition} onChange={(e) => setCondition(e.target.value as Product["condition"])}>
+                <option value="new">New</option>
+                <option value="refurbished">Refurbished</option>
+                <option value="used">Used</option>
+              </Select>
+            </div>
+          </div>
+          <p className="mt-1.5 text-xs leading-5 text-muted">
+            Shopping sites such as Google match products by brand and barcode. If you make it yourself, your store&apos;s name is
+            the brand. Leave the barcode empty if there is none, or if each option has its own.
+          </p>
         </div>
 
         <div className="space-y-2">

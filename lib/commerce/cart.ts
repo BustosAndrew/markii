@@ -5,6 +5,9 @@ import { shopperBadRequest, shopperConflict, shopperNotFound } from "../api";
 import { currentCustomerId } from "../auth/shopper";
 import { storefrontHeld } from "../billing/standing";
 import { standingFor } from "../billing/standing-guard";
+import { recordShopEvent } from "../analytics/record";
+import { agentSource, REFERRER_HEADER, sourceOf, type TrafficSource } from "../traffic-source";
+import { parseAgentName } from "../agents";
 import { cartLines, carts, db, sites, type Cart, type Site } from "../db";
 import { namedChoices, normalizeChoices, sameChoices } from "./add-ons";
 import { assertAccess } from "./memberships";
@@ -67,12 +70,30 @@ export async function assertPurchasable(site: Site): Promise<void> {
   }
 }
 
-export async function createCart(site: Site): Promise<Cart> {
+/**
+ * Where the shopper starting this cart came from (D161): the assistant filling it,
+ * or else what linked to the page they are on. That page's own address is the
+ * `Referer`; what linked to it is only known to the browser, which sends its host.
+ */
+export function cartSource(req: Request): TrafficSource | null {
+  const agent = agentSource(parseAgentName(req.headers.get("user-agent")));
+  if (agent) return agent;
+  let params = new URLSearchParams();
+  try {
+    params = new URL(req.headers.get("referer") ?? "").searchParams;
+  } catch {
+    // Opened by something that does not say which page it is on.
+  }
+  return sourceOf({ params, referrer: req.headers.get(REFERRER_HEADER), host: req.headers.get("host") });
+}
+
+export async function createCart(site: Site, source: TrafficSource | null = null): Promise<Cart> {
   const [cart] = await db
     .insert(carts)
     .values({
       token: newCartToken(),
       siteId: site.id,
+      source,
       expiresAt: new Date(Date.now() + CART_TTL_MS),
     })
     .returning();
@@ -206,6 +227,8 @@ export async function addLine(
       unitPriceMinorAtAdd,
     });
   }
+  // A membership that renews makes no order, so its cart would look like one nobody finished.
+  if (existingLines.length === 0 && product.grantsRenewalInterval === "none") await recordShopEvent("cart", cart);
   return touch(cart.id);
 }
 

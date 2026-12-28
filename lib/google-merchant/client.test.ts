@@ -65,7 +65,7 @@ describe("the requests Google gets", () => {
   it("adds a product to that list", async () => {
     answer = () => ({ body: {} });
     const offer = productOffer(
-      { id: 7, name: "Tea", slug: "tea", description: null, priceCents: 500, currency: "USD", images: ["https://x.example/a.jpg"], stock: 1, trackStock: true, requiresTierId: null, grantsRenewalInterval: "none" },
+      { id: 7, name: "Tea", slug: "tea", description: null, priceCents: 500, currency: "USD", images: ["https://x.example/a.jpg"], stock: 1, trackStock: true, requiresTierId: null, grantsRenewalInterval: "none", brand: null, gtin: null, condition: "new" },
       { url: "https://tea.example", language: "en" },
     );
     await google.insert("accounts/123/dataSources/9", offer);

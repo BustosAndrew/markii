@@ -46,6 +46,8 @@ import "./definitions/translations";
 import "./definitions/team";
 import "./definitions/sites";
 import "./definitions/org";
+import "./definitions/channels";
+import "./definitions/test-lab";
 
 export { defineAction, getAction, allActions, describeAction } from "./registry";
 export {

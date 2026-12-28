@@ -22,6 +22,10 @@ export type RenderProduct = {
   priceMaxCents?: number | null;
   currency: string;
   sku: string | null;
+  brand?: string | null;
+  /** The barcode number. */
+  gtin?: string | null;
+  condition?: "new" | "refurbished" | "used";
   /** Null in an exported store, when Markii kept the number back (`./stock`). */
   stock: number | null;
   /** Sold past zero (`./stock`): buyable at any stock level. Absent is `false`. */

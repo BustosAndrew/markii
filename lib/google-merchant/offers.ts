@@ -16,13 +16,13 @@ import { load } from "cheerio";
 export const FEED_LABEL = "MARKII";
 
 /** Text as a reader sees it: no tags, and `&amp;` written as `&`. */
-function readable(html: string | null): string {
+export function readable(html: string | null): string {
   return load(plainText(html), null, false).root().text().replace(/\s+/g, " ").trim();
 }
 
 /** Google's own limits; longer text is refused. */
-const TITLE_MAX = 150;
-const DESCRIPTION_MAX = 5000;
+export const TITLE_MAX = 150;
+export const DESCRIPTION_MAX = 5000;
 
 export type OfferProduct = {
   id: number;
@@ -36,6 +36,9 @@ export type OfferProduct = {
   trackStock: boolean;
   requiresTierId: number | null;
   grantsRenewalInterval: string;
+  brand: string | null;
+  gtin: string | null;
+  condition: "new" | "refurbished" | "used";
 };
 
 /** Why a product is left out, in words for the merchant. Null when it can be listed. */
@@ -75,7 +78,9 @@ export function productOffer(p: OfferProduct, store: { url: string; language: st
        * backorder needs an availability date, which Markii does not have.
        */
       availability: !p.trackStock || p.stock > 0 ? "IN_STOCK" : "OUT_OF_STOCK",
-      condition: "NEW",
+      condition: p.condition.toUpperCase(),
+      ...(p.brand ? { brand: p.brand } : {}),
+      ...(p.gtin ? { gtins: [p.gtin] } : {}),
       expirationDate: new Date(now.getTime() + LISTED_FOR_DAYS * 24 * 60 * 60 * 1000).toISOString(),
       price: { amountMicros: amountMicros(p.priceCents, p.currency), currencyCode: p.currency.toUpperCase() },
     },

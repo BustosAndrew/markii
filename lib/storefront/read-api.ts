@@ -70,6 +70,10 @@ export type StorefrontProductJson = {
   /** Plain text, tags stripped, at most 160 characters. */
   summary: string | null;
   sku: string | null;
+  brand: string | null;
+  /** The barcode number (UPC, EAN, JAN or ISBN-13). */
+  gtin: string | null;
+  condition: "new" | "refurbished" | "used";
   /** With variants, the cheapest variant's price — each variant's own is in `variants[].priceMinor`. */
   priceMinor: number;
   /** The dearest variant's price when they differ; null otherwise. Show the two as a range. */
@@ -247,6 +251,9 @@ export function productJson(data: Pick<SiteData, "baseUrl">, p: StorefrontProduc
     description: p.description ?? null,
     summary: summary || null,
     sku: p.sku ?? null,
+    brand: p.brand,
+    gtin: p.gtin,
+    condition: p.condition,
     priceMinor: p.priceCents,
     priceMaxMinor: p.priceMaxCents,
     currency: p.currency,

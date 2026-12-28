@@ -317,6 +317,11 @@ export const STORE_TABLES: StoreTable[] = [
  * A reason is required: "forgot" is the failure this list exists to prevent.
  */
 export const LEFT_OUT: Record<string, string> = {
+  channelFeeds: "The address each file is at changes with the deployment, so it is switched on and given out again there.",
+  shopEvents: "Counts of visits to this deployment, like the page views beside them.",
+  searchTerms: "Counts of searches made on this deployment.",
+  testScenarios: "Questions kept in the Test Lab, which runs on this deployment's own model.",
+  testRuns: "Past Test Lab results, about the store as it was here.",
   organizations: "The importing org is chosen on the other side; plan and billing are that deployment's.",
   staff: "People sign in on the new deployment and are invited there.",
   apiTokens: "Credentials. Mint new ones where the store now lives.",

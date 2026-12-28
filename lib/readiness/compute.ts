@@ -151,6 +151,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
       priceCents: p.priceCents,
       currency: p.currency,
       sku: p.sku,
+      gtin: p.gtin,
       images: p.images,
       enabled: p.enabled,
       variants: vs.map((v) => ({
@@ -504,7 +505,7 @@ export function completenessFor(p: ProductFacts): {
     ],
     identifiers: [
       p.variants.length > 0 ? p.variants.every((v) => Boolean(v.sku)) : Boolean(p.sku),
-      p.variants.length > 0 && p.variants.some((v) => Boolean(v.barcode)),
+      p.variants.length > 0 ? p.variants.some((v) => Boolean(v.barcode)) : Boolean(p.gtin),
     ],
     shipping: (() => {
       if (p.variants.length === 0 && p.requiresShipping === null) return [p.weightGrams != null, false];

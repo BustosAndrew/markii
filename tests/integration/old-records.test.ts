@@ -99,7 +99,7 @@ describe("clearing out old records", () => {
 
   it("stops when its time is up, and says it is not finished", async () => {
     await view(500, "/late");
-    expect(await deleteOldRecords(NOW, { budgetMs: 0 })).toEqual({ pageViews: 0, stripeContents: 0, finished: false });
+    expect(await deleteOldRecords(NOW, { budgetMs: 0 })).toEqual({ pageViews: 0, shopRecords: 0, stripeContents: 0, finished: false });
     expect(await sql`select id from agent_traffic where site_id = ${siteId} and path = '/late'`).toHaveLength(1);
   });
 

@@ -9,6 +9,12 @@ import { GET as adminMarketplaceListingGET } from "@/app/api/admin/marketplace/[
 import { GET as marketplaceListingsGET } from "@/app/api/marketplace/listings/route";
 import { GET as marketplaceThemeGET } from "@/app/api/marketplace/themes/[slug]/route";
 import { GET as marketplaceThemesGET } from "@/app/api/marketplace/themes/route";
+import { GET as agentsGET } from "@/app/api/agents/route";
+import { GET as analyticsFunnelGET } from "@/app/api/analytics/funnel/route";
+import { GET as analyticsSearchesGET } from "@/app/api/analytics/searches/route";
+import { GET as channelsGET } from "@/app/api/channels/route";
+import { GET as testRunsGET } from "@/app/api/test-lab/runs/route";
+import { GET as testScenariosGET } from "@/app/api/test-lab/scenarios/route";
 import { GET as analyticsOverviewGET } from "@/app/api/analytics/overview/route";
 import { GET as analyticsSiteGET } from "@/app/api/analytics/sites/[idOrSlug]/route";
 import { GET as billingUsageGET } from "@/app/api/billing/usage/route";
@@ -104,7 +110,17 @@ import type {
 import type { OrderDetail, OrdersQuery, OrdersResponse } from "./orders";
 import type { ReadinessIssue, ReadinessReport } from "./readiness";
 import type { SetupChecklist } from "./setup";
-import type { AnalyticsOverview, AnalyticsQuery, AnalyticsSiteDetail } from "./analytics";
+import type {
+  AnalyticsOverview,
+  AnalyticsQuery,
+  AnalyticsSiteDetail,
+  SalesAnalyticsQuery,
+  SalesFunnel,
+  StoreSearches,
+} from "./analytics";
+import type { AgentDirectory } from "./agents";
+import type { Channel } from "./channels";
+import type { TestRun, TestScenarios } from "./test-lab";
 import type { FinancesOverview, FinancesQuery, FinancesSiteDetail } from "./finances";
 import type { IntegrationsResponse } from "./integrations";
 import type { PaymentsResponse } from "./payments";
@@ -236,7 +252,22 @@ export const listCategories = (query?: CategoriesQuery) =>
 export const getCategory = (idOrSlug: string, query?: { siteId?: number }) =>
   call<Category>(categoryGET, `/api/categories/${idOrSlug}`, query, { idOrSlug });
 
-export const getAnalyticsOverview = (query?: Pick<AnalyticsQuery, "q" | "from" | "to">) =>
+export const getSalesFunnel = (query?: SalesAnalyticsQuery) =>
+  call<SalesFunnel>(analyticsFunnelGET, "/api/analytics/funnel", query as Record<string, QueryValue>);
+
+export const getStoreSearches = (query?: SalesAnalyticsQuery) =>
+  call<StoreSearches>(analyticsSearchesGET, "/api/analytics/searches", query as Record<string, QueryValue>);
+
+export const listChannels = () => call<{ items: Channel[] }>(channelsGET, "/api/channels");
+
+export const listTestScenarios = () => call<TestScenarios>(testScenariosGET, "/api/test-lab/scenarios");
+
+export const listTestRuns = (query?: { limit?: number }) =>
+  call<Paginated<TestRun>>(testRunsGET, "/api/test-lab/runs", query as Record<string, QueryValue>);
+
+export const getAgentDirectory = () => call<AgentDirectory>(agentsGET, "/api/agents");
+
+export const getAnalyticsOverview = (query?: Pick<AnalyticsQuery, "q" | "from" | "to" | "tz">) =>
   call<AnalyticsOverview>(
     analyticsOverviewGET,
     "/api/analytics/overview",

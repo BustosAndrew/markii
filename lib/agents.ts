@@ -1,5 +1,7 @@
+import { headers } from "next/headers";
 import { agentTraffic, db } from "@/lib/db";
 import { requestPreview } from "./builder/preview";
+import { isTrafficSource, SOURCE_HEADER } from "./traffic-source";
 
 const AGENT_PATTERNS: [RegExp, string][] = [
   [/claude|anthropic/i, "Claude"],
@@ -27,12 +29,14 @@ export async function logTraffic(opts: {
   // The builder's preview is the merchant looking at their own draft, not traffic (D51).
   if (await requestPreview()) return;
   try {
+    const source = (await headers()).get(SOURCE_HEADER);
     await db.insert(agentTraffic).values({
       siteId: opts.siteId,
       productId: opts.productId ?? null,
       path: opts.path,
       agentUserAgent: opts.userAgent ?? "",
       agentName: parseAgentName(opts.userAgent),
+      source: isTrafficSource(source) ? source : null,
     });
   } catch (e) {
     console.error("traffic log failed", e);

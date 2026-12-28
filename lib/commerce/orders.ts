@@ -295,7 +295,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
     const lines = await tx.select().from(cartLines).where(eq(cartLines.cartId, current.cartId));
     /** The language the shopper used the cart in, so the order's mail goes out in it (D55). */
     const [cartRow] = await tx
-      .select({ language: carts.language })
+      .select({ language: carts.language, source: carts.source })
       .from(carts)
       .where(eq(carts.id, current.cartId))
       .limit(1);
@@ -333,6 +333,7 @@ export async function completeCheckout(input: CompletionInput): Promise<Completi
         stripeAccountId: current.stripeAccountId,
         agentUserAgent: input.userAgent ?? "",
         agentName: input.agentName ?? "Other",
+        source: cartRow?.source ?? null,
         agentWalletAddress: input.payerReference ?? null,
         subtotalMinor: current.subtotalMinor,
         discountMinor: current.discountMinor,

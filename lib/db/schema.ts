@@ -4,6 +4,7 @@ import type { FormField } from "@markii/renderer/forms";
 import type { PageNode, PageSeo } from "@markii/renderer/types";
 import { DEFAULT_LOW_STOCK, STOCK_LEVELS } from "../low-stock";
 import { DEFAULT_CART_DAYS } from "../retention";
+import type { TestRunResult } from "../test-lab/types";
 import {
   bigint,
   boolean,
@@ -292,6 +293,9 @@ export const membershipTiers = pgTable(
   ],
 );
 
+export const PRODUCT_CONDITIONS = ["new", "refurbished", "used"] as const;
+export type ProductCondition = (typeof PRODUCT_CONDITIONS)[number];
+
 export const products = pgTable(
   "products",
   {
@@ -308,6 +312,14 @@ export const products = pgTable(
     priceCents: integer("price_cents").notNull(),
     currency: text("currency").notNull().default("USD"),
     sku: text("sku"),
+    /**
+     * Who makes it, its barcode number and its condition, as shopping sites ask for
+     * them (migration 0088, D160). A missing brand or barcode is said to be missing,
+     * never filled in with a guess: these sites check them against their own records.
+     */
+    brand: text("brand"),
+    gtin: text("gtin"),
+    condition: text("condition", { enum: PRODUCT_CONDITIONS }).notNull().default("new"),
     stock: integer("stock").notNull().default(0),
     images: jsonb("images").$type<string[]>().notNull().default([]),
     enabled: boolean("enabled").notNull().default(true),
@@ -492,6 +504,8 @@ export const orders = pgTable(
     stripeAccountId: text("stripe_account_id"),
     agentUserAgent: text("agent_user_agent").notNull().default(""),
     agentName: text("agent_name").notNull().default("Other"),
+    /** Where the shopper came from, copied from the cart (D161). Null: not known. */
+    source: text("source"),
     agentWalletAddress: text("agent_wallet_address"),
     /**
      * The money broken out, frozen from the checkout session (§18.7).
@@ -614,10 +628,12 @@ export const agentTraffic = pgTable(
     path: text("path").notNull(),
     agentUserAgent: text("agent_user_agent").notNull().default(""),
     agentName: text("agent_name").notNull().default("Other"),
+    /** Where the visitor came from (`lib/traffic-source.ts`, D161). Null: another page of the store, or not known. */
+    source: text("source"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    index("traffic_site_idx").on(t.siteId),
+    index("traffic_site_idx").on(t.siteId, t.createdAt),
     index("traffic_created_idx").on(t.createdAt),
     index("agent_traffic_product_idx").on(t.productId).where(sql`${t.productId} is not null`),
   ],
@@ -1724,6 +1740,8 @@ export const carts = pgTable(
      * checkout routes, read by the recovery email and copied onto the order.
      */
     language: text("language"),
+    /** Where the shopper was when they started it (D161, `lib/traffic-source.ts`). Null: not known. */
+    source: text("source"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -3468,7 +3486,8 @@ export const agentUsage = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     sessionId: text("session_id").references(() => agentSessions.id, { onDelete: "set null" }),
-    agent: text("agent", { enum: AGENT_KINDS }).notNull(),
+    /** `test_lab` is not an agent anyone talks to: it is a Test Lab run (D162), on the same allowance. */
+    agent: text("agent", { enum: [...AGENT_KINDS, "test_lab"] }).notNull(),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull(),
     outputTokens: integer("output_tokens").notNull(),
@@ -4228,3 +4247,120 @@ export const contentTranslations = pgTable(
   ],
 );
 export type ContentTranslation = typeof contentTranslations.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Channels, Test Lab and sales analytics (D159 to D162, migration 0088)
+// ---------------------------------------------------------------------------
+
+/**
+ * One row for each cart that got something in it and each cart that reached a
+ * checkout (D161). Carts themselves are deleted once they are old, so counting
+ * those would make last year look quieter than it was.
+ *
+ * Nothing here is about a person. `cartId` has no foreign key on purpose: it only
+ * stops one cart being counted twice, and the cart goes first.
+ */
+export const shopEvents = pgTable(
+  "shop_events",
+  {
+    id: serial("id").primaryKey(),
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["cart", "checkout"] }).notNull(),
+    cartId: integer("cart_id").notNull(),
+    source: text("source"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("shop_events_cart_uq").on(t.cartId, t.kind),
+    index("shop_events_site_idx").on(t.siteId, t.createdAt),
+    index("shop_events_created_idx").on(t.createdAt),
+  ],
+);
+
+/**
+ * What was searched for on a store, counted by the day (D161). Only the words and
+ * a count, never who searched, and nothing that looks like contact details
+ * (`lib/analytics/search-terms.ts`).
+ */
+export const searchTerms = pgTable(
+  "search_terms",
+  {
+    id: serial("id").primaryKey(),
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    term: text("term").notNull(),
+    searches: integer("searches").notNull().default(1),
+    /** Products the latest of those searches found. */
+    found: integer("found").notNull(),
+    lastAt: timestamp("last_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("search_terms_uq").on(t.siteId, t.day, t.term), index("search_terms_day_idx").on(t.day)],
+);
+
+export const FEED_CHANNELS = ["microsoft", "meta", "chatgpt"] as const;
+export type FeedChannel = (typeof FEED_CHANNELS)[number];
+
+/** A product file a store publishes for a shopping site to read (D160). No row: that file answers 404. */
+export const channelFeeds = pgTable(
+  "channel_feeds",
+  {
+    id: serial("id").primaryKey(),
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    channel: text("channel", { enum: FEED_CHANNELS }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** The last time anything but a web browser downloaded it, and what it called itself. */
+    lastReadAt: timestamp("last_read_at", { withTimezone: true }),
+    lastReadBy: text("last_read_by"),
+  },
+  (t) => [uniqueIndex("channel_feeds_uq").on(t.siteId, t.channel)],
+);
+export type ChannelFeed = typeof channelFeeds.$inferSelect;
+
+/** A question kept in the Test Lab to ask again (D162). */
+export const testScenarios = pgTable(
+  "test_scenarios",
+  {
+    id: serial("id").primaryKey(),
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    query: text("query").notNull(),
+    profile: text("profile").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("test_scenarios_name_uq").on(t.siteId, t.name)],
+);
+export type TestScenario = typeof testScenarios.$inferSelect;
+
+/** One Test Lab run and its result, as it was then (D162). */
+export const testRuns = pgTable(
+  "test_runs",
+  {
+    id: serial("id").primaryKey(),
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    scenarioId: integer("scenario_id").references(() => testScenarios.id, { onDelete: "set null" }),
+    query: text("query").notNull(),
+    profile: text("profile").notNull(),
+    /** The model's id. */
+    model: text("model").notNull(),
+    result: jsonb("result").$type<TestRunResult>().notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("test_runs_site_idx").on(t.siteId, t.createdAt),
+    index("test_runs_scenario_idx").on(t.scenarioId),
+    index("test_runs_created_idx").on(t.createdAt),
+  ],
+);
+export type TestRun = typeof testRuns.$inferSelect;

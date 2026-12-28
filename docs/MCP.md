@@ -66,7 +66,8 @@ would treat any other secret — do not commit it.
 `read_categories`, `read_collections`, `read_customers`, `read_customer`, `read_orders`, `read_order`,
 `read_readiness`, `read_readiness_issues`, `read_inventory`, `read_locations`, `read_digital_assets`,
 `read_discounts`, `read_shipping_zones`, `read_membership_tiers`, `read_posts`, `read_post`,
-`read_forms`, `read_redirects`, `read_translations`, `read_translation`, and the site builder's six,
+`read_forms`, `read_redirects`, `read_translations`, `read_translation`, `read_channels`, `read_sales_funnel`,
+`read_store_searches`, `read_test_scenarios`, and the site builder's six,
 below. They forward to the same `GET` handlers the dashboard uses, carrying your token, so they can
 never see more than the token would over HTTP.
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { logTraffic } from "@/lib/agents";
+import { recordSearch } from "@/lib/analytics/record";
 import { badRequest, handler, notFound } from "@/lib/api";
 import { contentLanguage, loadSite, storefrontHalted } from "@/lib/storefront";
 import { clampLimit, clampOffset, normalizeQuery, searchProducts } from "@/lib/storefront/search";
@@ -41,6 +42,7 @@ export const GET = handler(async (req, { params }) => {
   });
 
   const found = await searchProducts(data.site.id, q, { ...slice, language: contentLanguage(data) });
+  if (slice.offset === 0) await recordSearch(data.site.id, q, found.total);
   return NextResponse.json(searchResultsJson(data, q, slice, found), {
     headers: { "cache-control": "public, max-age=60" },
   });

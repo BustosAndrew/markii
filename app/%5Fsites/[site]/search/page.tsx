@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
 import { logTraffic } from "@/lib/agents";
+import { recordSearch } from "@/lib/analytics/record";
 import { formatPriceRange } from "@/lib/generators";
 import { contentLanguage, loadSite, storefrontHalted } from "@/lib/storefront";
 import { normalizeQuery, searchProducts } from "@/lib/storefront/search";
@@ -65,6 +66,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
     offset: (page - 1) * PRODUCTS_PER_PAGE,
     language: contentLanguage(data),
   });
+  if (page === 1) await recordSearch(site.id, q, total);
   const at = pageOf(total, page, PRODUCTS_PER_PAGE);
   if (page > at.pages) notFound();
   const themeId = site.themeId ?? "studio";

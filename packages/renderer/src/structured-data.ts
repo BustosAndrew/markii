@@ -2,6 +2,12 @@ import { decimalMinor } from "./money";
 import { schemaAvailability } from "./stock";
 import { plainText } from "./views";
 
+const CONDITIONS = {
+  new: "https://schema.org/NewCondition",
+  refurbished: "https://schema.org/RefurbishedCondition",
+  used: "https://schema.org/UsedCondition",
+} as const;
+
 /** One way a product is sold — a variant, priced and stocked as checkout reads it. */
 export type OfferVariant = {
   id: number;
@@ -38,6 +44,10 @@ export function productStructuredData(
     description?: string | null;
     images: string[];
     sku?: string | null;
+    brand?: string | null;
+    /** The barcode number. */
+    gtin?: string | null;
+    condition?: keyof typeof CONDITIONS;
     /** The currency's own minor unit (D50). */
     priceCents: number;
     currency: string;
@@ -169,6 +179,10 @@ export function productStructuredData(
     description: plainText(product.description) || undefined,
     image: product.images.length ? product.images : undefined,
     sku: product.sku ?? undefined,
+    brand: product.brand ? { "@type": "Brand" as const, name: product.brand } : undefined,
+    // One barcode is one item: with several options it is not known which it belongs to.
+    gtin: variants.length <= 1 ? (product.gtin ?? undefined) : undefined,
+    itemCondition: product.condition ? CONDITIONS[product.condition] : undefined,
     url,
     offers,
   };

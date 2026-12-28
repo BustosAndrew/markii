@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createAnthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -8,19 +7,15 @@ import {
   streamText,
   toUIMessageStream,
   validateUIMessages,
-  type LanguageModel,
   type ToolSet,
   type UIMessage,
 } from "ai";
 import { z } from "zod";
 import { ApiError } from "../api";
 import type { AuthContext } from "../auth/session";
-import { assertAccountStanding } from "../billing/standing-guard";
 import { roleHasPermission } from "../auth/permissions";
 import { acquireAgentLease, AGENT_LEASE_RENEW_MS, releaseAgentLease, renewAgentLease } from "../builder/lease";
 import { AGENT_KINDS, type AgentKind } from "../db";
-import { consumeRateLimit } from "../rate-limit-store";
-import { rateLimitHeaders } from "../rate-limit";
 import { assistantInstructions, assistantTools } from "./assistant/agent";
 import { helpTopics } from "./assistant/help";
 import { brandInstructions, brandTools } from "./brand/agent";
@@ -34,17 +29,14 @@ import {
   AGENT_MAX_STEPS,
   AGENT_MODEL_KEYS,
   AGENT_MODELS,
-  AGENT_TURN_RATE_LIMIT,
   BRAND_MAX_OUTPUT_TOKENS,
   BRAND_MAX_STEPS,
   DEFAULT_AGENT_MODEL,
-  isModelConfigured,
-  type AgentModelKey,
 } from "./config";
-import { mockModel, mockModelEnabled } from "./mock-model";
+import { MODEL_OPTIONS, openModel } from "./gate";
 import { createSession, ownedSession, saveMessages, titleFrom } from "./sessions";
 import { withoutThinking } from "./transcript";
-import { allowanceForOrg, recordUsage } from "./usage";
+import { recordUsage } from "./usage";
 
 /**
  * Merchant agents (D47). One agent per area — Catalog first — plus the
@@ -192,21 +184,6 @@ export const chatTurnSchema = z.object({
   }),
 });
 
-async function modelFor(key: AgentModelKey): Promise<LanguageModel> {
-  if (mockModelEnabled()) return mockModel();
-  if (!isModelConfigured()) {
-    throw new ApiError(
-      "CONFIGURATION_REQUIRED",
-      503,
-      "Merchant agents are not configured on this deployment.",
-      {
-        resolution: "Set ANTHROPIC_API_KEY.",
-      },
-    );
-  }
-  return createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY!.trim() })(AGENT_MODELS[key].id);
-}
-
 /**
  * Run one turn and stream it back.
  *
@@ -219,52 +196,14 @@ export async function runAgentTurn(
   raw: unknown,
   signal?: AbortSignal,
 ): Promise<Response> {
-  if (!auth.user) {
-    throw new ApiError(
-      "UNAUTHORIZED",
-      401,
-      "Merchant agents are used from the dashboard. API tokens cannot start agent sessions — " +
-        "an MCP client brings its own model (docs/MCP.md).",
-    );
-  }
-  const userId = auth.user.id;
   const orgId = auth.org.id;
   const body = chatTurnSchema.parse(raw);
-
-  const model = await modelFor(body.model);
-
-  /**
-   * A held account cannot spend Markii's inference either. The proposals
-   * would refuse at approval anyway (`invokeAction` gates writes on
-   * standing), so letting the chat run would spend tokens producing changes
-   * nobody can apply.
-   */
-  await assertAccountStanding(orgId, `agents.${agent}.chat`);
-
-  const allowance = await allowanceForOrg(auth.org);
-  if (!allowance.allowed) {
-    throw new ApiError(
-      "QUOTA_EXCEEDED",
-      409,
-      "This month's agent allowance for the beta is used up.",
-      {
-        quota: "agent_tokens",
-        ...allowance,
-        resolution: `It resets on ${allowance.resetsAt.slice(0, 10)}.`,
-      },
-    );
-  }
-
-  const turnLimit = await consumeRateLimit(`agent:${userId}`, AGENT_TURN_RATE_LIMIT);
-  if (!turnLimit.allowed) {
-    throw new ApiError(
-      "RATE_LIMITED",
-      429,
-      `Too many agent messages this hour. Try again in ${Math.ceil(turnLimit.retryAfterSeconds / 60)} minutes.`,
-      { retryAfterSeconds: turnLimit.retryAfterSeconds },
-      rateLimitHeaders(turnLimit, AGENT_TURN_RATE_LIMIT),
-    );
-  }
+  const { model, userId } = await openModel(auth, body.model, {
+    what: `agents.${agent}.chat`,
+    tokenRefusal:
+      "Merchant agents are used from the dashboard. API tokens cannot start agent sessions — " +
+      "an MCP client brings its own model (docs/MCP.md).",
+  });
 
   const scope = { orgId, storeIds: auth.storeIds };
 
@@ -410,13 +349,7 @@ export async function runAgentTurn(
     tools,
     stopWhen: isStepCount(agent === "brand" ? BRAND_MAX_STEPS : AGENT_MAX_STEPS),
     maxOutputTokens: agent === "brand" ? BRAND_MAX_OUTPUT_TOKENS : AGENT_MAX_OUTPUT_TOKENS,
-    providerOptions: {
-      anthropic: {
-        effort: "medium",
-        // Each step resends the instructions, tools and history. Cached, they cost a fraction.
-        cacheControl: { type: "ephemeral" },
-      } satisfies AnthropicLanguageModelOptions,
-    },
+    providerOptions: MODEL_OPTIONS,
     abortSignal: controller.signal,
     onError: ({ error }) => {
       // The chat only says that it failed. A bad key or an empty Anthropic balance is found here.

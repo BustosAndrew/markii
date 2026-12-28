@@ -27,11 +27,11 @@ carry an explicit status — **never call a `PLANNED` endpoint and never fake it
 |---|---|---|---|
 | 1–8 | Overview, sites, categories, products, import, analytics, finances, integrations | ✅ LIVE. **Breaking, 2026-08-14:** `customDomain` is no longer a writable site field — the site routes refuse it by name and it moves through `domains.*` (§2). Only a **verified** domain routes | — |
 | 9 | Readiness & catalog health | ✅ LIVE — rule-based, deterministic, no model inference. Issues recomputed per request; only merchant decisions and daily score snapshots persist | **C** |
-| 10 | Channels | 🟡 PLANNED | E |
-| 11 | Product agent-data extension | 🟡 PLANNED | E |
-| 12 | Agent Test Lab | 🟡 PLANNED | E |
+| 10 | Channels | ✅ LIVE 2026-12-28 (D159, D160; migration 0088, applied) — status of every channel, and product files for Microsoft, Meta and ChatGPT | E |
+| 11 | Product agent-data extension | Partly ✅ LIVE 2026-12-28 (D160; migration 0088, applied): `brand`, `gtin`, `condition`. The rest is 🟡 PLANNED | E |
+| 12 | Agent Test Lab | ✅ LIVE 2026-12-28 (D162; migration 0088, applied) | E |
 | 13 | Orders (promoted) | ✅ LIVE — list, export, `GET /api/orders/:id` (lines, refunds, fulfillments, timeline), and the §18.7 order actions. The extended entity's speculative fields are not built | C |
-| 14 | Analytics v2 (funnel, channels, failures) | 🟡 PLANNED | E |
+| 14 | Sales analytics (funnel, sources, searches, export) | ✅ LIVE 2026-12-28 (D161; migration 0088, applied) | E |
 | 15 | Automations, activity, notifications, team | 🟡 PLANNED | E |
 | 16 | Accounts, organizations, staff | ✅ LIVE, complete (this cell said "partial" until 2026-11-26 while its own text said complete) — `/api/auth/*`, `/api/me`, `/api/org`, `/api/org/staff*`, `/api/org/tokens*`, `/api/org/switch`, **org scoping of §1–8**, and **MFA** (`/api/auth/mfa*`, enrol · challenge · recover, D40) are ✅ LIVE; the **audit log** (`/api/org/audit`, 2026-09-06) and **sessions** (`/api/org/sessions*`, 2026-09-07) are ✅ LIVE. **§16 is complete** — every `*_API_LIVE` constant in `lib/api/org.ts` is now `true`. (Tokens and org switching were listed as planned until 2026-08-03, and **MFA until 2026-08-18** — all three were already routed.) Frontend: `/dashboard/settings/account`, `/dashboard/settings/team`, `/dashboard/settings/audit`, the sidebar org switcher, `/mfa/*` | **A** |
 | 17 | Billing, plans, metering, threshold fees | ✅ **LIVE, and merchants are charged** (corrected 2026-08-18 — this row claimed "nothing is charged" long after it did). Usage ledger, threshold fee engine, meter, plan catalog, entitlements, period-close assessments, the **Stripe webhook** (verified + idempotent, platform **and** Connect handlers), subscriptions, plan changes with a Stripe-computed proration preview, cancellation at period end, payment methods, invoice history, and **threshold-fee invoicing onto the same invoice**. Scheduled monthly (§25). Add-on *purchase* alone refuses `409` — Agent Ops and Chargeback Assist are Phase F and do not exist | B |
@@ -1241,9 +1241,9 @@ looking at when they configure tax.
 because "connect Stripe" is a task with no completion there. Same reasoning keeps a missing email
 provider off the list while an unverified sending domain stays on it.
 
-**A rule may only check a field this platform actually offers.** The §11 agent-data extension
-(`useCases`, `faqs`, `machineSummary`, GTIN, dimensions, compatibility) is Phase E and does not
-exist, so nothing scores a merchant on it — marking someone down for a field they have no way to
+**A rule may only check a field this platform actually offers.** The unbuilt part of §11
+(`useCases`, `faqs`, `machineSummary`, dimensions, compatibility) does not exist, so nothing scores
+a merchant on it — marking someone down for a field they have no way to
 fill would be a fabricated criticism. Those groups appear in `notMeasured`, with the reason.
 
 **Scoring is per subject, then averaged.** Each product and each store starts at 100 and loses
@@ -1366,7 +1366,7 @@ nothing can currently produce it, so it is not emitted rather than declared and 
 ```json
 { "notMeasured": [ { "group": "agent_data", "label": "Agent data",
     "fields": ["useCases", "faqs", "machineSummary"],
-    "reason": "The product agent-data extension (§11) is not built, so there is nowhere to enter these." } ] }
+    "reason": "Agent-data fields are not available to edit yet, so they are not scored. …" } ] }
 ```
 
 **History is never backfilled.** A score is a function of the catalog as it was, and yesterday's
@@ -1377,102 +1377,83 @@ would draw as a crash to nothing.
 
 ---
 
-## 10. Channels 🟡 PLANNED
+## 10. Channels ✅ LIVE (2026-12-28)
 
-Service: `ChannelService` — `listChannels`, `getChannel`, `validateConfig`, `connectChannel`,
-`getSyncHistory`. Powers `/dashboard/channels`.
+Migration 0088, applied. Client service: `lib/api/channels.ts`. Screen: `/dashboard/channels`.
 
-`kind` is what keeps the UI honest about what a thing *is* (FR-CH-06):
-
-| kind | Members |
-|---|---|
-| `protocol` | `mcp`, `acp`, `ucp`, `a2a`, `json_ld`, `llms_txt`, `agent_md` |
-| `marketplace` | `chatgpt`, `google_ai`, `microsoft` |
-| `feed` | `google_merchant` |
-| `payment_rail` | `x402`, `stripe`, `paypal` |
-
-### Entities
-
-```ts
-// CommerceChannel
-{
-  id: string,                      // "chatgpt_acp", "google_merchant", "x402"
-  name: string,
-  kind: "protocol" | "marketplace" | "feed" | "payment_rail",
-  status: "connected" | "action_required" | "syncing" | "error" | "test_mode"
-        | "ready" | "coming_soon" | "not_connected",
-  statusMessage: string | null,
-  environment: "test" | "production" | null,
-  publishedProductCount: number | null,   // null = not applicable / unknown
-  errorCount: number,
-  lastSyncAt: string | null,
-  docsUrl: string | null,
-  capabilities: { discovery: boolean, checkout: boolean, feedSync: boolean },
-  configFields: [                  // renders the connect/configure form
-    { key: "merchantId", label: "Merchant ID", type: "text" | "password" | "select" | "url",
-      required: true, help: string | null, options: string[] | null }
-  ],
-  siteIds: number[]                // which sites this channel is enabled for
-}
-
-// ChannelSyncEvent
-{
-  id: string,
-  channelId: string,
-  type: "sync" | "validation" | "connect" | "error",
-  status: "success" | "partial" | "failed",
-  itemsProcessed: number,
-  itemsFailed: number,
-  message: string | null,
-  startedAt: string,
-  finishedAt: string | null
-}
-```
+A channel is a way a store's products reach a shopper or an AI assistant. The page says which ones work now, for
+each store. **A status is worked out when it is asked for and never stored**, so it cannot say something works after
+it has stopped (D159).
 
 ### `GET /api/channels`
-Query: `kind`, `status`, `siteId`, `environment`. → `{ "items": [ CommerceChannel, ... ] }`
-(unpaginated — the list is a fixed registry).
+`catalog.read`. A fixed list, not paged, for the stores the caller can reach. → `{ "items": [Channel] }`
 
-### `GET /api/channels/:id`
-→ **CommerceChannel** plus `"preview"`:
-`{ "format": "json_ld" | "llms_txt" | "agent_md" | "mcp" | "acp" | "ucp", "content": "…" }[]`
-— the technical preview pane (FR-CH-04).
+```ts
+type ChannelStatus =
+  | "connected"        // working now
+  | "waiting"          // set up; the other side has not collected anything yet. Not an error
+  | "action_required"  // on, but something the merchant can fix stops it
+  | "not_connected"
+  | "not_available";   // Markii does not do it
 
-### `POST /api/channels/:id/validate`
-Body: `{ "config": { … } }` → `200`
-
-```json
-{ "valid": false,
-  "errors": [ { "field": "merchantId", "message": "Account not found" } ],
-  "warnings": [ { "field": "feedUrl", "message": "Feed has 12 products without GTIN" } ] }
+type Channel = {
+  id: "product_pages" | "llms_txt" | "agent_md" | "google_merchant" | "microsoft" | "meta" | "chatgpt"
+    | "card" | "mcp" | "assistant_checkout",
+  name: string, kind: "document" | "feed" | "payment" | "tool", about: string,
+  status: ChannelStatus,           // the store that most needs attention decides it
+  message: string | null,
+  href: string | null,             // the dashboard page that sets it up
+  steps: string[], docsUrl: string | null,   // how to connect the other side
+  feed: "microsoft" | "meta" | "chatgpt" | null,  // the `channel` for `channels.setFeed`
+  stores: {
+    siteId: number, name: string, slug: string, status: ChannelStatus, message: string | null,
+    url: string | null, lastReadAt: string | null,
+    lastReadBy: string | null,     // what the reader called itself, never proof of who it was
+    products: { listed: number, leftOut: { reason: string, count: number }[] } | null
+  }[] | null                       // null: the same for every store
+}
 ```
 
-Validation must not mutate anything.
+x402 is on hold (D87) and is not listed.
 
-### `PUT /api/channels/:id/connect`
-Body: `{ "config": { … }, "environment": "test" | "production", "siteIds": [1, 2] }`
-→ `200` **CommerceChannel**. Secrets are write-only — never echoed back in `GET`.
+### `channels.setFeed` (action)
+`{ siteId, channel: "microsoft" | "meta" | "chatgpt", enabled }` → `{ siteId, channel, enabled, url }`. `catalog.write`,
+medium, undoable. `url` is what the merchant gives the other site.
 
-### `DELETE /api/channels/:id/connect`
-Disconnect. → `200` **CommerceChannel** with `status: "not_connected"`.
+### `GET /feeds/microsoft.xml` · `/feeds/meta.xml` · `/feeds/chatgpt.jsonl` (storefront host)
+The product files. Each answers `404` until its channel is turned on and the store is live. Google's RSS 2.0 for
+Microsoft and Meta; one JSON object per line for ChatGPT, whose shopping feed takes only stores OpenAI has accepted.
 
-### `POST /api/channels/:id/sync`
-→ `202` `{ "syncId": "sync_1", "status": "syncing" }`
+- One entry per product, at the store's own language and currency, and **at the price a shopper pays**: a required add-on
+  is included, as it is on the product page (`asListed`, `lib/channels/catalog.ts`). The Google sync uses the same.
+- Left out: members-only products, renewing memberships, and products with no photo or no price. ChatGPT's also
+  leaves out products with no brand, which it refuses.
+- A barcode is sent only when it belongs to the product as a whole: one item, or one option.
+- Links carry `utm_source`, so the sales they bring are counted (§14).
+- The file is written out as it is read. **A failure part way breaks the download off**: a short file would look complete and
+  take everything missing from it off sale.
+- `lastReadAt` is any download except one opened in a web browser.
 
-### `GET /api/channels/:id/history`
-Query: `from`, `to`, `page`, `limit`. → paginated **ChannelSyncEvent**.
-
-**Today, without these routes:** `json_ld`, `llms_txt`, and `agent_md` statuses are derivable from
-real site config (`agentDiscovery`, `indexed`, `status`) via `GET /api/sites`, and `x402` /
-`stripe` / `google_merchant` from `GET /api/integrations`. Everything else renders `coming_soon`.
-No live protocol connection is in scope.
+**Dropped from the plan:** `GET /api/channels/:id`, `validate`, `connect`, `sync` and `history`. The files are collected by
+the other site on its own schedule, so there is nothing to send, no login to keep and no sync to record. Google, which
+Markii does send to, stays under `/api/integrations` (§8).
 
 ---
 
-## 11. Product agent-data extension 🟡 PLANNED
+## 11. Product agent-data extension: partly LIVE (2026-12-28)
 
-Extends the **Product** entity in §4 for the universal product detail tabs (FR-PD-01/02).
-All fields optional; `PATCH /api/products/:idOrSlug` accepts them as partials.
+✅ **LIVE** (D160; migration 0088, applied): three fields on **Product** (§4), accepted by `POST` and `PATCH /api/products`.
+
+| Field | Value |
+|---|---|
+| `brand` | Up to 70 characters, or null. Never filled in with a guess |
+| `gtin` | The barcode number: 8, 12, 13 or 14 digits with a correct check digit, or null. Spaces and dashes are removed |
+| `condition` | `new` (default), `refurbished` or `used` |
+
+They are in the product page's JSON-LD, the read API (§23), the Google sync and the product files (§10). With several
+options, `gtin` is not published, since each option is a different item.
+
+🟡 **PLANNED**: everything else in this section. No field below exists yet.
 
 ```ts
 {
@@ -1485,9 +1466,6 @@ All fields optional; `PATCH /api/products/:idOrSlug` accepts them as partials.
   faqs: [{ question: string, answer: string }],
   machineSummary: string | null,   // one-paragraph agent-facing description
   policies: { returns: string | null, warranty: string | null, shipping: string | null },
-  gtin: string | null,
-  brand: string | null,
-  condition: "new" | "refurbished" | "used" | null,
   availability: "in_stock" | "out_of_stock" | "preorder" | "backorder",
   freshness: { lastVerifiedAt: string | null, staleAfterDays: number | null }
 }
@@ -1519,54 +1497,52 @@ Deterministic serialization of the **saved** product — same input, same output
 
 ---
 
-## 12. Agent Test Lab 🟡 PLANNED
+## 12. Agent Test Lab ✅ LIVE (2026-12-28)
 
-Service: `AgentTestService` — `listProfiles`, `runScenario`, `saveScenario`, `getScenario`.
+Migration 0088, applied. Client service: `lib/api/test-lab.ts`. Screen: `/dashboard/test-lab`.
 
-```ts
-// AgentTestScenario
-{ id: string, name: string, query: string, profileId: string, siteId: number | null,
-  createdAt: string }
-
-// AgentTestResult
-{
-  id: string, scenarioId: string | null, query: string, profileId: string,
-  dataSource: "production" | "test" | "demo",
-  retrieved: [{ productId: number, name: string, slug: string, score: number }],
-  selected: [{ productId: number, name: string, reason: string }],
-  rejected: [{ productId: number, name: string, reason: string,
-               missingFields: string[] }],
-  constraintsUsed: [{ constraint: "budget", value: "< $50", satisfiedBy: [9, 12] }],
-  attributesUsed: string[],
-  missingInformation: [{ field: string, productIds: number[], impact: string }],
-  conflicts: [{ field: string, productIds: number[], detail: string }],
-  confidence: number,              // 0–1
-  checkoutReadiness: {
-    ready: boolean,
-    blockers: [{ code: string, message: string }],
-    availableRails: ["x402", "stripe", "card"]
-  },
-  protocolOutput: [{ format: string, content: string }],
-  runAt: string
-}
-```
-
-### `GET /api/test-lab/profiles`
-→ `{ "items": [ { "id": "budget_shopper", "name": "Budget shopper",
-      "description": "Optimizes for lowest total cost",
-      "constraints": [{ "key": "maxPrice", "label": "Max price", "value": "50" }] } ] }`
+A merchant asks a shopper's question, and a real model shops in their store and says what it would recommend, what
+it passed over and what the store does not say (D162). It sees only what the store publishes: search results,
+product records and page text. **It is believed about its reasons and never about facts**: names, prices, stock and
+whether checkout works come from the store's records, and a product it did not come across is dropped.
 
 ### `POST /api/test-lab/run`
-Body: `{ "query": "waterproof running shoes under $120", "profileId": "budget_shopper",
-"siteId": 1, "environment": "test" }` → `200` **AgentTestResult**.
+`catalog.read`, **a signed-in person only** (an API token is refused). Body: `{ siteId, query, shopper, model?, scenarioId? }`.
+`query` is up to 300 characters; `shopper` is `everyday`, `budget`, `gift` or `exacting`; `model` is as in §27.
+Answers when the run has finished, 150 seconds at most → `{ "run": TestRun }`
 
-### `GET /api/test-lab/scenarios` · `POST /api/test-lab/scenarios` · `GET /api/test-lab/scenarios/:id`
-List / save / load. Save body: `{ "name", "query", "profileId", "siteId" }` → `201`.
+```ts
+type TestRun = {
+  id: number, siteId: number, scenarioId: number | null, query: string,
+  shopper: string, shopperName: string, modelName: string, createdAt: string,
+  result: {
+    answer: string,
+    looked: { searches: { query: string, found: number }[], productsRead: number, readPages: boolean },
+    picked:   (SeenProduct & { reason: string })[],
+    rejected: (SeenProduct & { reason: string, missing: string[] })[],
+    missing: string[],
+    checkout: { ready: boolean, blockers: string[] },   // checked, not asked of the model
+    live: boolean                                       // false: only the merchant can see the store so far
+  }
+}
+// SeenProduct = { id, name, url, priceMinor, priceMaxMinor, currency, inStock }
+```
 
-**Rules.** `rejected[].reason` and `constraintsUsed` are **structured product reasoning** —
-evidence about catalog data, never model chain-of-thought (FR-TL-06 scope note). Runs against a
-site with no products return `retrieved: []` with a real empty state, not invented matches. Until
-this ships, the Test Lab UI is interface-only and must say so.
+It spends the monthly allowance the agents share, recorded as `test_lab`. Refusals: `409 QUOTA_EXCEEDED`,
+`429 RATE_LIMITED`, `503 CONFIGURATION_REQUIRED`, and `502 UPSTREAM_ERROR` when the model gave no answer, which says nothing
+about the store and saves no run.
+
+### `GET /api/test-lab/runs`
+`catalog.read`. Query: `siteId`, `scenarioId`, `page`, `limit`. Newest first. Runs are kept 13 months.
+
+### `GET /api/test-lab/scenarios`
+`catalog.read`. Query: `siteId`. → `{ items: [{ id, siteId, name, query, shopper, createdAt, lastRun }], shoppers: [{ id, name, about }] }`
+
+### `testLab.saveScenario` · `testLab.deleteScenario` (actions)
+`{ siteId, name, query, shopper }` and `{ scenarioId }`. `catalog.write`, low, undoable. At most 50 per store, and a name is used once per
+store. Deleting one keeps its results.
+
+**Dropped from the plan:** `confidence`, `score` and `constraintsUsed`. A number the model gives for its own certainty measures nothing.
 
 ---
 
@@ -1700,60 +1676,50 @@ via `POST /api/actions/:id` (§18.7, §22 rule 1). The routes in this section st
 
 ---
 
-## 14. Analytics v2 🟡 PLANNED
+## 14. Sales analytics ✅ LIVE (2026-12-28)
 
-Service: `AnalyticsService` — `getOverview`, `getFunnel`, `getChannelPerformance`, `getFailures`.
-§6's endpoints stay ✅ LIVE and keep backing crawl-traffic views.
+Migration 0088, applied. Client service: `lib/api/analytics.ts`. Screen: `/dashboard/analytics`, above §6's page views.
 
-**Honesty constraint:** `agent_traffic` currently records **crawls only**. Impressions,
-recommendations, sessions, and checkout attempts have no source events yet. Any metric without a
-backing event returns `null` — not `0` — and the UI renders *not yet measured*.
+**No cookies and no following a shopper between pages** (G7, D161). So a shopper's source is known only on the page
+they arrive at: a cart started there is counted for it, and the order keeps the cart's. One started later is *not known*, a
+row of its own that is never shared out among the others.
 
-### `GET /api/analytics/metrics`
-Query: `siteId`, `channelId`, `agentName`, `productId`, `categoryId`, `environment`, `from`, `to`.
+All take `siteId`, `from`, `to` and `tz`, and need `analytics.read`. `tz` names the time zone `from` and `to` are days in, UTC
+without it. The last 28 days when no dates are given.
 
-```json
+### `GET /api/analytics/funnel`
+
+```ts
 {
-  "dataSource": "production",
-  "metrics": {
-    "impressions": null, "retrievals": 1240, "recommendations": null, "sessions": null,
-    "checkoutAttempts": 42, "orders": 31, "revenueCents": 152300,
-    "conversionRate": 0.0250, "averageOrderValueCents": 4913
-  },
-  "comparison": { "from": "2026-06-28", "to": "2026-07-25", "deltas": { "retrievals": 0.18 } },
-  "byDay": [{ "date": "2026-07-18", "retrievals": 40, "orders": 2, "revenueCents": 9800 }]
+  from: string, to: string,
+  countedFrom: string | null,   // set when the period starts later than asked, because counting did
+  stages:   { views: number, carts: number, checkouts: number, orders: number } | null,  // null: nothing counted yet
+  previous: { … } | null,       // the same number of days before; null when not counted for all of them
+  sources: [{ source: string | null, name: string,
+              kind: "assistant" | "search" | "social" | "listing" | "email" | "other" | null,
+              visits: number | null, carts: number, checkouts: number, orders: number,
+              sales: [{ currency, orderCount, netMinor, … }] }],   // per currency, after refunds
+  products: [{ productId, name, slug, siteName, views, sold }],    // the 10 most viewed
+  testOrderCount: number        // x402 orders, left out of everything here
 }
 ```
 
-### `GET /api/analytics/funnel`
-Same filters. Stages are fixed and ordered (FR-OV-03).
+`null` is *not measured yet*, never zero. Every step is counted over the same days. `views` are product pages opened by
+people; assistants and search engines Markii recognises are in §6. A cart counts once, and so does its checkout.
 
-```json
-{ "stages": [
-    { "key": "retrieved", "label": "Retrieved", "count": 1240, "conversionFromPrevious": null },
-    { "key": "recommended", "label": "Recommended", "count": null, "measured": false },
-    { "key": "checkout_started", "label": "Checkout started", "count": 42 },
-    { "key": "authorized", "label": "Authorized", "count": 35 },
-    { "key": "purchased", "label": "Purchased", "count": 31 } ] }
-```
+### `GET /api/analytics/searches`
+→ `{ from, to, total: number | null, top: [{ term, searches, found, lastAt }], nothing: [ … ] }`. 20 of each. `nothing` is what found no
+product the last time it was searched. Counted in whole UTC days. Only the words are kept, never who searched, and
+an email address, a web address or anything with seven or more digits is not kept. At most 500 different
+searches a day for one store.
 
-`measured: false` ⇒ render "not yet measured", never zero.
+### `GET /api/analytics/export?what=sources|searches`
+`text/csv`. Sources have one row per currency. Over 10,000 rows answers `409`.
 
-### `GET /api/analytics/channels`
-→ `{ "items": [ { "channelId": "chatgpt_acp", "name": "ChatGPT / ACP", "retrievals": 800,
-      "orders": 18, "revenueCents": 88000, "conversionRate": 0.0225 } ] }`
+What these count is kept 13 months, like page views (D77).
 
-### `GET /api/analytics/failures`
-```json
-{ "reasons": [ { "code": "no_match", "label": "No matching product", "count": 64,
-                 "sampleQueries": ["waterproof boots size 15"] },
-               { "code": "missing_attribute", "label": "Missing required attribute",
-                 "count": 22, "affectedProductIds": [9, 12] } ],
-  "noMatchQueries": [ { "query": "vegan hiking boots", "count": 12, "lastSeenAt": "…" } ] }
-```
-
-### `GET /api/analytics/export`
-Same filters. → `text/csv` (FR-AN-06 — no backend report generation required beyond the rows).
+**Dropped from the plan:** *Recommended* and *impressions*, because no assistant tells a store when it shows or recommends a
+product; and `failures`, whose useful half is `nothing` above.
 
 ---
 
@@ -4601,7 +4567,8 @@ transport fault hides the field name it needs.
 `read_locations` · `read_digital_assets` · `read_discounts` · `read_shipping_zones` ·
 `read_membership_tiers`, the site builder's `read_design` · `read_page` · `read_blocks` ·
 `read_design_checks` · `read_design_versions` · `read_saved_blocks`, and `read_posts` · `read_post` ·
-`read_forms` · `read_redirects` · `read_translations` · `read_translation`. They are **not registry actions** — every invocation through the
+`read_forms` · `read_redirects` · `read_translations` · `read_translation`, and since 2026-12-28 `read_channels` ·
+`read_sales_funnel` · `read_store_searches` · `read_test_scenarios`. They are **not registry actions** — every invocation through the
 registry writes an `action_invocations` row, and a browsing agent would bury the audit log. Each
 forwards to the real `GET` handler **with the caller's own `Authorization` header**, so org scoping,
 the permission check and the serializer are the dashboard's own and a read tool can never see more
@@ -6003,7 +5970,7 @@ Remaining order follows the v3 phases in `docs/PLAN.md` §7 — **not** the sect
 | **B** | §17 | Metering must be designed into the order pipeline, not retrofitted over it |
 | **C** | §18, §13, **§22 registry** | Cart, checkout, variants, customers — the actual commerce gap. Build `defineAction` here so mutations never need refactoring later |
 | **D** | §19 + §22's MCP server | Builder actions and MCP on top of the registry already built in C |
-| **E** | §9–12, §14, §15 | The AI layer, on top of a real platform |
+| **E** | §9–12, §14, §15 | The AI layer, on top of a real platform. Built except most of §11 and §15 (D159) |
 | **F** | §20, then §21 | Chargeback Assist, then the Agent Ops chat product **last** |
 
 **Frontend rule while any of this is pending:** define the typed service in `lib/api/*` with the

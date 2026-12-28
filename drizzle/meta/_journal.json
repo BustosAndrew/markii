@@ -617,6 +617,13 @@
       "when": 1798445783312,
       "tag": "0087_connection_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798447333697,
+      "tag": "0088_channels_test_lab_analytics",
+      "breakpoints": true
     }
   ]
 }

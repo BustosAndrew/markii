@@ -28,6 +28,7 @@ const WORDS: Record<string, string> = {
   site_forms_site_handle_uq: "Another form on this store already uses that handle.",
   form_blocklist_site_pattern_uq: "That sender is already blocked.",
   site_redirects_site_from_uq: "A redirect from that address already exists.",
+  test_scenarios_name_uq: "A saved question with that name already exists on this store.",
   theme_listings_slug_uq: "Another theme already uses that address.",
 };
 

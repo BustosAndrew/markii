@@ -50,6 +50,9 @@ export type Bundle = {
     description?: string | null;
     categorySlug?: string | null;
     sku?: string | null;
+    brand?: string | null;
+    gtin?: string | null;
+    condition?: "new" | "refurbished" | "used";
     stock: number;
     /** Sold past zero — buyable at any stock (`@markii/renderer/stock`). */
     continueSelling?: boolean;
@@ -102,6 +105,9 @@ export function bundleFromDb(
         description: p.description,
         categorySlug: p.categoryId != null ? (catById.get(p.categoryId)?.slug ?? null) : null,
         sku: p.sku,
+        brand: p.brand,
+        gtin: p.gtin,
+        condition: p.condition,
         stock: p.stock,
         continueSelling: p.continueSelling ?? false,
         trackStock: p.trackStock,

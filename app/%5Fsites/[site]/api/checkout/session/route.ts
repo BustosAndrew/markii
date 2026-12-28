@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canDeliverTo } from "@/lib/address";
+import { recordShopEvent } from "@/lib/analytics/record";
 import { MAX_AMOUNT_MINOR } from "@markii/renderer/money";
 import { handler, shopperBadRequest, shopperConflict, tenantBaseUrl, parseJson } from "@/lib/api";
 import { shopperWords } from "@/lib/i18n/error-language";
@@ -314,6 +315,7 @@ export const POST = handler(async (req, { params }) => {
     await releaseReplaced(tx, freed);
     await reserveForSession(tx, { id: sessionId, cartId: cart.id, expiresAt }, lines);
   });
+  await recordShopEvent("checkout", cart);
 
   const [opened] = await db
     .select()

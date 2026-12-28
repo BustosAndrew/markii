@@ -174,14 +174,25 @@ If another Markii store already uses the domain, you can still add it. Once your
     },
     {
       id: "google_shopping",
-      title: "Listing products on Google",
-      summary: "Connecting Google Merchant Center, what is sent, and the daily sync.",
-      body: `On the Integrations page you can connect your own Google Merchant Center account and send it the products from all your live stores. It needs your Merchant ID, a service account key from Google Cloud, the country you sell in, and the email of a Google account for Google's one-time registration.
+      title: "Listing products on Google, Microsoft, Facebook, Instagram and ChatGPT",
+      summary: "Google Merchant Center, the product files for other shopping sites, and what is sent.",
+      body: `The Channels page shows every place your products can be found or bought, and whether each one works now for each store.
+
+Google: on the Integrations page you can connect your own Google Merchant Center account and send it the products from all your live stores. It needs your Merchant ID, a service account key from Google Cloud, the country you sell in, and the email of a Google account for Google's one-time registration.
 
 Press Sync products once to send them. After that Markii sends them again every day, so a price or stock change reaches Google within about a day; press it again to send a change sooner. If the daily sync stops, the Integrations page says why. A product you delete or switch off leaves Google within 14 days. Google reviews products before showing them, and their status is in Merchant Center.
 
-Each store's products go in that store's own language and currency, one listing per product. Products with no photo or no price, members-only products and renewing memberships are left out, and the page says how many.`,
-      links: [{ label: "Integrations", href: "/dashboard/integrations" }],
+Each store's products go in that store's own language and currency, one listing per product. Products with no photo or no price, members-only products and renewing memberships are left out, and the page says how many.
+
+Microsoft, Facebook and Instagram, and ChatGPT: turn the site on for a store on the Channels page, copy the address it gives you, and paste it into that site's own account (Microsoft Merchant Center, Meta Commerce Manager, or OpenAI's merchant portal). The site then downloads your products from that address on the schedule you pick there. Channels shows when it was last downloaded. Turn it off and the address stops working. The same products are left out as for Google.
+
+ChatGPT's file is only for stores OpenAI has accepted; apply at chatgpt.com/merchants. OpenAI decides, and for now its shopping is for people in the US. It also needs a brand on every product. ChatGPT can still find a store by searching the web without any of this.
+
+Shopping sites match products by brand and barcode, so fill in Brand, Barcode number and Condition on each product. The price sent includes any required add-on, as shoppers pay it. When a product comes in several options, no barcode is sent, because each option is a different item.`,
+      links: [
+        { label: "Channels", href: "/dashboard/channels" },
+        { label: "Integrations", href: "/dashboard/integrations" },
+      ],
     },
     {
       id: "email",
@@ -220,6 +231,8 @@ Counting stock is a choice, made on the product with Keep count of stock. Untick
 A product can sell other products from the same store as add-ons, set on the product itself. An add-on has to be priced in the same currency as the product, because the two are paid for together, a payment is in one currency, and Markii does not convert prices. Otherwise the product cannot be saved, or sold with a required add-on. A required add-on is charged with every unit and shown on the product page beside Add to cart; an optional one is a checkbox there, charged only when the shopper ticks it, and the shopper can tick or untick it again in the cart until they open payment, which fixes the total (Change cart goes back). A members-only product is never offered as an optional add-on; as a required one, it stops shoppers without that membership from checking out. What an add-on delivers (a download, a licence key, a membership) arrives with the order and is withdrawn when the item it was bought with is refunded. An add-on has its own stock: a sold-out optional one is not offered, and a sold-out required one stops the item from being bought. A membership that renews automatically is never sold as an add-on. When an add-on comes in options such as sizes, the shopper picks one on the product page or in the cart, and pays that option's price; its own stock is counted. Checkout waits until one is picked.
 
 Duplicating a product copies its photos, options, variants, stock, attached files and membership settings. The copy is off sale until you switch it on. SKUs, barcodes, licence keys, translations and hand-picked collections are not copied, and a copy in another store also leaves out what belongs to the first store. Duplicating a category copies its products too: the new category is hidden and every product in it is off sale, so switch each on when it is ready.
+
+Brand, Barcode number and Condition on a product are what shopping sites match it by. All are optional, and Condition is New unless you change it. If you make the product yourself, your store's name is the brand. A barcode number has 8, 12, 13 or 14 digits and is checked when you save.
 
 Categories organise a store's catalog; collections are curated (manual) or rule-based groups that appear on the storefront once published. Show products by, on the collection, sets their order: the order you picked them in, best selling, newest, or price. Best selling counts units sold in all, less refunds; memberships that renew are not counted.
 
@@ -331,13 +344,32 @@ To erase someone who asks for it, open them under Customers and choose Delete cu
     {
       id: "agent_discovery",
       title: "How AI shopping agents see your store",
-      summary: "llms.txt, agent.md, structured data, search, and the readiness score.",
+      summary: "llms.txt, agent.md, structured data, search, the readiness score, and trying it in the Test Lab.",
       body: `Every storefront is built to be read by AI shopping agents as well as people: plain HTML with structured product data (JSON-LD), a sitemap, a search endpoint, and two documents written for agents — llms.txt and agent.md. Agent discovery can be switched off per store.
 
 With card payments on, agent.md also tells agents how to buy: fill a cart through the store's API, then use its checkout page, where payment is by card in the product's own currency. An agent can send the customer the link to pay, or complete the page itself if the customer authorised it. To ask agents to leave payment to the customer, turn off "AI agents can pay by card" on the store's page under Websites. That is a request agents are expected to follow, not a block: an agent using a browser cannot always be told from a person.
 
-The readiness score on the Health page checks your store and catalog against fixed rules — missing descriptions, images, prices, shipping and payment setup — and tells you what each finding affects. It describes rules a store passes or fails; it does not predict search ranking, recommendations or sales.`,
-      links: [{ label: "Health", href: "/dashboard/health" }],
+The readiness score on the Health page checks your store and catalog against fixed rules — missing descriptions, images, prices, shipping and payment setup — and tells you what each finding affects. It describes rules a store passes or fails; it does not predict search ranking, recommendations or sales.
+
+The Test Lab lets you try it. Type what a shopper might ask, choose who is shopping and a Claude model, and it shops in your store as an AI assistant would, seeing only what your store publishes. It says what it would recommend and why, what it passed over, and what your store does not say. It works on a store that is not live yet. The answer is one model's on that day and can differ next time; it does not predict what ChatGPT or Google will say. Save a question to ask it again after a change, up to 50 per store. Results are kept for 13 months.`,
+      links: [
+        { label: "Health", href: "/dashboard/health" },
+        { label: "Test Lab", href: "/dashboard/test-lab" },
+        { label: "Channels", href: "/dashboard/channels" },
+      ],
+    },
+    {
+      id: "analytics",
+      title: "Analytics: visits, sales and searches",
+      summary: "What the Analytics page counts, where shoppers come from, and why some of it is not known.",
+      body: `The Analytics page shows, for all your stores or one, how many product pages people opened, how many carts were started, how many reached checkout and how many became orders. Below that: where shoppers came from, your most viewed products, and what people typed into your store's search, including searches that found nothing. Sources and searches can be downloaded as a file. Page views, further down, also lists visits from AI assistants and search engines Markii recognises.
+
+Markii uses no tracking cookies on your store and does not follow a shopper from page to page. So where a shopper came from is known only if they start their cart on the page they arrived at; the other orders are listed as "Not known". Adding ?utm_source=newsletter to the links in your emails helps.
+
+Sales are after refunds and shown separately for each currency. Carts, checkouts and searches are counted from the day Markii added this, so earlier days are not there. Everything on the page is kept for 13 months. Search counts hold only the words, never who searched, and leave out anything that looks like an email address or a phone number.
+
+Markii cannot tell you how often an AI assistant showed or recommended your product, because assistants do not report it.`,
+      links: [{ label: "Analytics", href: "/dashboard/analytics" }],
     },
     {
       id: "site_design",
@@ -398,7 +430,7 @@ Open Languages on a website to choose the store's own language and up to six mor
       summary: "Which agent does what, choosing a model, the beta allowance, and connecting your own AI tools.",
       body: `Markii's agents are in beta and free, within a monthly allowance that depends on your plan and is shared by your organization (it resets on the 1st, UTC), and a limit on messages per person per hour.
 
-In every agent you choose which Claude model answers, above the message box, and can change it at any message. The model changes how fast the allowance is used: Haiku uses about 1/20 as much as Sonnet, and Opus about twice as much as Sonnet. Haiku is the fastest and suits quick questions and small edits, Sonnet suits most work, and Opus is the most capable. The share of the month's allowance already used is shown beside the choice.
+In every agent you choose which Claude model answers, above the message box, and can change it at any message. The model changes how fast the allowance is used: Haiku uses about 1/20 as much as Sonnet, and Opus about twice as much as Sonnet. Haiku is the fastest and suits quick questions and small edits, Sonnet suits most work, and Opus is the most capable. The share of the month's allowance already used is shown beside the choice. The Test Lab uses the same allowance.
 
 - The assistant (this chat) answers questions, checks your setup, and points you to the right page or agent. It changes nothing.
 - The Catalog agent, opened from the Catalog page, reviews products and proposes edits. Nothing changes until you approve each proposal, every approved change is in the audit log, and it can be undone.
@@ -439,6 +471,7 @@ Owners and administrators can see the audit log: every change, who made it, from
       body: `Not available:
 - Shipping labels and fulfillment logistics.
 - Gift cards.
+- Checkout inside an AI assistant's chat. The assistant sends the customer to your store's own cart, or pays there for them.
 - Email marketing campaigns and newsletters.
 - PayPal.
 When something is not available, say so plainly rather than suggesting a workaround that does not exist.`,

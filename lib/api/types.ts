@@ -127,6 +127,10 @@ export type Product = {
   priceCents: number;
   currency: string;
   sku: string | null;
+  brand: string | null;
+  /** The barcode number, checked: 8, 12, 13 or 14 digits. For a product that comes in one option. */
+  gtin: string | null;
+  condition: "new" | "refurbished" | "used";
   /**
    * The stored counter — what a save writes. **Not what sells once the product
    * has variants**: then `stockTrackedBy` is `"variants"`, nothing reads this,

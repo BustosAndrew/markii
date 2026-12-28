@@ -1,6 +1,9 @@
 import { apiGet } from "./client";
 import type { Paginated } from "./types";
 
+export type { SalesFunnel, SearchTermRow, SourceRow, StoreSearches, ViewedProduct } from "../analytics/funnel";
+import type { SalesFunnel, StoreSearches } from "../analytics/funnel";
+
 export type AnalyticsOverview = {
   total: number;
   byDay: { date: string; count: number }[];
@@ -36,12 +39,14 @@ export type AnalyticsQuery = {
   q?: string;
   from?: string;
   to?: string;
+  /** Whose days `from` and `to` are. UTC when left out. */
+  tz?: string;
   page?: number;
   limit?: number;
 };
 
 export function getAnalyticsOverview(
-  query?: Pick<AnalyticsQuery, "q" | "from" | "to">,
+  query?: Pick<AnalyticsQuery, "q" | "from" | "to" | "tz">,
   init?: RequestInit,
 ) {
   return apiGet<AnalyticsOverview>("/api/analytics/overview", query, init);
@@ -57,4 +62,21 @@ export function getSiteAnalytics(
     query,
     init,
   );
+}
+
+export type SalesAnalyticsQuery = { siteId?: number; from?: string; to?: string; tz?: string };
+
+/**
+ * ✅ LIVE — sales analytics (§14, D161).
+ *
+ * `stages: null` and `total: null` mean *not measured yet*, never zero. `countedFrom`
+ * is set when the period starts later than asked because counting did: say so. A
+ * null `source` is "not known"; most sales are, and the screen says why.
+ */
+export function getSalesFunnel(query?: SalesAnalyticsQuery, init?: RequestInit) {
+  return apiGet<SalesFunnel>("/api/analytics/funnel", query, init);
+}
+
+export function getStoreSearches(query?: SalesAnalyticsQuery, init?: RequestInit) {
+  return apiGet<StoreSearches>("/api/analytics/searches", query, init);
 }

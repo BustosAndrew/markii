@@ -36,8 +36,9 @@ export async function allowanceForOrg(org: Organization, now = new Date()): Prom
  */
 export async function recordUsage(entry: {
   orgId: string;
-  sessionId: string;
-  agent: AgentKind;
+  /** Null for a Test Lab run, which has no conversation. */
+  sessionId: string | null;
+  agent: AgentKind | "test_lab";
   model: string;
   inputTokens: number | undefined;
   outputTokens: number | undefined;
@@ -52,6 +53,6 @@ export async function recordUsage(entry: {
       outputTokens: Math.max(0, Math.trunc(entry.outputTokens ?? 0)),
     });
   } catch (e) {
-    console.error("[agents] could not record usage", { sessionId: entry.sessionId, error: e });
+    console.error("[agents] could not record usage", { agent: entry.agent, sessionId: entry.sessionId, error: e });
   }
 }

@@ -62,6 +62,8 @@ export type ProductFacts = {
   priceCents: number;
   currency: string;
   sku: string | null;
+  /** Its own barcode number, used only when there are no variants. */
+  gtin: string | null;
   images: string[];
   enabled: boolean;
   /** Variants, when the product has migrated to them. */

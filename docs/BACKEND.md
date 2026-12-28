@@ -94,9 +94,9 @@ threshold fees · **C** variants, inventory, collections, customers, cart, human
 tax, shipping rates, orders, refunds, **digital delivery** · rule-based readiness computation ·
 email plumbing (SES + Resend).
 
-**Out — do not build:** the site builder and CMS node model, Channels, Agent Test Lab,
-the analytics event model beyond crawls, Chargeback Assist, native email campaigns,
-fulfillment logistics, POS. (**Agent Ops chat** left this list on 2026-10-15 — D47 builds it now as
+**Out — do not build:** Chargeback Assist, native email campaigns,
+fulfillment logistics, POS. (The **site builder** left this list on 2026-10-31, D51, and **Channels, the Test
+Lab and sales analytics** on 2026-12-28, D159.) (**Agent Ops chat** left this list on 2026-10-15 — D47 builds it now as
 free-beta merchant agents, `docs/API.md` §27.) (The **MCP server** was on this list and was built anyway, on
 2026-09-07 — `docs/API.md` §22. It adds a surface over the registry, not a capability, which is
 why it was cheap enough to pull forward. Listed here as out until 2026-10-08.)

@@ -2,14 +2,17 @@
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
-import { Input } from "@/components/ui/field";
+import { Input, Select } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 
 export function DateRangeFilters({
   searchPlaceholder = "Search…",
   className,
+  stores = [],
 }: {
   searchPlaceholder?: string;
+  /** A store to narrow to, as `siteId`. Not shown for fewer than two. */
+  stores?: { id: number; name: string }[];
   className?: string;
 }) {
   const router = useRouter();
@@ -47,6 +50,21 @@ export function DateRangeFilters({
         }}
         onBlur={(e) => update("q", e.target.value.trim())}
       />
+      {stores.length > 1 ? (
+        <Select
+          aria-label="Store"
+          className="sm:w-auto sm:max-w-xs"
+          value={searchParams.get("siteId") ?? ""}
+          onChange={(e) => update("siteId", e.target.value)}
+        >
+          <option value="">All stores</option>
+          {stores.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </Select>
+      ) : null}
       <Input
         type="date"
         aria-label="From date"

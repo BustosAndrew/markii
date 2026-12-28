@@ -1,4 +1,5 @@
 import { and, count, eq, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, orders, type Order } from "../db";
 
 /**
@@ -26,13 +27,13 @@ export const saleSums = {
 };
 
 /**
- * Units sold of each product at a store, less those refunded, to join as `sold`
+ * Units sold of each product in the orders `where` picks, less those refunded, to join as `sold`
  * (`sold.product_id`, `sold.units`). An add-on counts as the product it is.
  *
  * Added up once for the store. Asked product by product, it would read every order
  * again for each. A membership that renews makes no order, so it has none here.
  */
-export const unitsSold = (siteId: number) => sql`(
+export const unitsSoldIn = (where: SQL | undefined) => sql`(
   select part.product_id, sum(line.quantity - line.quantity_refunded) as units
   from ${orders}
   join order_lines line on line.order_id = ${orders.id}
@@ -42,9 +43,10 @@ export const unitsSold = (siteId: number) => sql`(
     select (add_on->>'productId')::int
     from jsonb_array_elements(case when jsonb_typeof(line.add_ons) = 'array' then line.add_ons else '[]'::jsonb end) as add_on
   ) as part(product_id)
-  where ${orders.siteId} = ${siteId} and ${isSale}
+  where ${and(where, isSale)}
   group by part.product_id
 ) as sold`;
+export const unitsSold = (siteId: number) => unitsSoldIn(eq(orders.siteId, siteId));
 
 export type SalesTotal = {
   currency: string;
@@ -64,16 +66,16 @@ export type Sales = {
 
 const none = (): Sales => ({ sales: [], orderCount: 0, testOrderCount: 0 });
 
-/** Completed orders matching `where`, altogether and for each store. */
-export async function salesTotals(where: SQL | undefined): Promise<Sales & { bySite: Map<number, Sales> }> {
+/** Completed orders matching `where`, altogether and for each value of one column. */
+async function totalsBy<K>(column: AnyPgColumn, where: SQL | undefined): Promise<{ all: Sales; by: Map<K, Sales> }> {
   const rows = await db
-    .select({ siteId: orders.siteId, currency: orders.currency, completed: count(), ...saleSums })
+    .select({ key: sql<K>`${column}`, currency: orders.currency, completed: count(), ...saleSums })
     .from(orders)
     .where(and(where, eq(orders.status, "success")))
-    .groupBy(orders.siteId, orders.currency);
+    .groupBy(column, orders.currency);
 
   const all = none();
-  const bySite = new Map<number, Sales>();
+  const by = new Map<K, Sales>();
   const add = (to: Sales, r: (typeof rows)[number]) => {
     const n = Number(r.saleCount);
     to.testOrderCount += Number(r.completed) - n;
@@ -91,14 +93,26 @@ export async function salesTotals(where: SQL | undefined): Promise<Sales & { byS
   };
   for (const r of rows) {
     add(all, r);
-    if (r.siteId === null) continue;
-    if (!bySite.has(r.siteId)) bySite.set(r.siteId, none());
-    add(bySite.get(r.siteId)!, r);
+    if (!by.has(r.key)) by.set(r.key, none());
+    add(by.get(r.key)!, r);
   }
-  for (const s of [all, ...bySite.values()]) {
+  for (const s of [all, ...by.values()]) {
     s.sales.sort((a, b) => b.orderCount - a.orderCount || a.currency.localeCompare(b.currency));
   }
-  return { ...all, bySite };
+  return { all, by };
+}
+
+/** Altogether and for each store. An order whose store was deleted is in the total only. */
+export async function salesTotals(where: SQL | undefined): Promise<Sales & { bySite: Map<number, Sales> }> {
+  const { all, by } = await totalsBy<number | null>(orders.siteId, where);
+  by.delete(null);
+  return { ...all, bySite: by as Map<number, Sales> };
+}
+
+/** Altogether and for each place a shopper came from (D161). Null is "not known". */
+export async function salesBySource(where: SQL | undefined): Promise<Sales & { bySource: Map<string | null, Sales> }> {
+  const { all, by } = await totalsBy<string | null>(orders.source, where);
+  return { ...all, bySource: by };
 }
 
 export const salesOf = (bySite: Map<number, Sales>, siteId: number): Sales => bySite.get(siteId) ?? none();

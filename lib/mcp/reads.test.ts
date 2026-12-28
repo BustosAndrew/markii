@@ -56,6 +56,7 @@ const READ_BY: Record<string, string> = {
   postId: "read_posts",
   formId: "read_forms",
   redirectId: "read_redirects",
+  scenarioId: "read_test_scenarios",
   entityId: "read_translations",
   /** `readiness.updateIssues`. */
   ids: "read_readiness_issues",

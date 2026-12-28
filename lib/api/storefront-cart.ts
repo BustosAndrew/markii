@@ -6,6 +6,7 @@
  * Do not call platform `/api/*` from these helpers.
  */
 
+import { REFERRER_HEADER } from "../traffic-source";
 import { sanitizePublicCopy, sanitizePublicValue } from "./public-copy";
 import { ApiClientError, type ApiErrorBody } from "./types";
 
@@ -242,6 +243,19 @@ export function clearCartToken() {
   document.cookie = `${CART_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
+/**
+ * The site that linked to this page, for the store's own count of where sales come
+ * from (D161). Its host only, never the page, and nothing is kept in the browser.
+ */
+function arrivedFrom(): Record<string, string> {
+  try {
+    const { host } = new URL(document.referrer);
+    return host && host !== window.location.host ? { [REFERRER_HEADER]: host } : {};
+  } catch {
+    return {};
+  }
+}
+
 export function createCart(body?: {
   productId?: number;
   variantId?: number | null;
@@ -253,6 +267,7 @@ export function createCart(body?: {
 }) {
   return sfFetch<StorefrontCart>("/api/cart", {
     method: "POST",
+    headers: arrivedFrom(),
     body: JSON.stringify(body ?? {}),
   });
 }

@@ -298,8 +298,8 @@ subset and sequence the rest behind it:
 inventory, cart, human checkout, customers, discounts, tax, orders, digital delivery) · a handful of
 **polished themes** on the existing storefront renderer · the **rule-based readiness score**.
 
-**Deferred past launch:** **D** (site builder + action registry) · **E** (Channels, Test Lab, full
-analytics funnel) · **F** (Chargeback Assist). Agent Ops chat was here and is being built now,
+**Deferred past launch:** **D** (site builder + action registry) · ~~**E** (Channels, Test Lab, full
+analytics funnel)~~ (built 2026-12-28, D159) · **F** (Chargeback Assist). Agent Ops chat was here and is being built now,
 as free-beta merchant agents (D47, 2026-10-15).
 
 Two calls worth understanding. **Deferring the builder** is significant — it is the headline feature

@@ -88,7 +88,10 @@ API-independent work so you don't outrun the backend") no longer applies to A, B
 | **Brand agent** | §27 | ✅ **LIVE, screen built** (beta, 2026-11-02) | Lives in the site editor, not a drawer: directory `surface: "editor"`, and the Agents menu navigates to `href`. Edits the draft directly; Stop is `stopBrandAgent` |
 | Theme marketplace | §29 | ✅ **LIVE, screens built** (2026-11-30, D54) | `/dashboard/marketplace` browse/buy/install; Sell tab for listings; `/admin/marketplace` for operators |
 | **Multi-language content** | §30 | ✅ **LIVE, screens built** (2026-12-03, D55) · **needs migration 0057** | `/dashboard/websites/[slug]/languages` — store languages and translations; Translate on product, collection, post, form and page editors |
-| Channels, Test Lab | §10 · §12 · §20 | ⛔ Deferred | Out of launch scope — do not start |
+| **Channels** | §10 | ✅ **LIVE, screen built** (2026-12-28, D159, D160) | `/dashboard/channels` |
+| **Test Lab** | §12 | ✅ **LIVE, screen built** (2026-12-28, D162) | `/dashboard/test-lab` |
+| **Sales analytics** | §14 | ✅ **LIVE, screen built** (2026-12-28, D161) | `/dashboard/analytics`, above page views |
+| Chargeback Assist | §20 | ⛔ Deferred | Do not start |
 | Platform admin | §26 | ✅ LIVE, screens built | `/admin` when `me.operator`. Suspend/reinstate, **Reset MFA**, and **theme marketplace review**. Never on merchant nav for anyone else |
 
 ### MFA (D40) — built. What to preserve when touching it
@@ -1577,6 +1580,19 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 New 2026-12-28 — Channels, the Test Lab and sales analytics (D159–D162); screens built
+
+- Migration 0088 is applied. A database without it fails everywhere: products, carts, orders and page views all read its new columns.
+- **Channels** (`lib/api/channels.ts`, `channels-panel.tsx`): show `status` as it comes. `waiting` is not an error, and `not_available` never
+  gets a button. `setChannelFeed` answers with the address to copy.
+- **Test Lab** (`lib/api/test-lab.ts`, `test-lab.tsx`): `runTest` answers when the run has finished, which can take two and a half minutes, so
+  show that it is working. It spends the agents' allowance: say so before the button. A `502` means the model gave no answer, never that the
+  store is at fault. Call it one model's answer, not what ChatGPT or Google will say.
+- **Sales analytics** (`getSalesFunnel`, `getStoreSearches`, `sales-analytics.tsx`): `null` is "not measured yet" and never 0. When `countedFrom` is set,
+  say the period starts later and why. A null `source` is "Not known": keep it as its own row, and never add up currencies.
+- `Product` gained `brand`, `gtin` and `condition`; the product form has all three. `gtin` is checked by `lib/gtin.ts` on both sides.
+- `DateRangeFilters` takes `stores` to add a store filter, and Analytics now reads its dates in the viewer's own time zone.
+
 ### 🟢 Changed 2026-12-28 — stock on the product form, and domains checked daily (D157, D158); screens built
 
 - **A form never sends stock nobody typed.** `updateProduct` takes `stockWas` beside `stock`; a `409` with `details.reason: "stock_changed"`
@@ -1775,7 +1791,7 @@ already made to the Catalog panel.
 - Chat refusals arrive **before** the stream as JSON: `409 QUOTA_EXCEEDED`
   (`details.quota: "agent_tokens"`), `429 RATE_LIMITED`, `503 CONFIGURATION_REQUIRED`, and the
   standing codes. Cookie sessions only; a token gets `401`.
-- **Do not start** Inventory / Pricing / Orders agents, Test Lab, or the paid Agent Ops add-on.
+- **Do not start** Inventory / Pricing / Orders agents or the paid Agent Ops add-on.
 
 **One change with no visible effect:** `PATCH /api/products/:id` now delegates to the new
 `catalog.updateProduct` action. Same fields, refusals and response — but every product save is now
@@ -2204,8 +2220,8 @@ The team is two people, so launch is a deliberate subset of the full plan
 | **Setup checklist** | Overview card from `GET /api/setup` |
 | **Site builder** (D51 M1–M7) | `/dashboard/websites/[slug]/design` — editor, preview, templates, SEO, custom CSS/HTML/scripts, saved blocks |
 
-**Deferred past launch — do not start these:** Channels, Agent Test Lab, the full
-analytics funnel, native email campaigns. The Catalog, assistant and brand agents (§27) are in
+**Deferred past launch — do not start these:** native email campaigns, Chargeback Assist. Channels, the
+Test Lab and sales analytics came off this list on 2026-12-28 (D159). The Catalog, assistant and brand agents (§27) are in
 launch scope and built.
 
 ---
@@ -2263,8 +2279,7 @@ responses rather than the shapes they were first written to:
 
 ### 4. Not to be built
 
-Add-on **purchase** (`409`, the products do not exist), Channels, Test Lab,
-native email campaigns. Email surfaces must say mail is not configured rather than imply it was
+Add-on **purchase** (`409`, the products do not exist), native email campaigns. Email surfaces must say mail is not configured rather than imply it was
 sent. (M7 editor polish came off this list on 2026-11-14 — the owner had it built; see below.)
 
 ---

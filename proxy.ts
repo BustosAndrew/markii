@@ -9,6 +9,7 @@ import { normalizeHost, resolveCustomDomain } from "./lib/domains";
 import { isPlatformHost } from "./lib/domains/records";
 import { STORE_CHECK_HEADER, STORE_CHECK_PATH } from "./lib/domains/store-check";
 import { LANGUAGE_HEADER, PATH_HEADER } from "./lib/i18n/header";
+import { SOURCE_HEADER, sourceOf } from "./lib/traffic-source";
 import { splitLanguagePrefix } from "./packages/renderer/src/languages";
 import { CROSS_ORIGIN_REFUSAL, crossOriginWriteRefused } from "./lib/http/cross-origin";
 import {
@@ -53,6 +54,10 @@ function storefrontCspFor(req: NextRequest, rest: string, opts: { preview: boole
   // Only the proxy says which language a path asked for (`withLanguage`).
   headers.delete(LANGUAGE_HEADER);
   headers.set(PATH_HEADER, rest);
+  // Read here because a page never sees its own address: how the visitor arrived (D161).
+  const source = sourceOf({ params: req.nextUrl.searchParams, referrer: headers.get("referer"), host: headers.get("host") });
+  if (source) headers.set(SOURCE_HEADER, source);
+  else headers.delete(SOURCE_HEADER);
   const mode = cspMode();
   const isApi = rest === "/api" || rest.startsWith("/api/");
   if (mode === "off" || isApi) return { headers, apply: (res) => res };
