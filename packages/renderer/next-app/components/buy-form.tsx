@@ -15,6 +15,7 @@ import type { AddOnJson, ProductDetailJson } from "../lib/markii";
  */
 export function BuyForm({
   product,
+  chosenVariantId = null,
   lang,
   labels,
   locked,
@@ -22,6 +23,8 @@ export function BuyForm({
   locale,
 }: {
   product: ProductDetailJson;
+  /** The variant a link asked for: chosen to start with. */
+  chosenVariantId?: number | null;
   lang: string;
   labels: StoreLabels;
   locked: boolean;
@@ -35,6 +38,9 @@ export function BuyForm({
   const soldOut = sellable ? sellable.length === 0 : !isSellable(product);
   // One option names the choice ("Couleur"); several are a combination, under a plain "Option".
   const optionLabel = product.options.length === 1 ? (product.options[0].label ?? product.options[0].name) : labels.product.option;
+  /** Markii sends a regular price only while something is on sale. */
+  const wasPrice = (minor: number | null | undefined) =>
+    minor == null ? null : fill(labels.product.regularPrice, { price: formatPrice(minor, product.currency, locale) });
   const addOnOptions = (a: AddOnJson, name: string) =>
     a.variants ? (
       <select name={name} aria-label={a.name} defaultValue={(a.variants.find((v) => v.sellable) ?? a.variants[0])?.id}>
@@ -52,13 +58,17 @@ export function BuyForm({
     <form className="sf-buy" method="post" action={`${languagePrefix(lang)}/cart/add`}>
       <input type="hidden" name="productId" value={product.id} />
       <input type="hidden" name="slug" value={product.slug} />
+      {product.variants.length < 2 && wasPrice((product.variants[0] ?? product).compareAtMinor) ? (
+        <p className="sf-muted">{wasPrice((product.variants[0] ?? product).compareAtMinor)}</p>
+      ) : null}
       {sellable && product.variants.length > 1 ? (
         <label>
           {optionLabel}{" "}
-          <select name="variantId" defaultValue={sellable[0]?.id}>
+          <select name="variantId" defaultValue={chosenVariantId ?? sellable[0]?.id}>
             {product.variants.map((v) => (
               <option key={v.id} value={v.id} disabled={!canSell(v)}>
                 {v.title}
+                {wasPrice(v.compareAtMinor) ? ` — ${formatPrice(v.priceMinor, product.currency, locale)} (${wasPrice(v.compareAtMinor)})` : ""}
                 {canSell(v) ? "" : ` — ${labels.product.outOfStock}`}
               </option>
             ))}

@@ -21,6 +21,8 @@ const product = (over: Partial<ProductFacts> = {}): ProductFacts => ({
   priceCents: 2500,
   sku: "TEE-BLUE",
   gtin: null,
+  brand: "Navy & Co",
+  listable: true,
   images: ["https://example.test/tee.jpg"],
   enabled: true,
   variants: [{ id: 10, sku: "TEE-BLUE-M", barcode: "5012345678900", weightGrams: 180, requiresShipping: true, priceMinor: 2500 }],
@@ -130,6 +132,12 @@ describe("productFindings", () => {
     expect(of({ priceCents: 30, variants: [] })).toBeTruthy();
     expect(of({ priceCents: 0, variants: [] })).toBeUndefined();
     expect(of({ priceCents: 30, variants: [], currency: "KWD" })).toBeUndefined();
+  });
+
+  it("asks for a brand only where a shopping site could list the product", () => {
+    expect(codes(productFindings(product({ brand: null })))).toContain("MISSING_BRAND");
+    expect(codes(productFindings(product()))).not.toContain("MISSING_BRAND");
+    expect(codes(productFindings(product({ brand: null, listable: false })))).not.toContain("MISSING_BRAND");
   });
 
   it("accepts a product SKU when there are no variants", () => {

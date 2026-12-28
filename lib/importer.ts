@@ -3,8 +3,9 @@ import * as cheerio from "cheerio";
 import { badRequest } from "@/lib/api";
 import { isPublicAddress } from "@/lib/http/public-address";
 import { publicFetch } from "@/lib/http/public-fetch";
+import { cleanGtin, isGtin } from "@/lib/gtin";
 import { slugPart, slugify } from "@/lib/slug";
-import { currencyExponent, isChargeable, parseAmount } from "@markii/renderer/money";
+import { currencyExponent, isChargeable, parseAmount, regularPriceOf } from "@markii/renderer/money";
 
 /**
  * The importer (§5) — parse a CSV, or read a Shopify / WooCommerce / JSON-LD
@@ -27,6 +28,8 @@ export type StagedVariant = {
   priceCents: number;
   compareAtCents: number | null;
   sku: string | null;
+  /** Only a real barcode number. */
+  barcode?: string;
   /** Units on hand. Absent when the source does not publish a count for it. */
   stock?: number;
 } & StagedDelivery;
@@ -54,6 +57,13 @@ export type StagedProduct = {
   description: string | null;
   images: string[];
   categoryName: string | null;
+  /** Who makes it, as the source says. Shopping sites match products on it. */
+  brand?: string;
+  /** Its barcode number, when it comes in one option. */
+  gtin?: string;
+  condition?: "new" | "refurbished" | "used";
+  /** What it cost before a sale, when that is above its price. With variants, each has its own. */
+  compareAtCents?: number;
   /** Option axes (≤ 3). Absent for a single-variant product. */
   options?: { name: string; values: string[] }[];
   variants?: StagedVariant[];
@@ -72,7 +82,8 @@ export type ImportWarningCode =
   | "TRUNCATED"
   | "VARIANTS_NOT_IMPORTED"
   | "IMAGES_TRUNCATED"
-  | "CURRENCY_ASSUMED";
+  | "CURRENCY_ASSUMED"
+  | "BARCODES_SKIPPED";
 
 /** Something the merchant should know before committing — the import still worked. */
 export type ImportWarning = { code: ImportWarningCode; message: string; tempIds?: string[] };
@@ -95,6 +106,12 @@ export const MAX_IMPORT_PRODUCTS = 1_000;
  */
 export const MAX_VARIATION_FETCHES = 500;
 const VARIATION_CONCURRENCY = 6;
+/**
+ * Shopify leaves barcodes out of its product list, so each product's own page of
+ * data is asked for them: this many at most, and for no longer than this.
+ */
+export const MAX_BARCODE_FETCHES = 500;
+const BARCODE_BUDGET_MS = 60_000;
 /** Product images accepted per product (`productCreateSchema` allows 20). */
 const MAX_IMAGES = 20;
 
@@ -166,6 +183,62 @@ function convertExponent(raw: number, from: number, to: number): number | null {
   }
   const divisor = 10 ** (from - to);
   return raw % divisor === 0 ? raw / divisor : null;
+}
+
+// ---------- what shopping sites match a product on ----------
+
+/** The longest brand a product takes, which is Google's. A longer one is not a brand. */
+const MAX_BRAND = 70;
+
+function readBrand(raw: unknown): { brand?: string } {
+  const brand = typeof raw === "string" ? (htmlToText(raw) ?? "").replace(/\s+/g, " ").trim() : "";
+  return brand && brand.length <= MAX_BRAND ? { brand } : {};
+}
+
+/**
+ * The first real barcode number in a cell or field. Shopify exports several as
+ * "gtin:0001; upc:0002". `bad` says something was there and none of it was one:
+ * a store's own code, or a number a spreadsheet has shortened to 4.00638E+12.
+ */
+export function readBarcode(raw: unknown): { code: string | null; bad: boolean } {
+  const parts = String(raw ?? "").split(/[;,|]/).map((p) => cleanGtin(p.replace(/^\s*[a-z]+\s*:/i, ""))).filter(Boolean);
+  const code = parts.find(isGtin) ?? null;
+  return { code, bad: parts.length > 0 && code === null };
+}
+
+/** Null for a word that does not say which of the three it is. */
+export function readCondition(raw: unknown): "new" | "refurbished" | "used" | null {
+  const s = String(raw ?? "").toLowerCase().replace(/condition$/, "").trim();
+  if (/refurb|renewed|reconditioned/.test(s)) return "refurbished";
+  if (/\bused\b|damaged|pre-?owned|second.?hand|like new|open.?box/.test(s)) return "used";
+  return /(^|\/)(brand )?new$/.test(s) ? "new" : null;
+}
+
+function regular(price: number, compareAt: number | null): { compareAtCents?: number } {
+  const was = regularPriceOf(price, compareAt);
+  return was === null ? {} : { compareAtCents: was };
+}
+
+function barcodeWarnings(bad: string[], unread: string[] = []): ImportWarning[] {
+  const products = (n: number) => `${n} product${n === 1 ? "" : "s"}`;
+  return [
+    ...(bad.length
+      ? [{
+          code: "BARCODES_SKIPPED" as const,
+          message:
+            `${products(bad.length)} had a barcode that is not a barcode number, so it was left out. A spreadsheet ` +
+            "can shorten a long number to something like 4.00638E+12: format that column as text and import again, or type the barcode on the product.",
+          tempIds: bad,
+        }]
+      : []),
+    ...(unread.length
+      ? [{
+          code: "BARCODES_SKIPPED" as const,
+          message: `The barcodes of ${products(unread.length)} could not be read from the store. Add them on each product if it has one.`,
+          tempIds: unread,
+        }]
+      : []),
+  ];
 }
 
 // ---------- text ----------
@@ -300,10 +373,15 @@ export function importFromCsv(text: string, opts: { defaultCurrency: string }): 
   const rows = parseCsvRows(text);
   if (rows.length < 2) return empty("CSV needs a header row and at least one data row");
 
-  const header = rows[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
-  const col = (row: string[], name: string): string => {
-    const i = header.indexOf(name);
-    return i >= 0 ? (row[i] ?? "").trim() : "";
+  const header = rows[0].map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, "_"));
+  /** The first of these columns the row has something in. */
+  const col = (row: string[], ...names: string[]): string => {
+    for (const name of names) {
+      const i = header.indexOf(name);
+      const value = i >= 0 ? (row[i] ?? "").trim() : "";
+      if (value) return value;
+    }
+    return "";
   };
   if (!header.includes("name")) {
     return empty(`CSV header must include a "name" column (got: ${header.join(", ")})`);
@@ -312,6 +390,7 @@ export function importFromCsv(text: string, opts: { defaultCurrency: string }): 
   const imported: StagedProduct[] = [];
   const failed: ImportResult["failed"] = [];
   const clipped: string[] = [];
+  const badBarcodes: string[] = [];
   let assumedCurrency = 0;
   const fallbackCurrency = opts.defaultCurrency.toUpperCase();
 
@@ -337,6 +416,12 @@ export function importFromCsv(text: string, opts: { defaultCurrency: string }): 
       });
       return;
     }
+    const saidCondition = col(row, "condition", "google_shopping_/_condition");
+    const condition = readCondition(saidCondition);
+    if (saidCondition && !condition) {
+      failed.push({ row: rowNum, name, reason: `condition "${saidCondition}" is not one of new, refurbished or used` });
+      return;
+    }
     if (!stated) assumedCurrency++;
 
     const rawStock = col(row, "stock");
@@ -346,6 +431,8 @@ export function importFromCsv(text: string, opts: { defaultCurrency: string }): 
       col(row, "image_url") ? col(row, "image_url").split("|").map((s) => s.trim()) : [],
     );
     if (wasClipped) clipped.push(tempId);
+    const barcode = readBarcode(col(row, "gtin", "barcode", "barcodes", "variant_barcode", "ean", "upc", "isbn"));
+    if (barcode.bad) badBarcodes.push(tempId);
 
     imported.push({
       tempId,
@@ -354,6 +441,10 @@ export function importFromCsv(text: string, opts: { defaultCurrency: string }): 
       priceCents,
       currency,
       sku: col(row, "sku") || null,
+      ...readBrand(col(row, "brand", "vendor", "manufacturer")),
+      ...(barcode.code ? { gtin: barcode.code } : {}),
+      ...(condition ? { condition } : {}),
+      ...regular(priceCents, priceIn(col(row, "compare_at_price", "regular_price"), currency)),
       stock: stock ?? 0,
       stockKnown: stock != null,
       description: htmlToText(col(row, "description")),
@@ -365,7 +456,7 @@ export function importFromCsv(text: string, opts: { defaultCurrency: string }): 
     });
   });
 
-  const warnings = commonWarnings(imported, clipped);
+  const warnings = [...commonWarnings(imported, clipped), ...barcodeWarnings(badBarcodes)];
   if (assumedCurrency) {
     warnings.push({
       code: "CURRENCY_ASSUMED",
@@ -514,10 +605,13 @@ export function fromShopify(
   currency: string,
   startIndex = 0,
   origin: string | null = null,
-): { items: StagedProduct[]; failed: ImportResult["failed"]; clipped: string[] } {
+  /** Each variant's barcode by its Shopify id, from `shopifyBarcodes`. */
+  barcodes: Map<number, unknown> = new Map(),
+): { items: StagedProduct[]; failed: ImportResult["failed"]; clipped: string[]; badBarcodes: string[] } {
   const items: StagedProduct[] = [];
   const failed: ImportResult["failed"] = [];
   const clipped: string[] = [];
+  const badBarcodes: string[] = [];
 
   for (const p of data?.products ?? []) {
     if (!p?.title) continue;
@@ -539,6 +633,8 @@ export function fromShopify(
       (p.images ?? []).map((i: any) => i?.src).filter(Boolean),
     );
     if (wasClipped) clipped.push(tempId);
+    const barcodeOf = (v: any) => readBarcode(barcodes.get(v?.id)).code;
+    if (rawVariants.some((v) => readBarcode(barcodes.get(v?.id)).bad)) badBarcodes.push(tempId);
 
     // Shopify publishes quantity only when a store opts in; usually it is absent.
     const quantities = rawVariants.map((v) => v?.inventory_quantity);
@@ -567,12 +663,14 @@ export function fromShopify(
         });
         const vPrice = priceIn(v?.price, currency);
         if (vPrice == null || Object.keys(optionValues).length !== options.length) continue;
+        const barcode = barcodeOf(v);
         variants.push({
           title: String(v?.title ?? Object.values(optionValues).join(" / ")),
           optionValues,
           priceCents: vPrice,
-          compareAtCents: priceIn(v?.compare_at_price, currency),
+          compareAtCents: regularPriceOf(vPrice, priceIn(v?.compare_at_price, currency)),
           sku: v?.sku ? String(v.sku) : null,
+          ...(barcode ? { barcode } : {}),
           ...(Number.isInteger(v?.inventory_quantity) ? { stock: Math.max(0, v.inventory_quantity) } : {}),
           ...shopifyDelivery(v),
         });
@@ -580,6 +678,7 @@ export function fromShopify(
       if (variants.length) staged = { options, variants };
     }
 
+    const ownBarcode = staged.variants || rawVariants.length > 1 ? null : barcodeOf(first);
     items.push({
       tempId,
       name: String(p.title),
@@ -587,6 +686,10 @@ export function fromShopify(
       priceCents,
       currency,
       sku: staged.variants ? null : first?.sku || null,
+      // Shopify's "Vendor", which is what it sends to shopping sites as the brand.
+      ...readBrand(p.vendor),
+      ...(ownBarcode ? { gtin: ownBarcode } : {}),
+      ...(staged.variants ? {} : regular(priceCents, priceIn(first?.compare_at_price, currency))),
       ...shopifyDelivery(first),
       stock,
       stockKnown,
@@ -599,7 +702,23 @@ export function fromShopify(
       sourceUrl: origin && p.handle ? `${origin}/products/${p.handle}` : null,
     });
   }
-  return { items, failed, clipped };
+  return { items, failed, clipped, badBarcodes };
+}
+
+/** Every variant's barcode, from each product's own data. `unread` are the products that could not be asked about. */
+async function shopifyBarcodes(origin: string, raws: any[]): Promise<{ barcodes: Map<number, unknown>; unread: Set<string> }> {
+  const deadline = Date.now() + BARCODE_BUDGET_MS;
+  const barcodes = new Map<number, unknown>();
+  const unread = new Set<string>();
+  await mapLimit(raws.map((p, i) => ({ p, i })), VARIATION_CONCURRENCY, async ({ p, i }) => {
+    const data =
+      p?.handle && i < MAX_BARCODE_FETCHES && Date.now() < deadline
+        ? ((await fetchJson(`${origin}/products/${encodeURIComponent(p.handle)}.js`)) as any)
+        : null;
+    if (!Array.isArray(data?.variants)) return void unread.add(String(p?.id));
+    for (const v of data.variants) if (v?.barcode) barcodes.set(v.id, v.barcode);
+  });
+  return { barcodes, unread };
 }
 
 async function importShopify(origin: string, first: any): Promise<ImportResult | null> {
@@ -630,34 +749,31 @@ async function importShopify(origin: string, first: any): Promise<ImportResult |
     };
   }
 
-  const items: StagedProduct[] = [];
-  const failed: ImportResult["failed"] = [];
-  const clipped: string[] = [];
+  const raws: any[] = [];
   const PAGE = 250;
   let page = first;
   let pageNo = 1;
   let truncated = false;
-  while (page) {
-    const parsed = fromShopify(page, currency, items.length, origin);
-    items.push(...parsed.items);
-    failed.push(...parsed.failed);
-    clipped.push(...parsed.clipped);
-    const count = Array.isArray(page?.products) ? page.products.length : 0;
-    if (count < PAGE) break;
-    if (items.length >= MAX_IMPORT_PRODUCTS) {
+  while (Array.isArray(page?.products)) {
+    raws.push(...page.products);
+    if (page.products.length < PAGE) break;
+    if (raws.length >= MAX_IMPORT_PRODUCTS) {
       truncated = true;
       break;
     }
     pageNo += 1;
     page = await fetchJson(`${origin}/products.json?limit=${PAGE}&page=${pageNo}`);
   }
-  if (items.length > MAX_IMPORT_PRODUCTS) {
-    items.length = MAX_IMPORT_PRODUCTS;
+  if (raws.length > MAX_IMPORT_PRODUCTS) {
+    raws.length = MAX_IMPORT_PRODUCTS;
     truncated = true;
   }
+  const { barcodes, unread } = await shopifyBarcodes(origin, raws);
+  const { items, failed, clipped, badBarcodes } = fromShopify({ products: raws }, currency, 0, origin, barcodes);
   if (!items.length) return null;
 
-  const warnings = commonWarnings(items, clipped);
+  const unreadItems = items.filter((i) => i.sourceId && unread.has(i.sourceId)).map((i) => i.tempId);
+  const warnings = [...commonWarnings(items, clipped), ...barcodeWarnings(badBarcodes, unreadItems)];
   if (truncated) warnings.push(truncatedWarning());
   return { source: "shopify", imported: items, categories: collectCategories(items), failed, warnings };
 }
@@ -745,15 +861,17 @@ export function wooVariants(
       /^\d+$/.test(String(raw ?? "")) ? convertTo(currency, Number(raw), minor) : null;
     const price = read(v.prices?.price);
     if (price == null) return null;
-    const regular = read(v.prices?.regular_price);
+    const was = read(v.prices?.regular_price);
 
     const stock = wooStock(v);
+    const barcode = readBarcode(v.global_unique_id).code;
     variants.push({
       title: Object.values(optionValues).join(" / "),
       optionValues,
       priceCents: price,
-      compareAtCents: regular != null && regular > price ? regular : null,
+      compareAtCents: regularPriceOf(price, was),
       sku: v.sku ? String(v.sku) : null,
+      ...(barcode ? { barcode } : {}),
       ...(stock !== null ? { stock } : {}),
     });
   }
@@ -776,12 +894,14 @@ export function fromWoo(
   failed: ImportResult["failed"];
   clipped: string[];
   withVariations: string[];
+  badBarcodes: string[];
 } {
   const items: StagedProduct[] = [];
   const failed: ImportResult["failed"] = [];
   const clipped: string[] = [];
   const withVariations: string[] = [];
-  if (!Array.isArray(data)) return { items, failed, clipped, withVariations };
+  const badBarcodes: string[] = [];
+  if (!Array.isArray(data)) return { items, failed, clipped, withVariations, badBarcodes };
 
   for (const p of data) {
     if (!p?.name) continue;
@@ -800,6 +920,7 @@ export function fromWoo(
     const priceCents = Number.isFinite(raw)
       ? convertTo(currency, raw, minorUnit)
       : null;
+    const rawRegular = String(p.prices?.regular_price ?? "");
     if (priceCents == null) {
       failed.push({ name, reason: `no price that can be read for certain in ${currency}` });
       continue;
@@ -817,6 +938,13 @@ export function fromWoo(
       else withVariations.push(tempId);
     }
 
+    const sold = staged.variants ? wooVariationIds(p).map((id) => variationsById.get(id)) : [p];
+    if (sold.some((x) => readBarcode(x?.global_unique_id).bad)) badBarcodes.push(tempId);
+    // A variable product's own number and price are not one thing somebody buys.
+    const ownBarcode = staged.variants || p.type === "variable" ? null : readBarcode(p.global_unique_id).code;
+    const ownRegular =
+      staged.variants || p.type === "variable" || !/^\d+$/.test(rawRegular) ? null : convertTo(currency, Number(rawRegular), minorUnit);
+
     // With variants it is theirs added up, known only when every one is.
     const counts = staged.variants ? staged.variants.map((v) => v.stock ?? null) : [wooStock(p)];
     const stockKnown = counts.every((n) => n !== null);
@@ -830,6 +958,9 @@ export function fromWoo(
       currency,
       // A variable product's parent SKU names no sellable thing; each variant carries its own.
       sku: staged.variants ? null : p.sku || null,
+      ...readBrand(p.brands?.[0]?.name),
+      ...(ownBarcode ? { gtin: ownBarcode } : {}),
+      ...regular(priceCents, ownRegular),
       stock,
       stockKnown,
       description: htmlToText(p.description || p.short_description),
@@ -841,7 +972,7 @@ export function fromWoo(
       sourceUrl: typeof p.permalink === "string" && /^https?:\/\//.test(p.permalink) ? p.permalink : null,
     });
   }
-  return { items, failed, clipped, withVariations };
+  return { items, failed, clipped, withVariations, badBarcodes };
 }
 
 /** `fn` over `inputs`, at most `limit` at a time, results in input order. */
@@ -895,10 +1026,10 @@ async function importWoo(origin: string, first: any): Promise<ImportResult | nul
     if (r && typeof r === "object") variationsById.set(wanted[i], r);
   });
 
-  const { items, failed, clipped, withVariations } = fromWoo(raws, 0, variationsById);
+  const { items, failed, clipped, withVariations, badBarcodes } = fromWoo(raws, 0, variationsById);
   if (!items.length && !failed.length) return null;
 
-  const warnings = commonWarnings(items, clipped);
+  const warnings = [...commonWarnings(items, clipped), ...barcodeWarnings(badBarcodes)];
   if (withVariations.length) {
     warnings.push({
       code: "VARIANTS_NOT_IMPORTED",
@@ -954,6 +1085,8 @@ export function productsFromJsonLd(html: string, pageUrl: string | null = null):
         }
         const availability = String(offer?.availability ?? "");
         const outOfStock = /outofstock|soldout|discontinued/i.test(availability);
+        const barcode = [node.gtin, node.gtin13, node.gtin12, node.gtin14, node.gtin8, node.isbn].map((g) => readBarcode(g).code).find(Boolean);
+        const condition = readCondition(node.itemCondition ?? offer?.itemCondition);
         const { images } = clipImages(Array.isArray(node.image) ? node.image : node.image ? [node.image] : []);
         items.push({
           name,
@@ -961,6 +1094,9 @@ export function productsFromJsonLd(html: string, pageUrl: string | null = null):
           priceCents,
           currency,
           sku: node.sku ? String(node.sku) : null,
+          ...readBrand(typeof node.brand === "string" ? node.brand : node.brand?.name),
+          ...(barcode ? { gtin: barcode } : {}),
+          ...(condition ? { condition } : {}),
           stock: 0,
           stockKnown: outOfStock,
           description: htmlToText(node.description ? String(node.description) : null),

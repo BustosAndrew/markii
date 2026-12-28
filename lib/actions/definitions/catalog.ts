@@ -70,7 +70,7 @@ export const setProductOptions = defineAction({
     "puts them at its first value, and renaming one keeps them. Combinations that no longer exist are taken off " +
     "sale and listed in `removed`: past orders keep them, and putting the option back brings them back as they " +
     "were. With no options left the product is sold as itself again, at its variants' lowest price and with " +
-    "their stock added together. `initialValues` sets price, compare-at price, SKU, weight, whether it ships and " +
+    "their stock added together. `initialValues` sets price, compare-at price, SKU, barcode, weight, whether it ships and " +
     "opening stock on variants this call creates; it never touches a variant that already existed.",
   input: z.object({
     productId: z.number().int().positive(),
@@ -93,6 +93,7 @@ export const setProductOptions = defineAction({
           priceMinor: z.number().int().nonnegative().optional(),
           compareAtMinor: z.number().int().nonnegative().nullish(),
           sku: z.string().max(120).nullish(),
+          barcode: z.string().max(120).nullish(),
           requiresShipping: z.boolean().nullish(),
           weightGrams: z.number().int().nonnegative().nullish(),
           /** Units on hand to start with, at the store's default location. Left out: none. */
@@ -186,8 +187,10 @@ export const setProductOptions = defineAction({
                 title: c.title,
                 optionValues: c.optionValues,
                 priceMinor: init?.priceMinor ?? price,
-                compareAtMinor: init?.compareAtMinor ?? null,
+                // On sale as the product was, unless this call gives another price.
+                compareAtMinor: init || input.defaultPriceMinor !== undefined ? (init?.compareAtMinor ?? null) : product.compareAtMinor,
                 sku: init?.sku ?? null,
+                barcode: init?.barcode ?? null,
                 position: c.position,
                 // An untaxed product stays untaxed when it gains options.
                 taxable: product.taxable,
@@ -279,8 +282,10 @@ async function onHand(ctx: ActionContext, variantIds: number[]): Promise<{ total
 async function sellAsItself(ctx: ActionContext, product: Product, removed: Variant[]): Promise<void> {
   const { total, held } = await onHand(ctx, removed.map((v) => v.id));
   const weights = removed.flatMap((v) => (v.weightGrams === null ? [] : [v.weightGrams]));
+  const cheapest = removed.reduce((a, b) => (b.priceMinor < a.priceMinor ? b : a));
   const next = {
-    priceCents: Math.min(...removed.map((v) => v.priceMinor)),
+    priceCents: cheapest.priceMinor,
+    compareAtMinor: cheapest.compareAtMinor,
     stock: Math.max(0, total - held),
     taxable: removed.some((v) => v.taxable),
     requiresShipping: removed.some((v) => v.requiresShipping),
@@ -463,10 +468,10 @@ export const updateProduct = defineAction({
   id: "catalog.updateProduct",
   description:
     "Update a product's fields: name, description, price (priceCents, minor units of the store's " +
-    "currency), SKU, brand, gtin (barcode number), condition, stock (only for a product without variants — theirs is adjusted with inventory.adjust), " +
-    "trackStock (false: no stock is counted, variants included, so it is always available — usual for " +
-    "downloads and memberships), showStock (false: shoppers are not told how many are left), " +
-    "requiresShipping (true: shoppers must give an address one of the store's shipping zones covers, and pay its " +
+    "currency), SKU, brand, gtin (barcode number), condition, compareAtMinor (the regular price while on sale) and stock (both only " +
+    "without variants, which have catalog.updateVariant and inventory.adjust), " +
+    "trackStock (false: no stock is counted, variants included, so it never sells out), showStock (false: shoppers are not told how many are left), " +
+    "requiresShipping (true: shoppers must give an address a shipping zone covers, and pay its " +
     "rate) and weightGrams (both only without variants), images, category, slug, enabled, suggested products, add-ons, and " +
     "membership tiers. Only the fields supplied change. siteId moves it to another of the " +
     "organization's stores, clearing its category unless one there is given. A slug change leaves a redirect from the old /p/ address unless " +
@@ -519,11 +524,12 @@ export const updateProduct = defineAction({
      * field sends it back unchanged. Tax and delivery work the same way: each variant has its own.
      */
     const changesStock = input.stock !== undefined && input.stock !== product.stock;
+    const changesRegularPrice = input.compareAtMinor !== undefined && (input.compareAtMinor ?? null) !== product.compareAtMinor;
     const changesTax = input.taxable !== undefined && input.taxable !== product.taxable;
     const changesDelivery =
       (input.requiresShipping !== undefined && input.requiresShipping !== product.requiresShipping) ||
       (input.weightGrams !== undefined && input.weightGrams !== product.weightGrams);
-    if (changesStock || changesTax || changesDelivery) {
+    if (changesStock || changesTax || changesDelivery || changesRegularPrice) {
       const [hasVariant] = await ctx.db.select({ id: variants.id }).from(variants).where(and(eq(variants.productId, product.id), offered)).limit(1);
       if (hasVariant) {
         throw conflict(
@@ -531,6 +537,8 @@ export const updateProduct = defineAction({
             ? "This product's stock is tracked per variant. Adjust each variant's stock with inventory.adjust instead."
             : changesDelivery
               ? "Delivery and weight are set on each of this product's variants. Change them with catalog.updateVariant instead."
+              : changesRegularPrice
+              ? "The regular price is set on each of this product's variants. Change it with catalog.updateVariant instead."
               : "Tax is set on each of this product's variants. Change it with catalog.updateVariant instead.",
         );
       }
@@ -577,8 +585,9 @@ export const updateProduct = defineAction({
 
     const currency = input.currency?.toUpperCase() ?? product.currency;
     const newCurrency = !siteChanged && currency !== product.currency;
-    if (input.priceCents !== undefined || currency !== product.currency) {
-      assertChargeable(currency, input.priceCents ?? product.priceCents);
+    if (input.priceCents !== undefined || input.compareAtMinor !== undefined || currency !== product.currency) {
+      const regular = input.compareAtMinor !== undefined ? input.compareAtMinor : product.compareAtMinor;
+      assertChargeable(currency, input.priceCents ?? product.priceCents, regular);
     }
     // Its variants keep their numbers, so those have to be ones the new currency can charge.
     if (currency !== product.currency && chargeStep(currency) > 1) {
@@ -726,7 +735,7 @@ export const createProduct = defineAction({
 
     // Not a fixed default: it was USD, so a store selling in euros was given a dollar price (D126).
     const currency = input.currency?.toUpperCase() ?? (await mainCurrency(input.siteId, ctx.db));
-    assertChargeable(currency, input.priceCents);
+    assertChargeable(currency, input.priceCents, input.compareAtMinor);
     await assertRelatedProducts(ctx, { siteId: input.siteId, currency }, input);
 
     const slug = input.slug ?? (await newAddress("product", input.siteId, input.name, ctx.db));
@@ -832,6 +841,7 @@ async function copyProduct(
       name: product.name,
       description: product.description,
       priceCents: product.priceCents,
+      compareAtMinor: product.compareAtMinor,
       currency: product.currency,
       sku: null, // SKUs identify one sellable item; copies get their own
       brand: product.brand,

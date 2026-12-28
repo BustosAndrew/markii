@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { ensureCart } from "@/lib/api/storefront-cart";
-import { fill, labelsFor } from "@markii/renderer/i18n";
+import { fill, fillNodes, labelsFor } from "@markii/renderer/i18n";
 import { AddOnOptionSelect, firstOption, type AddOnOption } from "./add-on-option";
 import type { AddToCartLabels } from "./island-labels";
-import { formatMinor } from "@markii/renderer/money";
+import { formatMinor, regularPriceOf } from "@markii/renderer/money";
 import { isSellable } from "@markii/renderer/stock";
 import "./cart-island.css";
 
@@ -24,6 +24,8 @@ export type StorefrontVariant = {
   title: string;
   optionValues: Record<string, string>;
   priceMinor: number;
+  /** Its price before a sale. Shown while it is above the price. */
+  compareAtMinor?: number | null;
   /** Null: no count is kept, or the merchant keeps it private. `inStock` answers instead. */
   available: number | null;
   inStock?: boolean;
@@ -49,6 +51,8 @@ export function AddToCart({
   currency,
   basePriceMinor,
   basePriceMaxMinor = null,
+  baseCompareAtMinor = null,
+  initialVariantId = null,
   options,
   variants,
   cartHref,
@@ -64,6 +68,10 @@ export function AddToCart({
   basePriceMinor: number;
   /** The dearest variant's price when they differ — the range shows until one is chosen. */
   basePriceMaxMinor?: number | null;
+  /** A product without variants: its price before a sale. */
+  baseCompareAtMinor?: number | null;
+  /** The variant a link asked for (`?variant=`): chosen to start with. */
+  initialVariantId?: number | null;
   options: StorefrontVariantOption[];
   variants: StorefrontVariant[];
   cartHref: string;
@@ -85,6 +93,8 @@ export function AddToCart({
   requiredAddOns?: { productId: number; name: string; variants: AddOnOption[] }[];
 }) {
   const [selected, setSelected] = useState<Record<string, string>>(() => {
+    const asked = variants.find((v) => v.id === initialVariantId);
+    if (asked) return asked.optionValues;
     const init: Record<string, string> = {};
     for (const opt of options) {
       if (opt.values[0]) init[opt.name] = opt.values[0];
@@ -110,6 +120,7 @@ export function AddToCart({
   }, [variants, options, selected]);
 
   const priceMinor = variant?.priceMinor ?? basePriceMinor;
+  const regularMinor = regularPriceOf(priceMinor, variants.length > 0 ? variant?.compareAtMinor : baseCompareAtMinor);
   const available = variant ? variant.available : null;
   const needsVariant = variants.length > 0;
   const canBuy = !locked && (!needsVariant || variant != null) && (variant == null || variantSellable(variant));
@@ -168,6 +179,9 @@ export function AddToCart({
         {variant == null && basePriceMaxMinor != null && basePriceMaxMinor > basePriceMinor
           ? `${formatMinor(basePriceMinor, currency, locale)} – ${formatMinor(basePriceMaxMinor, currency, locale)}`
           : formatMinor(priceMinor, currency, locale)}
+        {regularMinor === null ? null : (
+          <span className="sf-muted"> {fillNodes(l.regularPrice, { price: <s>{formatMinor(regularMinor, currency, locale)}</s> })}</span>
+        )}
       </p>
       {/* A variant sold past zero says nothing about stock: "out of stock" would be false, and a count below one meaningless. */}
       {available != null && (available > 0 || !variant?.continueSelling) ? (

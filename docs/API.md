@@ -737,6 +737,11 @@ only; `total` 0 means the product sells no keys (2026-12-18). (`?siteId=` to dis
 Any subset — reassign category/site (`{ "categoryId": 4 }`, `{ "siteId": 2 }`), toggle
 (`{ "enabled": false }`), stock/price edits, replace `images`, `suggestedProductIds`,
 `addOns` (arrays are replaced wholesale, not merged). → `200` **Product**.
+
+**`compareAtMinor` is what the product cost before its sale** (D164, 2026-12-28; migration 0089, applied), or null. It counts only
+while it is above the price, which `regularPriceOf` (`@markii/renderer/money`) decides everywhere. `POST` takes it too. A
+product with variants has one per variant (`catalog.updateVariant`), and `PATCH` answers `409` to it there.
+
 Reassigning `siteId` clears `categoryId` unless a valid `categoryId` on the target site is
 sent in the same request, and empties `suggestedProductIds` and `addOns` the same way (D124).
 
@@ -786,8 +791,9 @@ Two-phase: **parse** (nothing saved) → user allocates in the UI → **commit**
 ### `POST /api/import`
 Either:
 - `multipart/form-data` with `file` (CSV; header row required — recognized columns:
-  `name, slug, description, price, currency, sku, stock, category, image_url` —
-  `image_url` may be `|`-separated for multiple), **or**
+  `name, slug, description, price, compare_at_price, currency, sku, stock, category, image_url, brand, barcode, condition` —
+  `image_url` may be `|`-separated for multiple; since 2026-12-28 `regular_price`, `vendor`, `manufacturer`, `gtin`,
+  `ean`, `upc`, `isbn` and `variant_barcode` are read as those columns too), **or**
 - JSON `{ "url": "https://some-shop.com" }` — backend tries Shopify `/products.json`,
   then WooCommerce Store API, then sitemap/JSON-LD scrape.
 
@@ -800,9 +806,10 @@ Response (`200`, even with partial failures):
     { "tempId": "imp_1", "name": "Blue Tee", "slug": "blue-tee",
       "priceCents": 1999, "currency": "EUR", "sku": null, "stock": 0, "stockKnown": false,
       "description": "Plain text…", "images": ["https://…"], "categoryName": "Shirts",
+      "brand": "Acme", "condition": "new",
       "options": [ { "name": "Size", "values": ["S", "M"] } ],
       "variants": [ { "title": "S", "optionValues": { "Size": "S" }, "priceCents": 1999,
-                      "compareAtCents": null, "sku": "TEE-S" } ] }
+                      "compareAtCents": null, "sku": "TEE-S", "barcode": "4006381333931" } ] }
   ],
   "categories": [ { "tempId": "cat_1", "name": "Shirts" } ],
   "failed": [ { "row": 7, "reason": "price is not a number, or has fractions of a cent" },
@@ -850,6 +857,11 @@ differently the second time gets nowhere.
   **All or nothing per product**: a variation that cannot be read, a WooCommerce "any" value (no
   single cell in an option grid) or a variation in another currency brings the product in as its
   base, named in a `VARIANTS_NOT_IMPORTED` warning.
+- **Brand, barcode, condition and regular price** (D163, D164, 2026-12-28) are absent when the source does not say. Brand is Shopify's
+  vendor, WooCommerce's brand, or the page's structured data. A barcode is kept only when its check digit is right: on the
+  item as `gtin`, or on each variant as `barcode`. A regular price is kept only when it is above the price. Shopify leaves
+  barcodes out of its product list, so each product is asked for them: up to 500, for a minute at most. A CSV
+  `condition` other than new, refurbished or used fails its row.
 - **Provenance.** Every staged item carries `source`, `sourceId` (the platform's own product id —
   Shopify and WooCommerce only) and `sourceUrl` (its page there). The commit stores them on the
   product.
@@ -857,7 +869,7 @@ differently the second time gets nowhere.
   entities.
 
 Warning codes: `STOCK_UNKNOWN`, `TRUNCATED`, `VARIANTS_NOT_IMPORTED`, `IMAGES_TRUNCATED` (more than
-20 images), `CURRENCY_ASSUMED`. `message` is merchant-facing copy; render it verbatim.
+20 images), `CURRENCY_ASSUMED`, `BARCODES_SKIPPED` (one that was not a barcode number, or that the store would not give). `message` is merchant-facing copy; render it verbatim.
 
 ### `POST /api/import/commit`
 The allocation step. Frontend sends where each staged item should land (drag-and-drop /
@@ -1424,11 +1436,16 @@ medium, undoable. `url` is what the merchant gives the other site.
 The product files. Each answers `404` until its channel is turned on and the store is live. Google's RSS 2.0 for
 Microsoft and Meta; one JSON object per line for ChatGPT, whose shopping feed takes only stores OpenAI has accepted.
 
-- One entry per product, at the store's own language and currency, and **at the price a shopper pays**: a required add-on
+- **One entry per option** (D163, 2026-12-28), such as each size and color, with its own price, stock and barcode. They share a group id,
+  and each link opens the product with that option chosen (`?variant=`). A product in one option is one entry. `leftOut` and `listed` count products.
+- In the store's own language and currency, and **at the price a shopper pays**: a required add-on
   is included, as it is on the product page (`asListed`, `lib/channels/catalog.ts`). The Google sync uses the same.
+- **On sale, both prices are sent**: the regular one and the sale one (D164).
 - Left out: members-only products, renewing memberships, and products with no photo or no price. ChatGPT's also
   leaves out products with no brand, which it refuses.
-- A barcode is sent only when it belongs to the product as a whole: one item, or one option.
+- An option with no price is left out while the others are listed. An option past zero that the store goes on selling is
+  "out of stock" here, because these sites ask for the date it will be back.
+- Photos are the product's: an option has none of its own.
 - Links carry `utm_source`, so the sales they bring are counted (§14).
 - The file is written out as it is read. **A failure part way breaks the download off**: a short file would look complete and
   take everything missing from it off sale.
@@ -1451,7 +1468,8 @@ Markii does send to, stays under `/api/integrations` (§8).
 | `condition` | `new` (default), `refurbished` or `used` |
 
 They are in the product page's JSON-LD, the read API (§23), the Google sync and the product files (§10). With several
-options, `gtin` is not published, since each option is a different item.
+options the product's `gtin` is not published, since each option is a different item: each variant's `barcode` is published
+instead, when it is a real barcode number (`publicGtin`, D163).
 
 🟡 **PLANNED**: everything else in this section. No field below exists yet.
 
@@ -1521,12 +1539,16 @@ type TestRun = {
     picked:   (SeenProduct & { reason: string })[],
     rejected: (SeenProduct & { reason: string, missing: string[] })[],
     missing: string[],
-    checkout: { ready: boolean, blockers: string[] },   // checked, not asked of the model
+    checkout: { ready: boolean, blockers: { text: string, fix: "billing" | "store" | "payments" | null }[] },
+                                                        // checked, not asked of the model. `fix` is the page that puts it right
     live: boolean                                       // false: only the merchant can see the store so far
   }
 }
 // SeenProduct = { id, name, url, priceMinor, priceMaxMinor, currency, inStock }
 ```
+
+`blockers` were plain sentences until 2026-12-28; saved runs from before are returned in the new shape with `fix: null`.
+Link a product by `id`, never by name.
 
 It spends the monthly allowance the agents share, recorded as `test_lab`. Refusals: `409 QUOTA_EXCEEDED`,
 `429 RATE_LIMITED`, `503 CONFIGURATION_REQUIRED`, and `502 UPSTREAM_ERROR` when the model gave no answer, which says nothing
@@ -4868,7 +4890,8 @@ because the legacy `products.stock` counter is never moved by variant stock and 
 JSON-LD and Google sync included, reading a stale number. `continueSelling` is any variant sold past zero;
 **`inStock` is what the cart will answer, and the only field to decide on** (2026-12-24, D61): `stock`, and a
 variant's `available`, are **`null`** when the product is not counted (`trackStock: false`) or has stock the
-merchant keeps private. **A store exported before that date reads `stock` as a number and shows a private count
+merchant keeps private. **`compareAtMinor`** (2026-12-28) is the price before a sale, null when there is none. With variants it is
+null on the product, and each variant has its own, with its `gtin`. **A store exported before that date reads `stock` as a number and shows a private count
 as sold out: export it again before turning the display off.** `/api/search` results carry the
 same four fields. Pages say "Available to order" and the JSON-LD says `BackOrder` for such a product at zero
 (`@markii/renderer/stock`); Google sync still says out of stock there, because Google's backorder needs a date.

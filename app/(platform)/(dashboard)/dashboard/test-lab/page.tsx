@@ -32,7 +32,7 @@ export default async function TestLabPage() {
       ) : null}
       {!error && sites.data?.items.length ? (
         <TestLab
-          sites={sites.data.items.map((s) => ({ id: s.id, name: s.name }))}
+          sites={sites.data.items.map((s) => ({ id: s.id, name: s.name, slug: s.slug }))}
           scenarios={scenarios.data!}
           runs={runs.data!.items}
           agents={agents.data!}

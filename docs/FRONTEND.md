@@ -1580,6 +1580,18 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-28 — items on shopping sites, sale prices, fuller imports (D163, D164); screens built
+
+- Migration 0089 is applied. A database without it fails on every product read.
+- `Product` has `compareAtMinor`, the regular price while on sale. Ask `regularPriceOf(price, compareAt)` whether there is a sale, and
+  never compare the two yourself. With variants, each has its own and the product form leaves the field out.
+- The variant table edits the regular price and the barcode. A barcode that is not a real barcode number is saved but not published.
+- A storefront or export product page opens with an option chosen when its address has `?variant={id}`. An unknown id is ignored.
+- `StagedProduct` gained `brand`, `gtin`, `condition` and `compareAtCents`, and its variants `barcode`: send back what you do not show. New warning
+  code: `BARCODES_SKIPPED`.
+- **Test Lab blockers are `{ text, fix }`**, no longer strings. `fix` names a page, or is null for no link.
+- Health has a new suggestion, `MISSING_BRAND`.
+
 ### 🟢 New 2026-12-28 — Channels, the Test Lab and sales analytics (D159–D162); screens built
 
 - Migration 0088 is applied. A database without it fails everywhere: products, carts, orders and page views all read its new columns.

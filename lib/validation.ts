@@ -228,6 +228,8 @@ export const productCreateSchema = z.object({
   /** The barcode number (UPC, EAN, JAN or ISBN-13), for a product that comes in one option. */
   gtin: z.string().max(40).overwrite(cleanGtin).refine(isGtin, GTIN_HELP).nullish(),
   condition: z.enum(["new", "refurbished", "used"]).optional(),
+  /** What it cost before a sale, for a product without variants. Shown and listed while it is above the price. */
+  compareAtMinor: z.number().int().nonnegative().nullish(),
   stock: z.number().int().nonnegative().optional(),
   images: z.array(z.string().max(2000)).max(20).optional(),
   enabled: z.boolean().optional(),
@@ -300,6 +302,10 @@ export const importItemSchema = z.object({
   /** The importer always says. Without one, what the store it goes to sells in. */
   currency: z.string().length(3).optional(),
   sku: z.string().nullish(),
+  brand: z.string().trim().min(1).max(70).nullish(),
+  gtin: z.string().max(40).overwrite(cleanGtin).refine(isGtin, GTIN_HELP).nullish(),
+  condition: z.enum(["new", "refurbished", "used"]).optional(),
+  compareAtCents: z.number().int().nonnegative().nullish(),
   stock: z.number().int().nonnegative().default(0),
   /** Informational — the staged stock is 0 when this is false. Not stored. */
   stockKnown: z.boolean().optional(),
@@ -322,6 +328,7 @@ export const importItemSchema = z.object({
         priceCents: z.number().int().nonnegative(),
         compareAtCents: z.number().int().nonnegative().nullish(),
         sku: z.string().max(120).nullish(),
+        barcode: z.string().max(120).nullish(),
         stock: z.number().int().nonnegative().nullish(),
         requiresShipping: z.boolean().nullish(),
         weightGrams: z.number().int().nonnegative().nullish(),

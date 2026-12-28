@@ -1,5 +1,6 @@
 import { GoogleRefusal, KEY_REFUSED, type MerchantClient } from "./client";
-import { productOffer, skipReason, type OfferProduct } from "./offers";
+import type { ListedItem, ListedProduct } from "../channels/listing";
+import { listable, productOffer, skipReason } from "./offers";
 
 /** Products per request to Markii: enough to be quick, few enough to finish well inside its time limit. */
 export const SYNC_PAGE = 200;
@@ -9,8 +10,9 @@ const AT_ONCE = 10;
 const PAGE_BUDGET_MS = 60_000;
 const PROBLEMS_SHOWN = 10;
 
-export type FeedProduct = OfferProduct & { store: { url: string; language: string } };
+export type FeedProduct = ListedProduct & { store: { url: string; language: string } };
 
+/** Counted by product, however many sizes and colours each was sent as. */
 export type FeedPage = {
   synced: number;
   failed: number;
@@ -22,7 +24,7 @@ export type FeedPage = {
   stopped: string | null;
   /** The stop clears up by itself, so trying again later is enough. */
   retrySoon: boolean;
-  /** The last product dealt with. Null when nothing was. */
+  /** The last product dealt with whole. Null when nothing was. */
   through: number | null;
   /** Google no longer has the list Markii was adding to. */
   listGone: boolean;
@@ -52,23 +54,32 @@ export async function sendPage(
   const skipped = new Map<string, number>();
   const start = now();
 
-  for (let i = 0; i < rows.length; i += AT_ONCE) {
-    if (i > 0 && now() - start > PAGE_BUDGET_MS) break;
-    const batch = rows.slice(i, i + AT_ONCE);
+  /** Every request there is to make. One for a product that is left out too, so it is counted in its turn. */
+  const queue = rows.flatMap((p): { p: FeedProduct; item: ListedItem | null; reason: string | null; last: boolean }[] => {
+    const reason = skipReason(p);
+    if (reason) return [{ p, item: null, reason, last: true }];
+    const items = listable(p);
+    return items.map((item, i) => ({ p, item, reason: null, last: i === items.length - 1 }));
+  });
+  /** What Google said about an item of the product being sent. */
+  let refused: { name: string; message: string } | null = null;
+
+  for (let i = 0; i < queue.length; i += AT_ONCE) {
+    // Never before a whole product is through, or one with very many options would start again each time.
+    if (out.through !== null && now() - start > PAGE_BUDGET_MS) break;
     const results = await Promise.all(
-      batch.map(async (p) => {
-        const reason = skipReason(p);
-        if (reason) return { p, reason };
+      queue.slice(i, i + AT_ONCE).map(async (q) => {
+        if (!q.item) return { ...q, error: null };
         try {
-          await client.insert(dataSource, productOffer(p, p.store));
-          return { p, ok: true };
+          await client.insert(dataSource, productOffer(q.p, q.item, q.p.store));
+          return { ...q, error: null };
         } catch (e) {
-          return { p, error: e instanceof GoogleRefusal ? e : new GoogleRefusal(e instanceof Error ? e.message : String(e), null) };
+          return { ...q, error: e instanceof GoogleRefusal ? e : new GoogleRefusal(e instanceof Error ? e.message : String(e), null) };
         }
       }),
     );
 
-    // The run itself was refused: this batch is not counted, and continuing sends it again.
+    // The run itself was refused: this batch is not counted, and continuing sends its products again.
     const fatal = results.find((r) => r.error && !r.error.aboutOneProduct)?.error;
     if (fatal) {
       out.stopped = stopReason(fatal);
@@ -77,14 +88,17 @@ export async function sendPage(
       break;
     }
     for (const r of results) {
+      if (r.error) refused ??= { name: r.item!.title, message: r.error.message };
+      if (!r.last) continue;
       if (r.reason) skipped.set(r.reason, (skipped.get(r.reason) ?? 0) + 1);
-      else if (r.ok) out.synced++;
+      else if (!refused) out.synced++;
       else {
         out.failed++;
-        if (out.problems.length < PROBLEMS_SHOWN) out.problems.push({ productId: r.p.id, name: r.p.name, message: r.error!.message });
+        if (out.problems.length < PROBLEMS_SHOWN) out.problems.push({ productId: r.p.id, ...refused });
       }
+      refused = null;
+      out.through = r.p.id;
     }
-    out.through = batch[batch.length - 1].id;
   }
   out.skipped = [...skipped].map(([reason, count]) => ({ reason, count }));
   return out;

@@ -45,7 +45,7 @@ export type WithLiveStock<P> = P & { continueSelling: boolean; priceMaxCents: nu
 export type StorefrontProduct = WithLiveStock<Omit<Product, "searchVector">>;
 
 /** One variant's position, as the ledger answers it. */
-export type VariantStockRow = { productId: number; inventoryPolicy: "deny" | "continue"; available: number; priceMinor?: number };
+export type VariantStockRow = { variantId?: number; productId: number; inventoryPolicy: "deny" | "continue"; available: number; priceMinor?: number };
 
 /** Per-variant rows → per-product stock. Pure, so the arithmetic is tested without a database. */
 export function liveStockByProduct(rows: VariantStockRow[]): Map<number, LiveStock> {
@@ -68,7 +68,7 @@ export function liveStockByProduct(rows: VariantStockRow[]): Map<number, LiveSto
  * A product with no variants keeps its own count, less what is `held`. One whose stock is not counted
  * (`trackStock: false`, D61) is never refused, which is what `continueSelling` says.
  */
-export function applyLiveStock<P extends { id: number; stock: number; priceCents?: number; trackStock?: boolean }>(
+export function applyLiveStock<P extends { id: number; stock: number; priceCents?: number; compareAtMinor?: number | null; trackStock?: boolean }>(
   rows: P[],
   live: Map<number, LiveStock>,
   /** Units open checkouts are buying, for products with no variants. */
@@ -84,16 +84,19 @@ export function applyLiveStock<P extends { id: number; stock: number; priceCents
       stock: l.stock,
       continueSelling: uncounted || l.continueSelling,
       ...(priced && "priceCents" in p ? { priceCents: l.minPriceMinor } : {}),
+      // Each variant has its own regular price, and the product's is from before it had any.
+      ...("compareAtMinor" in p ? { compareAtMinor: null } : {}),
       priceMaxCents: priced && l.maxPriceMinor! > l.minPriceMinor! ? l.maxPriceMinor : null,
     };
   });
 }
 
 /** Each variant of these products with what it can still sell — one query, however many products. */
-async function variantStock(productIds: number[], holds = true): Promise<VariantStockRow[]> {
+export async function variantStock(productIds: number[], holds = true): Promise<(VariantStockRow & { variantId: number })[]> {
   if (productIds.length === 0) return [];
   const rows = await db
     .select({
+      variantId: variants.id,
       productId: variants.productId,
       inventoryPolicy: variants.inventoryPolicy,
       priceMinor: variants.priceMinor,
@@ -105,7 +108,7 @@ async function variantStock(productIds: number[], holds = true): Promise<Variant
     .leftJoin(inventoryLedger, sql`${inventoryLedger.variantId} = ${variants.id}`)
     .where(and(inArray(variants.productId, productIds), offered))
     .groupBy(variants.id);
-  return rows.map((r) => ({ productId: r.productId, inventoryPolicy: r.inventoryPolicy, priceMinor: r.priceMinor, available: Number(r.available) }));
+  return rows.map((r) => ({ ...r, available: Number(r.available) }));
 }
 
 /**

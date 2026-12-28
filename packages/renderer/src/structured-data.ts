@@ -13,6 +13,8 @@ export type OfferVariant = {
   id: number;
   title: string;
   sku?: string | null;
+  /** Its own barcode number. */
+  gtin?: string | null;
   /** The currency's own minor unit — what the cart and the agent checkout charge for it. */
   priceMinor: number;
   /** What it can still sell; negative when oversold, null where the count is kept back. */
@@ -59,6 +61,11 @@ export function productStructuredData(
     /** In the order the store lists them. Absent or empty: the product's own price is the offer. */
     variants?: OfferVariant[];
     /**
+     * The variant a link asked for (`?variant=`). Only it is offered then, so a
+     * shopping site that listed one size reads that size's price and not a range.
+     */
+    chosenVariantId?: number | null;
+    /**
      * Add-ons the cart always charges with this product (`./add-ons`). Each
      * offer's price includes them, as checkout does, and a
      * `CompoundPriceSpecification` names the parts. One that comes in options at
@@ -86,6 +93,8 @@ export function productStructuredData(
   const url = `${baseUrl}/p/${product.slug}`;
   const seller = { "@type": "Organization" as const, name: storeName };
   const variants = product.variants ?? [];
+  const chosen = variants.length > 1 ? variants.find((v) => v.id === product.chosenVariantId) : undefined;
+  const variantUrl = (v: OfferVariant) => (variants.length > 1 ? `${url}?variant=${v.id}` : url);
   const addOns = product.requiredAddOns ?? [];
   const addOnMinor = addOns.reduce((sum, a) => sum + a.priceMinor, 0);
   const addOnMaxMinor = addOns.reduce((sum, a) => sum + (a.priceMaxMinor ?? a.priceMinor), 0);
@@ -121,6 +130,7 @@ export function productStructuredData(
     name: v.title,
     identifier: String(v.id),
     sku: v.sku ?? undefined,
+    gtin: v.gtin ?? undefined,
     ...priced(v.priceMinor, variants.length === 1 ? product.name : `${product.name} — ${v.title}`),
     priceCurrency: product.currency,
     availability: schemaAvailability({
@@ -129,7 +139,7 @@ export function productStructuredData(
       trackStock: product.trackStock,
       inStock: v.inStock,
     }),
-    url,
+    url: variantUrl(v),
     seller,
   });
   const prices = variants.map((v) => v.priceMinor);
@@ -146,8 +156,10 @@ export function productStructuredData(
         }
       : variants.length === 1
         ? // Its title is the product's own ("Default"), so it is not repeated.
-          { ...offerFor(variants[0]), name: undefined, sku: variants[0].sku ?? product.sku ?? undefined }
-        : {
+          { ...offerFor(variants[0]), name: undefined, gtin: undefined, sku: variants[0].sku ?? product.sku ?? undefined }
+        : chosen
+          ? offerFor(chosen)
+          : {
             "@type": "AggregateOffer" as const,
             lowPrice: money(Math.min(...prices) + addOnMinor),
             highPrice: money(Math.max(...prices) + addOnMaxMinor),
@@ -180,10 +192,10 @@ export function productStructuredData(
     image: product.images.length ? product.images : undefined,
     sku: product.sku ?? undefined,
     brand: product.brand ? { "@type": "Brand" as const, name: product.brand } : undefined,
-    // One barcode is one item: with several options it is not known which it belongs to.
-    gtin: variants.length <= 1 ? (product.gtin ?? undefined) : undefined,
+    // One barcode is one item: with several options each offer carries its own.
+    gtin: (chosen ? chosen.gtin : variants.length <= 1 ? (product.gtin ?? variants[0]?.gtin) : null) ?? undefined,
     itemCondition: product.condition ? CONDITIONS[product.condition] : undefined,
-    url,
+    url: chosen ? variantUrl(chosen) : url,
     offers,
   };
 }

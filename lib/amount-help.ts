@@ -7,3 +7,6 @@ export function amountHelp(currency: string): string {
     ? `Write ${code} amounts as whole numbers, like 50000, with no dot or comma.`
     : `Write ${code} amounts like 1250.50: up to two decimals, and no dot or comma for thousands.`;
 }
+
+/** For a regular price at or below the price, which is not a sale. */
+export const REGULAR_PRICE_HELP = "A regular price has to be above the price it is sold at. Leave it empty when it is not on sale.";

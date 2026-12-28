@@ -64,6 +64,9 @@ export type ProductFacts = {
   sku: string | null;
   /** Its own barcode number, used only when there are no variants. */
   gtin: string | null;
+  brand: string | null;
+  /** Shopping sites can be sent it: open to everyone, and not a renewing membership. */
+  listable: boolean;
   images: string[];
   enabled: boolean;
   /** Variants, when the product has migrated to them. */
@@ -225,6 +228,21 @@ export function productFindings(p: ProductFacts): RuleFinding[] {
       expectedImpact:
         "Lets an agent recognise this as the same product it has seen elsewhere, rather than an " +
         "unknown listing.",
+      scope,
+    });
+  }
+
+  if (!p.brand && p.listable) {
+    findings.push({
+      code: "MISSING_BRAND",
+      severity: "opportunity",
+      component: "product_data",
+      title: `"${p.name}" has no brand`,
+      affectedFields: ["brand"],
+      evidence: [{ field: "brand", current: null, expected: "who makes it" }],
+      recommendation: "Add the maker's name to the product. If you make it yourself, that is your own name.",
+      expectedImpact:
+        "Shopping sites and AI assistants match products by brand, and ChatGPT's product file leaves out a product without one.",
       scope,
     });
   }

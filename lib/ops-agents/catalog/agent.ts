@@ -83,7 +83,7 @@ export function catalogTools(turn: TurnContext, scope: ReadScope) {
         siteId: z.number().int().positive().optional(),
         query: z.string().max(200).optional(),
         enabled: z.boolean().optional(),
-        missing: z.enum(["description", "images", "sku", "category"]).optional(),
+        missing: z.enum(["description", "images", "sku", "category", "brand"]).optional(),
         limit: limitSchema,
         offset: z.number().int().min(0).default(0),
       }),

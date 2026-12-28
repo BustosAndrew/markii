@@ -36,10 +36,10 @@ const run: TestRun = {
   result: {
     answer: "Take the green tea.", looked: { searches: [{ query: "tea", found: 3 }], productsRead: 1, readPages: false },
     picked: [{ ...product, reason: "It is green." }], rejected: [], missing: ["Return policy"],
-    checkout: { ready: false, blockers: ["The store is not live yet."] }, live: false,
+    checkout: { ready: false, blockers: [{ text: "The store is not live yet.", fix: "store" }] }, live: false,
   },
 };
-const lab = (over: object = {}) => render(<TestLab sites={[{ id: 1, name: "Leaf" }]} scenarios={scenarios} runs={[]} agents={agents()} canSave {...over} />);
+const lab = (over: object = {}) => render(<TestLab sites={[{ id: 1, name: "Leaf", slug: "leaf" }]} scenarios={scenarios} runs={[]} agents={agents()} canSave {...over} />);
 
 it("sends the model it shows, which is the one this browser picked last", async () => {
   kept.set("markii-agent-model", "haiku");
@@ -52,6 +52,10 @@ it("sends the model it shows, which is the one this browser picked last", async 
   expect(runTest.mock.calls[0][0]).toEqual({ siteId: 1, query: "green tea", shopper: "everyday", model: "haiku" });
   const text = document.body.textContent!;
   for (const said of ["$19.99", "Out of stock", "Return policy", "The store is not live yet.", "“tea” (3 found)"]) expect(text).toContain(said);
+  const goes = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+  expect(goes("Edit Green tea")).toBe("/dashboard/products/9?siteId=1");
+  expect(goes("to a page of the store")).toBe("/dashboard/websites/leaf/design");
+  expect(goes("Open the store's settings")).toBe("/dashboard/websites/leaf");
 });
 
 it("ties a run to its saved question only while the words are the saved ones", async () => {

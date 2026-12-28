@@ -152,6 +152,8 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
       currency: p.currency,
       sku: p.sku,
       gtin: p.gtin,
+      brand: p.brand,
+      listable: p.requiresTierId === null && p.grantsRenewalInterval === "none",
       images: p.images,
       enabled: p.enabled,
       variants: vs.map((v) => ({
@@ -469,7 +471,7 @@ export async function recordSnapshot(
  */
 export const COMPLETENESS_GROUPS = [
   { group: "core", label: "Core", fields: ["name", "description", "price", "images"] },
-  { group: "identifiers", label: "Identifiers", fields: ["sku", "barcode"] },
+  { group: "identifiers", label: "Identifiers", fields: ["sku", "barcode", "brand"] },
   { group: "shipping", label: "Shipping", fields: ["weight", "requiresShipping"] },
   { group: "inventory", label: "Inventory", fields: ["variants", "stock"] },
 ] as const;
@@ -506,6 +508,7 @@ export function completenessFor(p: ProductFacts): {
     identifiers: [
       p.variants.length > 0 ? p.variants.every((v) => Boolean(v.sku)) : Boolean(p.sku),
       p.variants.length > 0 ? p.variants.some((v) => Boolean(v.barcode)) : Boolean(p.gtin),
+      Boolean(p.brand) || !p.listable,
     ],
     shipping: (() => {
       if (p.variants.length === 0 && p.requiresShipping === null) return [p.weightGrams != null, false];

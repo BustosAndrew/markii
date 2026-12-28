@@ -5,9 +5,11 @@ import { variantStockJson, type StorefrontProduct } from "@/lib/commerce/live-st
 import { offered } from "@/lib/commerce/offered";
 import { levelsForVariants } from "@/lib/commerce/queries";
 import { db, membershipTiers, productOptions, variants } from "@/lib/db";
+import { publicGtin } from "@/lib/gtin";
 import { translatedVariantTitle, translateOptions } from "@/lib/i18n/content";
 import { translationsFor } from "@/lib/i18n/queries";
 import { contentLanguage, type SiteData } from "@/lib/storefront";
+import { regularPriceOf } from "@markii/renderer/money";
 import { addOnsFor } from "./add-ons";
 import { productsById } from "./catalogue";
 import { productJson, type StorefrontProductDetailJson } from "./read-api";
@@ -56,6 +58,8 @@ export async function productDetailJson(data: SiteData, product: StorefrontProdu
       title: fields ? translatedVariantTitle(v.optionValues, shownOptions, v.title) : v.title,
       optionValues: v.optionValues,
       priceMinor: v.priceMinor,
+      compareAtMinor: regularPriceOf(v.priceMinor, v.compareAtMinor),
+      gtin: publicGtin(v.barcode),
       ...variantStockJson(product, v, (levels.get(v.id) ?? []).reduce((sum, row) => sum + row.available, 0)),
       ...(addOns.blocked ? { inStock: false } : {}),
     })),

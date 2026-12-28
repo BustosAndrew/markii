@@ -9,6 +9,8 @@ export type ImportedVariant = {
   priceCents: number;
   compareAtCents: number | null;
   sku: string | null;
+  /** Only a real barcode number; anything else is left out and warned about. 2026-12-28. */
+  barcode?: string;
   /** Units on hand. Absent when the source published none. */
   stock?: number;
   requiresShipping?: boolean;
@@ -29,6 +31,12 @@ export type ImportedItem = {
   priceCents: number;
   currency?: string;
   sku?: string | null;
+  /** Who makes it, its barcode number and its condition, when the source says. 2026-12-28. */
+  brand?: string;
+  gtin?: string;
+  condition?: "new" | "refurbished" | "used";
+  /** What it cost before a sale. Only for an item without variants, and only above its price. */
+  compareAtCents?: number;
   stock?: number;
   /** False → the source published no count and `stock` is a placeholder 0. Show it. */
   stockKnown?: boolean;
@@ -54,6 +62,7 @@ export type ImportWarning = {
     | "VARIANTS_NOT_IMPORTED"
     | "IMAGES_TRUNCATED"
     | "CURRENCY_ASSUMED"
+    | "BARCODES_SKIPPED"
     | "EXTRA_VARIANTS"
     | "PHOTOS_NOT_COPIED";
   /** Merchant-facing copy. Render verbatim. */

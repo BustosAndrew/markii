@@ -56,6 +56,17 @@ describe("productStructuredData offers", () => {
     expect(each[0].sku).toBe("TEE-NS");
   });
 
+  it("offers only the variant a link asked for, so a listing of one size reads that size's price", () => {
+    const variants = [variant(1, "S", 1600, { gtin: "4006381333931" }), variant(2, "L", 1800)];
+    const page = productStructuredData({ ...base, gtin: "036000291452", chosenVariantId: 1, variants }, "Shop", "https://s.test");
+    expect(page).toMatchObject({ url: "https://s.test/p/tee?variant=1", gtin: "4006381333931" });
+    expect(page.offers).toMatchObject({ "@type": "Offer", price: "16.00", url: "https://s.test/p/tee?variant=1" });
+    // With no such variant, or none asked for, it is the whole product, each option at an address of its own.
+    const whole = productStructuredData({ ...base, gtin: "036000291452", chosenVariantId: 9, variants }, "Shop", "https://s.test");
+    expect(whole.gtin).toBeUndefined();
+    expect(whole.offers).toMatchObject({ "@type": "AggregateOffer", offers: [{ gtin: "4006381333931" }, { url: "https://s.test/p/tee?variant=2" }] });
+  });
+
   it("keeps a zero-decimal currency's prices whole", () => {
     const { offers } = productStructuredData(
       { ...base, currency: "JPY", variants: [variant(1, "S", 1500), variant(2, "L", 1800)] },

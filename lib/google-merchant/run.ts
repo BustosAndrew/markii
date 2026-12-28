@@ -3,7 +3,6 @@ import "server-only";
 import { and, asc, count, eq, gt, or, sql } from "drizzle-orm";
 import { accountStanding, storefrontHeld } from "../billing/standing";
 import { asListed } from "../channels/catalog";
-import { withLiveStock } from "../commerce/live-stock";
 import { db, integrations, organizations, products, sites } from "../db";
 import type { ActionContext } from "../actions/types";
 import { getIntegration } from "../integrations";
@@ -93,7 +92,7 @@ export async function sendFeedPage(
     .orderBy(asc(products.id))
     .limit(SYNC_PAGE);
   const siteOf = new Map(rows.map((r) => [r.product.id, r.site]));
-  const live = await asListed(await withLiveStock(rows.map((r) => r.product), { holds: false }));
+  const listed = await asListed(rows.map((r) => r.product));
 
   const google = await merchantClient(account, merchantId);
   /** Kept, and looked up again only when the country changes or the list is gone: Google limits these calls. */
@@ -103,7 +102,7 @@ export async function sendFeedPage(
   const page = await sendPage(
     google,
     dataSource,
-    live.map((p) => {
+    listed.map((p) => {
       const site = siteOf.get(p.id)!;
       return { ...p, store: { url: storefrontUrl(site), language: site.defaultLanguage } };
     }),

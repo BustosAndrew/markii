@@ -1,6 +1,7 @@
 import { currencyExponent } from "@markii/renderer/money";
 import { plainText } from "@markii/renderer/views";
 import { load } from "cheerio";
+import { groupId, TITLE_MAX, traitsOf, type ListedItem, type ListedProduct } from "../channels/listing";
 
 /**
  * A Markii product as Google Merchant Center's Merchant API wants it (§8).
@@ -20,35 +21,24 @@ export function readable(html: string | null): string {
   return load(plainText(html), null, false).root().text().replace(/\s+/g, " ").trim();
 }
 
-/** Google's own limits; longer text is refused. */
-export const TITLE_MAX = 150;
+/** Google's own limit; longer text is refused. */
 export const DESCRIPTION_MAX = 5000;
 
-export type OfferProduct = {
-  id: number;
-  name: string;
-  slug: string;
-  description: string | null;
-  priceCents: number;
-  currency: string;
-  images: string[];
-  stock: number;
-  trackStock: boolean;
-  requiresTierId: number | null;
-  grantsRenewalInterval: string;
-  brand: string | null;
-  gtin: string | null;
-  condition: "new" | "refurbished" | "used";
-};
-
 /** Why a product is left out, in words for the merchant. Null when it can be listed. */
-export function skipReason(p: Pick<OfferProduct, "images" | "requiresTierId" | "grantsRenewalInterval" | "priceCents">): string | null {
+export function skipReason(p: Pick<ListedProduct, "images" | "requiresTierId" | "grantsRenewalInterval" | "items">): string | null {
   if (p.requiresTierId != null) return "Members-only products";
   if (p.grantsRenewalInterval !== "none") return "Renewing memberships";
   if (!/^https?:\/\//.test(p.images[0] ?? "")) return "No photo, which Google requires";
-  if (p.priceCents <= 0) return "No price";
+  if (listable(p).length === 0) return "No price";
   return null;
 }
+
+/** The items of a product that can be listed: nothing with no price can. */
+export const listable = (p: Pick<ListedProduct, "items">): ListedItem[] => p.items.filter((i) => i.priceMinor > 0);
+
+/** The page a shopper lands on, with the listed option already chosen. */
+export const itemUrl = (storeUrl: string, p: Pick<ListedProduct, "slug">, item: Pick<ListedItem, "variantId">): string =>
+  `${storeUrl}/p/${p.slug}${item.variantId === null ? "" : `?variant=${item.variantId}`}`;
 
 /** Google's millionths of a currency unit, from the currency's own minor unit. A string: it is an int64. */
 export function amountMicros(amountMinor: number, currency: string): string {
@@ -57,32 +47,31 @@ export function amountMicros(amountMinor: number, currency: string): string {
 
 /**
  * How long a listing outlives the last time it was sent. The daily sync renews
- * it, so a product that was deleted or switched off leaves Google by itself,
+ * it, so a product that was deleted or switched off, or a size no longer sold, leaves Google by itself,
  * and two weeks of failed syncs do not empty a merchant's listings.
  */
 export const LISTED_FOR_DAYS = 14;
 
-export function productOffer(p: OfferProduct, store: { url: string; language: string }, now: Date = new Date()) {
-  const title = p.name.slice(0, TITLE_MAX);
+export function productOffer(p: ListedProduct, item: ListedItem, store: { url: string; language: string }, now: Date = new Date()) {
+  const group = groupId(p);
+  const money = (minor: number) => ({ amountMicros: amountMicros(minor, p.currency), currencyCode: p.currency.toUpperCase() });
   return {
-    offerId: `markii-${p.id}`,
+    offerId: item.id,
     contentLanguage: store.language,
     feedLabel: FEED_LABEL,
     productAttributes: {
-      title,
-      description: readable(p.description).slice(0, DESCRIPTION_MAX) || title,
-      link: `${store.url}/p/${p.slug}`,
+      title: item.title,
+      description: readable(p.description).slice(0, DESCRIPTION_MAX) || item.title,
+      link: itemUrl(store.url, p, item),
       imageLink: p.images[0],
-      /**
-       * A product sold past zero still says "out of stock" at zero: Google's
-       * backorder needs an availability date, which Markii does not have.
-       */
-      availability: !p.trackStock || p.stock > 0 ? "IN_STOCK" : "OUT_OF_STOCK",
+      availability: item.inStock ? "IN_STOCK" : "OUT_OF_STOCK",
       condition: p.condition.toUpperCase(),
       ...(p.brand ? { brand: p.brand } : {}),
-      ...(p.gtin ? { gtins: [p.gtin] } : {}),
+      ...(item.gtin ? { gtins: [item.gtin] } : {}),
+      ...(group ? { itemGroupId: group, itemGroupTitle: p.name.slice(0, TITLE_MAX), variantOptions: item.options, ...traitsOf(item.options).known } : {}),
       expirationDate: new Date(now.getTime() + LISTED_FOR_DAYS * 24 * 60 * 60 * 1000).toISOString(),
-      price: { amountMicros: amountMicros(p.priceCents, p.currency), currencyCode: p.currency.toUpperCase() },
+      price: money(item.regularMinor ?? item.priceMinor),
+      ...(item.regularMinor === null ? {} : { salePrice: money(item.priceMinor) }),
     },
   };
 }

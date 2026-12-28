@@ -167,3 +167,24 @@ it("sends a typed count with the one it replaces, and asks again if that has mov
   await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(2));
   expect(update.mock.calls[1][1]).toMatchObject({ stock: 10, stockWas: 1 });
 });
+
+it("puts a product on sale, and refuses a regular price that is not above the price", async () => {
+  const save = show();
+  const regular = screen.getByLabelText<HTMLInputElement>("Regular price (USD)");
+  fireEvent.change(regular, { target: { value: "5" } });
+  save();
+  expect(await screen.findByText(/has to be above the price/)).toBeTruthy();
+  expect(update).not.toHaveBeenCalled();
+  fireEvent.change(regular, { target: { value: "7.50" } });
+  save();
+  await vi.waitFor(() => expect(update).toHaveBeenCalled());
+  expect(update.mock.calls[0][1]).toMatchObject({ priceCents: 500, compareAtMinor: 750 });
+});
+
+it("leaves the regular price to the variants once there are any", async () => {
+  const save = show({ stockTrackedBy: "variants" });
+  expect(screen.queryByLabelText("Regular price (USD)")).toBeNull();
+  save();
+  await vi.waitFor(() => expect(update).toHaveBeenCalled());
+  expect(update.mock.calls[0][1]).not.toHaveProperty("compareAtMinor");
+});

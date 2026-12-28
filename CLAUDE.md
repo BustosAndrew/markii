@@ -1028,6 +1028,9 @@ one item. **Where a shopper came from is known only on the page they arrive at**
 never add a cookie for it, and "not known" is a row of its own. In analytics `null` is not measured yet, never 0, and every step covers the same
 days. **The Test Lab believes the model about reasons, never facts** (`lib/test-lab/run.ts`), and spends the agents' allowance through `openModel`
 (`lib/ops-agents/gate.ts`), as anything else that calls a model for a merchant must.
+**Shopping sites are sent items, not products** (D163, `lib/channels/listing.ts`): one per variant, whose ids never change, with a link that opens it
+chosen (`?variant=`). **Whether something is on sale is asked only through `regularPriceOf`** (D164, `@markii/renderer/money`; migration 0089,
+applied): `compareAtMinor` counts only above the price, and with variants each one's own is used, never the product's.
 
 **Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), §15 and §20–21.
 

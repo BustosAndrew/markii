@@ -7,6 +7,7 @@ import type { ThemePackage } from "@markii/renderer/theme-package";
 import type { SiteData } from "@/lib/storefront";
 import type { StorefrontProduct } from "@/lib/commerce/live-stock";
 import type { ProductFilter } from "@/lib/storefront/catalogue";
+import { regularPriceOf } from "@markii/renderer/money";
 import { isSellable, publicStock } from "@markii/renderer/stock";
 
 /**
@@ -78,6 +79,8 @@ export type StorefrontProductJson = {
   priceMinor: number;
   /** The dearest variant's price when they differ; null otherwise. Show the two as a range. */
   priceMaxMinor: number | null;
+  /** Its price before a sale, only while it is on sale. Always null with variants: each has its own. */
+  compareAtMinor: number | null;
   currency: string;
   /**
    * The ledger's for a product with variants (summed, never below zero per
@@ -114,6 +117,10 @@ export type StorefrontVariantJson = {
   title: string;
   optionValues: Record<string, string>;
   priceMinor: number;
+  /** Its price before a sale. Null when it is not on sale. */
+  compareAtMinor: number | null;
+  /** Its own barcode number, when the merchant gave a real one. */
+  gtin: string | null;
   /** Sellable now, summed across locations — what the product page's picker shows. Null as `stock` is. */
   available: number | null;
   /** It can be added to a cart. Decide on this. */
@@ -256,6 +263,7 @@ export function productJson(data: Pick<SiteData, "baseUrl">, p: StorefrontProduc
     condition: p.condition,
     priceMinor: p.priceCents,
     priceMaxMinor: p.priceMaxCents,
+    compareAtMinor: regularPriceOf(p.priceCents, p.compareAtMinor),
     currency: p.currency,
     stock: publicStock(p),
     inStock: isSellable(p),

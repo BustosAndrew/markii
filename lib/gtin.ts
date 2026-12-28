@@ -18,12 +18,17 @@ export function isGtin(value: string): boolean {
 
 export const GTIN_HELP = "That is not a barcode number. It has 8, 12, 13 or 14 digits, printed under the barcode.";
 
+/** A barcode as it may be published, or null: a variant's field also takes a store's own code. */
+export function publicGtin(typed: string | null): string | null {
+  const digits = cleanGtin(typed ?? "");
+  return isGtin(digits) ? digits : null;
+}
+
 /**
  * The one barcode that can be given for a whole product. Several options are several
  * items, each with its own, so a product sold in several has none.
  */
 export function wholeProductGtin(own: string | null, options: { barcode: string | null }[]): string | null {
   if (options.length > 1) return null;
-  const typed = own ?? cleanGtin(options[0]?.barcode ?? "");
-  return typed && isGtin(typed) ? typed : null;
+  return publicGtin(own ?? options[0]?.barcode ?? null);
 }

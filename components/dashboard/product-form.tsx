@@ -13,7 +13,7 @@ import {
 } from "@/lib/api/products";
 import type { TaxProvider } from "@/lib/api/tax-shipping";
 import { decimalMinor, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
-import { amountHelp } from "@/lib/amount-help";
+import { amountHelp, REGULAR_PRICE_HELP } from "@/lib/amount-help";
 import { cleanGtin, GTIN_HELP, isGtin } from "@/lib/gtin";
 import { smallPriceNote } from "@/lib/minimum-charge";
 import { uploadProductImage } from "@/lib/api/uploads";
@@ -84,6 +84,9 @@ export function ProductForm({
     product ? decimalMinor(product.priceCents, currency) : "",
   );
   const smallNote = smallPriceNote(parseDecimalToMinor(price, currency), currency);
+  const [regularPrice, setRegularPrice] = useState(
+    product?.compareAtMinor != null ? decimalMinor(product.compareAtMinor, currency) : "",
+  );
   const [sku, setSku] = useState(product?.sku ?? "");
   const [brand, setBrand] = useState(product?.brand ?? "");
   const [gtin, setGtin] = useState(product?.gtin ?? "");
@@ -216,6 +219,11 @@ export function ProductForm({
       );
       return;
     }
+    const compareAtMinor = regularPrice.trim() ? parseDecimalToMinor(regularPrice, currency) : null;
+    if (!stockByVariant && regularPrice.trim() && (compareAtMinor === null || compareAtMinor <= priceCents)) {
+      setError(`${REGULAR_PRICE_HELP} ${amountHelp(currency)}`);
+      return;
+    }
     const parsedDuration = grantsDurationDays.trim()
       ? Number(grantsDurationDays.trim())
       : null;
@@ -250,6 +258,7 @@ export function ProductForm({
         slug: slug.trim() || undefined,
         description: description.trim() || null,
         priceCents,
+        ...(stockByVariant ? {} : { compareAtMinor }),
         currency,
         sku: sku.trim() || null,
         brand: brand.trim() || null,
@@ -385,7 +394,7 @@ export function ProductForm({
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className={`grid gap-4 ${stockByVariant ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <div>
             <Label htmlFor="price">Price ({currency})</Label>
             <Input
@@ -406,6 +415,21 @@ export function ProductForm({
               </p>
             ) : null}
           </div>
+          {stockByVariant ? null : (
+            <div>
+              <Label htmlFor="regular-price">Regular price ({currency})</Label>
+              <Input
+                id="regular-price"
+                inputMode="decimal"
+                value={regularPrice}
+                onChange={(e) => setRegularPrice(e.target.value)}
+                aria-describedby="regular-price-help"
+              />
+              <p id="regular-price-help" className="mt-1.5 text-xs leading-5 text-muted">
+                Only while it is on sale. Shown crossed out beside the price. Use a price you really charged before.
+              </p>
+            </div>
+          )}
           <div>
             <Label htmlFor="sku">SKU</Label>
             <Input id="sku" value={sku} onChange={(e) => setSku(e.target.value)} />

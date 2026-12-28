@@ -78,7 +78,7 @@ export type ProductSearch = {
   siteId?: number;
   query?: string;
   enabled?: boolean;
-  missing?: "description" | "images" | "sku" | "category";
+  missing?: "description" | "images" | "sku" | "category" | "brand";
   limit: number;
   offset: number;
 };
@@ -99,6 +99,8 @@ export async function searchProducts(scope: ReadScope, q: ProductSearch) {
     conds.push(or(isNull(products.sku), sql`btrim(${products.sku}) = ''`)!);
   } else if (q.missing === "category") {
     conds.push(isNull(products.categoryId));
+  } else if (q.missing === "brand") {
+    conds.push(isNull(products.brand));
   }
   const where = and(...conds);
 
@@ -124,6 +126,7 @@ export async function searchProducts(scope: ReadScope, q: ProductSearch) {
       enabled: p.enabled,
       ...stockFacts(p, live),
       sku: p.sku,
+      brand: p.brand,
       categoryId: p.categoryId,
       description: clip(p.description, LIST_TEXT_CHARS),
       imageCount: Array.isArray(p.images) ? p.images.length : 0,
@@ -189,11 +192,13 @@ export async function getProduct(scope: ReadScope, productId: number) {
     priceCents: p.priceCents,
     currency: p.currency,
     sku: p.sku,
+    brand: p.brand,
+    condition: p.condition,
     ...stockFacts(p, await liveStockFor([p.id])),
     enabled: p.enabled,
     /** With variants, each has its own and this one cannot be changed. */
     ...(variantRows.length === 0
-      ? { taxable: p.taxable, requiresShipping: p.requiresShipping, weightGrams: p.weightGrams }
+      ? { gtin: p.gtin, compareAtMinor: p.compareAtMinor, taxable: p.taxable, requiresShipping: p.requiresShipping, weightGrams: p.weightGrams }
       : {}),
     images: p.images,
     category: category ?? null,
@@ -204,6 +209,7 @@ export async function getProduct(scope: ReadScope, productId: number) {
       title: v.title,
       optionValues: v.optionValues,
       sku: v.sku,
+      barcode: v.barcode,
       priceMinor: v.priceMinor,
       compareAtMinor: v.compareAtMinor,
       taxable: v.taxable,

@@ -27,6 +27,10 @@ export type SeenProduct = {
   inStock: boolean;
 };
 
+/** Where in the dashboard a problem is put right. The keys are stored with a run, so rename a page, never a key. */
+export type Fix = "billing" | "store" | "payments";
+export type Blocker = { text: string; fix: Fix | null };
+
 export type TestRunResult = {
   /** What the assistant would tell the shopper. */
   answer: string;
@@ -39,7 +43,7 @@ export type TestRunResult = {
   /** What this shopper needed and the store does not say. */
   missing: string[];
   /** Whether the store could take the order. Checked, not asked of the model. */
-  checkout: { ready: boolean; blockers: string[] };
+  checkout: { ready: boolean; blockers: Blocker[] };
   /** False when only the merchant can see the store so far, so no real assistant could do this yet. */
   live: boolean;
 };

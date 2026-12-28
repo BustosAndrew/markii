@@ -178,6 +178,14 @@ export function percentText(bps: number): string {
 }
 
 /**
+ * What something cost before its sale, or null when it is not on sale: a regular
+ * price at or below the price is not one, and shopping sites refuse it.
+ */
+export function regularPriceOf(priceMinor: number, compareAtMinor: number | null | undefined): number | null {
+  return compareAtMinor != null && compareAtMinor > priceMinor ? compareAtMinor : null;
+}
+
+/**
  * Legacy `*Cents` fields from API §1–8. Despite the name they hold the
  * currency's **own** minor unit — checkout has always charged them that way
  * (`unitPriceOf`), and display now agrees, so this is {@link formatMinor}

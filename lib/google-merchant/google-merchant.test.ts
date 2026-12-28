@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import type { ListedItem } from "../channels/listing";
 import { GoogleRefusal, parseServiceAccount } from "./client";
 import { amountMicros, productOffer, skipReason } from "./offers";
 import { sendPage, type FeedProduct } from "./sync";
@@ -7,21 +8,29 @@ import { sendPage, type FeedProduct } from "./sync";
 const pem = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }) as string;
 const key = { type: "service_account", client_email: "feed@tea.iam.gserviceaccount.com", private_key: pem };
 
+const item = (id: number, over: Partial<ListedItem> = {}): ListedItem => ({
+  id: `markii-${id}`,
+  variantId: null,
+  title: `Tea ${id}`,
+  options: [],
+  priceMinor: 1999,
+  regularMinor: null,
+  inStock: true,
+  gtin: null,
+  ...over,
+});
 const product = (id: number, over: Partial<FeedProduct> = {}): FeedProduct => ({
   id,
   name: `Tea ${id}`,
   slug: `tea-${id}`,
   description: "<p>Green &amp; fresh</p>",
-  priceCents: 1999,
   currency: "USD",
   images: ["https://files.example/tea.jpg"],
-  stock: 3,
-  trackStock: true,
   requiresTierId: null,
   grantsRenewalInterval: "none",
   brand: null,
-  gtin: null,
   condition: "new",
+  items: [item(id)],
   store: { url: "https://tea.example", language: "fr" },
   ...over,
 });
@@ -55,7 +64,7 @@ describe("a pasted Google key", () => {
 
 describe("a product as Google gets it", () => {
   it("is in the store's own language and currency, with a label that does not name a country", () => {
-    expect(productOffer(product(7), { url: "https://tea.example", language: "fr" }, new Date("2026-12-01T00:00:00Z"))).toEqual({
+    expect(productOffer(product(7), item(7), { url: "https://tea.example", language: "fr" }, new Date("2026-12-01T00:00:00Z"))).toEqual({
       offerId: "markii-7",
       contentLanguage: "fr",
       feedLabel: "MARKII",
@@ -79,10 +88,25 @@ describe("a product as Google gets it", () => {
     expect(amountMicros(1500, "KWD")).toBe("1500000");
   });
 
-  it("is out of stock only when it is counted and gone", () => {
-    const at = (over: Partial<FeedProduct>) => productOffer(product(1, over), { url: "", language: "en" }).productAttributes.availability;
-    expect(at({ stock: 0 })).toBe("OUT_OF_STOCK");
-    expect(at({ stock: 0, trackStock: false })).toBe("IN_STOCK");
+  it("is one of a group when it comes in several, on its own page and at its own sale price", () => {
+    const large = item(1, {
+      id: "markii-1-9", variantId: 9, title: "Tea 1 - Large / Mint", options: [{ name: "Größe", value: "Large" }, { name: "Scent", value: "Mint" }],
+      regularMinor: 2500, inStock: false, gtin: "4006381333931",
+    });
+    const { offerId, productAttributes } = productOffer(product(1, { items: [large, item(1)] }), large, { url: "https://tea.example", language: "de" });
+    expect(offerId).toBe("markii-1-9");
+    expect(productAttributes).toMatchObject({
+      title: "Tea 1 - Large / Mint",
+      link: "https://tea.example/p/tea-1?variant=9",
+      itemGroupId: "markii-1",
+      itemGroupTitle: "Tea 1",
+      variantOptions: large.options,
+      size: "Large",
+      availability: "OUT_OF_STOCK",
+      gtins: ["4006381333931"],
+      price: { amountMicros: "25000000", currencyCode: "USD" },
+      salePrice: { amountMicros: "19990000", currencyCode: "USD" },
+    });
   });
 
   it("is left out, with a reason, when Google would refuse or misread it", () => {
@@ -90,7 +114,7 @@ describe("a product as Google gets it", () => {
     expect(skipReason(product(1, { images: [] }))).toMatch(/photo/);
     expect(skipReason(product(1, { requiresTierId: 4 }))).toMatch(/Members/);
     expect(skipReason(product(1, { grantsRenewalInterval: "month" }))).toMatch(/Renewing/);
-    expect(skipReason(product(1, { priceCents: 0 }))).toMatch(/price/);
+    expect(skipReason(product(1, { items: [item(1, { priceMinor: 0 })] }))).toMatch(/price/);
   });
 });
 
@@ -132,6 +156,22 @@ describe("sending a page", () => {
   it("notices when the list it adds to was deleted at Google", async () => {
     const page = await sendPage({ insert: vi.fn().mockRejectedValue(new GoogleRefusal("Data source not found", 404)) }, "s", many(1));
     expect(page).toMatchObject({ listGone: true, through: null, stopped: expect.stringMatching(/make a new one/) });
+  });
+
+  it("counts by product, and one is done only when every one of its options is", async () => {
+    const options = (id: number, n: number) => product(id, { items: Array.from({ length: n }, (_, i) => item(id, { id: `markii-${id}-${i}`, title: `Tea ${id} - ${i}` })) });
+    const refuse = (offerId: string, e: GoogleRefusal) => vi.fn(async (_s: string, o: { offerId: string }) => {
+      if (o.offerId === offerId) throw e;
+    });
+    const one = await sendPage({ insert: refuse("markii-1-4", new GoogleRefusal("Invalid color", 400)) }, "s", [options(1, 14), options(2, 3)]);
+    expect(one).toMatchObject({ synced: 1, failed: 1, through: 2, problems: [{ productId: 1, name: "Tea 1 - 4", message: "Invalid color" }] });
+    // Stopped among the second product's options: the first is done, and the second is sent again whole.
+    const two = await sendPage({ insert: refuse("markii-2-11", new GoogleRefusal("Quota exceeded", 429)) }, "s", [options(1, 5), options(2, 20)]);
+    expect(two).toMatchObject({ synced: 1, failed: 0, through: 1, stopped: expect.any(String) });
+    // Out of time, but never before a whole product is through.
+    let t = 0;
+    const slow = await sendPage({ insert: vi.fn().mockResolvedValue(undefined) }, "s", [options(1, 25), options(2, 25)], () => (t += 70_000));
+    expect(slow).toMatchObject({ synced: 1, through: 1 });
   });
 
   it("ends the page rather than run past its time", async () => {

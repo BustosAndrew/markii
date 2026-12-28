@@ -172,7 +172,7 @@ export const POST = orgHandler(async (req, { orgId, session, params }) => {
         failed.push({ tempId: alloc.tempId, reason: `"${currency}" is not a currency code` });
         continue;
       }
-      if (![item.priceCents, ...(item.variants ?? []).flatMap((v) => [v.priceCents, v.compareAtCents ?? 0])].every((n) => n <= MAX_AMOUNT_MINOR && isChargeable(n, currency))) {
+      if (![item.priceCents, item.compareAtCents ?? 0, ...(item.variants ?? []).flatMap((v) => [v.priceCents, v.compareAtCents ?? 0])].every((n) => n <= MAX_AMOUNT_MINOR && isChargeable(n, currency))) {
         failed.push({ tempId: alloc.tempId, reason: `price is too large, or more precise than ${currency} allows` });
         continue;
       }
@@ -238,6 +238,11 @@ export const POST = orgHandler(async (req, { orgId, session, params }) => {
             priceCents: item.priceCents,
             currency,
             sku: item.sku ?? null,
+            brand: item.brand ?? null,
+            // With options, each variant has its own of these two.
+            gtin: item.variants?.length ? null : (item.gtin ?? null),
+            compareAtMinor: item.variants?.length ? null : (item.compareAtCents ?? null),
+            condition: item.condition,
             stock: item.stock,
             requiresShipping: item.requiresShipping ?? null,
             weightGrams: item.weightGrams ?? null,
@@ -274,6 +279,7 @@ export const POST = orgHandler(async (req, { orgId, session, params }) => {
                 priceMinor: v.priceCents,
                 compareAtMinor: v.compareAtCents ?? null,
                 sku: v.sku ?? null,
+                barcode: v.barcode ?? null,
                 requiresShipping: v.requiresShipping,
                 weightGrams: v.weightGrams,
                 stock: v.stock,

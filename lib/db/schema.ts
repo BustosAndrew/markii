@@ -320,6 +320,11 @@ export const products = pgTable(
     brand: text("brand"),
     gtin: text("gtin"),
     condition: text("condition", { enum: PRODUCT_CONDITIONS }).notNull().default("new"),
+    /**
+     * What it cost before a sale, **while it has no variants**: each variant has its
+     * own (D164). It is a sale only while this is above the price (`regularPriceOf`).
+     */
+    compareAtMinor: integer("compare_at_minor"),
     stock: integer("stock").notNull().default(0),
     images: jsonb("images").$type<string[]>().notNull().default([]),
     enabled: boolean("enabled").notNull().default(true),

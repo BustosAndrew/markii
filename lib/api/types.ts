@@ -131,6 +131,8 @@ export type Product = {
   /** The barcode number, checked: 8, 12, 13 or 14 digits. For a product that comes in one option. */
   gtin: string | null;
   condition: "new" | "refurbished" | "used";
+  /** Its price before a sale, without variants. A sale only while it is above `priceCents`. 2026-12-28. */
+  compareAtMinor: number | null;
   /**
    * The stored counter — what a save writes. **Not what sells once the product
    * has variants**: then `stockTrackedBy` is `"variants"`, nothing reads this,

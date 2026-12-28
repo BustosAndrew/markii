@@ -15,7 +15,8 @@ import {
   type VariantMatrix,
 } from "@/lib/api/commerce";
 import { decimalMinor, formatMinor, hasNoFractions, parseDecimalToMinor } from "@markii/renderer/money";
-import { amountHelp } from "@/lib/amount-help";
+import { amountHelp, REGULAR_PRICE_HELP } from "@/lib/amount-help";
+import { cleanGtin, isGtin } from "@/lib/gtin";
 import { smallPriceNote } from "@/lib/minimum-charge";
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,8 @@ type OptionDraft = { name: string; valuesText: string };
 
 type VariantDraft = {
   priceInput: string;
+  regularInput: string;
+  barcode: string;
   sku: string;
   inventoryPolicy: Variant["inventoryPolicy"];
   taxable: boolean;
@@ -56,6 +59,8 @@ function optionsToDrafts(options: ProductOption[]): OptionDraft[] {
 function variantDraftFromRow(v: Variant, currency: string): VariantDraft {
   return {
     priceInput: decimalMinor(v.priceMinor, currency),
+    regularInput: v.compareAtMinor != null ? decimalMinor(v.compareAtMinor, currency) : "",
+    barcode: v.barcode ?? "",
     sku: v.sku ?? "",
     inventoryPolicy: v.inventoryPolicy,
     taxable: v.taxable,
@@ -342,7 +347,9 @@ export function VariantEditor({
                 <tr className="border-b border-border">
                   <th className="py-2 pr-4 font-medium">Variant</th>
                   <th className="py-2 pr-4 font-medium">Price ({currency})</th>
+                  <th className="py-2 pr-4 font-medium">Regular price</th>
                   <th className="py-2 pr-4 font-medium">SKU</th>
+                  <th className="py-2 pr-4 font-medium">Barcode</th>
                   <th className="py-2 pr-4 font-medium">Inventory</th>
                   <th className="py-2 pr-4 font-medium">Policy</th>
                   <th className="py-2 pr-4 font-medium">Taxable</th>
@@ -393,12 +400,34 @@ export function VariantEditor({
                       </td>
                       <td className="py-3 pr-4">
                         <Input
+                          value={draft.regularInput}
+                          inputMode="decimal"
+                          disabled={busy !== null}
+                          onChange={(e) => updateVariantDraft(v.id, { regularInput: e.target.value })}
+                          className="w-28 tabular-nums"
+                          aria-label={`Regular price for ${v.title}`}
+                        />
+                      </td>
+                      <td className="py-3 pr-4">
+                        <Input
                           value={draft.sku}
                           disabled={busy !== null}
                           onChange={(e) => updateVariantDraft(v.id, { sku: e.target.value })}
                           className="w-32"
                           aria-label={`SKU for ${v.title}`}
                         />
+                      </td>
+                      <td className="py-3 pr-4">
+                        <Input
+                          value={draft.barcode}
+                          disabled={busy !== null}
+                          onChange={(e) => updateVariantDraft(v.id, { barcode: e.target.value })}
+                          className="w-36 tabular-nums"
+                          aria-label={`Barcode for ${v.title}`}
+                        />
+                        {draft.barcode.trim() && !isGtin(cleanGtin(draft.barcode)) ? (
+                          <p className="mt-1 max-w-40 text-xs text-muted">Not a barcode number, so shopping sites are not sent it.</p>
+                        ) : null}
                       </td>
                       <td className="py-3 pr-4 tabular-nums text-foreground">
                         {onHand}
@@ -549,6 +578,11 @@ export function VariantEditor({
                                     `Enter a valid price for ${v.title}. ${amountHelp(currency)}`,
                                   );
                                 }
+                                const regular = draft.regularInput.trim();
+                                const compareAtMinor = regular ? parseDecimalToMinor(regular, currency) : null;
+                                if (regular && (compareAtMinor === null || compareAtMinor <= priceMinor)) {
+                                  throw new ApiClientError(400, "VALIDATION_ERROR", `${v.title}: ${REGULAR_PRICE_HELP} ${amountHelp(currency)}`);
+                                }
                                 const weightGrams = draft.weight.trim() ? Number(draft.weight.trim()) : null;
                                 if (weightGrams !== null && (!Number.isInteger(weightGrams) || weightGrams < 0)) {
                                   throw new ApiClientError(
@@ -562,6 +596,8 @@ export function VariantEditor({
                                   requiresShipping: draft.ships,
                                   weightGrams,
                                   priceMinor,
+                                  compareAtMinor,
+                                  barcode: draft.barcode.trim() || null,
                                   sku: draft.sku.trim() || null,
                                   inventoryPolicy: draft.inventoryPolicy,
                                   taxable: draft.taxable,
@@ -598,7 +634,8 @@ export function VariantEditor({
         ) : null}
 
         <p className="mt-3 text-xs leading-5 text-muted">
-          Untick Taxable and no tax is charged on that variant, with your own rates or Stripe Tax. Tax codes are used
+          Fill in Regular price only while a variant is on sale: it is shown crossed out beside the price. Use a price you
+          really charged before. Untick Taxable and no tax is charged on that variant, with your own rates or Stripe Tax. Tax codes are used
           by Stripe Tax only. Untick Shipped for a download or service, so customers pay no delivery on it.
         </p>
 

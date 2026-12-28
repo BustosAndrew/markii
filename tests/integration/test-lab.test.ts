@@ -48,6 +48,7 @@ describe("the Test Lab", () => {
     expect(result.missing).toEqual(["Return policy"]);
     // This store has no way to take a card, whatever the model said.
     expect(result.checkout.ready).toBe(false);
+    expect(result.checkout.blockers).toContainEqual({ text: "The store cannot take card payments yet.", fix: "payments" });
   });
 
   it("does not count as traffic or as a shopper's search, and does count against the allowance", async () => {

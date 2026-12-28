@@ -15,6 +15,7 @@ import { membershipGateFor } from "@/lib/commerce/memberships";
 import { db, productOptions, variants } from "@/lib/db";
 import { bundleFromDb, formatPriceRange, productJsonLd } from "@/lib/generators";
 import { x402SettlesCurrency } from "@/lib/x402";
+import { regularPriceOf } from "@markii/renderer/money";
 import { productView } from "@markii/renderer/views";
 import { stockLine } from "@markii/renderer/stock";
 import { contentLanguage, documentFor, loadSite, storefrontHalted } from "@/lib/storefront";
@@ -25,8 +26,12 @@ import { translationsFor } from "@/lib/i18n/queries";
 import { StorefrontBuilderPage } from "@/components/storefront/builder-page";
 import { fill, fillNodes } from "@markii/renderer/i18n";
 import { offered } from "@/lib/commerce/offered";
+import { publicGtin } from "@/lib/gtin";
 
-type Props = { params: Promise<{ site: string; productSlug: string }> };
+type Props = {
+  params: Promise<{ site: string; productSlug: string }>;
+  searchParams: Promise<{ variant?: string | string[] }>;
+};
 
 function stripHtml(html: string | null | undefined) {
   return (html ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -40,6 +45,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `${product.name} — ${data.site.name}`,
     description: stripHtml(product.description).slice(0, 160) || undefined,
+    // One page however it was linked to: `?variant=` only chooses an option on it.
+    alternates: { canonical: `${data.baseUrl}/p/${product.slug}` },
     robots: data.site.indexed ? undefined : { index: false },
     other: data.site.googleSiteVerification
       ? { "google-site-verification": data.site.googleSiteVerification }
@@ -47,7 +54,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ProductPage({ params }: Props) {
+export default async function ProductPage({ params, searchParams }: Props) {
   const { site: siteSlug, productSlug } = await params;
   const data = await loadSite(siteSlug);
   if (!data) notFound();
@@ -84,6 +91,9 @@ export default async function ProductPage({ params }: Props) {
     .where(and(eq(variants.productId, dbProduct.id), offered))
     // Position, then id — the same order the agent checkout and the read API list them in.
     .orderBy(asc(variants.position), asc(variants.id));
+  // Where a shopping site's listing of one size lands (D163). One no longer sold is ignored.
+  const asked = Number((await searchParams).variant);
+  const chosenVariantId = variantRows.some((v) => v.id === asked) ? asked : null;
   const levels = await levelsForVariants(variantRows.map((v) => v.id));
   const availableOf = (id: number) => (levels.get(id) ?? []).reduce((sum, row) => sum + row.available, 0);
   /**
@@ -114,12 +124,13 @@ export default async function ProductPage({ params }: Props) {
   // Each variant at its own price — what the cart and the agent checkout charge.
   const jsonLd = productJsonLd(
     { site },
-    addOns.blocked ? { ...product, inStock: false } : product,
+    { ...product, chosenVariantId, ...(addOns.blocked ? { inStock: false } : {}) },
     baseUrl,
     variantRows.map((v) => ({
       id: v.id,
       title: v.title,
       sku: v.sku,
+      gtin: publicGtin(v.barcode),
       priceMinor: v.priceMinor,
       available: availableOf(v.id),
       continueSelling: v.inventoryPolicy === "continue",
@@ -149,6 +160,8 @@ export default async function ProductPage({ params }: Props) {
     basePriceMinor: product.priceCents,
     // Shown as a range until a variant is chosen, as the page's heading shows it.
     basePriceMaxMinor: product.priceMaxCents ?? null,
+    baseCompareAtMinor: regularPriceOf(dbProduct.priceCents, dbProduct.compareAtMinor),
+    initialVariantId: chosenVariantId,
     cartHref: `${baseUrl}/cart`,
     locked,
     blocked: addOns.blocked ? data.labels.product.addOnCurrency : null,
@@ -163,6 +176,7 @@ export default async function ProductPage({ params }: Props) {
       title: v.title,
       optionValues: v.optionValues,
       priceMinor: v.priceMinor,
+      compareAtMinor: regularPriceOf(v.priceMinor, v.compareAtMinor),
       // Island props are readable in the page source, so a private count is not among them.
       ...variantStockJson(dbProduct, v, availableOf(v.id)),
     })),

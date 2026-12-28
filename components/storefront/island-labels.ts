@@ -20,6 +20,7 @@ export const ADD_TO_CART_LABELS = [
   "optionalAddOn",
   "outOfStock",
   "quantity",
+  "regularPrice",
   "unavailable",
   "viewCart",
 ] as const satisfies readonly (keyof StoreLabels["product"])[];

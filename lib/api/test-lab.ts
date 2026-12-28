@@ -4,7 +4,7 @@ import { apiGet, apiPost } from "./client";
 import { callWhenLive } from "./planned";
 import type { Paginated } from "./types";
 
-export type { SeenProduct, Shopper, TestRunResult } from "../test-lab/types";
+export type { Blocker, Fix, SeenProduct, Shopper, TestRunResult } from "../test-lab/types";
 
 /**
  * ✅ LIVE — the Test Lab (§12, D162).

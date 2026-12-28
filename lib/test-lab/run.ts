@@ -15,7 +15,7 @@ import { productDetailJson } from "../storefront/product-detail";
 import { clampLimit, normalizeQuery, searchProducts } from "../storefront/search";
 import { searchResultsJson } from "../storefront/search-response";
 import { isSellable } from "@markii/renderer/stock";
-import { SHOPPERS, type SeenProduct, type Shopper, type TestRunResult } from "./types";
+import { SHOPPERS, type Blocker, type SeenProduct, type Shopper, type TestRunResult } from "./types";
 
 /**
  * One Test Lab run (D162): a real model shops in the store and says what it would
@@ -207,11 +207,13 @@ export async function runTest(input: {
   }
 
   const rails = await usableRails(data.site);
-  const blockers = [
-    ...(data.billingHold ? ["Your stores are offline. See Billing."] : []),
-    ...(data.site.status === "live" ? [] : [data.site.status === "paused" ? "The store is paused." : "The store is not live yet."]),
-    ...(data.site.purchasesEnabled ? [] : ["Buying is switched off for this store."]),
-    ...(rails.stripe ? [] : ["The store cannot take card payments yet. Set it up in Payments."]),
+  const blockers: Blocker[] = [
+    ...(data.billingHold ? [{ text: "Your stores are offline.", fix: "billing" as const }] : []),
+    ...(data.site.status === "live"
+      ? []
+      : [{ text: data.site.status === "paused" ? "The store is paused." : "The store is not live yet.", fix: "store" as const }]),
+    ...(data.site.purchasesEnabled ? [] : [{ text: "Buying is switched off for this store.", fix: "store" as const }]),
+    ...(rails.stripe ? [] : [{ text: "The store cannot take card payments yet.", fix: "payments" as const }]),
   ];
   return {
     ...heldToWhatItSaw(submitted, seen),

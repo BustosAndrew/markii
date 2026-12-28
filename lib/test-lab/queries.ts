@@ -4,10 +4,16 @@ import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { db, testRuns, testScenarios, type TestRun, type TestScenario } from "../db";
 import { AGENT_MODELS } from "../ops-agents/config";
 import { siteScope } from "../tenancy";
-import { SHOPPERS, type Shopper } from "./types";
+import { SHOPPERS, type Blocker, type Shopper, type TestRunResult } from "./types";
 
 const modelName = (id: string) => Object.values(AGENT_MODELS).find((m) => m.id === id)?.name ?? id;
 const shopperName = (key: string) => SHOPPERS[key as Shopper]?.name ?? key;
+
+/** Runs kept before 2026-12-29 hold each blocker as its sentence alone. */
+const readable = (r: TestRunResult): TestRunResult => ({
+  ...r,
+  checkout: { ...r.checkout, blockers: (r.checkout.blockers as (Blocker | string)[]).map((b) => (typeof b === "string" ? { text: b, fix: null } : b)) },
+});
 
 export const runJson = (r: TestRun) => ({
   id: r.id,
@@ -18,7 +24,7 @@ export const runJson = (r: TestRun) => ({
   shopperName: shopperName(r.profile),
   modelName: modelName(r.model),
   createdAt: r.createdAt.toISOString(),
-  result: r.result,
+  result: readable(r.result),
 });
 
 const scenarioJson = (s: TestScenario, last: TestRun | undefined) => ({

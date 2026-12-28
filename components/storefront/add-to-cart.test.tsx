@@ -234,3 +234,29 @@ it("shows why it cannot be bought in place of the button", () => {
   expect(screen.getByText("Not right now.")).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+describe("a link to one variant, and a sale", () => {
+  const options = [{ name: "Color", position: 0, values: ["Navy", "Red"] }];
+  const show = (props: object) =>
+    render(<AddToCart productId={1} currency="USD" basePriceMinor={2000} cartHref="/cart" options={options} variants={variants} {...props} />);
+  const chosen = () => (screen.getByLabelText("Color") as HTMLSelectElement).value;
+
+  it("opens on the variant asked for, and on the first when it is no longer sold", () => {
+    show({ initialVariantId: 12 });
+    expect(chosen()).toBe("Red");
+    expect(screen.getByText("$25.00")).toBeTruthy();
+    cleanup();
+    show({ initialVariantId: 99 });
+    expect(chosen()).toBe("Navy");
+  });
+
+  it("shows the regular price crossed out only for the variant that is on sale", () => {
+    show({ variants: [{ ...variants[0], compareAtMinor: 3000 }, variants[1]], baseCompareAtMinor: 9900 });
+    expect(screen.getByText("$30.00").tagName).toBe("S");
+    fireEvent.change(screen.getByLabelText("Color"), { target: { value: "Red" } });
+    expect(document.querySelector("s")).toBeNull();
+    cleanup();
+    show({ options: [], variants: [], baseCompareAtMinor: 2400, labels: labelsFor("fr").product });
+    expect(document.querySelector(".sf-price")!.textContent).toBe("$20.00 Prix habituel $24.00");
+  });
+});

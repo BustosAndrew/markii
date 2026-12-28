@@ -92,3 +92,24 @@ it("warns about a small default price and explains a changed renewing price", ()
   fireEvent.change(screen.getByLabelText("Price for S"), { target: { value: "12.00" } });
   expect(screen.getAllByText(note)).toHaveLength(1);
 });
+
+it("saves a variant's regular price and barcode, and refuses a sale that is not one", async () => {
+  invokeAction.mockResolvedValue({ ok: true });
+  show();
+  const save = () => fireEvent.click(screen.getAllByRole("button", { name: "Save" }).at(0)!);
+  fireEvent.change(await screen.findByLabelText("Regular price for S"), { target: { value: "10" } });
+  fireEvent.change(screen.getByLabelText("Barcode for S"), { target: { value: "SHELF-4" } });
+  expect(screen.getByText(/Not a barcode number/)).toBeTruthy();
+  save();
+  expect(await screen.findByText(/has to be above the price/)).toBeTruthy();
+  expect(invokeAction).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Regular price for S"), { target: { value: "15" } });
+  fireEvent.change(screen.getByLabelText("Barcode for S"), { target: { value: "4006381333931" } });
+  save();
+  await waitFor(() => expect(invokeAction).toHaveBeenCalled());
+  expect(invokeAction.mock.calls[0]).toEqual([
+    "catalog.updateVariant",
+    expect.objectContaining({ variantId: 1, priceMinor: 1000, compareAtMinor: 1500, barcode: "4006381333931" }),
+    undefined,
+  ]);
+});

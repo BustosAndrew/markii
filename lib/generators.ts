@@ -377,7 +377,7 @@ ${products
 
 export function productJsonLd(
   bundle: { site: { name: string } },
-  product: Bundle["products"][number],
+  product: Bundle["products"][number] & { chosenVariantId?: number | null },
   baseUrl: string,
   /** The product's variants in store order — they, not the product, carry the price checkout charges. */
   variants: OfferVariant[] = [],

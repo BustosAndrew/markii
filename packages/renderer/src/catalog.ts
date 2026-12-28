@@ -26,6 +26,8 @@ export type RenderProduct = {
   /** The barcode number. */
   gtin?: string | null;
   condition?: "new" | "refurbished" | "used";
+  /** Without variants, its price before a sale. */
+  compareAtMinor?: number | null;
   /** Null in an exported store, when Markii kept the number back (`./stock`). */
   stock: number | null;
   /** Sold past zero (`./stock`): buyable at any stock level. Absent is `false`. */

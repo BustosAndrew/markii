@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { AgentDirectory } from "@/lib/api/agents";
@@ -8,6 +9,7 @@ import {
   deleteTestScenario,
   runTest,
   saveTestScenario,
+  type Fix,
   type SeenProduct,
   type Shopper,
   type TestRun,
@@ -33,7 +35,7 @@ export function TestLab({
   agents,
   canSave,
 }: {
-  sites: { id: number; name: string }[];
+  sites: { id: number; name: string; slug: string }[];
   scenarios: TestScenarios;
   runs: TestRun[];
   agents: AgentDirectory;
@@ -62,7 +64,7 @@ export function TestLab({
   );
   const model = picked ?? lastPicked;
   const about = scenarios.shoppers.find((s) => s.id === shopper)?.about;
-  const siteName = (id: number) => sites.find((s) => s.id === id)?.name ?? "";
+  const shownSite = shown && sites.find((s) => s.id === shown.siteId);
   const saved = scenarios.items.filter((s) => s.siteId === siteId);
   const past = runs.filter((r) => r.siteId === siteId && r.id !== shown?.id);
   const cannotRun = !agents.configured
@@ -220,7 +222,7 @@ export function TestLab({
 
       {undo ? <UndoBar key={undo.invocationId} {...undo} onUndone={() => router.refresh()} /> : null}
 
-      {shown ? <RunResult run={shown} storeName={siteName(shown.siteId)} /> : null}
+      {shown && shownSite ? <RunResult run={shown} site={shownSite} /> : null}
 
       {shown && canSave && scenarioId === null && query.trim() ? (
         <form
@@ -318,13 +320,28 @@ function price(p: SeenProduct) {
   return p.priceMaxMinor ? `${from} to ${formatMinor(p.priceMaxMinor, p.currency)}` : from;
 }
 
-function RunResult({ run, storeName }: { run: TestRun; storeName: string }) {
+const link = "text-foreground underline";
+
+function FixLink({ fix, slug }: { fix: Fix; slug: string }) {
+  const [label, href] = {
+    billing: ["Open Billing", "/dashboard/billing"],
+    store: ["Open the store's settings", `/dashboard/websites/${slug}`],
+    payments: ["Open Payments", "/dashboard/payments"],
+  }[fix];
+  return (
+    <Link href={href} className={link}>
+      {label}
+    </Link>
+  );
+}
+
+function RunResult({ run, site }: { run: TestRun; site: { name: string; slug: string } }) {
   const { answer, picked, rejected, missing, looked, checkout } = run.result;
   return (
     <section aria-label="Result" className={`${card} space-y-6`}>
       <div>
         <p className="text-sm text-muted">
-          “{run.query}” in {storeName} · {run.shopperName} · {run.modelName} · <LocalDateTime value={run.createdAt} />
+          “{run.query}” in {site.name} · {run.shopperName} · {run.modelName} · <LocalDateTime value={run.createdAt} />
         </p>
         <p className="mt-2 leading-7 text-foreground">{answer}</p>
         <p className="mt-2 text-sm text-muted">One model&apos;s answer, once. Another model, or another try, may answer differently.</p>
@@ -337,7 +354,7 @@ function RunResult({ run, storeName }: { run: TestRun; storeName: string }) {
         ) : (
           <ol className="space-y-3">
             {picked.map((p) => (
-              <Product key={p.id} product={p} />
+              <Product key={p.id} product={p} siteId={run.siteId} />
             ))}
           </ol>
         )}
@@ -351,7 +368,13 @@ function RunResult({ run, storeName }: { run: TestRun; storeName: string }) {
               <li key={m}>{m}</li>
             ))}
           </ul>
-          <p className="mt-2 text-sm text-muted">If your store does have this, put it in the product description or on a page.</p>
+          <p className="mt-2 text-sm text-muted">
+            If you know the answer, add it to the product&apos;s description, or{" "}
+            <Link href={`/dashboard/websites/${site.slug}/design`} className={link}>
+              to a page of the store
+            </Link>
+            .
+          </p>
         </div>
       ) : null}
 
@@ -360,7 +383,7 @@ function RunResult({ run, storeName }: { run: TestRun; storeName: string }) {
           <h3 className="mb-2 text-sm font-medium text-foreground">Looked at and passed over</h3>
           <ul className="space-y-3">
             {rejected.map((p) => (
-              <Product key={p.id} product={p} missing={p.missing} />
+              <Product key={p.id} product={p} siteId={run.siteId} missing={p.missing} />
             ))}
           </ul>
         </div>
@@ -373,7 +396,9 @@ function RunResult({ run, storeName }: { run: TestRun; storeName: string }) {
         ) : (
           <ul className="list-disc space-y-1 pl-5 text-sm text-foreground">
             {checkout.blockers.map((b) => (
-              <li key={b}>{b}</li>
+              <li key={b.text}>
+                {b.text} {b.fix ? <FixLink fix={b.fix} slug={site.slug} /> : null}
+              </li>
             ))}
           </ul>
         )}
@@ -390,7 +415,7 @@ function RunResult({ run, storeName }: { run: TestRun; storeName: string }) {
   );
 }
 
-function Product({ product: p, missing = [] }: { product: SeenProduct & { reason: string }; missing?: string[] }) {
+function Product({ product: p, siteId, missing = [] }: { product: SeenProduct & { reason: string }; siteId: number; missing?: string[] }) {
   return (
     <li className="text-sm">
       <p className="flex flex-wrap items-center gap-2">
@@ -399,6 +424,10 @@ function Product({ product: p, missing = [] }: { product: SeenProduct & { reason
         </a>
         <span className="tabular-nums text-muted">{price(p)}</span>
         {p.inStock ? null : <Badge variant="warning">Out of stock</Badge>}
+        {/* By id: the product may have been renamed since. */}
+        <Link href={`/dashboard/products/${p.id}?siteId=${siteId}`} aria-label={`Edit ${p.name}`} className={link}>
+          Edit product
+        </Link>
       </p>
       <p className="mt-0.5 text-muted">{p.reason}</p>
       {missing.length ? <p className="mt-0.5 text-foreground">Did not say: {missing.join(", ")}</p> : null}

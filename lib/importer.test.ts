@@ -612,3 +612,100 @@ describe("fetching WooCommerce variations", () => {
     expect(r.warnings.find((w) => w.code === "VARIANTS_NOT_IMPORTED")?.tempIds).toEqual([r.imported[0].tempId]);
   });
 });
+
+/** What shopping sites match a product on. A wrong one lists somebody else's product, so only what is certain comes in. */
+describe("brand, barcode and condition", () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads the columns of a spreadsheet under the names shops export them with", () => {
+    const r = importFromCsv(
+      [
+        "name,price,Vendor,Barcodes,Condition,Compare-at price",
+        'Tea,15,Leaf & Co,"sku:A1; gtin:4006381333931",new,20',
+        "Pot,30,,4.00638E+12,,30",
+        "Cup,5,,,Used,",
+        "Lid,5,,,vintage,",
+      ].join("\n"),
+      { defaultCurrency: "USD" },
+    );
+    expect(r.imported[0]).toMatchObject({ brand: "Leaf & Co", gtin: "4006381333931", condition: "new", compareAtCents: 2000 });
+    // Not a sale when it is no more than the price, and a number a spreadsheet mangled is not a barcode.
+    for (const key of ["brand", "gtin", "condition", "compareAtCents"]) expect(r.imported[1]).not.toHaveProperty(key);
+    expect(r.imported[2]).toMatchObject({ condition: "used" });
+    expect(r.failed).toEqual([{ row: 5, name: "Lid", reason: expect.stringMatching(/vintage/) }]);
+    expect(r.warnings.find((w) => w.code === "BARCODES_SKIPPED")).toMatchObject({ tempIds: ["imp_2"], message: expect.stringMatching(/text/) });
+  });
+
+  it("asks Shopify for each product's barcodes, and says which it could not read", async () => {
+    const two = {
+      id: 1,
+      title: "Tee",
+      handle: "tee",
+      vendor: "Knit & Co",
+      options: [{ name: "Size", values: ["S", "M"] }],
+      variants: [
+        { id: 11, title: "S", option1: "S", price: "20.00", compare_at_price: "25.00" },
+        { id: 12, title: "M", option1: "M", price: "20.00", compare_at_price: null },
+      ],
+    };
+    const one = (id: number, handle: string) => ({
+      id,
+      title: handle,
+      handle,
+      options: [{ name: "Title", values: ["Default Title"] }],
+      variants: [{ id: id * 10, title: "Default Title", option1: "Default Title", price: "8.00", compare_at_price: "10.00" }],
+    });
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes("/products.json")) return Response.json({ products: [two, one(2, "mug"), one(3, "gone")] });
+      if (url.endsWith("/meta.json")) return Response.json({ currency: "USD" });
+      if (url.endsWith("/products/tee.js")) return Response.json({ variants: [{ id: 11, barcode: "4006381333931" }, { id: 12, barcode: "SHELF-4" }] });
+      if (url.endsWith("/products/mug.js")) return Response.json({ variants: [{ id: 20, barcode: "036000291452" }] });
+      return new Response("", { status: 404 });
+    });
+    const r = await importFromUrl("https://shop.test");
+    const [tee, mug, gone] = r.imported;
+    expect(tee).toMatchObject({ brand: "Knit & Co", variants: [{ barcode: "4006381333931", compareAtCents: 2500 }, { compareAtCents: null }] });
+    expect(tee.variants![1]).not.toHaveProperty("barcode");
+    expect(tee).not.toHaveProperty("gtin");
+    expect(mug).toMatchObject({ gtin: "036000291452", compareAtCents: 1000 });
+    expect(gone).not.toHaveProperty("gtin");
+    expect(r.warnings.filter((w) => w.code === "BARCODES_SKIPPED").map((w) => w.tempIds)).toEqual([["imp_1"], ["imp_3"]]);
+  });
+
+  it("takes them from WooCommerce, each variation with its own", () => {
+    const byId = new Map<number, unknown>([
+      [41, variation("3000", { global_unique_id: "4006381333931" })],
+      [42, variation("3500", { global_unique_id: "" })],
+    ]);
+    const plain = {
+      id: 9,
+      name: "Mug",
+      brands: [{ name: "Leaf &amp; Co" }],
+      global_unique_id: "036000291452",
+      prices: { price: "800", regular_price: "1000", currency_code: "USD", currency_minor_unit: 2 },
+    };
+    const { items, badBarcodes } = fromWoo([variable(), plain], 0, byId);
+    expect(items[0].variants!.map((v) => v.barcode)).toEqual(["4006381333931", undefined]);
+    expect(items[0]).not.toHaveProperty("gtin");
+    expect(items[1]).toMatchObject({ brand: "Leaf & Co", gtin: "036000291452", compareAtCents: 1000 });
+    expect(badBarcodes).toEqual([]);
+  });
+
+  it("takes them from a page's own product data", () => {
+    const page = (extra: object) =>
+      `<script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "Pen", offers: { price: "3.00", priceCurrency: "EUR" }, ...extra })}</script>`;
+    const read = (extra: object) => productsFromJsonLd(page(extra)).items[0];
+    expect(read({ brand: { name: "Ink" }, gtin13: "4006381333931", itemCondition: "https://schema.org/RefurbishedCondition" })).toMatchObject({
+      brand: "Ink",
+      gtin: "4006381333931",
+      condition: "refurbished",
+    });
+    expect(read({ itemCondition: "https://schema.org/NewCondition" })).toMatchObject({ condition: "new" });
+    expect(read({ brand: "x".repeat(71), gtin: "123" })).not.toHaveProperty("brand");
+  });
+});

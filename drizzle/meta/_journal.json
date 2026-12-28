@@ -624,6 +624,13 @@
       "when": 1798447333697,
       "tag": "0088_channels_test_lab_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1798451448204,
+      "tag": "0089_sale_prices",
+      "breakpoints": true
     }
   ]
 }
