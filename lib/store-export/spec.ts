@@ -279,6 +279,8 @@ export const STORE_TABLES: StoreTable[] = [
   { key: "siteForms", table: schema.siteForms, scope: { kind: "site", column: "siteId" } },
   { key: "formSubmissions", table: schema.formSubmissions, scope: { kind: "site", column: "siteId" } },
   { key: "formBlocklist", table: schema.formBlocklist, scope: { kind: "site", column: "siteId" } },
+  // What a shopper asked this store for holds wherever the store lives.
+  { key: "cartReminderOptOuts", table: schema.cartReminderOptOuts, scope: { kind: "site", column: "siteId" } },
   {
     key: "contentTranslations",
     table: schema.contentTranslations,
@@ -335,6 +337,7 @@ export const LEFT_OUT: Record<string, string> = {
   stripeWebhookEvents: "This deployment's webhook receipts.",
   sitePreviewSessions: "Editor preview links on this deployment.",
   jobRuns: "This deployment's scheduled jobs.",
+  serverErrors: "This deployment's own errors.",
   disputes: "Copies of what Stripe holds, kept up to date by this deployment's webhook. The order's timeline, which travels, tells the story.",
   rateLimitCounters: "This deployment's request counters.",
   themeListings: "Marketplace listings are the org's, on this deployment's marketplace, not one store's.",

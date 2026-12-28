@@ -1,7 +1,7 @@
 import "server-only";
 
 import { signRequest, type AwsCredentials } from "./sigv4";
-import type { MailInput, SendResult } from "./types";
+import type { MailInput, MerchantMailInput, SendResult } from "./types";
 import { fetchWithin } from "../http/outbound";
 
 /**
@@ -121,7 +121,10 @@ async function call(
  * platform-wide merchant From address, and defaulting to one is precisely the
  * mistake this signature exists to make impossible.
  */
-export async function sendViaSes(input: MailInput, sender: SesSender): Promise<SendResult> {
+export async function sendViaSes(
+  input: MailInput & Pick<MerchantMailInput, "unsubscribeUrl">,
+  sender: SesSender,
+): Promise<SendResult> {
   const cfg = sesConfig();
   if (!cfg) {
     return {
@@ -156,6 +159,14 @@ export async function sendViaSes(input: MailInput, sender: SesSender): Promise<S
           ...(input.html ? { Html: { Data: input.html, Charset: "UTF-8" } } : {}),
           ...(input.text ? { Text: { Data: input.text, Charset: "UTF-8" } } : {}),
         },
+        ...(input.unsubscribeUrl
+          ? {
+              Headers: [
+                { Name: "List-Unsubscribe", Value: `<${input.unsubscribeUrl}>` },
+                { Name: "List-Unsubscribe-Post", Value: "List-Unsubscribe=One-Click" },
+              ],
+            }
+          : {}),
       },
     },
   });

@@ -1,5 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { boolParam, enumParam } from "./api";
+import { boolParam, enumParam, handler } from "./api";
 
 /**
  * The query-filter helpers, which decide what a list route does with input it
@@ -62,5 +63,31 @@ describe("enumParam", () => {
     expect(() => enumParam(sp("riskTier=wizard"), "riskTier", tiers)).toThrowError(
       /invalid riskTier: expected one of read, low, medium, high/,
     );
+  });
+});
+
+describe("a body that is not JSON", () => {
+  /**
+   * A route that parses for itself answers `500` to junk, and at checkout that emails
+   * an alert (D151). Found by sending one to the built app: the test below passed.
+   */
+  it("is read by every route through parseJson or req.json", () => {
+    const routes = (readdirSync("app", { recursive: true }) as string[]).filter((f) => f.endsWith("route.ts") && !/[\\/]webhooks[\\/]/.test(f));
+    expect(routes.length).toBeGreaterThan(100);
+    const own = routes.filter((f) => /JSON\.parse\((raw|\(await req)/.test(readFileSync(`app/${f}`, "utf8")));
+    expect(own).toEqual([]);
+  });
+
+  const route = handler(async (req) => Response.json(await req.json()));
+  const post = (body: string) => route(new Request("http://localhost/api/x", { method: "POST", body }), { params: Promise.resolve({}) });
+
+  it("is the sender's mistake, not Markii's: a 400, where it was a 500", async () => {
+    const res = await post("{oops");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatchObject({ code: "VALIDATION_ERROR", details: { reason: "The request body is not valid JSON." } });
+  });
+
+  it("does not get in the way of one that is", async () => {
+    expect(await (await post('{"a":1}')).json()).toEqual({ a: 1 });
   });
 });

@@ -244,6 +244,13 @@ const EN = {
     newerOrders: "Newer orders",
     olderOrders: "Older orders",
   },
+  cartReminders: {
+    title: "Cart reminders",
+    ask: "If you leave items in your cart, {store} may email you one reminder. You can stop these. Emails about your orders will still arrive.",
+    stop: "Stop cart reminders",
+    stopped: "Done. {store} will not send you any more cart reminders. Emails about your orders will still arrive.",
+    badLink: "This link does not work. Open it from the email again, or reply to that email and ask {store} to stop.",
+  },
   search: {
     title: "Search",
     resultsFor: "Results for “{q}”",
@@ -498,6 +505,13 @@ const ES: Catalogue = {
     newerOrders: "Pedidos más recientes",
     olderOrders: "Pedidos anteriores",
   },
+  cartReminders: {
+    title: "Recordatorios del carrito",
+    ask: "Si dejas artículos en tu carrito, {store} puede enviarte un recordatorio por correo. Puedes detenerlos. Seguirás recibiendo los correos sobre tus pedidos.",
+    stop: "Detener los recordatorios",
+    stopped: "Listo. {store} no te enviará más recordatorios del carrito. Seguirás recibiendo los correos sobre tus pedidos.",
+    badLink: "Este enlace no funciona. Ábrelo de nuevo desde el correo, o responde a ese correo y pide a {store} que no te envíe más.",
+  },
   search: {
     title: "Buscar",
     resultsFor: "Resultados de «{q}»",
@@ -748,6 +762,13 @@ const FR: Catalogue = {
     downloadEnded: "N’est plus disponible",
     newerOrders: "Commandes plus récentes",
     olderOrders: "Commandes plus anciennes",
+  },
+  cartReminders: {
+    title: "Rappels de panier",
+    ask: "Si vous laissez des articles dans votre panier, {store} peut vous envoyer un rappel par e-mail. Vous pouvez arrêter ces rappels. Vous recevrez toujours les e-mails concernant vos commandes.",
+    stop: "Arrêter les rappels",
+    stopped: "C’est fait. {store} ne vous enverra plus de rappels de panier. Vous recevrez toujours les e-mails concernant vos commandes.",
+    badLink: "Ce lien ne fonctionne pas. Ouvrez-le à nouveau depuis l’e-mail, ou répondez à cet e-mail pour demander à {store} d’arrêter.",
   },
   search: {
     title: "Rechercher",
@@ -1000,6 +1021,13 @@ const DE: Catalogue = {
     newerOrders: "Neuere Bestellungen",
     olderOrders: "Ältere Bestellungen",
   },
+  cartReminders: {
+    title: "Warenkorb-Erinnerungen",
+    ask: "Wenn du Artikel im Warenkorb lässt, kann {store} dir eine Erinnerung per E-Mail senden. Du kannst das beenden. E-Mails zu deinen Bestellungen kommen weiterhin an.",
+    stop: "Erinnerungen beenden",
+    stopped: "Erledigt. {store} sendet dir keine Warenkorb-Erinnerungen mehr. E-Mails zu deinen Bestellungen kommen weiterhin an.",
+    badLink: "Dieser Link funktioniert nicht. Öffne ihn noch einmal aus der E-Mail oder antworte auf die E-Mail und bitte {store}, damit aufzuhören.",
+  },
   search: {
     title: "Suchen",
     resultsFor: "Ergebnisse für „{q}“",
@@ -1250,6 +1278,13 @@ const IT: Catalogue = {
     downloadEnded: "Non più disponibile",
     newerOrders: "Ordini più recenti",
     olderOrders: "Ordini precedenti",
+  },
+  cartReminders: {
+    title: "Promemoria del carrello",
+    ask: "Se lasci degli articoli nel carrello, {store} può inviarti un promemoria via email. Puoi interromperli. Le email sui tuoi ordini continueranno ad arrivare.",
+    stop: "Interrompi i promemoria",
+    stopped: "Fatto. {store} non ti invierà altri promemoria del carrello. Le email sui tuoi ordini continueranno ad arrivare.",
+    badLink: "Questo link non funziona. Aprilo di nuovo dall'email, oppure rispondi all'email e chiedi a {store} di non inviarne più.",
   },
   search: {
     title: "Cerca",
@@ -1502,6 +1537,13 @@ const PT: Catalogue = {
     newerOrders: "Pedidos mais recentes",
     olderOrders: "Pedidos anteriores",
   },
+  cartReminders: {
+    title: "Lembretes do carrinho",
+    ask: "Se você deixar itens no carrinho, {store} pode enviar um lembrete por e-mail. Você pode parar esses lembretes. Os e-mails sobre seus pedidos continuarão chegando.",
+    stop: "Parar os lembretes",
+    stopped: "Pronto. {store} não enviará mais lembretes do carrinho. Os e-mails sobre seus pedidos continuarão chegando.",
+    badLink: "Este link não funciona. Abra-o novamente pelo e-mail ou responda ao e-mail e peça a {store} para parar.",
+  },
   search: {
     title: "Pesquisar",
     resultsFor: "Resultados para “{q}”",
@@ -1752,6 +1794,13 @@ const JA: Catalogue = {
     downloadEnded: "利用できなくなりました",
     newerOrders: "新しい注文",
     olderOrders: "以前の注文",
+  },
+  cartReminders: {
+    title: "カートのお知らせ",
+    ask: "カートに商品を残すと、{store} からお知らせメールが届くことがあります。このお知らせは停止できます。ご注文に関するメールは引き続き届きます。",
+    stop: "お知らせを停止する",
+    stopped: "停止しました。{store} からカートのお知らせは届きません。ご注文に関するメールは引き続き届きます。",
+    badLink: "このリンクは使用できません。メールからもう一度開くか、そのメールに返信して {store} に停止をご依頼ください。",
   },
   search: {
     title: "検索",

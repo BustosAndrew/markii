@@ -3117,6 +3117,27 @@ export const emailSuppressions = pgTable(
 );
 
 /**
+ * Shoppers who asked one store to stop its cart reminders (D150). Only
+ * `sweepAbandonedCarts` reads it: receipts and every other email still go, which
+ * is what sets it apart from `email_suppressions`.
+ *
+ * Kept when a shopper's details are erased, like the other lists of addresses
+ * not to email: forgetting it would undo what they asked for.
+ */
+export const cartReminderOptOuts = pgTable(
+  "cart_reminder_opt_outs",
+  {
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    /** Trimmed and lower case. */
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.email] })],
+);
+
+/**
  * Every merchant send attempt, and what came of it.
  *
  * Kept because "did the customer get their receipt?" is a support question that
@@ -3249,6 +3270,28 @@ export const jobRuns = pgTable(
     problems: jsonb("problems").$type<string[]>().notNull().default([]),
   },
   (t) => [index("job_runs_job_started_idx").on(t.job, t.startedAt)],
+);
+
+/**
+ * Unexpected server errors (D151): one row per error per hour, with how often it
+ * happened. Read by the daily report and deleted after 90 days.
+ *
+ * **Nothing here names a person or a store.** `place` is the route with its ids
+ * taken out, and `message` has been through `safeMessage` (`lib/server-errors`).
+ */
+export const serverErrors = pgTable(
+  "server_errors",
+  {
+    hour: timestamp("hour", { withTimezone: true }).notNull(),
+    /** A hash of `place` and `message`. */
+    fingerprint: text("fingerprint").notNull(),
+    place: text("place").notNull(),
+    message: text("message").notNull(),
+    /** It happened where shoppers pay, so it was also emailed at once. */
+    stopsSales: boolean("stops_sales").notNull().default(false),
+    count: integer("count").notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.hour, t.fingerprint] })],
 );
 
 // ---------------------------------------------------------------------------

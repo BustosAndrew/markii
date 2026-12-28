@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canDeliverTo } from "@/lib/address";
 import { MAX_AMOUNT_MINOR } from "@markii/renderer/money";
-import { handler, shopperBadRequest, shopperConflict, tenantBaseUrl } from "@/lib/api";
+import { handler, shopperBadRequest, shopperConflict, tenantBaseUrl, parseJson } from "@/lib/api";
 import { shopperWords } from "@/lib/i18n/error-language";
 import { saleFeeFor, splitSale, totalFee, withoutFee } from "@/lib/billing/sale-fee";
 import { currentCustomerId } from "@/lib/auth/shopper";
@@ -58,7 +58,7 @@ export const POST = handler(async (req, { params }) => {
   const site = await loadStore(slug);
   await assertPurchasable(site);
 
-  const { rail: askedRail, ...body } = schema.parse(JSON.parse((await req.text()) || "{}"));
+  const { rail: askedRail, ...body } = schema.parse(parseJson((await req.text()) || "{}"));
   const x402Only = site.paymentProviders.x402 && !site.paymentProviders.stripe;
   const input = { ...body, rail: askedRail ?? (x402Only ? ("x402" as const) : ("stripe" as const)) };
   /** The language checkout opens in is the one the order's mail is written in (D55). */

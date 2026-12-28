@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { handler } from "@/lib/api";
+import { handler, parseJson } from "@/lib/api";
 import { addLine, assertPurchasable, cartResponse, createCart, loadStore } from "@/lib/commerce/cart";
 import { rememberCartLanguage, shopperLanguage } from "@/lib/i18n/cart";
 
@@ -31,7 +31,7 @@ export const POST = handler(async (req, { params }) => {
   await assertPurchasable(site);
 
   const raw = await req.text();
-  const input = createSchema.parse(raw ? JSON.parse(raw) : {});
+  const input = createSchema.parse(raw ? parseJson(raw) : {});
 
   const language = await shopperLanguage(site);
   let cart = await rememberCartLanguage(await createCart(site), language);

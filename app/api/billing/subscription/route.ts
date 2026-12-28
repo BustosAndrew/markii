@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { notFound } from "@/lib/api";
+import { notFound, parseJson } from "@/lib/api";
 import { invokeAction } from "@/lib/actions";
 import { orgHandler } from "@/lib/auth/handler";
 import { currentPeriod } from "@/lib/billing/meter";
@@ -200,7 +200,7 @@ function subscriptionState(status: string | null, subscribed: boolean) {
 export const POST = orgHandler(
   async (req, { session }) => {
     const raw = await req.text();
-    const input = raw ? JSON.parse(raw) : {};
+    const input = raw ? parseJson(raw) : {};
     const outcome = await invokeAction("billing.changePlan", input, { actor: session.actor });
     return NextResponse.json(outcome);
   },

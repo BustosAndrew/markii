@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { invokeAction } from "@/lib/actions";
 import { orgHandler } from "@/lib/auth/handler";
+import { parseJson } from "@/lib/api";
 
 /**
  * `POST /api/actions/:id` — invoke (§22).
@@ -18,7 +19,7 @@ export const POST = orgHandler(async (req, { params, session }) => {
   const dryRun = new URL(req.url).searchParams.get("dryRun") === "1";
 
   const raw = await req.text();
-  const input = raw ? JSON.parse(raw) : {};
+  const input = raw ? parseJson(raw) : {};
 
   const outcome = await invokeAction(id, input, { actor: session.actor, dryRun });
   return NextResponse.json(outcome);

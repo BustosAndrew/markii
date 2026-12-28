@@ -6,6 +6,7 @@ import { unbundleImages } from "@/lib/builder/theme-assets";
 import { readThemeFile, themeImportPath, uploadIdSchema } from "@/lib/builder/theme-import";
 import { resolveSite } from "@/lib/queries";
 import { PRIVATE_BUCKET, deleteFile } from "@/lib/storage";
+import { parseJson } from "@/lib/api";
 
 /**
  * `POST /api/builder/sites/:idOrSlug/theme-import` (D53) — step 2: import the
@@ -30,7 +31,7 @@ export const POST = orgHandler(
     const { idOrSlug } = await params;
     const dryRun = new URL(req.url).searchParams.get("dryRun") === "1";
     const raw = await req.text();
-    const { uploadId, discardUnpublished } = body.parse(raw ? JSON.parse(raw) : {});
+    const { uploadId, discardUnpublished } = body.parse(raw ? parseJson(raw) : {});
     const site = await resolveSite(idOrSlug, orgId);
 
     const path = themeImportPath(orgId, site.id, session.actor, uploadId);

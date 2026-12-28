@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { handler, shopperBadRequest, shopperConflict, shopperNotFound } from "@/lib/api";
+import { handler, shopperBadRequest, shopperConflict, shopperNotFound, parseJson } from "@/lib/api";
 import { shopperWords } from "@/lib/i18n/error-language";
 import { currentCustomerId } from "@/lib/auth/shopper";
 import { feePercent, saleFeeFor, totalFee } from "@/lib/billing/sale-fee";
@@ -113,7 +113,7 @@ export const POST = handler(async (req, { params }) => {
   await assertPurchasable(site);
 
   const raw = await req.text();
-  const input = bodySchema.parse(raw ? JSON.parse(raw) : {});
+  const input = bodySchema.parse(raw ? parseJson(raw) : {});
 
   let cart = await loadCart(site, input.cartToken);
   if (!cart) throw shopperNotFound("cartNotFound");

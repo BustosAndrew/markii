@@ -1,7 +1,7 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { badRequest } from "@/lib/api";
+import { badRequest, parseJson } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { evaluateDiscounts } from "@/lib/commerce/discounts";
 import { mainCurrency } from "@/lib/commerce/store-currency";
@@ -38,7 +38,7 @@ const schema = z.object({
 
 export const POST = orgHandler(
   async (req, { orgId }) => {
-    const input = schema.parse(JSON.parse((await req.text()) || "{}"));
+    const input = schema.parse(parseJson((await req.text()) || "{}"));
 
     const [site] = await db
       .select({ id: sites.id })

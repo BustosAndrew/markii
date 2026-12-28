@@ -223,10 +223,52 @@ export function errorResponse(e: unknown, opts: { message?: string } = {}): Next
 
 type RouteCtx = { params: Promise<Record<string, string>> };
 
+/**
+ * A request body as JSON, or a `400`. `JSON.parse` throws a plain `SyntaxError`,
+ * which was answered as Markii's own failure (`500`) and would now be reported as
+ * one, however often a bot sent it (D151). `any`, like `JSON.parse`: a schema reads it next.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function parseJson(raw: string): any {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw notJson();
+  }
+}
+
+const notJson = () => shopperBadRequest("invalidInput", {}, { reason: "The request body is not valid JSON." });
+
+/** The same for a route that calls `req.json()`. */
+export function refuseBadJson(req: Request): void {
+  const read = req.json.bind(req);
+  Object.defineProperty(req, "json", {
+    configurable: true,
+    value: async () => {
+      try {
+        return await read();
+      } catch (e) {
+        throw e instanceof SyntaxError ? notJson() : e;
+      }
+    },
+  });
+}
+
+/**
+ * Tells Markii about an error nobody planned for (D151, `lib/server-errors`). A
+ * refusal is not one, and is passed over.
+ */
+export async function noteUnexpected(e: unknown, req: Request, ctx: RouteCtx): Promise<void> {
+  if (e instanceof ApiError || e instanceof ZodError || isFrameworkSignal(e)) return;
+  const { noteAfterAnswer } = await import("@/lib/server-errors");
+  await noteAfterAnswer(e, { method: req.method, path: new URL(req.url).pathname, params: await ctx.params });
+}
+
 /** Wraps a route handler with uniform error handling. */
 export function handler(fn: (req: Request, ctx: RouteCtx) => Promise<Response>) {
   return async (req: Request, ctx: RouteCtx): Promise<Response> => {
     try {
+      refuseBadJson(req);
       return await fn(req, ctx);
     } catch (e) {
       if (e instanceof ApiError) {
@@ -239,6 +281,7 @@ export function handler(fn: (req: Request, ctx: RouteCtx) => Promise<Response>) 
       // on a storefront they get Markii's sentence in the shopper's language.
       // zod's `details` stay as they are — machine-readable, never translated.
       const id = e instanceof ZodError ? "invalidInput" : "somethingWentWrong";
+      await noteUnexpected(e, req, ctx);
       return errorResponse(e, { message: (await storefrontText(id, req, ctx)) ?? undefined });
     }
   };

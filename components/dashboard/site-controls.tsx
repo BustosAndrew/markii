@@ -255,7 +255,7 @@ export function SiteControls({
           */}
           <Toggle
             label="Abandoned cart emails"
-            description="Email shoppers once if they leave items behind. Sent from your store, an hour after they stop."
+            description="Email shoppers once if they leave items behind. Sent from your store, an hour after they stop. Each email has a link to stop them."
             checked={current.abandonedCartEmails}
             disabled={busy}
             onChange={(abandonedCartEmails) => patch({ abandonedCartEmails })}

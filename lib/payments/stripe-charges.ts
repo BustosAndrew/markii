@@ -22,6 +22,7 @@ import "server-only";
 
 import { matchedPublishableKey } from "../stripe-mode";
 import { READ_TIMEOUT_MS, stripeFetch } from "../http/outbound";
+import { noteAfterAnswer } from "../server-errors";
 
 const PAYMENT_INTENTS = "https://api.stripe.com/v1/payment_intents";
 
@@ -40,6 +41,13 @@ export type ChargeStart =
       /** Stripe takes no payment this small. The shopper is told so in their own language (D143). */
       tooSmall?: boolean;
     };
+
+/** No shopper can pay by card while this lasts, on any store, so Markii hears at once (D151). */
+const stripeIsDown = () =>
+  noteAfterAnswer(new Error("Stripe did not answer when a shopper went to pay."), {
+    method: "POST",
+    path: "/_sites/[site]/api/checkout/session",
+  });
 
 /**
  * Opens a PaymentIntent for a checkout.
@@ -99,8 +107,10 @@ export async function createPaymentIntent(input: {
       body: body.toString(),
     });
   } catch (e) {
+    await stripeIsDown();
     return { ok: false, reason: e instanceof Error ? e.message : "Could not reach Stripe." };
   }
+  if (res.status >= 500) await stripeIsDown();
 
   const json = (await res.json().catch(() => ({}))) as {
     id?: string;

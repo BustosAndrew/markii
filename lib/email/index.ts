@@ -8,7 +8,7 @@ import { loadSendingCap } from "./sending-cap-guard";
 import { isResendConfigured, sendViaResend } from "./resend";
 import { getSesIdentity, isSesConfigured, sendViaSes } from "./ses";
 import { normalizeEmail, suppressionFor } from "./suppression";
-import type { MailInput, MerchantMailInput, SendResult } from "./types";
+import type { MerchantMailInput, PlatformMailInput, SendResult } from "./types";
 
 export type { MailInput, MerchantMailInput, SendResult } from "./types";
 export { isResendConfigured } from "./resend";
@@ -23,8 +23,13 @@ export { isSesConfigured } from "./ses";
  * sending reputation, which is the failure the two-stream split exists to
  * prevent (G1).
  */
-export function sendPlatformMail(input: MailInput): Promise<SendResult> {
+export function sendPlatformMail(input: PlatformMailInput): Promise<SendResult> {
   return sendViaResend(input);
+}
+
+/** Where Markii hears about its own problems: the daily report, and an error at checkout. */
+export function problemRecipient(): string {
+  return process.env.JOB_REPORT_TO?.trim() || process.env.CONTACT_TO?.trim() || "support@markii.shop";
 }
 
 /**

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { invokeAction } from "@/lib/actions";
-import { intParam } from "@/lib/api";
+import { intParam, parseJson } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import type { NotCopied } from "@/lib/actions/definitions/catalog";
 import type { Category } from "@/lib/db";
@@ -21,7 +21,7 @@ export const POST = orgHandler(async (req, { params, orgId, session }) => {
   const category = await resolveCategory(idOrSlug, orgId, intParam(sp, "siteId"));
 
   const raw = await req.text();
-  const body = bodySchema.parse(raw ? JSON.parse(raw) : undefined);
+  const body = bodySchema.parse(raw ? parseJson(raw) : undefined);
   const outcome = await invokeAction<Category & { notCopied: NotCopied[] }>(
     "catalog.duplicateCategory",
     { ...body, categoryId: category.id },

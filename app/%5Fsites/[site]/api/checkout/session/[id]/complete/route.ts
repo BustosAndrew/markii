@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { handler, shopperConflict, shopperNotFound, tenantBaseUrl } from "@/lib/api";
+import { handler, shopperConflict, shopperNotFound, tenantBaseUrl, parseJson } from "@/lib/api";
 import { shopperWords } from "@/lib/i18n/error-language";
 import { parseAgentName } from "@/lib/agents";
 import { loadStore } from "@/lib/commerce/cart";
@@ -90,7 +90,7 @@ export const POST = handler(async (req, { params }) => {
     return finished(done.orderId, done.alreadyCompleted);
   }
 
-  const input = schema.parse(JSON.parse((await req.text()) || "{}"));
+  const input = schema.parse(parseJson((await req.text()) || "{}"));
 
   /**
    * **The card rail asks Stripe, never the caller.** A browser posting "it

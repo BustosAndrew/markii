@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { invokeAction } from "@/lib/actions";
-import { handler } from "@/lib/api";
+import { handler, parseJson } from "@/lib/api";
 import { operatorActorFor, requireOperator } from "@/lib/auth/operator";
 import { reviewTarget } from "@/lib/marketplace/queries";
 
@@ -13,7 +13,7 @@ export const POST = handler(async (req, { params }) => {
   const op = await requireOperator();
   const { listing } = await reviewTarget(Number((await params).id));
   const raw = await req.text();
-  const input = raw ? JSON.parse(raw) : {};
+  const input = raw ? parseJson(raw) : {};
   const outcome = await invokeAction(
     "platform.delistListing",
     { ...input, listingId: listing.id },

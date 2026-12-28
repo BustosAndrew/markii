@@ -95,6 +95,7 @@ const EN = {
   cartShippingTax: "Shipping and tax are worked out at checkout.",
   cartWhy: "You are receiving this because you left items in your cart at {store}.",
   cartOnce: "This is the only reminder we will send.",
+  cartStop: "Stop cart reminders from {store}",
   cartQuestions: "Questions? {email}",
 
   // Shopper account mail (Supabase Send Email Hook, merchant stream).
@@ -242,6 +243,7 @@ const ES: MailStrings = {
   cartShippingTax: "El envío y los impuestos se calculan al pagar.",
   cartWhy: "Recibes este correo porque dejaste artículos en tu carrito en {store}.",
   cartOnce: "Es el único recordatorio que te enviaremos.",
+  cartStop: "Detener los recordatorios del carrito de {store}",
   cartQuestions: "¿Preguntas? {email}",
 
   // Shopper account mail (Supabase Send Email Hook, merchant stream).
@@ -388,6 +390,7 @@ const FR: MailStrings = {
   cartShippingTax: "La livraison et les taxes sont calculées au paiement.",
   cartWhy: "Vous recevez cet e-mail car vous avez laissé des articles dans votre panier chez {store}.",
   cartOnce: "C’est le seul rappel que nous vous enverrons.",
+  cartStop: "Arrêter les rappels de panier de {store}",
   cartQuestions: "Des questions ? {email}",
 
   // Shopper account mail (Supabase Send Email Hook, merchant stream).
@@ -534,6 +537,7 @@ const DE: MailStrings = {
   cartShippingTax: "Versand und Steuern werden an der Kasse berechnet.",
   cartWhy: "Du erhältst diese E-Mail, weil du Artikel in deinem Warenkorb bei {store} gelassen hast.",
   cartOnce: "Das ist die einzige Erinnerung, die wir senden.",
+  cartStop: "Warenkorb-Erinnerungen von {store} beenden",
   cartQuestions: "Fragen? {email}",
 
   // Shopper account mail (Supabase Send Email Hook, merchant stream).
@@ -680,6 +684,7 @@ const IT: MailStrings = {
   cartShippingTax: "Spedizione e imposte vengono calcolate al pagamento.",
   cartWhy: "Ricevi questa email perché hai lasciato degli articoli nel carrello su {store}.",
   cartOnce: "È l'unico promemoria che ti invieremo.",
+  cartStop: "Interrompi i promemoria del carrello di {store}",
   cartQuestions: "Domande? {email}",
 
   // Shopper account mail (Supabase Send Email Hook, merchant stream).
@@ -826,6 +831,7 @@ const PT: MailStrings = {
   cartShippingTax: "Frete e impostos são calculados no checkout.",
   cartWhy: "Você está recebendo este e-mail porque deixou itens no seu carrinho na {store}.",
   cartOnce: "Este é o único lembrete que enviaremos.",
+  cartStop: "Parar os lembretes do carrinho de {store}",
   cartQuestions: "Dúvidas? {email}",
 
   // Shopper account mail (Supabase Send Email Hook, merchant stream).
@@ -970,6 +976,7 @@ const JA: MailStrings = {
   cartShippingTax: "送料と税はご購入手続きの際に計算されます。",
   cartWhy: "{store} のカートに商品を残されたため、このメールをお送りしています。",
   cartOnce: "このお知らせをお送りするのは一度だけです。",
+  cartStop: "{store} からのカートのお知らせを停止する",
   cartQuestions: "ご質問: {email}",
 
   // Shopper account mail (Supabase Send Email Hook, merchant stream).

@@ -7,6 +7,7 @@ import { translateCartLines } from "../i18n/cart";
 import { paymentAccount } from "../payments/accounts";
 import { retrievePaymentIntent } from "../payments/stripe-charges";
 import { storefrontUrl } from "../queries";
+import { sealOptOut } from "./cart-reminders";
 import { sendMerchantMail } from "./index";
 import { abandonedCart, type AbandonedCartItem } from "./templates";
 import { offered } from "../commerce/offered";
@@ -112,6 +113,10 @@ function movedOn(siteId: number, now: Date): SQL {
   )`;
 }
 
+/** Asked this store to stop (D150). */
+const optedOut = (siteId: number): SQL =>
+  sql`exists (select 1 from cart_reminder_opt_outs s where s.site_id = ${siteId} and s.email = lower(trim(${carts.email})))`;
+
 /** Newest first: of one person's carts, the last one is what they still want. */
 function candidates(siteId: number, now: Date, seen: number[]): Promise<Candidate[]> {
   return db
@@ -128,6 +133,7 @@ function candidates(siteId: number, now: Date, seen: number[]): Promise<Candidat
         eq(carts.siteId, siteId),
         quietCarts(now),
         sql`not ${movedOn(siteId, now)}`,
+        sql`not ${optedOut(siteId)}`,
         seen.length > 0 ? notInArray(carts.id, seen) : undefined,
       ),
     )
@@ -245,6 +251,9 @@ async function remind(
   result: SweepResult,
 ): Promise<void> {
   try {
+    const stop = sealOptOut(site.id, c.email);
+    // Before the cart is claimed, so it still goes out once the key is set.
+    if (!stop) throw new Error("No reminder can go out: SUPABASE_SERVICE_ROLE_KEY is not set, so it would have no link to stop them.");
     if (await beingPaid(site.orgId, c.cartId, how.intentOf)) {
       result.skipped++;
       return;
@@ -305,6 +314,7 @@ async function remind(
     }));
     const subtotalMinor = items.reduce((sum, i) => sum + i.unitPriceMinor * i.quantity, 0);
 
+    const pages = `${storefrontUrl(site)}${language ? `/${language}` : ""}`;
     const email = abandonedCart({
       storeName: site.name,
       items,
@@ -315,7 +325,8 @@ async function remind(
        * it — the same shape as a digital-delivery grant. It goes only to the
        * address the shopper typed into that cart.
        */
-      recoverUrl: `${storefrontUrl(site)}${language ? `/${language}` : ""}/cart?recover=${encodeURIComponent(c.token)}`,
+      recoverUrl: `${pages}/cart?recover=${encodeURIComponent(c.token)}`,
+      stopUrl: `${pages}/cart-reminders/${stop}`,
       supportEmail: site.contactEmail,
       lang: language ?? site.defaultLanguage,
     });
@@ -327,6 +338,7 @@ async function remind(
       text: email.text,
       template: "abandoned_cart",
       siteId: site.id,
+      unsubscribeUrl: `${pages}/api/cart-reminders/${stop}`,
     });
 
     if (sent.sent) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { handler } from "@/lib/api";
+import { handler, parseJson } from "@/lib/api";
 import { loadCart, loadStore, setCartContact } from "@/lib/commerce/cart";
 import { priceCart } from "@/lib/commerce/pricing";
 import { quoteShipping } from "@/lib/commerce/shipping";
@@ -39,7 +39,7 @@ export const POST = handler(async (req, { params }) => {
   const site = await loadStore(slug);
   let cart = await loadCart(site, token);
 
-  const input = schema.parse(JSON.parse((await req.text()) || "{}"));
+  const input = schema.parse(parseJson((await req.text()) || "{}"));
   const address = input.address
     ? {
         ...input.address,

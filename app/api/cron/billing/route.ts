@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ApiError, badRequest, handler } from "@/lib/api";
 import { previousPeriod, periodStartingAt } from "@/lib/billing/meter";
-import { runBillingSweep } from "@/lib/billing/sweep";
+import { runBillingSweep, sweepProblems } from "@/lib/billing/sweep";
 import { authenticateCron } from "@/lib/cron/auth";
 import { recordRun } from "@/lib/cron/runs";
 import "@/lib/actions";
@@ -117,12 +117,7 @@ export const GET = handler(async (req) => {
     "billing",
     req,
     () => runBillingSweep({ periodStart: period.start, periodEnd: period.end, actor: auth.actor, dryRun, orgId }),
-    (r) =>
-      r.outcomes.flatMap((o) => [
-        ...(o.closed?.error ? [`${o.orgId}: the month could not be closed. ${o.closed.error}`] : []),
-        ...(o.invoiced?.error ? [`${o.orgId}: the fee could not be billed. ${o.invoiced.error}`] : []),
-        ...(o.drift.length > 0 ? [`${o.orgId}: the stored sales total disagrees with the ledger.`] : []),
-      ]),
+    sweepProblems,
   );
 
   /**

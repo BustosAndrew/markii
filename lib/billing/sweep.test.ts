@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summariseSweep, type OrgSweepOutcome } from "./sweep";
+import { summariseSweep, sweepProblems, type OrgSweepOutcome } from "./sweep";
 
 /**
  * The summary is the alerting surface — it is what an operator reads to decide
@@ -133,5 +133,28 @@ describe("summariseSweep", () => {
     expect(result.periodStart).toBe("2026-07-01T00:00:00.000Z");
     expect(result.periodEnd).toBe("2026-08-01T00:00:00.000Z");
     expect(result.dryRun).toBe(true);
+  });
+});
+
+describe("sweepProblems", () => {
+  const skipped = (reason: string, owed = true) => ({
+    ...invoicedOk(0, "USD", false),
+    skipped: [{ id: "fee_1", reason, owed: owed ? { orgName: "Acme", feeMinor: 12_34, currency: "USD", periodStart: PERIOD_START.toISOString() } : null }],
+  });
+
+  it("names a fee that is owed and could not be billed, with who, how much and which month", () => {
+    const result = summarise([outcome({ orgId: "org_a", closed: closedOk(12_34), invoiced: skipped("No active subscription.") })]);
+    expect(sweepProblems(result)).toEqual(["Acme (org_a) owes $12.34 for 2026-07, not billed: No active subscription."]);
+    // The run itself worked, which is why nothing else gave it away.
+    expect(result.orgsFailed).toBe(0);
+  });
+
+  it("still says so when the fee cannot be read back", () => {
+    const result = summarise([outcome({ orgId: "org_a", invoiced: skipped("Stripe returned 500.", false) })]);
+    expect(sweepProblems(result)).toEqual(["org_a: fee fee_1 was not billed: Stripe returned 500."]);
+  });
+
+  it("says nothing about a run that billed everything", () => {
+    expect(sweepProblems(summarise([outcome({ orgId: "org_a", closed: closedOk(500), invoiced: invoicedOk(500, "USD", true) })]))).toEqual([]);
   });
 });

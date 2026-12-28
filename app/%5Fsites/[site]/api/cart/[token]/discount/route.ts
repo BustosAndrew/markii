@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { handler } from "@/lib/api";
+import { handler, parseJson } from "@/lib/api";
 import { cartResponse, loadCart, loadStore } from "@/lib/commerce/cart";
 import { carts, db } from "@/lib/db";
 import { shopperLanguage } from "@/lib/i18n/cart";
@@ -29,7 +29,7 @@ export const POST = handler(async (req, { params }) => {
   const site = await loadStore(slug);
   const cart = await loadCart(site, token);
 
-  const { code, action } = schema.parse(JSON.parse((await req.text()) || "{}"));
+  const { code, action } = schema.parse(parseJson((await req.text()) || "{}"));
   const normalized = code.trim().toUpperCase();
 
   if (action === "remove") {

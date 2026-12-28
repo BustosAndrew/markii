@@ -390,7 +390,7 @@ describe("translated order mail", () => {
       subtotalMinor: 1500,
       currency: "EUR",
       recoverUrl: "https://x.test/fr/cart?recover=t",
-      supportEmail: null,
+      stopUrl: "https://a.example/cart-reminders/x", supportEmail: null,
       lang: "fr",
     });
     expect(cart.html).toContain("Vous avez oublié quelque chose");

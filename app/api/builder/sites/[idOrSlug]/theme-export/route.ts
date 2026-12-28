@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ApiError } from "@/lib/api";
+import { ApiError, parseJson } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 import { packageSourceRows } from "@/lib/builder/queries";
 import { bundleImages } from "@/lib/builder/theme-assets";
@@ -30,7 +30,7 @@ export const POST = orgHandler(
   async (req, { params, orgId }) => {
     const { idOrSlug } = await params;
     const raw = await req.text();
-    const { source } = body.parse(raw ? JSON.parse(raw) : {});
+    const { source } = body.parse(raw ? parseJson(raw) : {});
     const site = await resolveSite(idOrSlug, orgId);
 
     const rows = await packageSourceRows(site.id);

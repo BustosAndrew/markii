@@ -1,6 +1,7 @@
 import "server-only";
 
-import { and, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { formatMinor } from "@markii/renderer/money";
 import { db, feeAssessments, organizations, usageRecords } from "../db";
 import { invokeAction } from "../actions/invoke";
 import { driftFor, type Drift } from "./rollup";
@@ -32,6 +33,13 @@ import type { Actor } from "../actions/types";
  * for everyone, and the failure would be invisible until someone read the logs.
  */
 
+/** A closed period that could not be billed, and what it is for. `owed` is null when it cannot be read back. */
+export type SkippedFee = {
+  id: string;
+  reason: string;
+  owed: { orgName: string; feeMinor: number; currency: string; periodStart: string } | null;
+};
+
 /** What one organization's sweep did. Failures are outcomes, not exceptions. */
 export type OrgSweepOutcome = {
   orgId: string;
@@ -59,7 +67,7 @@ export type OrgSweepOutcome = {
     chargedMinor: number;
     /** The org's billing currency — `chargedMinor` is meaningless without it. */
     currency: string;
-    skipped: { id: string; reason: string }[];
+    skipped: SkippedFee[];
     /** True only when an invoice item was actually raised on Stripe. */
     charging: boolean;
     error?: string;
@@ -147,6 +155,27 @@ async function orgsWithUnbilledAssessments(onlyOrgId?: string): Promise<string[]
       ),
     );
   return rows.map((r) => r.orgId);
+}
+
+/** What was owed for each one, so the report can say it. */
+async function skippedFees(skipped: { id: string; reason: string }[]): Promise<SkippedFee[]> {
+  if (skipped.length === 0) return [];
+  const rows = await db
+    .select({
+      id: feeAssessments.id,
+      feeMinor: feeAssessments.feeMinor,
+      currency: feeAssessments.currency,
+      periodStart: feeAssessments.periodStart,
+      orgName: organizations.name,
+    })
+    .from(feeAssessments)
+    .innerJoin(organizations, eq(organizations.id, feeAssessments.orgId))
+    .where(inArray(feeAssessments.id, skipped.map((s) => s.id)));
+  const owed = new Map(rows.map((r) => [r.id, r]));
+  return skipped.map((s) => {
+    const row = owed.get(s.id);
+    return { ...s, owed: row ? { ...row, periodStart: row.periodStart.toISOString() } : null };
+  });
 }
 
 /** Scopes the sweep's system actor to one organization. */
@@ -294,7 +323,7 @@ export async function runBillingSweep(input: {
         billedCount: result?.billed.length ?? 0,
         chargedMinor: result?.chargedMinor ?? 0,
         currency: result?.currency ?? "USD",
-        skipped: result?.skipped ?? [],
+        skipped: await skippedFees(result?.skipped ?? []),
         charging: result?.charging ?? false,
       };
     } catch (e) {
@@ -312,6 +341,27 @@ export async function runBillingSweep(input: {
   }
 
   return summariseSweep(input.periodStart, input.periodEnd, dryRun, [...outcomes.values()]);
+}
+
+/**
+ * What the daily report says about a run, in words.
+ *
+ * **A skipped fee is a problem** (D152). `billing.invoiceAssessments` skips only
+ * what it could not bill: a merchant with no subscription left to bill it on, or
+ * Stripe refusing the line. A period that owes nothing is settled, never skipped.
+ * This named errors only, so that money was owed and nobody was told.
+ */
+export function sweepProblems(result: Pick<SweepResult, "outcomes">): string[] {
+  return result.outcomes.flatMap((o) => [
+    ...(o.closed?.error ? [`${o.orgId}: the month could not be closed. ${o.closed.error}`] : []),
+    ...(o.invoiced?.error ? [`${o.orgId}: the fee could not be billed. ${o.invoiced.error}`] : []),
+    ...(o.invoiced?.skipped ?? []).map(({ id, reason, owed }) =>
+      owed
+        ? `${owed.orgName} (${o.orgId}) owes ${formatMinor(owed.feeMinor, owed.currency)} for ${owed.periodStart.slice(0, 7)}, not billed: ${reason}`
+        : `${o.orgId}: fee ${id} was not billed: ${reason}`,
+    ),
+    ...(o.drift.length > 0 ? [`${o.orgId}: the stored sales total disagrees with the ledger.`] : []),
+  ]);
 }
 
 /**

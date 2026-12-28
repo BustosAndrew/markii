@@ -5,6 +5,7 @@ import { orgHandler } from "@/lib/auth/handler";
 import { unbundleImages } from "@/lib/builder/theme-assets";
 import { readThemeFile } from "@/lib/builder/theme-import";
 import { installableVersion } from "@/lib/marketplace/queries";
+import { parseJson } from "@/lib/api";
 
 /**
  * `POST /api/marketplace/themes/:slug/install { siteId, acceptTerms, discardUnpublished? }`
@@ -27,7 +28,7 @@ export const POST = orgHandler(
     const { slug } = await params;
     const dryRun = new URL(req.url).searchParams.get("dryRun") === "1";
     const raw = await req.text();
-    const input = body.parse(raw ? JSON.parse(raw) : {});
+    const input = body.parse(raw ? parseJson(raw) : {});
 
     if (!dryRun) {
       const { version } = await installableVersion(slug, orgId, input.siteId);

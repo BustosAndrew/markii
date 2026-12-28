@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { MailInput, SendResult } from "./types";
+import type { PlatformMailInput, SendResult } from "./types";
 import { fetchWithin } from "../http/outbound";
 
 /**
@@ -22,7 +22,7 @@ export function isResendConfigured() {
   return config() !== null;
 }
 
-export async function sendViaResend(input: MailInput): Promise<SendResult> {
+export async function sendViaResend(input: PlatformMailInput): Promise<SendResult> {
   const cfg = config();
   if (!cfg) {
     return {
@@ -41,6 +41,7 @@ export async function sendViaResend(input: MailInput): Promise<SendResult> {
       headers: {
         Authorization: `Bearer ${cfg.apiKey}`,
         "Content-Type": "application/json",
+        ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {}),
       },
       body: JSON.stringify({
         from: cfg.from,

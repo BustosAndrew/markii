@@ -534,6 +534,10 @@ off a product is copied there, or named in `notCopied`. **A sold file that is de
 attaches, delivers or adds up `digital_assets` filters on `hasFile`; a newer version goes through `delivery.replaceFile`, which keeps the old id. **Order mail that
 came back is told to the merchant once per order and address** (D147, `lib/email/undelivered.ts`, by the hourly receipts job). Search counts everything it matches (D148), and
 `/sitemap.xml` becomes a list of parts above 3 MB (D149).
+**A cart reminder must be stoppable** (D150, 2026-12-27, `lib/email/cart-reminders.ts`; migration 0085, applied): anything that sends one
+excludes `cart_reminder_opt_outs` and carries its link and headers, and order mail never reads that table. **An error nobody planned for is recorded in `server_errors`, and emailed at once
+where shoppers pay** (D151, `lib/server-errors/`), so throw an `ApiError` for a refusal, and read a body with `parseJson` or `req.json()`, never `JSON.parse`: junk from a
+bot would count as an outage. **A fee the billing job skips is money still owed** (D152), and `sweepProblems` reports it.
 **Stripe's smallest payment is only ever a warning here** (D143, `lib/minimum-charge.ts`): Stripe decides, and its `amount_too_small` is what refuses a shopper.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is

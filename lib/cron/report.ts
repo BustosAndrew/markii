@@ -2,7 +2,8 @@ import "server-only";
 
 import { and, desc, eq, gte, lt, max, min, or, sql } from "drizzle-orm";
 import { checkoutSessions, db, jobRuns, sites, stripeWebhookEvents } from "../db";
-import { sendPlatformMail } from "../email";
+import { problemRecipient, sendPlatformMail } from "../email";
+import { forgetOldErrors, serverErrorLines } from "../server-errors";
 import { jobReport } from "../email/templates";
 import { formatMinor } from "@markii/renderer/money";
 import { counted, jobFindings, UNFINISHED_AFTER_MS, type Finding } from "./findings";
@@ -11,8 +12,8 @@ import { PAID_WITHOUT_CHECKOUT } from "../commerce/lost-payments";
 
 /**
  * The daily email about anything that went wrong on its own (D75): jobs that
- * failed or did not run, Stripe events that never finished, and payments with no
- * order. It goes to Markii, never to a merchant, and **a good day sends nothing**.
+ * failed or did not run, Stripe events that never finished, payments with no
+ * order, and unexpected errors on the site (D151). It goes to Markii, never to a merchant, and **a good day sends nothing**.
  *
  * What it cannot report is itself not running.
  */
@@ -21,10 +22,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** However long reports have been failing, this is as far back as one looks. */
 const FURTHEST_BACK_MS = 14 * DAY_MS;
 const MAX_ROWS = 200;
-
-export function jobReportRecipient(): string {
-  return process.env.JOB_REPORT_TO?.trim() || process.env.CONTACT_TO?.trim() || "support@markii.shop";
-}
 
 /** From the last report that went well, so a day whose email failed is covered by the next. */
 async function reportFrom(now: Date): Promise<Date> {
@@ -44,7 +41,7 @@ export async function gatherFindings(now: Date): Promise<Finding[]> {
   const startedFrom = new Date(from.getTime() - UNFINISHED_AFTER_MS);
   const stuckBefore = new Date(now.getTime() - UNFINISHED_AFTER_MS);
 
-  const [runs, latest, events, unmatched] = await Promise.all([
+  const [runs, latest, events, unmatched, errors] = await Promise.all([
     db
       .select()
       .from(jobRuns)
@@ -86,6 +83,7 @@ export async function gatherFindings(now: Date): Promise<Finding[]> {
       .where(gte(checkoutSessions.paymentProblemAt, from))
       .orderBy(desc(checkoutSessions.paymentProblemAt))
       .limit(MAX_ROWS),
+    serverErrorLines(from),
   ]);
 
   const findings: Finding[] = [];
@@ -97,6 +95,8 @@ export async function gatherFindings(now: Date): Promise<Finding[]> {
     ...events.filter((e) => e.status === "ignored").map((e) => `${e.detail}`),
   ];
   if (payments.length > 0) findings.push({ title: "Paid, with no order", lines: counted(payments) });
+
+  if (errors.length > 0) findings.push({ title: "Errors on the site", lines: errors });
 
   const failed = events.filter((e) => e.status !== "ignored");
   if (failed.length > 0) {
@@ -122,10 +122,10 @@ export type JobReportResult = { findings: Finding[]; sent: boolean; problems: st
 
 export async function sendJobReport(now: Date = new Date()): Promise<JobReportResult> {
   const findings = await gatherFindings(now);
-  await forgetOldRuns(now);
+  await Promise.all([forgetOldRuns(now), forgetOldErrors(now)]);
   if (findings.length === 0) return { findings, sent: false, problems: [] };
 
-  const mail = await sendPlatformMail({ to: jobReportRecipient(), ...jobReport(findings) });
+  const mail = await sendPlatformMail({ to: problemRecipient(), ...jobReport(findings) });
   return mail.sent
     ? { findings, sent: true, problems: [] }
     : { findings, sent: false, problems: [`The report could not be emailed: ${mail.reason}`] };

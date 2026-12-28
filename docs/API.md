@@ -122,6 +122,7 @@ Mode flag with a persistent indicator, and must never be presented as production
   Codes: `VALIDATION_ERROR` (400, includes `details` array from zod), `UNAUTHORIZED` (401,
   no session), `FORBIDDEN` (403, session lacks the permission), `NOT_FOUND` (404),
   `CONFLICT` (409, e.g. duplicate slug, also when two identical saves arrive together, D141), `IMPORT_FAILED` (422), `INTERNAL` (500).
+  A body that is not JSON is `VALIDATION_ERROR` (400), never a 500 (D151).
   `UNAUTHORIZED` and `FORBIDDEN` exist in the envelope from now on but are only *returned*
   once §16 lands — today no route authenticates. The distinction matters to the UI:
   401 means "sign in", 403 means "signing in again will not help".
@@ -4734,10 +4735,16 @@ Answers `{ ok, checked, recovered: [orderId], unmatched, problems[], holdsReleas
 
 Daily at `0 11 * * *`, after the nightly jobs. Emails Markii (`JOB_REPORT_TO`, else `CONTACT_TO`) what went wrong since the last
 report that was sent: jobs that failed, were cut off or did not run when they should have; Stripe events that failed or never
-finished; and payments with no order. **On a good day it sends nothing**, so it cannot say that it did not run itself.
+finished; payments with no order; and errors on the site. **On a good day it sends nothing**, so it cannot say that it did not run itself.
 `?dryRun=1` answers what it would say and sends nothing.
 
 Answers `{ ok, findings: [{ title, lines[] }], sent, problems? }`.
+
+**Errors on the site** (D151, 2026-12-27; migration 0085, applied) are the ones nobody planned for, from any page or
+route on the live site: where, what, and how many times. Kept in `server_errors` by the hour for 90 days, with emails, ids,
+addresses and quoted values taken out. **One where shoppers pay is also emailed at once** to the same inbox: the cart and checkout,
+and Stripe not answering when a payment is opened. The same error is emailed at most once in six hours, and five alerts an hour at
+most. A refusal, bad input or a declined card is not an error. Both need `RESEND_API_KEY` and `EMAIL_FROM`.
 
 **Every scheduled job runs inside `recordRun`** (`lib/cron/runs.ts`), which writes a `job_runs` row before the work and how it
 went after it; rows are kept 90 days. A request with a query string is a person retrying something and is not recorded. A new job
@@ -5205,6 +5212,7 @@ and each clause stops a specific way this becomes spam:
 | has not joined since | a renewing membership is paid for without closing its cart |
 | no other cart in use, or reminded about, in the last hour / day | one person, one reminder, about the cart they used last |
 | no payment that may still go through | asked of Stripe for a cart that reached card checkout; no answer counts as "may" |
+| the address has not stopped this store's reminders | they asked (D150, below) |
 
 **Store by store, 25 carts at a time, in random order** (D102), going round until every cart is done or 200 seconds are up,
 which is reported as `unfinished` and in the daily failure email. A cart passed over is not claimed, and never keeps another
@@ -5214,6 +5222,19 @@ store's from being reached. A store that is paused or on hold is skipped whole.
 runs cannot both take it, and a crash mid-send costs one missed reminder rather than an hourly
 repeat. A refusal (usually suppression) is counted as failed and **not** un-claimed: retrying a
 bounced address next hour is exactly the wrong response to it.
+
+**A shopper can stop them** (D150, 2026-12-27; migration 0085, applied). Every reminder has a link to
+`/cart-reminders/{token}` and the `List-Unsubscribe` headers that make mail apps show their own unsubscribe button. The token is the
+store and the address, sealed, so neither can be read from it and nobody can make one for somebody else.
+
+| Method | Path (store host) | |
+|---|---|---|
+| `GET` | `/cart-reminders/{token}` | The page, in the shopper's language: one button, or that reminders have stopped. Changes nothing (D133) |
+| `POST` | `/api/cart-reminders/{token}` | Stops them. `303` back to the page; `200 { ok: true }` to a mail app's `List-Unsubscribe=One-Click`. `404` to a mail app when the link is not this store's |
+| `GET` | `/api/cart-reminders/{token}` | `303` to the page. Changes nothing |
+
+It covers that store and that address only (`cart_reminder_opt_outs`), lasts for good, and never touches order mail. It works while the
+store is paused or on hold. With no `SUPABASE_SERVICE_ROLE_KEY` no link can be made, so no reminder is sent.
 
 The email links to `{storefrontUrl}/cart?recover={token}`. The cart island adopts the token and then
 **strips the parameter from the URL** — it is a bearer credential for the cart, so it should not sit
@@ -5338,6 +5359,10 @@ would bury the real failure. `orgsFailed > 0` in the body is the alerting signal
 
 `chargedByCurrency` is a map, never a single total — billing currency is merchant-set, and one number
 across the run would add JPY yen to USD cents (D31).
+
+**A fee that could not be billed is in `invoiced.skipped[]`** as `{ id, reason, owed: { orgName, feeMinor, currency, periodStart } | null }`,
+and in the daily failure email (D152, 2026-12-27): the merchant has no subscription left to bill it on, or Stripe refused it. It is
+tried and reported again each month while it is owed.
 
 ```jsonc
 {

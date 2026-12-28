@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { invokeAction } from "@/lib/actions";
-import { handler } from "@/lib/api";
+import { handler, parseJson } from "@/lib/api";
 import { operatorActorFor, requireOperator } from "@/lib/auth/operator";
 import { platformOrgView } from "@/lib/platform/orgs";
 
@@ -15,7 +15,7 @@ export const POST = handler(async (req, { params }) => {
   const { id, userId } = await params;
   const org = await platformOrgView(id);
   const raw = await req.text();
-  const body = raw ? JSON.parse(raw) : {};
+  const body = raw ? parseJson(raw) : {};
   const outcome = await invokeAction(
     "platform.resetMfa",
     { ...body, userId },

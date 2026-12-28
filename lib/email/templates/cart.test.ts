@@ -18,6 +18,7 @@ const base = {
   currency: "USD",
   recoverUrl: "https://aurora-supply.markii.shop/cart?recover=tok_abc",
   supportEmail: null,
+  stopUrl: "https://aurora-supply.markii.shop/cart-reminders/sealed",
 };
 
 describe("abandonedCart", () => {
@@ -35,6 +36,12 @@ describe("abandonedCart", () => {
   it("promises it is the only reminder, and the sweep keeps that promise", () => {
     // `abandoned_mail_sent_at` is what makes this true rather than aspirational.
     expect(abandonedCart(base).text).toMatch(/only reminder/i);
+  });
+
+  it("says how to stop them, in both parts", () => {
+    const mail = abandonedCart(base);
+    expect(mail.html).toContain(`href="${base.stopUrl}"`);
+    expect(mail.text).toContain(`Stop cart reminders from Aurora Supply Co.: ${base.stopUrl}`);
   });
 
   it("carries the recovery link in the plain-text part too", () => {

@@ -20,7 +20,9 @@ import { fillMail, mailStrings } from "./i18n";
  * never manufactures urgency — no invented stock scarcity, no countdown, no
  * "your cart is about to expire" when it lives for a fortnight. A recovery email
  * that lies about timing is the same fabrication rule the rest of the codebase
- * refuses, pointed at a customer instead of a merchant.
+ * refuses, pointed at a customer instead of a merchant. And it always carries a way
+ * to stop them (D150): without one, reporting it as spam was the only way, which
+ * also ended that shopper's receipts.
  */
 
 export type AbandonedCartItem = {
@@ -37,6 +39,8 @@ export type AbandonedCartContext = {
   /** Restores the cart on the storefront. The token in it *is* the cart. */
   recoverUrl: string;
   supportEmail: string | null;
+  /** Where the shopper stops these (D150). Never optional: this mail may not go out without it. */
+  stopUrl: string;
   /** The storefront language the cart was last used in (`carts.language`, D55). */
   lang?: string | null;
 };
@@ -72,6 +76,7 @@ export function abandonedCart(ctx: AbandonedCartContext): RenderedEmail {
       // reasonably treats it as spam — and reports it as such.
       `${fillMail(t.cartWhy, { store: esc(ctx.storeName) })} ${t.cartOnce}`,
       ...(ctx.supportEmail ? [fillMail(t.cartQuestions, { email: esc(ctx.supportEmail) })] : []),
+      `<a href="${esc(ctx.stopUrl)}" style="color:inherit">${esc(fillMail(t.cartStop, store))}</a>`,
     ],
   });
 
@@ -92,6 +97,8 @@ export function abandonedCart(ctx: AbandonedCartContext): RenderedEmail {
     fillMail(t.cartWhy, store),
     t.cartOnce,
     ...(ctx.supportEmail ? [fillMail(t.cartQuestions, { email: ctx.supportEmail })] : []),
+    "",
+    `${fillMail(t.cartStop, store)}: ${ctx.stopUrl}`,
   ]);
 
   return { subject: fillMail(t.cartSubject, store), html, text };

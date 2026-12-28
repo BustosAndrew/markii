@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { logTraffic, parseAgentName } from "@/lib/agents";
-import { badRequest, handler, notFound } from "@/lib/api";
+import { badRequest, handler, notFound, parseJson } from "@/lib/api";
 import { createCart } from "@/lib/commerce/cart";
 import { deliveryForOrder } from "@/lib/commerce/delivery";
 import { completeCheckout } from "@/lib/commerce/orders";
@@ -483,7 +483,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
 export const POST = handler(async (req, { params }) => {
   const { site } = await params;
   const raw = await req.text();
-  return checkout(req, site, raw ? JSON.parse(raw) : {});
+  return checkout(req, site, raw ? parseJson(raw) : {});
 });
 
 // GET makes curl demos easy: /api/checkout?productSlug=x&variantId=7&quantity=1

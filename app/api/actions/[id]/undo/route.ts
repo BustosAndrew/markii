@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { undoInvocation } from "@/lib/actions";
-import { badRequest } from "@/lib/api";
+import { badRequest, parseJson } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
 
 /**
@@ -20,7 +20,7 @@ export const POST = orgHandler(async (req, { params, session }) => {
   const { id } = await params;
 
   const raw = await req.text();
-  const body = raw ? JSON.parse(raw) : {};
+  const body = raw ? parseJson(raw) : {};
   const invocationId = body?.invocationId;
   if (typeof invocationId !== "string" || !invocationId) {
     throw badRequest("invocationId is required");

@@ -6,6 +6,7 @@ import { customers, db } from "../db";
 import { getSupabaseServerClient } from "../supabase/server";
 import { storefrontDelegation } from "./storefront-keys";
 import { userKindOf } from "./user-kind";
+import { parseJson } from "../api";
 
 /**
  * Storefront shopper identity (§18.3) — the other identity domain from
@@ -52,7 +53,7 @@ export async function readCredentialBody(
   }
 
   const raw = await req.text();
-  return { values: raw ? JSON.parse(raw) : {}, isFormPost: false };
+  return { values: raw ? parseJson(raw) : {}, isFormPost: false };
 }
 
 /**

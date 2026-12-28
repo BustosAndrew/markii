@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { invokeAction } from "@/lib/actions";
-import { handler } from "@/lib/api";
+import { handler, parseJson } from "@/lib/api";
 import { operatorActorFor, requireOperator } from "@/lib/auth/operator";
 import { platformOrgView } from "@/lib/platform/orgs";
 
@@ -27,7 +27,7 @@ async function target(req: Request, params: Promise<Record<string, string>>) {
 export const POST = handler(async (req, { params }) => {
   const { actor, dryRun } = await target(req, params);
   const raw = await req.text();
-  const input = raw ? JSON.parse(raw) : {};
+  const input = raw ? parseJson(raw) : {};
   const outcome = await invokeAction("platform.suspendOrg", input, { actor, dryRun });
   return NextResponse.json(outcome);
 });

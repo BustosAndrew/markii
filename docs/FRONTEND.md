@@ -1577,6 +1577,13 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-27 — stopping cart reminders, site errors, unbilled fees (D150–D152); screens built
+
+- **A shopper can stop a store's cart reminders** at `/cart-reminders/{token}` on the store. It is a plain form with no island. Anywhere a
+  screen describes reminders, say each one has a link to stop them. There is no list of who has, and nothing for a merchant to set.
+- A request body that is not JSON answers `400 VALIDATION_ERROR` on every route, no longer a `500`.
+- **A route that reads its own body uses `parseJson`** (`lib/api.ts`), never `JSON.parse`; a unit test holds it.
+
 ### 🟢 Changed 2026-12-27 — duplicates, replacing a file, returned emails, search pages, sitemaps (D145–D149); screens built
 
 - **A duplicate is off sale, and complete.** Both duplicate calls answer `notCopied` (`NotCopied` in `lib/api/products.ts`). Go to the

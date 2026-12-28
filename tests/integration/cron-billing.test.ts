@@ -222,6 +222,11 @@ describe("cron billing sweep", () => {
       // Every unbilled assessment is accounted for by a stated reason — none
       // silently disappears from the run.
       expect(outcome.invoiced.skipped).toHaveLength((await assessments()).length);
+      // Who owes what, which is what the daily report tells Markii (D152).
+      for (const skipped of outcome.invoiced.skipped) {
+        expect(skipped.owed).toMatchObject({ orgName: expect.any(String), currency: "USD", periodStart: periodStart.toISOString() });
+        expect(skipped.owed.feeMinor).toBeGreaterThan(0);
+      }
 
       for (const row of await assessments()) {
         expect(row.invoiced).toBe(false);

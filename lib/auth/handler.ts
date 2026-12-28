@@ -1,6 +1,6 @@
 import "server-only";
 
-import { errorResponse, forbidden } from "../api";
+import { errorResponse, forbidden, noteUnexpected, refuseBadJson } from "../api";
 import { assertAccountStanding } from "../billing/standing-guard";
 import { withStoreScope } from "../store-scope";
 import { roleHasPermission } from "./permissions";
@@ -79,6 +79,7 @@ export function orgHandler(
      */
     let budget: TokenBudget | null = null;
     try {
+      refuseBadJson(req);
       const session = await requireAuthContext(req);
 
       /**
@@ -160,6 +161,7 @@ export function orgHandler(
       );
       return withTokenBudget(res, budget);
     } catch (e) {
+      await noteUnexpected(e, req, ctx);
       return withTokenBudget(errorResponse(e), budget);
     }
   };

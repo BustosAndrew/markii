@@ -25,6 +25,7 @@ export const RESERVED_REDIRECT_PATHS = [
   "/cart",
   "/account",
   "/download",
+  "/cart-reminders",
   "/search",
   "/llms.txt",
   "/llms-full.txt",

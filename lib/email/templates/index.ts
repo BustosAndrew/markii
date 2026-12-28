@@ -69,6 +69,7 @@ export type TemplateId = (typeof TEMPLATE_IDS)[number];
 export { signupReview } from "./signup-review";
 export type { SignupReviewContext } from "./signup-review";
 export { jobReport } from "./job-report";
+export { salesStopped } from "./sales-stopped";
 export { unmatchedPaymentNotice } from "./lost-payment";
 export { disputeNotice } from "./dispute";
 export { refundAlert } from "./refund-alert";

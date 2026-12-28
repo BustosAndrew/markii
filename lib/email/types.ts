@@ -24,6 +24,9 @@ export type MailInput = {
   replyTo?: MailAddress;
 };
 
+/** Markii's own mail. Sends with the same `idempotencyKey` within a day go out once, whichever server asks. */
+export type PlatformMailInput = MailInput & { idempotencyKey?: string };
+
 /**
  * Merchant mail carries two extra fields, and both are required rather than
  * optional on purpose.
@@ -47,6 +50,12 @@ export type MerchantMailInput = MailInput & {
    * needed no signature change.
    */
   siteId?: number | null;
+  /**
+   * Where the recipient can stop this kind of email. The mail app then shows its
+   * own unsubscribe button, which sends a `POST` there without opening a page
+   * (RFC 8058). For mail nobody asked for, never a receipt.
+   */
+  unsubscribeUrl?: string;
 };
 
 /**
