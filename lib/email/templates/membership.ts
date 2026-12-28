@@ -1,3 +1,4 @@
+import { mailMoment } from "../dates";
 import { fillMail, mailStrings } from "./i18n";
 import { button, esc, money, paragraph, renderHtml, renderText, type RenderedEmail } from "./layout";
 
@@ -147,8 +148,6 @@ export type RenewalProblem = {
   | { kind: "not_confirmed"; memberTold: false }
 );
 
-const longDate = (d: Date) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(d);
-
 function problemWords(ctx: RenewalProblem, store: string): { heading: string; lines: string[] } {
   const access = ctx.accessUntil ? `They still have access until ${ctx.accessUntil}.` : "They have no access at the moment.";
   const untold = "We could not email them about it, so you may want to write to them yourself.";
@@ -161,7 +160,7 @@ function problemWords(ctx: RenewalProblem, store: string): { heading: string; li
           access,
           ctx.memberTold ? "We emailed them a link to pay." : untold,
           ctx.retryAt
-            ? `Stripe will try their card again on ${longDate(ctx.retryAt)}.`
+            ? `Stripe will try their card again on ${mailMoment(ctx.retryAt)}.`
             : "Whether Stripe tries their card again depends on the retry settings in your Stripe account.",
         ],
       };
@@ -178,7 +177,7 @@ function problemWords(ctx: RenewalProblem, store: string): { heading: string; li
       return {
         heading: ctx.free ? "A member could not be told about their first payment" : "A member could not be told their price is going up",
         lines: [
-          `${ctx.memberEmail} joined ${ctx.tier} on ${store} ${ctx.free ? "free" : "at a lower first price"}. They will be charged ${money(ctx.amountMinor, ctx.currency)} on ${longDate(ctx.chargeAt)}.`,
+          `${ctx.memberEmail} joined ${ctx.tier} on ${store} ${ctx.free ? "free" : "at a lower first price"}. They will be charged ${money(ctx.amountMinor, ctx.currency)} on ${mailMoment(ctx.chargeAt)}.`,
           "We could not email them a reminder. Visa and Mastercard ask stores to send one before this payment, with a way to cancel, so please write to them yourself.",
         ],
       };

@@ -18,7 +18,7 @@ import { button, paragraph, renderHtml, renderText, type RenderedEmail } from ".
 
 export type TrialEndingContext = {
   orgName: string;
-  /** Rendered by the caller in the merchant's own locale-free ISO date. */
+  /** Written by `mailMoment`. */
   endsOn: string;
   daysLeft: number;
   /** Absolute URL to the subscription screen. */

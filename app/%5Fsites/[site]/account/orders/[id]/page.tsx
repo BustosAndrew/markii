@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { translateOrderLines } from "@/lib/i18n/cart";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { orderStatus, webLink } from "@/lib/storefront/order-status";
+import { shopperDays } from "@/lib/storefront/shopper-dates";
 import { shopperOrder } from "@/lib/storefront/shopper-orders";
 import { formatPrice } from "@markii/renderer/format";
 import { fill } from "@markii/renderer/i18n";
@@ -55,7 +56,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const email = (await getShopperUser())?.email;
 
   const price = (minor: number) => formatPrice(minor, order.currency, locale);
-  const day = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(d);
+  const day = await shopperDays(locale);
   const totals: [string, string][] = [
     [c.subtotal, price(order.subtotalMinor)],
     ...(order.discountMinor > 0 ? [[c.discount, `−${price(order.discountMinor)}`] as [string, string]] : []),

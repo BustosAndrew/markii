@@ -5,6 +5,7 @@ import { languageInfo } from "@markii/renderer/languages";
 import { siteHalted } from "../billing/standing-guard";
 import { customerMemberships, customers, db, membershipTiers, organizations, products, sites } from "../db";
 import { sendMerchantMail, sendPlatformMail } from "../email";
+import { mailMoment } from "../email/dates";
 import {
   chargedWithoutAccessNotice,
   membershipEndedMail,
@@ -164,7 +165,7 @@ function accessUntil(row: LoadedMembership, lang: string): string | null {
 }
 
 export function writtenDate(date: Date, lang: string): string {
-  return new Intl.DateTimeFormat(languageInfo(lang).locale, { dateStyle: "long", timeZone: "UTC" }).format(date);
+  return mailMoment(date, languageInfo(lang).locale);
 }
 
 export function storeAddress(row: LoadedMembership, lang: string): string {

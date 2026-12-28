@@ -105,7 +105,7 @@ describe("the merchant's mail", () => {
       ...base, kind: "not_reminded", memberTold: false, amountMinor: 1900, currency: "USD", chargeAt: new Date("2027-01-04T10:00:00Z"),
     } as const;
     const text = renewalProblemNotice({ ...late, free: true }).text;
-    expect(text).toContain("joined Gold on Harbor Goods free. They will be charged $19.00 on January 4, 2027");
+    expect(text).toContain("joined Gold on Harbor Goods free. They will be charged $19.00 on January 4, 2027 at 10:00 AM UTC");
     expect(text).toContain("please write to them yourself");
     expect(text).not.toContain("ended");
     expect(renewalProblemNotice({ ...late, free: false }).text).toContain("at a lower first price");
@@ -114,7 +114,7 @@ describe("the merchant's mail", () => {
 
   it("gives a retry date only when Stripe gave one", () => {
     const failed = { ...base, kind: "failed", memberTold: true, amountMinor: 1900, currency: "USD" } as const;
-    expect(renewalProblemNotice({ ...failed, retryAt: new Date("2027-01-04T10:00:00Z") }).text).toContain("again on January 4, 2027");
+    expect(renewalProblemNotice({ ...failed, retryAt: new Date("2027-01-04T10:00:00Z") }).text).toContain("again on January 4, 2027 at 10:00 AM UTC");
     expect(renewalProblemNotice({ ...failed, retryAt: null }).text).toContain("depends on the retry settings");
   });
 });

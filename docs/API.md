@@ -3580,6 +3580,10 @@ the merchant's reputation. Three properties are load-bearing:
 | `/account?page=` | the shopper's orders, 20 a page, above memberships |
 | `/account/orders/{id}` | one order: items, totals, refunds, shipments with tracking, downloads and licence keys. Signed out, it goes to `/account?order={id}` and returns after sign-in |
 
+Dates on these pages, the download page and the messages they lead to are the shopper's own day, from Vercel's
+`x-vercel-ip-timezone` (`lib/storefront/shopper-dates.ts`): the pages run no script to ask the browser. UTC without it.
+Email cannot know the reader's zone, so every date in one gives the time and says UTC (`mailMoment`, `lib/email/dates.ts`).
+
 - **An order is theirs** when `orders.customerId` is their record at this store, or it was a guest
   order placed with the address they have **confirmed with Supabase**. Never the address on the
   customer record, which a merchant can edit. Anyone else's order is a 404. Only `success` and

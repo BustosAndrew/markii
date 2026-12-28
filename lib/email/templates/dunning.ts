@@ -17,9 +17,9 @@ export type DunningNoticeContext = {
   orgName: string;
   /** 0, 7 or 13 — which notice this is. */
   notice: 0 | 7 | 13;
-  /** ISO date the card first failed. */
+  /** When the card first failed, written by `mailMoment`. */
   failedOn: string;
-  /** ISO date of the next rung, or null. */
+  /** When the next rung starts, or null. */
   nextStepOn: string | null;
   /** Absolute URL to the billing screen, where the card is updated. */
   billingUrl: string;

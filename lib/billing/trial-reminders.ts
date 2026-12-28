@@ -4,6 +4,7 @@ import { and, asc, eq, gt, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { db, organizations } from "../db";
 import { GRANTING_SUBSCRIPTION_STATUSES } from "./mirror";
 import { sendPlatformMail } from "../email";
+import { mailMoment } from "../email/dates";
 import { trialEnding } from "../email/templates";
 
 /**
@@ -127,7 +128,7 @@ export async function sweepTrialReminders(now: Date = new Date()): Promise<Trial
 
     const mail = trialEnding({
       orgName: org.name,
-      endsOn: endsAt.toISOString().slice(0, 10),
+      endsOn: mailMoment(endsAt),
       daysLeft,
       subscribeUrl,
     });

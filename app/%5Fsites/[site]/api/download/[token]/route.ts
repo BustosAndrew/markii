@@ -243,7 +243,7 @@ export const POST = handler(async (req, { params }) => {
       {
         error: {
           code: outcome.refusal.code.toUpperCase(),
-          message: redemptionRefusalText(outcome.refusal, lang),
+          message: await redemptionRefusalText(outcome.refusal, lang),
           details: {
             downloadCount: outcome.grant.downloadCount,
             downloadLimit: outcome.grant.downloadLimit,

@@ -10,6 +10,7 @@ import { DOWNLOAD_RATE_LIMIT, decide, windowStartFor } from "@/lib/rate-limit";
 import { PRIVATE_BUCKET, isStorageConfigured } from "@/lib/storage";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { findDownload, redemptionRefusalText } from "@/lib/storefront/downloads";
+import { shopperDays } from "@/lib/storefront/shopper-dates";
 import { retryWindowWording } from "@/lib/storefront/fair-use";
 
 type Props = {
@@ -41,6 +42,7 @@ export default async function DownloadPage({ params, searchParams }: Props) {
   if (!data || data.preview) notFound();
   const a = data.labels.account;
   const say = (id: ShopperErrorId, vars: ErrorVars = {}) => shopperErrorText(id, vars, data.lang);
+  const day = await shopperDays(data.locale);
 
   /** Before the link is looked at, so an offline store does not say which links exist. */
   if (storefrontHalted(data)) return show(a.downloads, [say("downloadsPaused"), say("downloadsPausedResolution")]);
@@ -58,7 +60,7 @@ export default async function DownloadPage({ params, searchParams }: Props) {
     return show(asset.fileName, [say("downloadsUnavailable"), say("downloadsUnavailableResolution")]);
   }
   const refusal = checkRedeemable(grant);
-  if (refusal) return show(asset.fileName, [redemptionRefusalText(refusal, data.lang)]);
+  if (refusal) return show(asset.fileName, [await redemptionRefusalText(refusal, data.lang)]);
   if (isRemoved(asset)) return show(asset.fileName, [say("fileGone"), say("fileGoneResolution")]);
 
   const { problem } = await searchParams;
@@ -70,7 +72,6 @@ export default async function DownloadPage({ params, searchParams }: Props) {
   return show(asset.fileName, problem === "not_prepared" ? [say("downloadNotPrepared")] : [], true);
 
   function show(title: string, problems: string[], button = false) {
-    const day = (d: Date) => new Intl.DateTimeFormat(data!.locale, { dateStyle: "long", timeZone: "UTC" }).format(d);
     const facts = button
       ? [
           grant.downloadLimit === null ? null : fill(a.downloadsLeft, { count: grant.downloadLimit - grant.downloadCount }),

@@ -5,6 +5,7 @@ import { languageInfo } from "@markii/renderer/languages";
 import type { checkRedeemable } from "../commerce/delivery";
 import { db, digitalAssets, downloadGrants, orders } from "../db";
 import { shopperErrorText } from "../i18n/errors";
+import { shopperDays } from "./shopper-dates";
 
 /**
  * What a download link leads to, **without using it** (§18.8, D133). Null for a
@@ -26,9 +27,12 @@ export async function findDownload(orgId: string, token: string) {
 }
 
 /** Why a link no longer works, in `lang`. A merchant's own reason stays as they wrote it. */
-export function redemptionRefusalText(refusal: NonNullable<ReturnType<typeof checkRedeemable>>, lang: string): string {
+export async function redemptionRefusalText(
+  refusal: NonNullable<ReturnType<typeof checkRedeemable>>,
+  lang: string,
+): Promise<string> {
   if (!refusal.wording) return refusal.message;
   if (refusal.code !== "expired") return shopperErrorText(refusal.wording.id, refusal.wording.vars, lang);
-  const date = new Intl.DateTimeFormat(languageInfo(lang).locale, { dateStyle: "long", timeZone: "UTC" }).format(refusal.expiresAt);
+  const date = (await shopperDays(languageInfo(lang).locale))(refusal.expiresAt);
   return shopperErrorText("downloadExpired", { date }, lang);
 }

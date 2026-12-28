@@ -5,6 +5,7 @@ import { languageInfo } from "@markii/renderer/languages";
 import { db, products } from "../db";
 import { applyProduct } from "../i18n/content";
 import { translationsFor } from "../i18n/queries";
+import { mailMoment } from "./dates";
 import { sendMerchantMail } from "./index";
 import { digitalDelivery, type DeliveryLicenceKey } from "./templates";
 import type { SendResult } from "./types";
@@ -47,18 +48,13 @@ function sizeLabel(bytes: number | null): string | null {
   return `${value < 10 && unit > 0 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
 
-/** Dates a shopper reads, in UTC because a grant expires in UTC, and in the language the email is in. */
+/** When a download stops working, in the language the email is in. */
 function expiryLabel(iso: string | null, lang: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? null
-    : date.toLocaleDateString(lang ? languageInfo(lang).locale : "en-US", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-        timeZone: "UTC",
-      });
+    : mailMoment(date, lang ? languageInfo(lang).locale : undefined);
 }
 
 /** Product names for licence keys — translated when the store has the product in `lang` (D55). */

@@ -17,9 +17,9 @@ function mail(subject: string, body: string[]): RenderedEmail {
 
 export function accountClosed(ctx: {
   orgName: string;
-  /** YYYY-MM-DD */
+  /** Written by `mailMoment`, as is the plan's end. */
   eraseOn: string;
-  /** YYYY-MM-DD, when a paid plan is still running. */
+  /** Set when a paid plan is still running. */
   planEndsOn: string | null;
   accountUrl: string;
   supportAddress: string;

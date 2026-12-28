@@ -8,6 +8,7 @@ import { accessEndsAt, membershipColumns, membershipStatus } from "@/lib/commerc
 import { customerMemberships, db, membershipTiers } from "@/lib/db";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 import { orderStatus } from "@/lib/storefront/order-status";
+import { shopperDays } from "@/lib/storefront/shopper-dates";
 import { shopperOrders } from "@/lib/storefront/shopper-orders";
 import { formatPrice } from "@markii/renderer/format";
 import { fill } from "@markii/renderer/i18n";
@@ -75,6 +76,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
 
   const now = new Date();
   const a = data.labels.account;
+  const day = await shopperDays(data.locale);
   const statusLabel = { active: a.statusActive, expired: a.statusExpired, revoked: a.statusRevoked, scheduled: a.statusScheduled };
 
   return (
@@ -105,7 +107,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
                       <a href={`${baseUrl}/account/orders/${o.id}`}>{fill(a.order, { id: o.id })}</a>
                       <p className="sf-muted">
                         {[
-                          new Intl.DateTimeFormat(data.locale, { dateStyle: "long", timeZone: "UTC" }).format(o.createdAt),
+                          day(o.createdAt),
                           ...orderStatus(o, a),
                         ].join(" · ")}
                       </p>
@@ -133,10 +135,11 @@ export default async function AccountPage({ params, searchParams }: Props) {
                   const renews =
                     Boolean(m.stripeSubscriptionId) && m.renewalCanceledAt === null;
                   /** Cancelling ends any grace, so it promises only what is paid for. */
-                  const paidUntil = m.endsAt && m.endsAt > now ? m.endsAt.toISOString().slice(0, 10) : null;
+                  const paidUntil = m.endsAt && m.endsAt > now ? day(m.endsAt) : null;
                   /** Days of grace are named only once a payment is owed: until then the paid date is the one that matters. */
+                  const accessEndDate = accessEndsAt(m);
                   const accessEnds =
-                    (m.renewalFailedAt ? null : paidUntil) ?? accessEndsAt(m)?.toISOString().slice(0, 10) ?? null;
+                    (m.renewalFailedAt ? null : paidUntil) ?? (accessEndDate ? day(accessEndDate) : null);
                   return (
                     <li key={m.id}>
                       <div>

@@ -9,6 +9,7 @@ import { billingConfigured, syncCustomerBillingDetails } from "../../billing/str
 import { syncMembershipCollection } from "../../commerce/membership-holds";
 import { customerMemberships, customers, orders, organizations, products, sites, staff } from "../../db";
 import { sendPlatformMail } from "../../email";
+import { mailMoment } from "../../email/dates";
 import { accountClosed } from "../../email/templates/account-closure";
 import { ownershipMoved } from "../../email/templates/ownership";
 import { getIntegration } from "../../integrations";
@@ -271,8 +272,8 @@ export const closeAccount = defineAction({
       const base = (process.env.NEXT_PUBLIC_APP_URL || "https://markii.shop").replace(/\/+$/, "");
       const mail = accountClosed({
         orgName: org.name,
-        eraseOn: eraseAt.toISOString().slice(0, 10),
-        planEndsOn: impact.planEndsAt?.slice(0, 10) ?? null,
+        eraseOn: mailMoment(eraseAt),
+        planEndsOn: impact.planEndsAt ? mailMoment(new Date(impact.planEndsAt)) : null,
         accountUrl: `${base}/dashboard/settings/account`,
         supportAddress: SUPPORT_ADDRESS,
       });

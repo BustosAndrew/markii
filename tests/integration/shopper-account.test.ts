@@ -53,7 +53,8 @@ async function signedIn(user: { email: string; password: string }) {
   return client;
 }
 
-const account = (client: Client, path = "") => client.getRaw(`/_sites/${slug}/account${path}`);
+const account = (client: Client, path = "", headers: Record<string, string> = {}) =>
+  client.getRaw(`/_sites/${slug}/account${path}`, headers);
 
 /** A plain form post, as the pages make: the answer is where it sends the browser. */
 async function submit(path: string, fields: Record<string, string>) {
@@ -204,6 +205,23 @@ describe("orders", () => {
     for (const id of hidden) {
       expect(list).not.toContain(`/account/orders/${id}"`);
       expect((await account(client, `/orders/${id}`)).status).toBe(404);
+    }
+  });
+
+  it("dates an order on the shopper's own day", async () => {
+    const user = await createUser("dates");
+    const client = await signedIn(user);
+    const [customer] = await sql`select id from customers where site_id = ${siteId} and email = ${user.email}`;
+    const id = await insertOrder({ customerId: customer.id, email: user.email });
+    await sql`update orders set created_at = '2026-10-03T02:30:00Z' where id = ${id}`;
+    // Set by Vercel in production: the evening of October 2 in Los Angeles.
+    const west = { "x-vercel-ip-timezone": "America/Los_Angeles" };
+
+    for (const path of ["", `/orders/${id}`]) {
+      const shown = await account(client, path, west);
+      expect(shown.status).toBe(200);
+      expect(shown.text).toContain("October 2, 2026");
+      expect((await account(client, path)).text).toContain("October 3, 2026");
     }
   });
 

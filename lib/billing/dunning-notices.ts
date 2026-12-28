@@ -3,6 +3,7 @@ import "server-only";
 import { and, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db, dunningNotices, organizations } from "../db";
 import { sendPlatformMail } from "../email";
+import { mailMoment } from "../email/dates";
 import { dunningNotice } from "../email/templates/dunning";
 import { DUNNING_STATUSES, dunningFor, noticeDueOn } from "./dunning";
 
@@ -86,8 +87,8 @@ export async function sweepDunningNotices(now: Date = new Date()): Promise<Dunni
     const mail = dunningNotice({
       orgName: org.name,
       notice,
-      failedOn: dunning.since.toISOString().slice(0, 10),
-      nextStepOn: dunning.nextStepAt?.toISOString().slice(0, 10) ?? null,
+      failedOn: mailMoment(dunning.since),
+      nextStepOn: dunning.nextStepAt ? mailMoment(dunning.nextStepAt) : null,
       billingUrl,
     });
 
