@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-export type BillingTabId = "plans" | "sales" | "details" | "invoices";
+export type BillingTabId = "plans" | "sales" | "details" | "invoices" | "receipts";
 
 export type BillingTab = {
   id: BillingTabId;

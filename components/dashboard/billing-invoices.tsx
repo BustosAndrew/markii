@@ -52,7 +52,7 @@ function InvoiceRow({ invoice }: { invoice: Invoice }) {
 /** Periods start and end at midnight UTC: in local time, October would read as starting on September 30. */
 const utcDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC" });
 
-function AssessmentRow({ row }: { row: FeeAssessment }) {
+function AssessmentRow({ row, invoiced }: { row: FeeAssessment; invoiced: boolean }) {
   return (
     <tr className="border-t border-border">
       <td className="py-3 pr-4 text-sm text-foreground">
@@ -64,9 +64,11 @@ function AssessmentRow({ row }: { row: FeeAssessment }) {
       <td className="py-3 pr-4 text-sm tabular-nums text-foreground">
         {formatMinor(row.takenAtSaleMinor, row.currency)}
       </td>
-      <td className="py-3 pr-4 text-sm tabular-nums text-foreground">
-        {formatMinor(row.feeMinor, row.currency)}
-      </td>
+      {invoiced ? (
+        <td className="py-3 pr-4 text-sm tabular-nums text-foreground">
+          {formatMinor(row.feeMinor, row.currency)}
+        </td>
+      ) : null}
       <td className="py-3 text-sm text-muted">
         {row.invoiced
           ? row.stripeInvoiceItemId
@@ -80,10 +82,11 @@ function AssessmentRow({ row }: { row: FeeAssessment }) {
   );
 }
 
+/** Enterprise only (owner, 2026-12-28). Everyone else has `BillingReceipts`, and `SalesFeeHistory` with their sales fees. */
 export function BillingInvoices({ data }: { data: InvoicesResponse }) {
   return (
-    <div className="divide-y divide-border rounded-[var(--radius-card)] border border-border bg-surface">
-      <section className="p-5 sm:p-6">
+    <>
+      <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 sm:p-6">
         <h2 className="text-lg font-semibold tracking-tight text-foreground">Invoices</h2>
         <p className="mt-1 text-sm leading-6 text-muted">
           Your Markii invoices. PDFs open on Stripe&apos;s hosted pages.
@@ -114,14 +117,22 @@ export function BillingInvoices({ data }: { data: InvoicesResponse }) {
           </div>
         ) : null}
       </section>
+      <SalesFeeHistory data={data} />
+    </>
+  );
+}
 
-      <section className="p-5 sm:p-6">
+export function SalesFeeHistory({ data }: { data: InvoicesResponse }) {
+  /** Only a merchant billed monthly, or one with sales from before the fee came out of each sale (D59). */
+  const invoiced = data.assessments.some((a) => a.feeMinor !== 0);
+  return (
+      <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 sm:p-6">
         <h2 className="text-lg font-semibold tracking-tight text-foreground">
           Monthly sales fee history
         </h2>
         <p className="mt-1 text-sm leading-6 text-muted">
-          What each month measured, closed automatically on a schedule: the sales fee that came out of
-          your sales, and anything left for your Markii invoice.
+          The sales fee for each month, worked out after the month ends: what came out of your sales
+          {invoiced ? ", and anything left for your Markii invoice" : ""}.
         </p>
         {data.assessmentsState ? (
           <p className="mt-4 text-sm text-muted">{data.assessmentsState.message}</p>
@@ -137,19 +148,18 @@ export function BillingInvoices({ data }: { data: InvoicesResponse }) {
                   <th className="pb-2 font-medium">Period</th>
                   <th className="pb-2 font-medium">Class</th>
                   <th className="pb-2 font-medium">Taken from sales</th>
-                  <th className="pb-2 font-medium">On your invoice</th>
+                  {invoiced ? <th className="pb-2 font-medium">On your invoice</th> : null}
                   <th className="pb-2 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {data.assessments.map((row) => (
-                  <AssessmentRow key={row.id} row={row} />
+                  <AssessmentRow key={row.id} row={row} invoiced={invoiced} />
                 ))}
               </tbody>
             </table>
           </div>
         ) : null}
       </section>
-    </div>
   );
 }

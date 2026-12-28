@@ -49,7 +49,7 @@ export function BillingAddOn({ addon, canEdit }: { addon: AddonResponse; canEdit
     run(async () => {
       try {
         await removeAddOn();
-        setMessage(`${addon.label} is off. The unused days come off your next invoice.`);
+        setMessage(`${addon.label} is off. The unused days come off your next plan payment.`);
         router.refresh();
       } finally {
         setRemoving(false);
@@ -71,7 +71,7 @@ export function BillingAddOn({ addon, canEdit }: { addon: AddonResponse; canEdit
             disputes is free on every plan.
           </p>
           <p className="mt-2 text-sm text-foreground">
-            {addon.includedInPlan ? "Part of your plan." : code === "not_on_sale" || !each ? sanitizePublicCopy(addon.availability.message) : `${addon.purchased ? "On. " : ""}${each}, plus any tax, on your plan's invoice.`}
+            {addon.includedInPlan ? "Part of your plan." : code === "not_on_sale" || !each ? sanitizePublicCopy(addon.availability.message) : `${addon.purchased ? "On. " : ""}${each}, plus any tax, billed with your plan.`}
           </p>
           {code === "plan_needed" ? <p className="mt-1 text-sm text-muted">{addon.availability.message}</p> : null}
         </div>
@@ -120,7 +120,7 @@ export function BillingAddOn({ addon, canEdit }: { addon: AddonResponse; canEdit
       <ConfirmDialog
         open={removing}
         title={`Remove ${addon.label}?`}
-        description="Reminders stop and win rates are hidden at once. The days you paid for and did not use come off your next invoice."
+        description="Reminders stop and win rates are hidden at once. The days you paid for and did not use come off your next plan payment."
         confirmLabel="Remove"
         danger
         busy={busy}

@@ -19,8 +19,9 @@ import type {
 import { BillingAddOn } from "@/components/dashboard/billing-add-on";
 import { BillingAddressForm } from "@/components/dashboard/billing-address-form";
 import { BillingEmailForm } from "@/components/dashboard/billing-email-form";
-import { BillingInvoices } from "@/components/dashboard/billing-invoices";
+import { BillingInvoices, SalesFeeHistory } from "@/components/dashboard/billing-invoices";
 import { BillingPlanPicker } from "@/components/dashboard/billing-plan-picker";
+import { BillingReceipts, PaymentDue } from "@/components/dashboard/billing-receipts";
 import { BillingTabs, type BillingTab } from "@/components/dashboard/billing-tabs";
 import { FeeCollectionForm } from "@/components/dashboard/fee-collection-form";
 import { PaymentMethodForm } from "@/components/dashboard/payment-method-form";
@@ -33,7 +34,7 @@ export default async function BillingPage() {
     loadConfigured<PlansResponse>(() => listBillingPlans()),
     loadConfigured<SubscriptionResponse>(() => getBillingSubscription()),
     loadConfigured<UsageResponse>(() => getBillingUsage()),
-    loadConfigured<InvoicesResponse>(() => listBillingInvoices({ limit: 20 })),
+    loadConfigured<InvoicesResponse>(() => listBillingInvoices({ limit: 100 })),
     loadConfigured<AddonResponse>(() => getBillingAddon("chargebackAssist")),
   ]);
 
@@ -89,8 +90,10 @@ export default async function BillingPage() {
     });
   }
 
-  const showFeeCollection = subscription.data?.planId === "enterprise" && canEditBilling;
-  if (!usage.configurationRequired || showFeeCollection) {
+  const enterprise = subscription.data?.planId === "enterprise";
+  const showFeeCollection = enterprise && canEditBilling;
+  const feeHistory = !enterprise && invoices.data?.assessments.length ? invoices.data : null;
+  if (!usage.configurationRequired || showFeeCollection || feeHistory) {
     tabs.push({
       id: "sales",
       label: "Sales fees",
@@ -102,6 +105,7 @@ export default async function BillingPage() {
           {subscription.data?.planId === "enterprise" && canEditBilling ? (
             <FeeCollectionForm collection={subscription.data.feeCollection} />
           ) : null}
+          {feeHistory ? <SalesFeeHistory data={feeHistory} /> : null}
         </>
       ),
     });
@@ -155,10 +159,9 @@ export default async function BillingPage() {
 
   if (invoices.data || (invoices.error && !invoices.configurationRequired)) {
     tabs.push({
-      id: "invoices",
-      label: "Invoices",
+      ...(enterprise ? { id: "invoices", label: "Invoices" } : { id: "receipts", label: "Receipts" }),
       content: invoices.data ? (
-        <BillingInvoices data={invoices.data} />
+        enterprise ? <BillingInvoices data={invoices.data} /> : <BillingReceipts data={invoices.data} />
       ) : (
         <p className="text-sm text-error-text">{invoices.error}</p>
       ),
@@ -169,7 +172,7 @@ export default async function BillingPage() {
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Billing"
-        description="Manage your plan, payment details, and invoices."
+        description={`Manage your plan, payment details, and ${enterprise ? "invoices" : "receipts"}.`}
         className="mb-6"
       />
 
@@ -185,6 +188,10 @@ export default async function BillingPage() {
             Billing is not configured on this deployment yet
             {subscription.error ? `: ${subscription.error}` : "."}
           </p>
+        ) : null}
+
+        {invoices.data && canEditBilling ? (
+          <PaymentDue invoices={invoices.data.invoices} status={subscription.data?.subscription?.status} />
         ) : null}
 
         <BillingTabs tabs={tabs} />

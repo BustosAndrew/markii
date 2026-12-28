@@ -374,7 +374,7 @@ rest, on the merchant's own account. `lib/billing/sale-fee.ts` is the only place
 ## 6. Merchant-facing UI
 
 **Billing page** (`/dashboard/billing`):
-- Current plan, renewal date, payment method, invoice history.
+- Current plan, renewal date, payment method. Invoice history on Enterprise, receipts on every other plan (owner, 2026-12-28).
 - **Threshold meter** — the centerpiece. This year's net sales against the plan threshold, a
   projection to period end, and, once past it, fees accrued this period with the formula expanded.
 - Explicit separation: Stripe's processing fees are Stripe's, separate from Markii's sales fee. Show

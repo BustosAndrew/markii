@@ -253,7 +253,9 @@ What moved:
     page; do not blank them. `details.endedAt` says when it lapsed.
   - **Reads keep working when expired.** Catalog, orders and customers stay listable and
     exportable by design; do not blank those screens on `expired`.
-- Plan, card, cancel, usage, invoices, and assessments live at **`/dashboard/billing`**.
+- Plan, card, cancel, usage, invoices, and assessments live at **`/dashboard/billing`**. **Invoices show on Enterprise only**
+  (owner, 2026-12-28); anyone else has a Receipts tab, and their monthly sales fee history is under Sales fees.
+  A failed renewal shows **Pay now** (`PaymentDue`), Stripe's own page, where a bank can ask the merchant to approve it.
   Changing a plan requires MFA; the screen says so before Confirm. Old
   `/dashboard/settings/subscription` and `/dashboard/settings/billing` URLs redirect here.
 - `POST /api/billing/payment-method` returns a real SetupIntent `clientSecret` **and** a

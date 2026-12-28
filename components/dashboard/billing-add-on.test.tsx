@@ -71,7 +71,7 @@ it("removes it only after asking", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   expect(remove).not.toHaveBeenCalled();
   fireEvent.click(screen.getAllByRole("button", { name: "Remove" }).at(-1)!);
-  expect(await screen.findByText(/unused days come off your next invoice\./)).toBeTruthy();
+  expect(await screen.findByText(/unused days come off your next plan payment\./)).toBeTruthy();
 });
 
 it("shows the counts behind a win rate, and none before anything is decided", () => {

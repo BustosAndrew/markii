@@ -94,6 +94,8 @@ Markii's own fee applies only to sales above your plan's threshold:
 
 Enterprise is a plan by agreement: price, threshold, rates and number of stores are set for one merchant, and it is billed monthly. Enterprise merchants can choose to pay the sales fee on their monthly Markii invoice instead of from each sale. There is no published price — contact Markii to arrange it. Once terms are agreed it appears on the Billing page to confirm.
 
+The Billing page has a Receipts tab with a receipt for each payment for your plan; on Enterprise it is an Invoices tab. If a plan payment fails, the page shows a Pay now link, which is also where you approve the payment if your bank asks you to.
+
 The fee is the same whether you use your own Stripe account or Markii Payments, and nothing is added for bringing your own. Processor fees (Stripe's) are separate and never marked up.`,
       links: [{ label: "Billing", href: "/dashboard/billing" }],
     },
@@ -328,7 +330,7 @@ If a customer disputes a card payment with their bank, it appears on the order a
 
 To reply, open the dispute. Markii says what the bank looks for with that reason and fills in what your store recorded: what was bought, the address, tracking numbers, downloads and the emails sent. Check it, add your own words and files (PDF, JPG or PNG, up to 4 MB together), and save a draft or send it. You can only send once, and nothing can be changed afterwards. Sending asks for a fresh MFA code. Stripe may charge a fee for replying, which it gives back if you win. Appeals, and a few disputes the card network charges a large fee to answer, can only be answered in Stripe. Nobody can say who will win.
 
-Chargeback Assist is a paid add-on: Markii emails your billing address 3 days and 1 day before a deadline if you have not replied, and Orders, Disputes shows how your disputes from the last 12 months ended, by reason and with or without a reply. Scale and Enterprise include it. On other plans you add it on the Billing page, which shows the price. Your card is charged at once for the days left until your plan renews, and after that it is on your plan's invoice. Removing it stops it at once, and the unused days come off your next invoice. Seeing disputes and replying to them is free on every plan.
+Chargeback Assist is a paid add-on: Markii emails your billing address 3 days and 1 day before a deadline if you have not replied, and Orders, Disputes shows how your disputes from the last 12 months ended, by reason and with or without a reply. Scale and Enterprise include it. On other plans you add it on the Billing page, which shows the price. Your card is charged at once for the days left until your plan renews, and after that it is billed with your plan. Removing it stops it at once, and the unused days come off your next plan payment. Seeing disputes and replying to them is free on every plan.
 
 If you refund a card payment in Stripe instead of here, Markii emails your billing address and notes it on the order. Record it on the order as a manual refund, which sends no more money: until then your sales totals, stock and the customer's downloads stay as they were. Markii also emails you if a refund does not reach the customer.
 

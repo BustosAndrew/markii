@@ -31,7 +31,7 @@ async function availability(org: Organization) {
     return { code: "plan_needed" as const, message: "Choose a plan first. This is added to it." };
   }
   return (await addOnOnSale("chargebackAssist", org.subscriptionInterval ?? "month"))
-    ? { code: "available" as const, message: "Added to your plan's invoice." }
+    ? { code: "available" as const, message: "Billed with your plan." }
     : { code: "not_on_sale" as const, message: "Not available to buy yet." };
 }
 
