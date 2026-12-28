@@ -15,6 +15,8 @@ import { GET as customerGET } from "@/app/api/customers/[id]/route";
 import { GET as customersGET } from "@/app/api/customers/route";
 import { GET as digitalAssetsGET } from "@/app/api/digital-assets/route";
 import { GET as discountsGET } from "@/app/api/discounts/route";
+import { GET as disputeEvidenceGET } from "@/app/api/disputes/[id]/evidence/route";
+import { GET as disputesGET } from "@/app/api/disputes/route";
 import { GET as inventoryGET } from "@/app/api/inventory/levels/route";
 import { GET as locationsGET } from "@/app/api/locations/route";
 import { GET as tiersGET } from "@/app/api/memberships/tiers/route";
@@ -237,6 +239,28 @@ export const READ_TOOLS: ReadTool[] = [
     query: [],
     properties: { customerId: { type: "integer", description: "From read_customers." } },
     required: ["customerId"],
+  },
+  {
+    name: "read_disputes",
+    description:
+      "Payments customers have disputed with their bank, what needs a reply first. `replyBy` is the bank's " +
+      "deadline: after it the money is lost. `counts` says how many need a reply, are waiting and are over.",
+    handler: disputesGET,
+    path: () => "/api/disputes",
+    query: ["group", "siteId", "page", "limit"],
+    properties: { group: { type: "string", enum: ["needs_reply", "waiting", "over"] }, ...SITE, ...PAGING },
+  },
+  {
+    name: "read_dispute_evidence",
+    description:
+      "One dispute's evidence: what matters for the reason given (`recommended`), what the store's own records say " +
+      "(`suggested`) and the draft or reply Stripe holds (`saved`). `block` says why no reply can be sent, or is null.",
+    handler: disputeEvidenceGET,
+    path: (a) => `/api/disputes/${encodeURIComponent(String(a.disputeId))}/evidence`,
+    params: (a) => ({ id: String(a.disputeId) }),
+    query: [],
+    properties: { disputeId: { type: "string", description: "The dispute's id, from read_disputes." } },
+    required: ["disputeId"],
   },
   {
     name: "read_orders",

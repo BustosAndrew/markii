@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 
 const orderLinks = [
   { href: "/dashboard/orders", label: "Orders" },
+  { href: "/dashboard/orders/disputes", label: "Disputes" },
   { href: "/dashboard/orders/settlements", label: "Settlements" },
 ] as const;
 

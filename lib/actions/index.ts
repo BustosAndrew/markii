@@ -25,6 +25,7 @@ import "./definitions/customer-export";
 import "./definitions/discounts";
 import "./definitions/shipping";
 import "./definitions/orders";
+import "./definitions/disputes";
 import "./definitions/delivery";
 import "./definitions/readiness";
 import "./definitions/email";

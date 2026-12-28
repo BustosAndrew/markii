@@ -305,6 +305,8 @@ describe("billing action registration", () => {
       "builder.setHeadCode",
       // Every customer's personal data in one file (D82), as store.export below.
       "customers.export",
+      // The bank takes one reply, for good, and it decides who keeps the money (D165).
+      "disputes.submitEvidence",
       "email.addSendingDomain",
       "orders.refund",
       // Every store offline, and a month later deleted (D70).
@@ -342,6 +344,9 @@ describe("billing action registration", () => {
     expect(allActions().filter((a) => a.openOnBillingHold).map((a) => a.id)).toEqual([
       // Holding a store is never holding its owner's data (D70, D82).
       "customers.export",
+      // The bank's deadline does not wait for Markii's bill (D165).
+      "disputes.saveEvidence",
+      "disputes.submitEvidence",
       // A closed account can be opened again, and one with a lapsed trial closed (D70).
       "org.close",
       "org.reopen",

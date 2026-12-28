@@ -228,7 +228,7 @@ export type OrderEvent = {
   createdAt: string;
 };
 
-/** §20. A customer's dispute with their bank. Stripe takes the reply; Markii only shows it. */
+/** §20. A customer's dispute with their bank. Its own page is `/dashboard/orders/disputes/{id}`. */
 export type OrderDispute = {
   id: string;
   state: DisputeState;
@@ -241,7 +241,9 @@ export type OrderDispute = {
   currency: string;
   /** Set only while `state` is `needs_reply`. Null then too if the bank takes no reply. */
   replyBy: string | null;
-  /** `inMarkii`: a Markii Payments account, answered on `/dashboard/payments`. Otherwise in the merchant's own Stripe. */
+  /** The reply can be sent from its page in Markii (D165). */
+  canReply: boolean;
+  /** The payment at Stripe. `inMarkii`: a Markii Payments account, seen on `/dashboard/payments`. */
   reply: { inMarkii: boolean; url: string };
   livemode: boolean;
   openedAt: string;

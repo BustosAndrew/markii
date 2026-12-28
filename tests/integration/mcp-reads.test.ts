@@ -123,8 +123,12 @@ describe("MCP reads", () => {
     expect(post).toBeTruthy();
     const customer = (await ok("customers_create", { siteId, email: "read-me@example.com" })).result;
     await ok("customers_addAddress", { customerId: customer.id, line1: "1 Elm St", city: "Austin", country: "US" });
+    const disputeId = `dp_mcp_reads_${Date.now()}`;
+    await sql`insert into disputes (id, org_id, site_id, stripe_account_id, payment_reference, status, reason, amount_minor, currency, livemode, opened_at, last_event_at)
+      values (${disputeId}, ${orgId}, ${siteId}, 'acct_none', 'pi_none', 'needs_response', 'general', 100, 'USD', false, now(), now())`;
     const values: Record<string, unknown> = {
       siteId,
+      disputeId,
       customerId: customer.id,
       idOrSlug: String(productId),
       pageId: design.pages[0].id,

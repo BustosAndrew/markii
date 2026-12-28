@@ -91,7 +91,7 @@ API-independent work so you don't outrun the backend") no longer applies to A, B
 | **Channels** | §10 | ✅ **LIVE, screen built** (2026-12-28, D159, D160) | `/dashboard/channels` |
 | **Test Lab** | §12 | ✅ **LIVE, screen built** (2026-12-28, D162) | `/dashboard/test-lab` |
 | **Sales analytics** | §14 | ✅ **LIVE, screen built** (2026-12-28, D161) | `/dashboard/analytics`, above page views |
-| Chargeback Assist | §20 | ⛔ Deferred | Do not start |
+| **Disputes** | §20 | ✅ **LIVE, screens built** (2026-12-28, D165) | `/dashboard/orders/disputes` and `/dashboard/orders/disputes/[id]`. Reminders and win rates (Chargeback Assist) are not built: do not start |
 | Platform admin | §26 | ✅ LIVE, screens built | `/admin` when `me.operator`. Suspend/reinstate, **Reset MFA**, and **theme marketplace review**. Never on merchant nav for anyone else |
 
 ### MFA (D40) — built. What to preserve when touching it
@@ -756,7 +756,7 @@ label it as a lifetime total. Take the number from `PAGE_VIEW_MONTHS` (`lib/rete
 ### 🟢 New 2026-12-25 — disputes on the order (D76, §20) — screens built
 
 `OrderDetail.disputes` (`OrderDispute[]`, newest first) and `OrderListItem.dispute` (its state, or null). The order page
-shows them above the items; the list shows a badge. The reply is made in Stripe, so there is no form. **Say no money was
+shows them above the items; the list shows a badge. The reply was made in Stripe until D165 (2026-12-28). **Say no money was
 taken when `inquiry` is true**, and never suggest how likely a win is.
 
 ### 🟢 New 2026-12-25 — merchants set a membership grace period (D74, §18.9) — screen built
@@ -1580,6 +1580,18 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 New 2026-12-28 — dispute list and replies with evidence (D165, §20); screens built
+
+`lib/api/disputes.ts` is new: `DisputeListItem`, `DisputeEvidence`, `saveEvidence`, `submitEvidence`, `uploadEvidenceFile`. Server
+components use `listDisputes`, `getDispute` and `getDisputeEvidence`. `OrderDispute` gained **`canReply`**: link to
+`/dashboard/orders/disputes/{id}` when it is true, and to `reply.url` when only Stripe can take the answer.
+
+- **A reply goes once and cannot be changed**, so always confirm first and name what is in it (`components/dashboard/dispute-evidence.tsx`).
+- **Send every field, blanks included**: one left out stays as it is in the draft.
+- `suggested` is an offer. Never put it over a saved draft.
+- Gate on `canReplyToDisputes(me)`, not `canEditCommerce`: it stays open on a billing hold. The evidence needs `commerce.write` even to read.
+- The status, its words and the Stripe link come from `components/dashboard/dispute-parts.tsx`. Never show a chance of winning.
+
 ### 🟢 Changed 2026-12-28 — items on shopping sites, sale prices, fuller imports (D163, D164); screens built
 
 - Migration 0089 is applied. A database without it fails on every product read.
@@ -2232,7 +2244,7 @@ The team is two people, so launch is a deliberate subset of the full plan
 | **Setup checklist** | Overview card from `GET /api/setup` |
 | **Site builder** (D51 M1–M7) | `/dashboard/websites/[slug]/design` — editor, preview, templates, SEO, custom CSS/HTML/scripts, saved blocks |
 
-**Deferred past launch — do not start these:** native email campaigns, Chargeback Assist. Channels, the
+**Deferred past launch — do not start these:** native email campaigns, and what is left of Chargeback Assist (deadline reminders, win rates). Channels, the
 Test Lab and sales analytics came off this list on 2026-12-28 (D159). The Catalog, assistant and brand agents (§27) are in
 launch scope and built.
 

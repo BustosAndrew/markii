@@ -1,21 +1,24 @@
 import "server-only";
 
 import { formatMinor } from "@markii/renderer/money";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, or, type SQL } from "drizzle-orm";
 import { db, disputes, orderEvents, orders, organizations, sites, usageRecords, type Dispute } from "../db";
+import { notFound } from "../api";
 import { sendPlatformMail } from "../email";
 import { disputeNotice } from "../email/templates";
 import { getIntegration } from "../integrations";
 import { consumeRateLimit } from "../rate-limit-store";
-import { deadlineWords, disputeIsOver, disputeReason, disputeState, isAppeal, isInquiry } from "./dispute-state";
+import { currentStoreScope } from "../store-scope";
+import { siteScope } from "../tenancy";
+import { deadlineWords, disputeIsOver, disputeReason, disputeState, isAppeal, isInquiry, replyBlock } from "./dispute-state";
 import { invoiceForPayment } from "./reversed-sales";
 
 /**
  * Customers' disputes, shown on the order and emailed to the merchant (§20, D76).
  *
  * The bank gives a merchant days to reply, and silence loses the money. Stripe
- * holds the dispute and takes the reply; this copies what is needed to say that
- * there is one, why, and by when.
+ * holds the dispute; this copies what is needed to say that there is one, why, and
+ * by when. The reply is `./stripe-disputes` (D165).
  *
  * **It moves no money and changes no order.** A lost dispute coming off net sales
  * is `./reversed-sales`.
@@ -34,6 +37,15 @@ export type StripeDispute = {
   payment_intent?: string | { id?: string } | null;
   evidence_details?: { due_by?: number | null } | null;
 };
+
+/**
+ * The org's disputes the caller may see. One whose store was deleted belongs to no
+ * store, so only someone who can reach every store sees it.
+ */
+export function ownDisputes(orgId: string): SQL {
+  const org = eq(disputes.orgId, orgId);
+  return currentStoreScope() === "all" ? org : and(org, siteScope(orgId, disputes.siteId))!;
+}
 
 type Source = { account: string; eventAt: Date; livemode: boolean };
 type Outcome = { changed: boolean; detail: string };
@@ -161,7 +173,7 @@ export async function recordDispute(
 function timelineWords(d: Dispute): string | null {
   const amount = formatMinor(d.amountMinor, d.currency);
   const why = disputeReason(d.reason);
-  const by = d.evidenceDueAt ? ` Reply in Stripe by ${deadlineWords(d.evidenceDueAt)}.` : "";
+  const by = d.evidenceDueAt ? ` Reply by ${deadlineWords(d.evidenceDueAt)}.` : "";
   switch (disputeState(d.status)) {
     case "needs_reply":
       if (isAppeal(d.status)) {
@@ -185,7 +197,7 @@ function timelineWords(d: Dispute): string | null {
   }
 }
 
-/** Where the merchant replies: in Stripe, or in the Stripe screens on our Payments page if we opened the account. */
+/** The payment at Stripe: in the merchant's own, or in the Stripe screens on our Payments page if we opened the account. */
 export function replyPlace(
   d: Pick<Dispute, "stripeAccountId" | "paymentReference" | "livemode">,
   managedAccountId: string | null | undefined,
@@ -210,9 +222,37 @@ export function serializeDispute(d: Dispute, managedAccountId: string | null | u
     currency: d.currency,
     /** Null when there is nothing to reply to, or the bank takes no reply. */
     replyBy: state === "needs_reply" ? (d.evidenceDueAt?.toISOString() ?? null) : null,
+    /** Whether the reply can be sent from its page in Markii (D165). */
+    canReply: replyBlock(d) === null,
     reply: replyPlace(d, managedAccountId),
     livemode: d.livemode,
     openedAt: d.openedAt.toISOString(),
+  };
+}
+
+type Found = { dispute: Dispute; siteName: string | null; email: string | null };
+
+export async function findDispute(orgId: string, id: string): Promise<Found> {
+  const [row] = await db
+    .select({ dispute: disputes, siteName: sites.name, email: orders.email })
+    .from(disputes)
+    .leftJoin(sites, eq(sites.id, disputes.siteId))
+    .leftJoin(orders, eq(orders.id, disputes.orderId))
+    .where(and(eq(disputes.id, id), ownDisputes(orgId)))
+    .limit(1);
+  if (!row) throw notFound("Dispute");
+  return row;
+}
+
+export function listedDispute({ dispute, siteName, email }: Found, managedAccountId: string | null | undefined) {
+  return {
+    ...serializeDispute(dispute, managedAccountId),
+    /** Null for a membership payment, which has no order, and for an order whose store was deleted. */
+    orderId: dispute.siteId === null ? null : dispute.orderId,
+    membership: dispute.orderId === null,
+    store: dispute.siteId === null ? null : { id: dispute.siteId, name: siteName ?? "" },
+    /** Null for a membership payment, and once the customer was erased. */
+    email,
   };
 }
 
@@ -254,6 +294,7 @@ async function tellMerchant(d: Dispute, send: typeof sendPlatformMail): Promise<
 
   const base = (process.env.NEXT_PUBLIC_APP_URL || "https://markii.shop").replace(/\/+$/, "");
   const place = replyPlace(d, (await getIntegration(d.orgId, "stripe"))?.config.managedAccountId);
+  const here = replyBlock(d) === null;
   const mail = await send({
     to,
     ...disputeNotice({
@@ -265,8 +306,8 @@ async function tellMerchant(d: Dispute, send: typeof sendPlatformMail): Promise<
       reason: disputeReason(d.reason),
       replyBy: d.evidenceDueAt,
       livemode: d.livemode,
-      replyInMarkii: place.inMarkii,
-      replyUrl: place.inMarkii ? `${base}${place.url}` : place.url,
+      button: here ? "Reply to the dispute" : place.inMarkii ? "Open your Stripe account in Markii" : "Open in Stripe",
+      replyUrl: here ? `${base}/dashboard/orders/disputes/${d.id}` : place.inMarkii ? `${base}${place.url}` : place.url,
       orderUrl: d.orderId && d.siteId ? `${base}/dashboard/orders/${d.orderId}` : null,
     }),
   });

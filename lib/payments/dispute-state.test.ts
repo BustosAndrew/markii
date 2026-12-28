@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { disputeNotice, type DisputeNotice } from "../email/templates/dispute";
-import { deadlineWords, disputeReason, disputeState } from "./dispute-state";
+import { deadlineWords, disputeIsOver, disputeReason, disputeState, OVER_STATUSES, replyBlock } from "./dispute-state";
 
 describe("what a dispute's status means", () => {
   it.each([
@@ -15,7 +15,23 @@ describe("what a dispute's status means", () => {
     ["warning_closed", "closed"],
     ["prevented", "closed"],
     ["something_new", "open"],
-  ])("%s is %s", (status, state) => expect(disputeState(status)).toBe(state));
+  ])("%s is %s", (status, state) => {
+    expect(disputeState(status)).toBe(state);
+    expect(OVER_STATUSES.includes(status)).toBe(disputeIsOver(status));
+  });
+
+  it("takes a reply here only while the bank is waiting for one, and never where a fee is charged first (D165)", () => {
+    const due = new Date("2027-01-09T23:59:59Z");
+    const block = (status: string, reason = "fraudulent", evidenceDueAt: Date | null = due) => replyBlock({ status, reason, evidenceDueAt });
+    expect(block("needs_response")).toBeNull();
+    expect(block("warning_needs_response")).toBeNull();
+    expect(block("under_review")).toBe("waiting");
+    expect(block("lost")).toBe("over");
+    expect(block("appeal_needs_response")).toBe("appeal");
+    expect(block("needs_response", "noncompliant")).toBe("network_fee");
+    expect(block("needs_response", "fraudulent", null)).toBe("no_reply_taken");
+    expect(block("something_new")).toBe("unknown");
+  });
 
   it("says a deadline to the minute, in UTC", () => {
     expect(deadlineWords(new Date("2027-01-09T23:59:59Z"))).toBe("9 January 2027, 23:59 UTC");
@@ -38,8 +54,8 @@ describe("the email to the merchant", () => {
       reason: disputeReason("product_not_received"),
       replyBy: new Date("2027-01-09T23:59:59Z"),
       livemode: true,
-      replyInMarkii: false,
-      replyUrl: "https://dashboard.stripe.com/acct_1/payments/pi_1",
+      button: "Reply to the dispute",
+      replyUrl: "https://markii.shop/dashboard/orders/disputes/dp_1",
       orderUrl: "https://markii.shop/dashboard/orders/42",
       ...over,
     });
@@ -49,7 +65,8 @@ describe("the email to the merchant", () => {
     expect(mail.subject).toBe("A customer disputed ¥1,500: reply by 9 January 2027");
     expect(mail.text).toContain("order #42 on Atelier <b>");
     expect(mail.text).toContain("did not receive what they bought");
-    expect(mail.text).toContain("Reply in Stripe by 9 January 2027, 23:59 UTC. If you do not, you lose the dispute and the money.");
+    expect(mail.text).toContain("Reply by 9 January 2027, 23:59 UTC. If you do not, you lose the dispute and the money.");
+    expect(mail.text).toContain("https://markii.shop/dashboard/orders/disputes/dp_1");
     expect(mail.text).toContain("You cannot refund this payment");
     expect(mail.html).not.toContain("Atelier <b>");
     expect(mail.text).not.toContain("test payment");

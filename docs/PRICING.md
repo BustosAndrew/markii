@@ -100,7 +100,7 @@ commerce and $79–105 for mid-tier; Markii undercuts both, hardest in the middl
 | Site builder, custom code, agent-native editing | ✅ | ✅ | ✅ |
 | **API + MCP access** | ✅ | ✅ | ✅ |
 | AI legibility layer (readiness, channels, test lab) | ✅ | ✅ | ✅ |
-| Dispute inbox | ✅ | ✅ | ✅ |
+| Dispute inbox, and replying with evidence (D165) | ✅ | ✅ | ✅ |
 | Chargeback Assist add-on | available | available | included |
 | Agent Ops add-on | available | available | available |
 | Support — first response | 2 business days | 1 business day | 8 business hours |
@@ -117,7 +117,8 @@ output; up to five times that with Haiku, whose price rises on messages over 100
 cover it.** Used up, the agents stop until the 1st; nothing is billed. The amounts live in `lib/plans.ts`.
 
 **Add-ons (PROPOSED):** Agent Ops $29/mo + metered usage above a monthly action allowance;
-Chargeback Assist $19/mo; extra storefront $9/mo.
+Chargeback Assist $19/mo; extra storefront $9/mo. Replying to a dispute with evidence is free on every plan (D165, owner
+2026-12-28), so Chargeback Assist has only reminders and win rates left to sell. Look at its price again before it is offered.
 **Media overage:** $0.20/GB stored, $0.12/GB delivered — a modest markup over cost, never a profit
 centre (`docs/DECISIONS.md` §G5).
 **Not charged today** (2026-10-07): storage is a hard allowance at upload, and delivery is shown

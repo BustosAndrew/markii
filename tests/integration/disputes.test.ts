@@ -172,7 +172,8 @@ describe("a customer's dispute", () => {
     await sql`update orders set site_id = null where id = ${orderId}`;
     await tell(id, "needs_response");
     expect(mails).toHaveLength(1);
-    expect(mails[0].text).not.toContain("/dashboard/orders/");
+    expect(mails[0].text).not.toContain(`/dashboard/orders/${orderId}`);
+    expect(mails[0].text).toContain(`/dashboard/orders/disputes/${id}`);
     await sql`delete from disputes where id = ${id}`;
     await sql`update orders set site_id = ${siteId} where id = ${orderId}`;
   });

@@ -317,8 +317,8 @@ about card checkouts that never completed. A payment for another amount makes no
 sent only when something went wrong) cannot tell that it stopped; a unit test holds `JOBS` against `vercel.json`.
 
 **Disputes are shown on the order and emailed to the merchant** (D76, 2026-12-25, `lib/payments/disputes.ts`; **migration 0071 must
-be applied first**). Stripe takes the reply; Markii only copies the status and deadline. What a status or reason means is said once, in
-`dispute-state.ts`. Needs `charge.dispute.created` and `charge.dispute.updated` on the Connect endpoint. The rest of §20 stays planned.
+be applied first**). Markii copies the status and deadline; the reply is D165. What a status or reason means is said once, in
+`dispute-state.ts`. Needs `charge.dispute.created` and `charge.dispute.updated` on the Connect endpoint.
 
 **Page views are kept 13 months and Stripe event contents 90 days** (D77, 2026-12-25, `lib/retention.ts`), cleared by the nightly
 `t12-rollup` job. Any count of `agent_traffic` starts at `pageViewsCountedFrom()`; never delete a `stripe_webhook_events` row, whose id stops a replay.
@@ -1031,8 +1031,11 @@ days. **The Test Lab believes the model about reasons, never facts** (`lib/test-
 **Shopping sites are sent items, not products** (D163, `lib/channels/listing.ts`): one per variant, whose ids never change, with a link that opens it
 chosen (`?variant=`). **Whether something is on sale is asked only through `regularPriceOf`** (D164, `@markii/renderer/money`; migration 0089,
 applied): `compareAtMinor` counts only above the price, and with variants each one's own is used, never the product's.
+**A dispute is answered from Markii, once** (D165, 2026-12-28, `docs/API.md` §20): **Stripe holds the draft and the reply**, so never store evidence
+or put it in a log. Every write to a dispute says `submit`, or Stripe sends the draft. `replyBlock` decides what can be answered here, `evidenceFromRecords`
+fills in only what the store recorded, and who may see a dispute is `ownDisputes`. Nothing here may suggest a chance of winning.
 
-**Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), §15 and §20–21.
+**Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), §15, and §20's reminders and win rates.
 
 **Authorization on the v1 REST surface was closed 2026-08-11.** `orgHandler` authorizes **every
 role** when `permission` is omitted — there is no default — and the §1–8 write routes predate roles,
@@ -1239,7 +1242,7 @@ Team is two people (one frontend, one backend), so launch is a **subset** of the
 **Phase A** (auth/orgs) + **B** (billing, threshold fees) + **C** (commerce core, digital delivery)
 + **3–4 storefront themes** + the **rule-based readiness score**. Roughly 4–6 months.
 
-**Deferred past launch — do not start:** Chargeback Assist (F), native email campaigns. Rationale
+**Deferred past launch — do not start:** the rest of Chargeback Assist (F: reminders, win rates), native email campaigns. Rationale
 in `docs/DECISIONS.md` §G10. **Channels, the Test Lab and sales analytics came off this list on 2026-12-28 (D159)**, at the owner's request. **Agent Ops chat came off this list on 2026-10-15 (D47)** — it is
 being built now as free-beta merchant agents, Catalog first (`docs/API.md` §27). **The site builder
 came off it on 2026-10-31 (D51)** — the owner asked for a brand agent that redesigns a storefront

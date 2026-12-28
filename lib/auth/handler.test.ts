@@ -40,6 +40,14 @@ describe("an account hold on a route", () => {
     expect(await call("POST", { permission: "commerce.write", previewOnly: true })).toEqual({ status: 403, ran: 0 });
   });
 
+  it("asks about standing as a deadline that does not wait for the bill, where the route says so (D165)", async () => {
+    await call("POST", {});
+    expect(guard.assertAccountStanding).toHaveBeenLastCalledWith("org_1", expect.any(String), { openOnBillingHold: undefined });
+    guard.assertAccountStanding.mockResolvedValue(undefined);
+    expect(await call("POST", { openOnBillingHold: true })).toEqual({ status: 200, ran: 1 });
+    expect(guard.assertAccountStanding).toHaveBeenLastCalledWith("org_1", expect.any(String), { openOnBillingHold: true });
+  });
+
   /** Each of these was checked to write nothing. Adding one here means checking the same. */
   it("counts exactly these routes as previews", () => {
     const root = join(process.cwd(), "app", "api");
@@ -47,5 +55,9 @@ describe("an account hold on a route", () => {
       .map((f) => f.replaceAll("\\", "/"))
       .filter((f) => f.endsWith("route.ts") && readFileSync(join(root, f), "utf8").includes("previewOnly"));
     expect(previews.sort()).toEqual(["discounts/validate/route.ts", "tax/calculate/route.ts"]);
+    const onHold = (readdirSync(root, { recursive: true }) as string[])
+      .map((f) => f.replaceAll("\\", "/"))
+      .filter((f) => f.endsWith("route.ts") && readFileSync(join(root, f), "utf8").includes("openOnBillingHold"));
+    expect(onHold).toEqual(["disputes/[id]/files/route.ts"]);
   });
 });

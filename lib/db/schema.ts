@@ -2548,7 +2548,7 @@ export const orderEvents = pgTable(
  * A customer's dispute with their bank about a card payment (§20, D76), copied
  * from Stripe so the order can show it and the merchant can be emailed.
  *
- * Stripe holds the dispute and takes the reply. `status` and `reason` are Stripe's
+ * Stripe holds the dispute, and the reply and its draft (D165): neither is stored here. `status` and `reason` are Stripe's
  * own words, not enums: it adds to both, and a new one must not lose the event
  * (`lib/payments/dispute-state.ts` says what they mean).
  */

@@ -12,7 +12,8 @@ export type DisputeNotice = {
   reason: string | null;
   replyBy: Date | null;
   livemode: boolean;
-  replyInMarkii: boolean;
+  /** What the button says, and where it goes: the reply in Markii, or Stripe when it can only be made there. */
+  button: string;
   replyUrl: string;
   orderUrl: string | null;
 };
@@ -39,7 +40,7 @@ export function disputeNotice(ctx: DisputeNotice): RenderedEmail {
         `A customer asked their bank to take back ${amount} they paid for ${what}.${ctx.reason ? ` ${ctx.reason}` : ""}`,
         "Stripe has taken the money out of your balance while the bank decides, and may charge a dispute fee.",
         by
-          ? `Reply in Stripe by ${by}. If you do not, you lose the dispute and the money.`
+          ? `Reply by ${by}. If you do not, you lose the dispute and the money.`
           : "Open the payment in Stripe to see whether the bank accepts a reply, and by when.",
         once,
         "You cannot refund this payment while the dispute is open.",
@@ -50,7 +51,7 @@ export function disputeNotice(ctx: DisputeNotice): RenderedEmail {
       lines: [
         `A customer's bank wants to know more about ${amount} paid for ${what}.${ctx.reason ? ` ${ctx.reason}` : ""}`,
         "No money has been taken. If nobody replies, this can turn into a dispute that is hard to win.",
-        by ? `Reply in Stripe by ${by}.` : "Reply in Stripe as soon as you can.",
+        by ? `Reply by ${by}.` : "Reply in Stripe as soon as you can.",
         "Refunding the payment in full can also settle it. A partial refund does not.",
       ],
     },
@@ -65,7 +66,7 @@ export function disputeNotice(ctx: DisputeNotice): RenderedEmail {
   }[kind];
 
   const blocks = ctx.livemode ? lines : ["This was a test payment. No real money is involved.", ...lines];
-  const label = ctx.replyInMarkii ? "Open your Stripe account in Markii" : "Open in Stripe";
+  const label = ctx.button;
   const after = [
     ...(ctx.orderUrl ? [`See the order: ${ctx.orderUrl}`] : []),
     "Answering this email does not reply to the bank.",

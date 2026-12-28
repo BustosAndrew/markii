@@ -94,7 +94,7 @@ threshold fees · **C** variants, inventory, collections, customers, cart, human
 tax, shipping rates, orders, refunds, **digital delivery** · rule-based readiness computation ·
 email plumbing (SES + Resend).
 
-**Out — do not build:** Chargeback Assist, native email campaigns,
+**Out — do not build:** what is left of Chargeback Assist (deadline reminders, win rates; the list and the reply are built, D165), native email campaigns,
 fulfillment logistics, POS. (The **site builder** left this list on 2026-10-31, D51, and **Channels, the Test
 Lab and sales analytics** on 2026-12-28, D159.) (**Agent Ops chat** left this list on 2026-10-15 — D47 builds it now as
 free-beta merchant agents, `docs/API.md` §27.) (The **MCP server** was on this list and was built anyway, on

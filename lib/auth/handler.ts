@@ -68,6 +68,8 @@ export function orgHandler(
      * on a route that writes**; `handler.test.ts` pins the ones that have it.
      */
     previewOnly?: boolean;
+    /** As on an action (`lib/actions/types.ts`): a deadline that does not wait for Markii's bill. A suspension still refuses it. */
+    openOnBillingHold?: boolean;
   } = {},
 ) {
   return async (req: Request, ctx: RouteCtx): Promise<Response> => {
@@ -150,7 +152,7 @@ export function orgHandler(
           !delegatesToRegistry &&
           !accountAdministration
         ) {
-          await assertAccountStanding(session.org.id, `${req.method} ${path}`);
+          await assertAccountStanding(session.org.id, `${req.method} ${path}`, { openOnBillingHold: options.openOnBillingHold });
         }
       }
 

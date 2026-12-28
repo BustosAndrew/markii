@@ -27,6 +27,7 @@ import type {
 import { getMe, getOrder } from "@/lib/api/server";
 import { canEditCommerce } from "@/lib/api/org";
 import { deadlineWords } from "@/lib/payments/dispute-state";
+import { disputeAdvice, DisputeBadge, DisputeInStripe } from "@/components/dashboard/dispute-parts";
 
 /**
  * `/dashboard/orders/:id` (§13, extended by §18.7 and §18.8).
@@ -264,46 +265,10 @@ function Refunds({ refunds, currency }: { refunds: OrderRefund[]; currency: stri
   );
 }
 
-const DISPUTE_LABELS: Record<
-  OrderDispute["state"],
-  [string, "success" | "warning" | "error" | "neutral"]
-> = {
-  needs_reply: ["Reply needed", "error"],
-  waiting: ["Waiting for the bank", "warning"],
-  open: ["Open", "warning"],
-  won: ["Won", "success"],
-  lost: ["Lost", "neutral"],
-  closed: ["Closed", "neutral"],
-};
-
-/** What it means and what to do, from Stripe's own guidance. It never says who is likely to win. */
-function disputeAdvice(d: OrderDispute): string {
-  switch (d.state) {
-    case "needs_reply":
-      if (d.appeal) {
-        return "The bank turned down your reply. You can appeal, but appeals have fees you do not get back, and they can be more than the payment.";
-      }
-      return d.inquiry
-        ? "The customer's bank is asking about this payment. No money has been taken. If nobody replies, it can turn into a dispute that is hard to win. A full refund can also settle it."
-        : "Stripe has taken this money out of your balance while the bank decides. If you do not reply in time, you lose it. You can only reply once, so send everything together. You cannot refund this order while the dispute is open.";
-    case "waiting":
-      return "Your reply was sent. The bank is deciding, which can take weeks.";
-    case "won":
-      return "The bank decided for you. The money stays yours.";
-    case "lost":
-      return "The bank gave the money back to the customer. Any Markii sales fee on it comes back to you.";
-    case "closed":
-      return "This was settled without becoming a chargeback. There is nothing to do.";
-    default:
-      return "Open the payment in Stripe to see where this stands.";
-  }
-}
-
 function Disputes({ disputes }: { disputes: OrderDispute[] }) {
   return (
     <div className="space-y-3">
       {disputes.map((d) => {
-        const [label, tone] = DISPUTE_LABELS[d.state];
         return (
           <Card key={d.id}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -312,7 +277,7 @@ function Disputes({ disputes }: { disputes: OrderDispute[] }) {
               </span>
               <span className="flex flex-wrap gap-1.5">
                 {d.livemode ? null : <Badge variant="info">Test payment</Badge>}
-                <Badge variant={tone}>{label}</Badge>
+                <DisputeBadge state={d.state} />
               </span>
             </div>
             {d.replyBy ? (
@@ -322,14 +287,12 @@ function Disputes({ disputes }: { disputes: OrderDispute[] }) {
             ) : null}
             {d.reason ? <p className="mt-2 text-sm text-foreground">{d.reason}</p> : null}
             <p className="mt-2 text-sm text-muted">{disputeAdvice(d)}</p>
-            <ButtonLink
-              href={d.reply.url}
-              variant={d.state === "needs_reply" ? "primary" : "secondary"}
-              className="mt-3"
-              {...(d.reply.inMarkii ? {} : { target: "_blank", rel: "noreferrer noopener" })}
-            >
-              {d.reply.inMarkii ? "Open your Stripe account" : "Open in Stripe"}
-            </ButtonLink>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <ButtonLink href={`/dashboard/orders/disputes/${d.id}`} variant={d.canReply ? "primary" : "secondary"}>
+                {d.canReply ? "Reply to this dispute" : "See the dispute"}
+              </ButtonLink>
+              <DisputeInStripe dispute={d} primary={d.state === "needs_reply" && !d.canReply} />
+            </div>
           </Card>
         );
       })}

@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import type { DisputeEvidence, DisputeListItem, DisputesQuery, DisputesResponse } from "./disputes";
 import { GET as adminOrgGET } from "@/app/api/admin/orgs/[id]/route";
 import { GET as adminOrgsGET } from "@/app/api/admin/orgs/route";
 import { GET as adminOverviewGET } from "@/app/api/admin/overview/route";
@@ -37,6 +38,9 @@ import { GET as financesOverviewGET } from "@/app/api/finances/overview/route";
 import { GET as financesSiteGET } from "@/app/api/finances/sites/[idOrSlug]/route";
 import { GET as integrationsGET } from "@/app/api/integrations/route";
 import { GET as paymentsGET } from "@/app/api/payments/route";
+import { GET as disputesGET } from "@/app/api/disputes/route";
+import { GET as disputeGET } from "@/app/api/disputes/[id]/route";
+import { GET as disputeEvidenceGET } from "@/app/api/disputes/[id]/evidence/route";
 import { GET as ordersGET } from "@/app/api/orders/route";
 import { GET as orderGET } from "@/app/api/orders/[id]/route";
 import { GET as overviewGET } from "@/app/api/overview/route";
@@ -622,6 +626,16 @@ export const listOrders = (query?: OrdersQuery) =>
  */
 export const getOrder = (id: number) =>
   call<OrderDetail>(orderGET, `/api/orders/${id}`, undefined, { id: String(id) });
+
+/** §20. Membership payments included. What needs a reply comes first. */
+export const listDisputes = (query?: DisputesQuery) =>
+  call<DisputesResponse>(disputesGET, "/api/disputes", query as Record<string, QueryValue>);
+
+export const getDispute = (id: string) => call<DisputeListItem>(disputeGET, `/api/disputes/${id}`, undefined, { id });
+
+/** Asks Stripe, and needs `commerce.write`. */
+export const getDisputeEvidence = (id: string) =>
+  call<DisputeEvidence>(disputeEvidenceGET, `/api/disputes/${id}/evidence`, undefined, { id });
 
 export const listCustomers = (query?: {
   q?: string;

@@ -172,6 +172,7 @@ describe("OrderDetailPage", () => {
     amountMinor: 4500,
     currency: "USD",
     replyBy: "2027-01-09T23:59:59.000Z",
+    canReply: true,
     reply: { inMarkii: false, url: "https://dashboard.stripe.com/acct_1/payments/pi_1" },
     livemode: true,
     openedAt: "2026-12-24T12:00:00.000Z",
@@ -386,6 +387,7 @@ describe("OrderDetailPage", () => {
     expect(screen.getByText("Reply by 9 January 2027, 23:59 UTC")).toBeTruthy();
     expect(screen.getByText(/did not make this payment/)).toBeTruthy();
     expect(screen.getByText(/taken this money out of your balance/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Reply to this dispute" }).getAttribute("href")).toBe("/dashboard/orders/disputes/dp_1");
     expect(screen.getByRole("link", { name: "Open in Stripe" }).getAttribute("href")).toBe(dispute.reply.url);
   });
 
@@ -396,9 +398,10 @@ describe("OrderDetailPage", () => {
   });
 
   it("asks for nothing once a dispute is over, and links Markii Payments to its own page", async () => {
-    await show({ state: "lost", replyBy: null, reply: { inMarkii: true, url: "/dashboard/payments" } });
+    await show({ state: "lost", replyBy: null, canReply: false, reply: { inMarkii: true, url: "/dashboard/payments" } });
     expect(screen.getByText("Lost")).toBeTruthy();
     expect(screen.queryByText(/Reply by/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Reply to this dispute" })).toBeNull();
     expect(screen.getByRole("link", { name: "Open your Stripe account" }).getAttribute("href")).toBe("/dashboard/payments");
   });
 

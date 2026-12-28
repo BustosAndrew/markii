@@ -324,7 +324,9 @@ Refunding an item returns what was paid for it, with its own discount and tax: a
 
 Card refunds are made by Stripe, out of your own Stripe balance. If you tick the box to email the customer, the email says whether the money went back to their card or came from you directly. Old x402 (USDC) orders cannot be refunded through Markii.
 
-If a customer disputes a card payment with their bank, the order shows it with the reason and the date to reply by, and Markii emails your billing address. You reply in Stripe, or on the Payments page if you use Markii Payments. Not replying in time loses the money, and you can only reply once. You cannot refund an order while a chargeback on it is open. A disputed membership payment is emailed to you but has no order to show it on.
+If a customer disputes a card payment with their bank, it appears on the order and under Orders, Disputes (/dashboard/orders/disputes), with the reason and the date to reply by, and Markii emails your billing address. Disputed membership payments are listed there too. Not replying in time loses the money. You cannot refund an order while a chargeback on it is open.
+
+To reply, open the dispute. Markii says what the bank looks for with that reason and fills in what your store recorded: what was bought, the address, tracking numbers, downloads and the emails sent. Check it, add your own words and files (PDF, JPG or PNG, up to 4 MB together), and save a draft or send it. You can only send once, and nothing can be changed afterwards. Sending asks for a fresh MFA code. Stripe may charge a fee for replying, which it gives back if you win. Appeals, and a few disputes the card network charges a large fee to answer, can only be answered in Stripe. Markii does not remind you before the deadline and cannot say who will win.
 
 If you refund a card payment in Stripe instead of here, Markii emails your billing address and notes it on the order. Record it on the order as a manual refund, which sends no more money: until then your sales totals, stock and the customer's downloads stay as they were. Markii also emails you if a refund does not reach the customer.
 

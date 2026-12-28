@@ -29,6 +29,10 @@ export const MAX_FILE_BYTES = 5 * 1024 * MB;
 /** A theme file. 25 MB of images is ~34 MB as base64, plus the pages. */
 export const MAX_THEME_FILE_BYTES = 40 * MB;
 
+/** Every file in one reply to a dispute, together. Stripe takes 4.5 MB, and no more than a route does fits in one. */
+export const MAX_EVIDENCE_BYTES = MAX_THROUGH_ROUTE_BYTES;
+export const EVIDENCE_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
+
 /** A catalogue CSV, which goes through a route. */
 export const MAX_CSV_BYTES = MAX_THROUGH_ROUTE_BYTES;
 

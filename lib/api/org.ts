@@ -170,6 +170,11 @@ export function canEditCommerce(me: Caller | null): boolean {
   return !!me && canWriteCommerce(me.role) && accountTakesWrites(me);
 }
 
+/** Replying to a dispute stays open while Markii's own bill is unpaid: the bank's deadline does not wait (D165). */
+export function canReplyToDisputes(me: Caller | null): boolean {
+  return !!me && canWriteCommerce(me.role) && me.standing.state !== "suspended";
+}
+
 /** Products, variants, stock, categories, collections and the files merchants sell. */
 export function canEditCatalog(me: Caller | null): boolean {
   return !!me && canWriteCatalog(me.role) && accountTakesWrites(me);
