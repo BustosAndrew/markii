@@ -172,6 +172,8 @@ export async function mirrorSubscription(
       currentPeriodEnd: snapshot.currentPeriodEnd,
       trialEndsAt: snapshot.trialEndsAt,
       cancelAtPeriodEnd: snapshot.cancelAtPeriodEnd,
+      /** An add-on is paid for on the plan's own subscription, so it is granted when the plan is (D166). */
+      addOnChargebackAssist: grants && Boolean(snapshot.addOnItems.chargebackAssist),
       updatedAt: new Date(),
     })
     .where(eq(organizations.id, orgId));
@@ -220,6 +222,7 @@ export async function mirrorCancellation(
       currentPeriodEnd: null,
       trialEndsAt: null,
       cancelAtPeriodEnd: false,
+      addOnChargebackAssist: false,
       updatedAt: new Date(),
     })
     .where(eq(organizations.id, orgId));

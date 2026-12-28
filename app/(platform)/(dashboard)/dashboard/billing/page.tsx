@@ -16,6 +16,7 @@ import type {
   SubscriptionResponse,
   UsageResponse,
 } from "@/lib/api/billing";
+import { BillingAddOn } from "@/components/dashboard/billing-add-on";
 import { BillingAddressForm } from "@/components/dashboard/billing-address-form";
 import { BillingEmailForm } from "@/components/dashboard/billing-email-form";
 import { BillingInvoices } from "@/components/dashboard/billing-invoices";
@@ -25,22 +26,17 @@ import { FeeCollectionForm } from "@/components/dashboard/fee-collection-form";
 import { PaymentMethodForm } from "@/components/dashboard/payment-method-form";
 import { ThresholdMeter } from "@/components/dashboard/threshold-meter";
 import { PageHeader } from "@/components/ui/page-header";
-import { ChevronDown } from "lucide-react";
 
 export default async function BillingPage() {
-  const [me, plans, subscription, usage, invoices, agentOps, chargeback] = await Promise.all([
+  const [me, plans, subscription, usage, invoices, chargeback] = await Promise.all([
     loadOrError(() => getMe()),
     loadConfigured<PlansResponse>(() => listBillingPlans()),
     loadConfigured<SubscriptionResponse>(() => getBillingSubscription()),
     loadConfigured<UsageResponse>(() => getBillingUsage()),
     loadConfigured<InvoicesResponse>(() => listBillingInvoices({ limit: 20 })),
-    loadConfigured<AddonResponse>(() => getBillingAddon("agentOps")),
     loadConfigured<AddonResponse>(() => getBillingAddon("chargebackAssist")),
   ]);
 
-  const addons = [agentOps.data, chargeback.data].filter(
-    (a): a is AddonResponse => a != null,
-  );
   const granted = subscription.data?.subscription?.entitlesPlan === true;
   const billingUnconfigured =
     subscription.configurationRequired || plans.configurationRequired;
@@ -57,7 +53,7 @@ export default async function BillingPage() {
 
   const tabs: BillingTab[] = [];
 
-  if (showPlans || plansError || addons.length > 0) {
+  if (showPlans || plansError || chargeback.data) {
     tabs.push({
       id: "plans",
       label: "Plans",
@@ -87,37 +83,7 @@ export default async function BillingPage() {
             <p className="text-sm text-error-text">{sanitizePublicCopy(plansError)}</p>
           ) : null}
 
-          {addons.length > 0 ? (
-            <details
-              className="group rounded-[var(--radius-card)] border border-border bg-surface"
-              open={addons.some((addon) => addon.purchased) || undefined}
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:px-6 [&::-webkit-details-marker]:hidden">
-                <span>
-                  <span className="font-medium text-foreground">Add-ons</span>
-                  {addons.every((addon) => !addon.purchased) ? (
-                    <span className="ml-2 text-muted">Not available to purchase yet</span>
-                  ) : null}
-                </span>
-                <ChevronDown aria-hidden className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-              </summary>
-              <ul className="divide-y divide-border border-t border-border px-5 sm:px-6">
-                {addons.map((addon) => (
-                  <li key={addon.addon} className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
-                    <p className="text-sm font-medium text-foreground">{addon.label}</p>
-                    <p className="text-sm text-muted sm:text-right">
-                      {addon.includedInPlan
-                        ? "Will be included in your plan. It does not exist yet."
-                        : addon.purchased
-                          ? "Purchased."
-                          : sanitizePublicCopy(addon.availability.message) ||
-                            "Not available to purchase yet."}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
+          {chargeback.data ? <BillingAddOn addon={chargeback.data} canEdit={canEditBilling} /> : null}
         </>
       ),
     });

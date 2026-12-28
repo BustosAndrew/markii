@@ -1,5 +1,6 @@
 /**
- * Creates the Stripe Products and Prices that subscription billing needs (§17).
+ * Creates the Stripe Products and Prices that subscription billing needs (§17), add-ons included (D166).
+ * **An add-on goes on sale the moment its live Prices exist**: that is what the Billing page looks for.
  *
  * Run: `pnpm stripe:prices`        (report what exists and what is missing)
  *      `pnpm stripe:prices --apply` (create the missing ones)
@@ -26,8 +27,12 @@
  * means archiving and re-creating, which is a decision about money that should
  * not happen as a side effect of running a script.
  */
-import { PUBLIC_PLAN_IDS, type PublicPlanId } from "../lib/db/schema";
+import { PUBLIC_PLAN_IDS } from "../lib/db/schema";
+import { SOLD_ADD_ONS } from "../lib/plans";
 import {
+  addOnLookupKey,
+  addOnProductId,
+  addOnUnitAmountMinor,
   expectedUnitAmountMinor,
   priceLookupKey,
   productIdFor,
@@ -73,9 +78,29 @@ async function call<T>(
   return { ok: true, data: json };
 }
 
-/** Find-or-create the plan's Product. The id is set explicitly so this is idempotent. */
-async function ensureProduct(planId: PublicPlanId): Promise<{ ok: boolean; note: string }> {
-  const id = productIdFor(planId);
+/** Everything Markii charges its merchants for. */
+type Sold = { product: string; name: string; metadata: [string, string]; key: (i: BillingInterval) => string; amount: (i: BillingInterval) => number };
+
+const SOLD: Sold[] = [
+  ...PUBLIC_PLAN_IDS.map((id): Sold => ({
+    product: productIdFor(id),
+    name: `Markii ${id[0].toUpperCase()}${id.slice(1)}`,
+    metadata: ["markii_plan", id],
+    key: (i) => priceLookupKey(id, i),
+    amount: (i) => expectedUnitAmountMinor(id, i),
+  })),
+  ...SOLD_ADD_ONS.map((id): Sold => ({
+    product: addOnProductId(id),
+    name: { chargebackAssist: "Markii Chargeback Assist" }[id],
+    metadata: ["markii_addon", id],
+    key: (i) => addOnLookupKey(id, i),
+    amount: (i) => addOnUnitAmountMinor(id, i),
+  })),
+];
+
+/** Find-or-create the Product. The id is set explicitly so this is idempotent. */
+async function ensureProduct(sold: Sold): Promise<{ ok: boolean; note: string }> {
+  const id = sold.product;
 
   const existing = await call<{ id: string; active: boolean }>(`/products/${id}`);
   if (existing.ok) {
@@ -90,8 +115,8 @@ async function ensureProduct(planId: PublicPlanId): Promise<{ ok: boolean; note:
     method: "POST",
     body: new URLSearchParams({
       id,
-      name: `Markii ${planId[0].toUpperCase()}${planId.slice(1)}`,
-      "metadata[markii_plan]": planId,
+      name: sold.name,
+      [`metadata[${sold.metadata[0]}]`]: sold.metadata[1],
     }),
     idempotencyKey: `markii_product_${id}`,
   });
@@ -107,11 +132,11 @@ type PriceRow = {
 };
 
 async function ensurePrice(
-  planId: PublicPlanId,
+  sold: Sold,
   interval: BillingInterval,
 ): Promise<{ ok: boolean; note: string }> {
-  const lookupKey = priceLookupKey(planId, interval);
-  const expected = expectedUnitAmountMinor(planId, interval);
+  const lookupKey = sold.key(interval);
+  const expected = sold.amount(interval);
 
   /** The same query `resolvePrice` makes, so this reports what the app will see. */
   const found = await call<{ data: PriceRow[] }>(
@@ -153,12 +178,12 @@ async function ensurePrice(
   const created = await call<{ id: string }>("/prices", {
     method: "POST",
     body: new URLSearchParams({
-      product: productIdFor(planId),
+      product: sold.product,
       lookup_key: lookupKey,
       unit_amount: String(expected),
       currency: CURRENCY,
       "recurring[interval]": interval,
-      "metadata[markii_plan]": planId,
+      [`metadata[${sold.metadata[0]}]`]: sold.metadata[1],
     }),
     idempotencyKey: `markii_price_${lookupKey}_${expected}`,
   });
@@ -211,17 +236,17 @@ async function main() {
 
   let failures = 0;
 
-  for (const planId of PUBLIC_PLAN_IDS) {
-    const product = await ensureProduct(planId);
+  for (const sold of SOLD) {
+    const product = await ensureProduct(sold);
     if (!product.ok) failures++;
-    console.log(`  ${product.ok ? "·" : "✖"} product ${productIdFor(planId)} — ${product.note}`);
+    console.log(`  ${product.ok ? "·" : "✖"} product ${sold.product} — ${product.note}`);
 
     for (const interval of INTERVALS) {
-      const result = await ensurePrice(planId, interval);
+      const result = await ensurePrice(sold, interval);
       if (!result.ok) failures++;
-      const expected = expectedUnitAmountMinor(planId, interval);
+      const expected = sold.amount(interval);
       console.log(
-        `    ${result.ok ? "·" : "✖"} ${priceLookupKey(planId, interval).padEnd(22)} ` +
+        `    ${result.ok ? "·" : "✖"} ${sold.key(interval).padEnd(36)} ` +
           `${money(expected).padStart(8)}/${interval.padEnd(5)} — ${result.note}`,
       );
     }
@@ -234,7 +259,7 @@ async function main() {
 
   console.log(
     apply
-      ? "\n✔ All plan prices present and matching lib/plans.ts.\n"
+      ? "\n✔ All prices present and matching lib/plans.ts.\n"
       : "\n  Dry run complete. Re-run with --apply to create anything marked MISSING.\n",
   );
 }

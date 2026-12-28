@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatMinor } from "@markii/renderer/money";
 import { DisputeBadge } from "@/components/dashboard/dispute-parts";
+import { DisputeResultsCard, DisputeResultsOffer } from "@/components/dashboard/dispute-results";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { OrdersSubnav } from "@/components/dashboard/orders-subnav";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import type { DisputeListItem } from "@/lib/api/disputes";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
-import { listDisputes, listSites } from "@/lib/api/server";
+import { canWriteBilling, reachesAllStores } from "@/lib/api/org";
+import { getBillingAddon, getDisputeResults, getMe, listDisputes, listSites } from "@/lib/api/server";
 import { DISPUTE_GROUPS, type DisputeGroup } from "@/lib/payments/dispute-state";
 
 const GROUPS: Record<DisputeGroup, string> = { needs_reply: "Reply needed", waiting: "Waiting", over: "Finished" };
@@ -22,11 +24,20 @@ export default async function DisputesPage({ searchParams }: { searchParams: Pro
   const asked = firstParam(sp.group);
   const group = DISPUTE_GROUPS.find((g) => g === asked);
   const siteId = Number(firstParam(sp.siteId)) || undefined;
-  const [{ data, error }, sites] = await Promise.all([
+  const [{ data, error }, sites, me] = await Promise.all([
     loadOrError(() => listDisputes({ group, siteId, page: parsePage(sp.page), limit: parseLimit(sp.limit) })),
     loadOrError(() => listSites({ limit: 100 })),
+    loadOrError(() => getMe()),
   ]);
   const stores = sites.data?.items ?? [];
+  /** Nothing about it for a store that has never had a dispute. */
+  const any = data ? DISPUTE_GROUPS.some((g) => data.counts[g] > 0) : false;
+  const hasAssist = me.data?.entitlements.addOns.chargebackAssist === true;
+  const results = any && hasAssist ? await loadOrError(() => getDisputeResults({ siteId })) : null;
+  const offer =
+    any && !hasAssist && canWriteBilling(me.data?.role) && reachesAllStores(me.data?.storeIds)
+      ? (await loadOrError(() => getBillingAddon("chargebackAssist"))).data?.availability.code === "available"
+      : false;
 
   return (
     <div>
@@ -47,6 +58,9 @@ export default async function DisputesPage({ searchParams }: { searchParams: Pro
         ]}
       />
 
+      {results?.data ? <DisputeResultsCard results={results.data} /> : null}
+      {results?.error ? <FetchError title="Win rates unavailable" message={results.error} /> : null}
+      {offer ? <DisputeResultsOffer /> : null}
       {error ? <FetchError title="Disputes unavailable" message={error} /> : null}
       {data && data.items.length === 0 ? (
         <EmptyState

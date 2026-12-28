@@ -55,9 +55,9 @@ A commerce platform, not an AI product and not a crypto storefront builder. The 
 **Product surfaces**
 
 - **Built:** overview, inventory, categories, products, websites (list / create wizard / detail), analytics, finances, integrations. Import with allocate-then-commit; create-site wizard with live HTML / `llms.txt` / `agent.md` / sitemap previews.
-- **Planned — platform (v3):** organizations/staff/roles, billing with the threshold fee meter, variants and inventory, collections, customers, cart and human checkout, discounts and gift cards, tax and shipping rate config, order refunds/cancellations/manual fulfillment, the drag-and-drop site builder with custom code, blog/pages/menus/redirects, dispute inbox.
+- **Planned — platform (v3):** organizations/staff/roles, billing with the threshold fee meter, variants and inventory, collections, customers, cart and human checkout, discounts and gift cards, tax and shipping rate config, order refunds/cancellations/manual fulfillment, the drag-and-drop site builder with custom code, blog/pages/menus/redirects.
 - **AI layer:** built: the rule-based Agent Readiness Score and Catalog Health, Channels, the Test Lab and sales analytics. Planned: the remaining product details for assistants (`docs/API.md` §11).
-- **Planned — add-ons:** Chargeback Assist, then the Agent Ops chat assistant (**built last**).
+- **Built — add-ons:** Chargeback Assist: reminders before a dispute's deadline, and win rates (D166).
 
 **Hard boundaries**
 

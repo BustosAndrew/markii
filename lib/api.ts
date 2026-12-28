@@ -24,6 +24,8 @@ export class ApiError extends Error {
       | "CONFIGURATION_REQUIRED"
       /** A third party answered, and the answer was no. Distinct from our own misconfiguration. */
       | "UPSTREAM_ERROR"
+      /** Part of a paid add-on this account does not have (D166). 403: the fix is on the Billing page. `details.addOn` names it. */
+      | "ADD_ON_REQUIRED"
       /**
        * Authenticated, but the second factor is missing or stale (D40). **Not**
        * `UNAUTHORIZED`: the caller is who they say they are, and telling them to

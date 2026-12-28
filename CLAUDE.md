@@ -375,10 +375,10 @@ cancelled"* and *"the merchant removed me"* are different facts. The local row i
 after Stripe confirms** — marking it cancelled first would tell a member a charge had stopped while
 it had not.
 
-**§17 is complete.** Add-on *purchase* deliberately refuses with `409` rather than being unbuilt:
-Agent Ops and Chargeback Assist are Phase F and do not exist, and selling a $29/mo subscription to
-a product nobody can use is the fabricated-success rule with a card behind it. The billing path for
-them is already there the day they ship.
+**§17 is complete, add-ons included** (D166, 2026-12-28): Chargeback Assist is a second line on the plan's own subscription, so
+**find the plan's line by its lookup key (`toSnapshot().itemId`), never `items.data[0]`**, and anything that changes a plan says what happens to
+the add-on's line. `organizations.addOnChargebackAssist` is written only by `lib/billing/mirror.ts`; ask `entitlementsFor(org).addOns`. It is on
+sale where its Stripe Prices exist. Agent Ops is not sold: the agents are in every plan (D47).
 
 **Stripe Tax is built as of 2026-08-17** (§18.6, migration 0033). **Every call carries
 `Stripe-Account`** — the merchant is the seller of record (G2), so their registrations decide what is
@@ -1035,7 +1035,11 @@ applied): `compareAtMinor` counts only above the price, and with variants each o
 or put it in a log. Every write to a dispute says `submit`, or Stripe sends the draft. `replyBlock` decides what can be answered here, `evidenceFromRecords`
 fills in only what the store recorded, and who may see a dispute is `ownDisputes`. Nothing here may suggest a chance of winning.
 
-**Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), §15, and §20's reminders and win rates.
+**Chargeback Assist is deadline reminders and win rates** (D166; migration 0090, applied): `lib/payments/dispute-reminders.ts`, hourly,
+and `GET /api/disputes/results`. Whether a reminder is due is worked out by `reminderDue`, never stored. A win rate always comes with its counts and is
+what happened, never a chance. Listing and replying stay free.
+
+**Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), and §15.
 
 **Authorization on the v1 REST surface was closed 2026-08-11.** `orgHandler` authorizes **every
 role** when `permission` is omitted — there is no default — and the §1–8 write routes predate roles,
@@ -1242,7 +1246,7 @@ Team is two people (one frontend, one backend), so launch is a **subset** of the
 **Phase A** (auth/orgs) + **B** (billing, threshold fees) + **C** (commerce core, digital delivery)
 + **3–4 storefront themes** + the **rule-based readiness score**. Roughly 4–6 months.
 
-**Deferred past launch — do not start:** the rest of Chargeback Assist (F: reminders, win rates), native email campaigns. Rationale
+**Deferred past launch — do not start:** native email campaigns. Rationale
 in `docs/DECISIONS.md` §G10. **Channels, the Test Lab and sales analytics came off this list on 2026-12-28 (D159)**, at the owner's request. **Agent Ops chat came off this list on 2026-10-15 (D47)** — it is
 being built now as free-beta merchant agents, Catalog first (`docs/API.md` §27). **The site builder
 came off it on 2026-10-31 (D51)** — the owner asked for a brand agent that redesigns a storefront

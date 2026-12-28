@@ -1,5 +1,6 @@
 import type { Evidence, EvidenceField } from "../payments/dispute-evidence";
 import type { DisputeGroup, DisputeState, ReplyBlock } from "../payments/dispute-state";
+import type { DisputeResults as Results } from "../payments/dispute-results";
 import { invokeAction } from "./actions";
 import { apiFetch } from "./client";
 import type { OrderDispute } from "./orders";
@@ -19,6 +20,9 @@ export type DisputeListItem = OrderDispute & {
 export type DisputesQuery = { group?: DisputeGroup; siteId?: number; page?: number; limit?: number };
 /** `counts` ignore `group`, so a tab can show its own. */
 export type DisputesResponse = Paginated<DisputeListItem> & { counts: Record<DisputeGroup, number> };
+
+/** Part of Chargeback Assist: `403 ADD_ON_REQUIRED` without it. Never present a rate as a chance of winning. */
+export type DisputeResults = Results & { from: string };
 
 export type EvidenceFile = { id: string; name: string; sizeBytes: number };
 

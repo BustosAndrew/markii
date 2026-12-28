@@ -32,7 +32,7 @@ implemented. Two gaps matter most: there is **no auth or tenancy** and **no huma
 | — | 3–4 storefront themes · rule-based readiness score | ✅ | `docs/FRONTEND.md` |
 | D | Action registry + MCP, then the agent-native site builder | after | `docs/BUILDER.md` |
 | E | AI layer: channels, test lab, analytics funnel | after | `docs/API.md` §9–15 |
-| F | Chargeback Assist, then the Agent Ops chat add-on (last) | after | `docs/AGENT-OPS.md` |
+| F | Chargeback Assist (built, D166); the agents are part of every plan (D47) | after | `docs/AGENT-OPS.md` |
 
 Launch is a deliberate subset — the team is two people (`docs/DECISIONS.md` §G10). Check the status
 legend at the top of [docs/API.md](docs/API.md) before calling any endpoint.

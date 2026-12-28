@@ -79,7 +79,7 @@ API-independent work so you don't outrun the backend") no longer applies to A, B
 | Card checkout (Stripe) | §18.4 | ✅ LIVE | Elements mount with a publishable key the server hands you |
 | **Action undo** | §22 | ✅ **LIVE** | `undoInvocation()` hangs on `/dashboard/settings/audit`. Gate on `outcome.undoable` |
 | **MCP server** | §22 | ✅ **LIVE (tools, prompts, resources), no extra screen** | Token-only at `/api/mcp`. Settings → Team mints the token. Session cookies are refused. Connecting a client: `docs/MCP.md`. More `read_*` tools since 2026-12-22 (site design, blog, discounts, shipping…); no REST shape moved |
-| Add-on **purchase** | §17 | ⛔ Refuses `409` | Agent Ops / Chargeback Assist do not exist. Show them as unavailable — never as "coming soon with a buy button" |
+| Add-on **purchase** | §17 | ✅ **LIVE, screen built** (2026-12-28, D166) | Chargeback Assist on `/dashboard/billing`. Show a buy button only on `availability.code === "available"`. Agent Ops is not sold |
 | Email delivery | §24 | ✅ LIVE, screen built | SES sends; `/dashboard/settings/email`. Unverified domains still send via the storefront fallback (D44) — do not say mail is not going out |
 | **Catalog agent** | §27 | ✅ **LIVE, screen built** (beta) | Opened from **Agents** in the dashboard header (`AgentsNavMenu`). Propose-only; the merchant approves. MCP (§22) is a different surface — do not confuse them |
 | **Assistant** | §27 | ✅ **LIVE, screen built** (beta, 2026-10-17) | Opened from **Agents** in the dashboard header. Read-only — answers questions, checks setup, routes to pages/agents. Reuses `AgentPanel` with `agent="assistant"` |
@@ -91,7 +91,7 @@ API-independent work so you don't outrun the backend") no longer applies to A, B
 | **Channels** | §10 | ✅ **LIVE, screen built** (2026-12-28, D159, D160) | `/dashboard/channels` |
 | **Test Lab** | §12 | ✅ **LIVE, screen built** (2026-12-28, D162) | `/dashboard/test-lab` |
 | **Sales analytics** | §14 | ✅ **LIVE, screen built** (2026-12-28, D161) | `/dashboard/analytics`, above page views |
-| **Disputes** | §20 | ✅ **LIVE, screens built** (2026-12-28, D165) | `/dashboard/orders/disputes` and `/dashboard/orders/disputes/[id]`. Reminders and win rates (Chargeback Assist) are not built: do not start |
+| **Disputes** | §20 | ✅ **LIVE, screens built** (2026-12-28, D165) | `/dashboard/orders/disputes` and `/dashboard/orders/disputes/[id]`. Win rates show with Chargeback Assist (D166) |
 | Platform admin | §26 | ✅ LIVE, screens built | `/admin` when `me.operator`. Suspend/reinstate, **Reset MFA**, and **theme marketplace review**. Never on merchant nav for anyone else |
 
 ### MFA (D40) — built. What to preserve when touching it
@@ -407,9 +407,7 @@ field; do not assume its value.
 What to change on screens: **drop the "prices are not final" caveat** from pricing and billing
 surfaces. It was correct and is now false, and a stale caveat undersells a settled price.
 
-**Add-on prices are still `"proposed"`** and `GET /api/billing/addons/:addon` still says so. The
-sign-off covered the §3 plan table only — Agent Ops and Chargeback Assist do not exist, so keep
-presenting those as unavailable, never as buyable.
+**Add-on prices were not part of that sign-off.** Chargeback Assist can be bought since D166; Agent Ops is not sold.
 
 **Threshold fees are now billed on a schedule (2026-08-10, `docs/API.md` §25).** Nothing in
 `lib/api/*` changes and no screen needs editing — but the copy on billing screens does, because one
@@ -1580,6 +1578,15 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 New 2026-12-28 — Chargeback Assist can be bought (D166, §17, §20); screens built
+
+`buyAddOn(confirm)` and `removeAddOn()` in `lib/api/billing.ts`; `getDisputeResults` in `lib/api/server.ts`. `AddonResponse` changed: `pricing` is
+null for Agent Ops and otherwise has `interval` and `renewalMinor`, and `availability.code` says whether it can be bought.
+
+- **Show the preview before `buyAddOn(true)`**: it charges the card on file at once. `409` with `details.reason: "card_refused"` means nothing changed.
+- Gate win rates on `me.entitlements.addOns.chargebackAssist`, never on the plan's name. Without it the API answers `403 ADD_ON_REQUIRED`, a new code.
+- **Always show the counts beside a win rate**, and never as a chance of winning (`components/dashboard/dispute-results.tsx`).
+
 ### 🟢 New 2026-12-28 — dispute list and replies with evidence (D165, §20); screens built
 
 `lib/api/disputes.ts` is new: `DisputeListItem`, `DisputeEvidence`, `saveEvidence`, `submitEvidence`, `uploadEvidenceFile`. Server
@@ -2244,7 +2251,7 @@ The team is two people, so launch is a deliberate subset of the full plan
 | **Setup checklist** | Overview card from `GET /api/setup` |
 | **Site builder** (D51 M1–M7) | `/dashboard/websites/[slug]/design` — editor, preview, templates, SEO, custom CSS/HTML/scripts, saved blocks |
 
-**Deferred past launch — do not start these:** native email campaigns, and what is left of Chargeback Assist (deadline reminders, win rates). Channels, the
+**Deferred past launch — do not start these:** native email campaigns. Chargeback Assist (D166), Channels, the
 Test Lab and sales analytics came off this list on 2026-12-28 (D159). The Catalog, assistant and brand agents (§27) are in
 launch scope and built.
 

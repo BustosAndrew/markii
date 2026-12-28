@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { allActions } from "../actions";
 import { planPricing } from "../plans";
+import { addOnUnitAmountMinor } from "./price-catalog";
 import { statusGrantsPlan, isSubscriptionStatus, FLOOR_PLAN } from "./mirror";
 import {
   classifySubscription,
@@ -64,6 +65,13 @@ describe("expectedUnitAmountMinor", () => {
   });
 });
 
+describe("the add-on's price", () => {
+  it("is $19.99 a month, and twelve of those on a yearly plan (D166)", () => {
+    expect(addOnUnitAmountMinor("chargebackAssist", "month")).toBe(1999);
+    expect(addOnUnitAmountMinor("chargebackAssist", "year")).toBe(23988);
+  });
+});
+
 describe("toSnapshot", () => {
   const base = {
     id: "sub_123",
@@ -114,6 +122,17 @@ describe("toSnapshot", () => {
     });
     expect(snap?.planId).toBeNull();
     expect(snap?.interval).toBeNull();
+  });
+
+  /** An add-on is a line on the same subscription (D166), and Stripe promises no order. */
+  it("tells the plan's line from an add-on's, whichever comes first", () => {
+    const plan = base.items.data[0];
+    const addOn = { ...plan, id: "si_addon", price: { id: "price_a", lookup_key: "markii_addon_chargeback_assist_month", recurring: { interval: "month" } } };
+    for (const data of [[plan, addOn], [addOn, plan]]) {
+      const snap = toSnapshot({ ...base, items: { data } });
+      expect(snap).toMatchObject({ planId: "growth", itemId: "si_123", addOnItems: { chargebackAssist: "si_addon" } });
+    }
+    expect(toSnapshot(base)?.addOnItems).toEqual({});
   });
 
   it("handles an expanded customer object as well as a bare id", () => {
@@ -219,9 +238,11 @@ describe("billing action registration", () => {
 
   it("registers every billing action", () => {
     expect(billing().map((a) => a.id).sort()).toEqual([
+      "billing.buyAddOn",
       "billing.changePlan",
       "billing.closePeriod",
       "billing.invoiceAssessments",
+      "billing.removeAddOn",
       "billing.setCancellation",
       "billing.setDefaultPaymentMethod",
       "billing.setFeeCollection",
@@ -298,6 +319,7 @@ describe("billing action registration", () => {
       .map((a) => a.id)
       .sort();
     expect(stepUp).toEqual([
+      "billing.buyAddOn",
       "billing.changePlan",
       "billing.invoiceAssessments",
       "billing.setDefaultPaymentMethod",
@@ -380,7 +402,7 @@ describe("billing action registration", () => {
    * moves real money out of a merchant's account.
    */
   it("puts anything that charges money behind human approval", () => {
-    for (const id of ["billing.changePlan", "billing.invoiceAssessments"]) {
+    for (const id of ["billing.buyAddOn", "billing.changePlan", "billing.invoiceAssessments"]) {
       expect(billing().find((a) => a.id === id)?.riskTier).toBe("high");
     }
   });

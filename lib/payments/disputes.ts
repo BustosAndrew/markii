@@ -35,7 +35,7 @@ export type StripeDispute = {
   currency?: string;
   created?: number;
   payment_intent?: string | { id?: string } | null;
-  evidence_details?: { due_by?: number | null } | null;
+  evidence_details?: { due_by?: number | null; submission_count?: number } | null;
 };
 
 /**
@@ -108,6 +108,7 @@ export async function recordDispute(
     currency: (dispute.currency ?? "usd").toUpperCase(),
     evidenceDueAt: dueBy ? new Date(dueBy * 1000) : null,
     lastEventAt: source.eventAt,
+    ...(dispute.evidence_details?.submission_count === undefined ? {} : { replied: dispute.evidence_details.submission_count > 0 }),
   };
 
   const { row, changed, notify } = await db.transaction(async (tx) => {

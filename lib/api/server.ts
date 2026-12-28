@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import type { DisputeEvidence, DisputeListItem, DisputesQuery, DisputesResponse } from "./disputes";
+import type { DisputeEvidence, DisputeListItem, DisputeResults, DisputesQuery, DisputesResponse } from "./disputes";
 import { GET as adminOrgGET } from "@/app/api/admin/orgs/[id]/route";
 import { GET as adminOrgsGET } from "@/app/api/admin/orgs/route";
 import { GET as adminOverviewGET } from "@/app/api/admin/overview/route";
@@ -39,6 +39,7 @@ import { GET as financesSiteGET } from "@/app/api/finances/sites/[idOrSlug]/rout
 import { GET as integrationsGET } from "@/app/api/integrations/route";
 import { GET as paymentsGET } from "@/app/api/payments/route";
 import { GET as disputesGET } from "@/app/api/disputes/route";
+import { GET as disputeResultsGET } from "@/app/api/disputes/results/route";
 import { GET as disputeGET } from "@/app/api/disputes/[id]/route";
 import { GET as disputeEvidenceGET } from "@/app/api/disputes/[id]/evidence/route";
 import { GET as ordersGET } from "@/app/api/orders/route";
@@ -630,6 +631,10 @@ export const getOrder = (id: number) =>
 /** §20. Membership payments included. What needs a reply comes first. */
 export const listDisputes = (query?: DisputesQuery) =>
   call<DisputesResponse>(disputesGET, "/api/disputes", query as Record<string, QueryValue>);
+
+/** Only for an org whose `entitlements.addOns.chargebackAssist` is true. */
+export const getDisputeResults = (query?: { siteId?: number }) =>
+  call<DisputeResults>(disputeResultsGET, "/api/disputes/results", query);
 
 export const getDispute = (id: string) => call<DisputeListItem>(disputeGET, `/api/disputes/${id}`, undefined, { id });
 

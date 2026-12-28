@@ -1,5 +1,6 @@
 import "server-only";
 import type { BillingAddress, PlanId, PublicPlanId } from "../db";
+import type { SoldAddOn } from "../plans";
 import { matchedPublishableKey } from "../stripe-mode";
 
 /**
@@ -183,6 +184,9 @@ export {
   type BillingInterval,
 } from "./price-catalog";
 import {
+  addOnFromLookupKey,
+  addOnLookupKey,
+  addOnUnitAmountMinor,
   enterpriseLookupKey,
   expectedUnitAmountMinor,
   priceLookupKey,
@@ -212,7 +216,31 @@ export async function resolvePrice(
   planId: PublicPlanId,
   interval: BillingInterval,
 ): Promise<{ ok: true; price: ResolvedPrice } | StripeFailure> {
-  const lookupKey = priceLookupKey(planId, interval);
+  return checkedPrice(priceLookupKey(planId, interval), interval, expectedUnitAmountMinor(planId, interval));
+}
+
+/** An add-on's price (D166), refused on the same terms. Missing means it is not on sale on this deployment. */
+export function resolveAddOnPrice(addOn: SoldAddOn, interval: BillingInterval) {
+  return checkedPrice(addOnLookupKey(addOn, interval), interval, addOnUnitAmountMinor(addOn, interval));
+}
+
+const onSale = new Map<string, { until: number; yes: boolean }>();
+
+/** For a screen: whether there is a price to buy at. Remembered for ten minutes, a no for one, as buying asks again. */
+export async function addOnOnSale(addOn: SoldAddOn, interval: BillingInterval): Promise<boolean> {
+  const key = addOnLookupKey(addOn, interval);
+  const known = onSale.get(key);
+  if (known && known.until > Date.now()) return known.yes;
+  const priced = await resolveAddOnPrice(addOn, interval);
+  onSale.set(key, { yes: priced.ok, until: Date.now() + (priced.ok ? 10 : 1) * 60_000 });
+  return priced.ok;
+}
+
+async function checkedPrice(
+  lookupKey: string,
+  interval: BillingInterval,
+  expected: number,
+): Promise<{ ok: true; price: ResolvedPrice } | StripeFailure> {
   const res = await call<{ data?: { id?: string; unit_amount?: number; currency?: string; active?: boolean; recurring?: { interval?: string } }[] }>(
     `/prices?lookup_keys[]=${encodeURIComponent(lookupKey)}&active=true&limit=2`,
     { method: "GET" },
@@ -227,8 +255,8 @@ export async function resolvePrice(
       message: `No active Stripe Price with lookup key "${lookupKey}".`,
       resolution:
         `Create a recurring Price on Markii's own Stripe account with lookup_key "${lookupKey}", ` +
-        `interval "${interval}", and unit_amount ${expectedUnitAmountMinor(planId, interval)} ` +
-        `(minor units, USD). Plan prices are still proposed.`,
+        `interval "${interval}", and unit_amount ${expected} (minor units, USD), ` +
+        "or run `pnpm stripe:prices --apply`.",
     };
   }
   if (found.length > 1) {
@@ -246,7 +274,6 @@ export async function resolvePrice(
   }
 
   const price = found[0];
-  const expected = expectedUnitAmountMinor(planId, interval);
   if (!price.id || price.unit_amount == null) {
     return { ok: false, code: "unavailable", message: `Stripe returned an unusable price for "${lookupKey}".` };
   }
@@ -555,10 +582,12 @@ export type SubscriptionSnapshot = {
   currentPeriodEnd: Date | null;
   trialEndsAt: Date | null;
   cancelAtPeriodEnd: boolean;
-  /** The single subscription item, which is what a plan change swaps. */
+  /** The plan's own line, which is what a plan change swaps. */
   itemId: string | null;
   /** What that item bills. Enterprise prices differ per merchant and over time, so the plan alone does not say. */
   priceId: string | null;
+  /** The line of each add-on bought on this subscription (D166). */
+  addOnItems: Partial<Record<SoldAddOn, string>>;
 };
 
 type StripeSubscription = {
@@ -592,7 +621,14 @@ function planFromLookupKey(key: string | null | undefined): { planId: PlanId | n
 
 export function toSnapshot(sub: StripeSubscription): SubscriptionSnapshot | null {
   if (!sub.id) return null;
-  const item = sub.items?.data?.[0];
+  /** Found by its key, never its place: an add-on is a line too, and Stripe promises no order. */
+  const addOnItems: SubscriptionSnapshot["addOnItems"] = {};
+  const lines = (sub.items?.data ?? []).filter((i) => {
+    const addOn = addOnFromLookupKey(i.price?.lookup_key);
+    if (addOn && i.id) addOnItems[addOn] = i.id;
+    return !addOn;
+  });
+  const item = lines.find((i) => planFromLookupKey(i.price?.lookup_key).planId) ?? lines[0];
   const { planId, interval } = planFromLookupKey(item?.price?.lookup_key);
   return {
     subscriptionId: sub.id,
@@ -611,6 +647,7 @@ export function toSnapshot(sub: StripeSubscription): SubscriptionSnapshot | null
     cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
     itemId: item?.id ?? null,
     priceId: item?.price?.id ?? null,
+    addOnItems,
   };
 }
 
@@ -713,6 +750,7 @@ export async function changeSubscriptionPrice(input: {
    * scheduled stays scheduled — neither decision is the operator's to make.
    */
   fromNextRenewal?: boolean;
+  addOn?: AddOnChange | null;
 }): Promise<{ ok: true; snapshot: SubscriptionSnapshot } | StripeFailure> {
   const body = new URLSearchParams({
     "items[0][id]": input.itemId,
@@ -726,6 +764,7 @@ export async function changeSubscriptionPrice(input: {
      */
     proration_behavior: input.fromNextRenewal ? "none" : "create_prorations",
   });
+  addOnLine(body, "items[1]", input.addOn);
   /** A plan change is a decision to stay; it clears a pending cancellation. */
   if (!input.fromNextRenewal) body.set("cancel_at_period_end", "false");
   const res = await call<StripeSubscription>(
@@ -736,6 +775,77 @@ export async function changeSubscriptionPrice(input: {
   const snapshot = toSnapshot(res.data);
   if (!snapshot) return { ok: false, code: "unavailable", message: "Stripe returned an unusable subscription." };
   return { ok: true, snapshot };
+}
+
+/** What a plan change does to an add-on's line: dropped where the new plan includes it, or billed as often as the plan is. */
+export type AddOnChange = { itemId: string; priceId: string | null };
+
+function addOnLine(body: URLSearchParams, at: string, change: AddOnChange | null | undefined) {
+  if (!change) return;
+  body.set(`${at}[id]`, change.itemId);
+  if (change.priceId) body.set(`${at}[price]`, change.priceId);
+  else body.set(`${at}[deleted]`, "true");
+}
+
+/**
+ * Adds an add-on to the merchant's plan, **paid for now or not added at all** (D166).
+ *
+ * `always_invoice` bills the days left of this period at once: left as a proration, a
+ * yearly plan would have it unpaid for up to a year. `error_if_incomplete` undoes the
+ * change when the card is refused, so nobody has an add-on they did not pay for.
+ */
+export async function addSubscriptionAddOn(input: {
+  subscriptionId: string;
+  priceId: string;
+}): Promise<{ ok: true; snapshot: SubscriptionSnapshot } | StripeFailure> {
+  return updateSubscription(input.subscriptionId, {
+    "items[0][price]": input.priceId,
+    proration_behavior: "always_invoice",
+    payment_behavior: "error_if_incomplete",
+  });
+}
+
+/** Takes an add-on off now. Its unused days come off the next invoice. */
+export async function removeSubscriptionAddOn(input: {
+  subscriptionId: string;
+  itemId: string;
+}): Promise<{ ok: true; snapshot: SubscriptionSnapshot } | StripeFailure> {
+  return updateSubscription(input.subscriptionId, {
+    "items[0][id]": input.itemId,
+    "items[0][deleted]": "true",
+    proration_behavior: "create_prorations",
+  });
+}
+
+async function updateSubscription(
+  subscriptionId: string,
+  body: Record<string, string>,
+): Promise<{ ok: true; snapshot: SubscriptionSnapshot } | StripeFailure> {
+  const res = await call<StripeSubscription>(`/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+    method: "POST",
+    body: new URLSearchParams(body),
+  });
+  if (!res.ok) return res;
+  const snapshot = toSnapshot(res.data);
+  return snapshot ? { ok: true, snapshot } : { ok: false, code: "unavailable", message: "Stripe returned an unusable subscription." };
+}
+
+/** What adding an add-on charges today, from Stripe, as `previewPlanChange` is. */
+export async function previewAddOn(input: {
+  customerId: string;
+  subscriptionId: string;
+  priceId: string;
+}): Promise<{ ok: true; preview: ProrationPreview } | StripeFailure> {
+  const res = await call<PreviewInvoice>("/invoices/create_preview", {
+    method: "POST",
+    body: new URLSearchParams({
+      customer: input.customerId,
+      subscription: input.subscriptionId,
+      "subscription_details[items][0][price]": input.priceId,
+      "subscription_details[proration_behavior]": "always_invoice",
+    }),
+  });
+  return res.ok ? { ok: true, preview: toProrationPreview(res.data) } : res;
 }
 
 /**
@@ -878,6 +988,7 @@ export async function previewPlanChange(input: {
   itemId: string;
   priceId: string;
   automaticTax: boolean;
+  addOn?: AddOnChange | null;
 }): Promise<{ ok: true; preview: ProrationPreview } | StripeFailure> {
   const body = new URLSearchParams({
     customer: input.customerId,
@@ -887,6 +998,7 @@ export async function previewPlanChange(input: {
     "subscription_details[proration_behavior]": "create_prorations",
     "automatic_tax[enabled]": String(input.automaticTax),
   });
+  addOnLine(body, "subscription_details[items][1]", input.addOn);
   const res = await call<PreviewInvoice>("/invoices/create_preview", { method: "POST", body });
   if (!res.ok) return res;
   return { ok: true, preview: toProrationPreview(res.data) };

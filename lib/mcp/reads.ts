@@ -16,6 +16,7 @@ import { GET as customersGET } from "@/app/api/customers/route";
 import { GET as digitalAssetsGET } from "@/app/api/digital-assets/route";
 import { GET as discountsGET } from "@/app/api/discounts/route";
 import { GET as disputeEvidenceGET } from "@/app/api/disputes/[id]/evidence/route";
+import { GET as disputeResultsGET } from "@/app/api/disputes/results/route";
 import { GET as disputesGET } from "@/app/api/disputes/route";
 import { GET as inventoryGET } from "@/app/api/inventory/levels/route";
 import { GET as locationsGET } from "@/app/api/locations/route";
@@ -249,6 +250,16 @@ export const READ_TOOLS: ReadTool[] = [
     path: () => "/api/disputes",
     query: ["group", "siteId", "page", "limit"],
     properties: { group: { type: "string", enum: ["needs_reply", "waiting", "over"] }, ...SITE, ...PAGING },
+  },
+  {
+    name: "read_dispute_results",
+    description:
+      "How the disputes opened in the last 12 months ended: won and lost, with and without a reply, by reason. " +
+      "It is what happened: never present it as a chance of winning. Needs the Chargeback Assist add-on.",
+    handler: disputeResultsGET,
+    path: () => "/api/disputes/results",
+    query: ["siteId"],
+    properties: { ...SITE },
   },
   {
     name: "read_dispute_evidence",

@@ -50,6 +50,10 @@
       "schedule": "30 * * * *"
     },
     {
+      "path": "/api/cron/dispute-reminders",
+      "schedule": "15 * * * *"
+    },
+    {
       "path": "/api/cron/receipts",
       "schedule": "10 * * * *"
     },

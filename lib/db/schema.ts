@@ -2579,6 +2579,10 @@ export const disputes = pgTable(
     lastEventAt: timestamp("last_event_at", { withTimezone: true }).notNull(),
     /** The status the merchant was last emailed about, so each is mailed once. */
     notifiedStatus: text("notified_status"),
+    /** Whether a reply was sent, here or in Stripe. Null on one that ended before Markii recorded it (D166). */
+    replied: boolean("replied"),
+    /** When the last reminder about the deadline went out (`lib/payments/dispute-reminders.ts`). */
+    remindedAt: timestamp("reminded_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

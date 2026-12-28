@@ -289,14 +289,13 @@ describe("billing", () => {
   });
 
   /**
-   * Add-on prices were **not** part of that sign-off. Agent Ops and Chargeback
-   * Assist do not exist, so quoting a settled price for them would be selling a
-   * commitment nobody made.
+   * Agent Ops is not sold: the agents are part of every plan (D47). Quoting a
+   * price for it would be selling nothing.
    */
-  it("still marks add-on prices proposed", async () => {
+  it("quotes no price for an add-on that is not sold", async () => {
     const res = await merchant.get("/api/billing/addons/agentOps");
     expect(res.status).toBe(200);
-    expect(res.json.pricing.status).toBe("proposed");
+    expect(res.json.pricing).toBeNull();
   });
 
   it("returns entitlements, and no invented subscription", async () => {
@@ -525,8 +524,8 @@ describe("billing", () => {
   });
 
   /**
-   * Add-ons are Phase F and unbuilt, so the only correct answer to "sell me one"
-   * is no. The entitlement must not move either — that is the free-capability
+   * Agent Ops is not sold, so the only correct answer to "sell me one"
+   * is no. Chargeback Assist is, in `chargeback-assist.test.ts` (D166). The entitlement must not move either — that is the free-capability
    * hole in a different costume.
    */
   describe("add-ons", () => {
@@ -534,10 +533,10 @@ describe("billing", () => {
       const res = await merchant.get("/api/billing/addons/agentOps");
       expect(res.status).toBe(200);
       expect(res.json.entitled).toBe(false);
-      expect(res.json.availability.code).toBe("not_built");
+      expect(res.json.availability.code).toBe("not_sold");
     });
 
-    it("refuses to sell an add-on that does not exist, and grants nothing", async () => {
+    it("refuses to sell an add-on that is not sold, and grants nothing", async () => {
       const res = await merchant.post("/api/billing/addons/agentOps", {});
       expect(res.status).toBe(409);
 

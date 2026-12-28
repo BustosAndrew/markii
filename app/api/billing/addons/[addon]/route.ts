@@ -1,147 +1,92 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { badRequest, notFound } from "@/lib/api";
+import { invokeAction } from "@/lib/actions";
+import { conflict, notFound } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
-import { db, organizations } from "@/lib/db";
-import { entitlementsFor } from "@/lib/plans";
+import { statusGrantsPlan } from "@/lib/billing/mirror";
+import { addOnUnitAmountMinor } from "@/lib/billing/price-catalog";
+import { addOnOnSale } from "@/lib/billing/stripe-billing";
+import { db, organizations, type Organization } from "@/lib/db";
+import { ADD_ON_MONTHLY_MINOR, entitlementsFor } from "@/lib/plans";
 
 /**
- * `/api/billing/addons/:addon` (§17) — toggle an add-on entitlement.
+ * `/api/billing/addons/:addon` (§17).
  *
- * **Both add-ons refuse, and the reason is the feature, not the plumbing.**
- * Agent Ops and Chargeback Assist are Phase F, deferred past launch
- * (`docs/DECISIONS.md` §G10, `CLAUDE.md`). Neither product exists. Selling a
- * subscription to one would take $29 or $19 a month for nothing at all — a
- * worse version of the fabricated-success rule in `CLAUDE.md`, because this one
- * has a card behind it.
- *
- * So this is not "not implemented yet" in the sense of missing wiring. Every
- * piece it would need is already here — `resolvePrice` would find a price,
- * `changeSubscriptionPrice` would add the item, the mirror would record it. It
- * refuses because **the thing being sold does not exist**, and that is worth
- * stating explicitly, because the next person to read `addOnAgentOps` sitting
- * unused on the org row will otherwise wire exactly that and ship it.
- *
- * `GET` is real and useful: it reports what the org actually has, including
- * Chargeback Assist arriving **included** on Scale rather than purchased — the
- * one path by which an add-on entitlement is legitimately true today.
+ * Chargeback Assist is sold (D166). Agent Ops never will be: the agents it named are
+ * part of every plan (D47), so it says so and refuses.
  */
+const NAMES = { agentOps: "Agent Ops", chargebackAssist: "Chargeback Assist" } as const;
+type Addon = keyof typeof NAMES;
 
-const ADDONS = {
-  agentOps: {
-    label: "Agent Ops",
-    monthlyPriceMinor: 29_00,
-    phase: "F",
-    why: "Agent Ops chat is not available to purchase yet.",
-  },
-  chargebackAssist: {
-    label: "Chargeback Assist",
-    monthlyPriceMinor: 19_00,
-    phase: "F",
-    why: "Chargeback Assist is not available to purchase yet.",
-  },
-} as const;
-
-type AddonKey = keyof typeof ADDONS;
-
-function parseAddon(raw: string): AddonKey {
-  if (raw in ADDONS) return raw as AddonKey;
+function parseAddon(raw: string): Addon {
+  if (Object.hasOwn(NAMES, raw)) return raw as Addon;
   throw notFound(`Add-on "${raw}"`);
+}
+
+/** Whether it can be bought right now, and why not. The last question asks Stripe, so it comes last. */
+async function availability(org: Organization) {
+  if (org.addOnChargebackAssist) return { code: "bought" as const, message: "You have this add-on." };
+  if (entitlementsFor(org).addOns.chargebackAssist) return { code: "included" as const, message: "Part of your plan." };
+  if (!org.stripeSubscriptionId || !statusGrantsPlan(org.subscriptionStatus ?? "")) {
+    return { code: "plan_needed" as const, message: "Choose a plan first. This is added to it." };
+  }
+  return (await addOnOnSale("chargebackAssist", org.subscriptionInterval ?? "month"))
+    ? { code: "available" as const, message: "Added to your plan's invoice." }
+    : { code: "not_on_sale" as const, message: "Not available to buy yet." };
 }
 
 export const GET = orgHandler(
   async (_req, { params, orgId }) => {
-    const { addon } = await params;
-    const key = parseAddon(addon);
-
-    const [org] = await db
-      .select()
-      .from(organizations)
-      .where(eq(organizations.id, orgId))
-      .limit(1);
+    const key = parseAddon((await params).addon);
+    const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId)).limit(1);
     if (!org) throw notFound("Organization");
+    const entitled = entitlementsFor(org).addOns[key];
 
-    const entitlements = entitlementsFor(org);
-    const spec = ADDONS[key];
-    const purchased = key === "agentOps" ? org.addOnAgentOps : org.addOnChargebackAssist;
-
+    if (key === "agentOps") {
+      return NextResponse.json({
+        addon: key, label: NAMES[key], entitled, includedInPlan: false, purchased: false, pricing: null,
+        availability: { code: "not_sold", message: "The agents are part of every plan, so there is nothing to buy." },
+      });
+    }
+    const interval = org.subscriptionInterval ?? "month";
     return NextResponse.json({
       addon: key,
-      label: spec.label,
-      /** What gates actually read. Included-by-plan and purchased both land here. */
-      entitled: entitlements.addOns[key],
-      /**
-       * Included beats purchased, and the two are reported apart so a merchant
-       * on Scale is never asked to buy something their plan already gives them.
-       */
-      includedInPlan: entitlements.addOns[key] && !purchased,
-      purchased,
+      label: NAMES[key],
+      /** What gates read. Included by the plan and bought both land here. */
+      entitled,
+      includedInPlan: entitled && !org.addOnChargebackAssist,
+      purchased: org.addOnChargebackAssist,
       pricing: {
-        monthlyPriceMinor: spec.monthlyPriceMinor,
+        monthlyPriceMinor: ADD_ON_MONTHLY_MINOR[key],
         currency: "USD",
-        status: "proposed" as const,
+        /** Billed as often as the plan is, before tax. */
+        interval,
+        renewalMinor: addOnUnitAmountMinor(key, interval),
       },
-      availability: {
-        code: "not_built" as const,
-        message: `${spec.label} cannot be purchased — the product does not exist yet.`,
-        detail: spec.why,
-      },
+      availability: await availability(org),
     });
   },
   { permission: "billing.read" },
 );
 
-/**
- * Refuses to sell, and says why in terms of the product rather than the code.
- *
- * `409` rather than `503`: a configuration-required would say "set a credential
- * and this works", and no credential makes an unbuilt product exist. This is a
- * conflict with the state of the world.
- */
-const refuseToSell = async (raw: string) => {
-  const key = parseAddon(raw);
-  const spec = ADDONS[key];
-  return NextResponse.json(
-    {
-      error: {
-        code: "CONFLICT",
-        message: `${spec.label} is not for sale — the product does not exist yet.`,
-        details: {
-          reason: spec.why,
-          resolution: "Nothing to configure — this add-on is not for sale yet.",
-        },
-      },
-    },
-    { status: 409 },
-  );
-};
-
+/** `{ confirm: true }` buys it; without that, what it would cost. `billing.buyAddOn` does the work. */
 export const POST = orgHandler(
-  async (_req, { params }) => refuseToSell((await params).addon),
+  async (req, { params, session }) => {
+    const key = parseAddon((await params).addon);
+    if (key === "agentOps") throw conflict("Agent Ops is not for sale: the agents are part of every plan.", { reason: "not_sold" });
+    const body = (await req.json().catch(() => ({}))) as { confirm?: unknown };
+    return NextResponse.json(
+      await invokeAction("billing.buyAddOn", { addOn: key, confirm: body?.confirm === true }, { actor: session.actor }),
+    );
+  },
   { permission: "billing.write", orgWide: true },
 );
 
 export const DELETE = orgHandler(
-  async (_req, { params, orgId }) => {
+  async (_req, { params, session }) => {
     const key = parseAddon((await params).addon);
-    const [org] = await db
-      .select()
-      .from(organizations)
-      .where(eq(organizations.id, orgId))
-      .limit(1);
-    if (!org) throw notFound("Organization");
-
-    const purchased = key === "agentOps" ? org.addOnAgentOps : org.addOnChargebackAssist;
-    /**
-     * Cancelling something never sold is a no-op, not an error — but it must not
-     * report success either, or a screen would show "removed" for a thing that
-     * was never there. Nothing has ever been purchasable, so this is currently
-     * always the answer.
-     */
-    if (!purchased) {
-      throw badRequest(`${ADDONS[key].label} is not purchased on this organization.`);
-    }
-    return refuseToSell(key);
+    if (key === "agentOps") throw conflict("Agent Ops is not for sale: the agents are part of every plan.", { reason: "not_sold" });
+    return NextResponse.json(await invokeAction("billing.removeAddOn", { addOn: key }, { actor: session.actor }));
   },
   { permission: "billing.write", orgWide: true },
 );

@@ -1,4 +1,4 @@
-import type { EnterpriseTerms, Organization, PublicPlanId } from "./db";
+import type { EnterpriseTerms, Organization, PlanId, PublicPlanId } from "./db";
 import { tokensByModel, type AgentModelKey } from "./ops-agents/config";
 
 /**
@@ -101,6 +101,17 @@ const PLANS: Record<PublicPlanId, PlanSpec> = {
   },
 };
 
+/** Add-ons that can be bought (D166). Agent Ops is not one: the agents are part of every plan (D47). */
+export const SOLD_ADD_ONS = ["chargebackAssist"] as const;
+export type SoldAddOn = (typeof SOLD_ADD_ONS)[number];
+
+/** US cents a month. A yearly plan is billed twelve of these at once, with no discount. */
+export const ADD_ON_MONTHLY_MINOR: Record<SoldAddOn, number> = { chargebackAssist: 19_99 };
+
+/** Whether a plan has an add-on in its own price. Enterprise includes what Scale does. */
+export const planIncludes = (planId: PlanId, addOn: SoldAddOn): boolean =>
+  PLANS[planId === "enterprise" ? "scale" : planId].includedAddOns[addOn] ?? false;
+
 export type PlanCatalogEntry = {
   planId: PublicPlanId;
   monthlyPriceMinor: number;
@@ -121,9 +132,7 @@ export type PlanCatalogEntry = {
  * it: its terms are agreed per merchant (D59), so there is no price to publish.
  *
  * Prices were signed off on **2026-08-10** (D39) and surface as `status:
- * "final"`. Add-on prices are a separate question and remain proposed — Agent
- * Ops and Chargeback Assist do not exist, and their pricing was never part of
- * that decision.
+ * "final"`. Add-ons have their own: `ADD_ON_MONTHLY_MINOR`.
  *
  * This file stays the **only** source of the numbers. A Stripe Price that
  * disagrees with it is refused rather than charged (`resolvePrice`), and

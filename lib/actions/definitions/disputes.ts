@@ -146,7 +146,7 @@ export const submitEvidence = defineAction({
 
     await ctx.db
       .update(disputes)
-      .set({ status: status!, lastEventAt: asked > row.lastEventAt ? asked : row.lastEventAt, updatedAt: new Date() })
+      .set({ status: status!, replied: true, lastEventAt: asked > row.lastEventAt ? asked : row.lastEventAt, updatedAt: new Date() })
       .where(eq(disputes.id, disputeId));
     if (row.orderId) {
       await ctx.db.insert(orderEvents).values({

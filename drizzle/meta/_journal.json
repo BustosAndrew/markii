@@ -631,6 +631,13 @@
       "when": 1798451448204,
       "tag": "0089_sale_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1798455215514,
+      "tag": "0090_chargeback_assist",
+      "breakpoints": true
     }
   ]
 }

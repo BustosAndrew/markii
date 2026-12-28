@@ -15,7 +15,9 @@ import { describePlatformTax, resolvePlatformTax } from "../../billing/platform-
 import { closePeriod } from "../../billing/close";
 import { BILLING_CURRENCY } from "../../billing/usd";
 import { periodStartingAt, previousPeriod } from "../../billing/meter";
+import { planIncludes, SOLD_ADD_ONS } from "../../plans";
 import {
+  addSubscriptionAddOn,
   billingConfigured,
   cancelAtPeriodEnd,
   cancelSubscriptionNow,
@@ -25,14 +27,18 @@ import {
   createSubscription,
   ensureCustomer,
   matchedPublishableKey,
+  previewAddOn,
   previewFirstSubscription,
   previewPlanChange,
+  removeSubscriptionAddOn,
+  resolveAddOnPrice,
   resolveEnterprisePrice,
   resolvePrice,
   retrievePayableSubscription,
   setDefaultPaymentMethod,
   setSubscriptionAutomaticTax,
   syncCustomerBillingDetails,
+  type AddOnChange,
   type StripeFailure,
   type SubscriptionSnapshot,
 } from "../../billing/stripe-billing";
@@ -420,6 +426,19 @@ export const changePlan = defineAction({
     const itemId = existing.snapshot.itemId;
     if (!itemId) throw badRequest("Subscription has no line item to change.");
 
+    /** Included in the new plan, it stops being charged for. Otherwise it is billed as often as the plan (D166). */
+    let addOn: AddOnChange | null = null;
+    const addOnItem = existing.snapshot.addOnItems.chargebackAssist;
+    if (addOnItem) {
+      if (planIncludes(input.planId, "chargebackAssist")) {
+        addOn = { itemId: addOnItem, priceId: null };
+      } else if (existing.snapshot.interval !== input.interval) {
+        const addOnPrice = await resolveAddOnPrice("chargebackAssist", input.interval);
+        if (!addOnPrice.ok) refuse(addOnPrice);
+        addOn = { itemId: addOnItem, priceId: addOnPrice.price.id };
+      }
+    }
+
     if (!input.confirm || ctx.dryRun) {
       const preview = await previewPlanChange({
         customerId: org.stripeCustomerId,
@@ -427,6 +446,7 @@ export const changePlan = defineAction({
         itemId,
         priceId: price.id,
         automaticTax,
+        addOn,
       });
       if (!preview.ok) refuse(preview);
       return {
@@ -443,6 +463,7 @@ export const changePlan = defineAction({
       itemId,
       priceId: price.id,
       automaticTax,
+      addOn,
     });
     if (!changed.ok) refuse(changed);
 
@@ -466,6 +487,108 @@ export const changePlan = defineAction({
       tax,
       note: "Plan changed. Any proration appears on the next invoice.",
     };
+  },
+});
+
+const ADD_ON_NAMES = { chargebackAssist: "Chargeback Assist" } as const;
+const addOnSchema = z.enum(SOLD_ADD_ONS);
+
+/**
+ * The org and its live subscription. **The row is locked**, so a second click waits and
+ * then finds the add-on already there rather than buying it twice.
+ */
+async function loadForAddOn(db: Parameters<typeof mirrorSubscription>[0], orgId: string | null, opts: { persist: boolean }) {
+  if (!orgId) throw notFound("Organization");
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId)).limit(1).for("update");
+  if (!org) throw notFound("Organization");
+  const existing = await resolveExistingSubscription(db, orgId, org.stripeSubscriptionId, opts);
+  return { org, orgId, live: existing.kind === "live" ? existing.snapshot : null };
+}
+
+/**
+ * Buy an add-on (D166). A second line on the plan's subscription: one invoice, one card,
+ * one set of reminders when it fails. Two steps, as `billing.changePlan` is.
+ */
+export const buyAddOn = defineAction({
+  id: "billing.buyAddOn",
+  orgWide: true,
+  description:
+    "Add a paid add-on to the organization's plan. Call without `confirm` to see what is charged today and after that; " +
+    "call again with `confirm: true` to buy it. The card on file is charged at once, and if it is refused nothing changes. " +
+    "chargebackAssist emails the merchant before each dispute's deadline and shows how often they win and why.",
+  input: z.object({ addOn: addOnSchema, confirm: z.boolean().default(false) }).strict(),
+  permission: "billing.write",
+  riskTier: "high",
+  requiresStepUp: true,
+  async run({ addOn, confirm }, ctx) {
+    const { org, orgId, live } = await loadForAddOn(ctx.db, ctx.actor.orgId, { persist: !ctx.dryRun });
+    const name = ADD_ON_NAMES[addOn];
+    if (planIncludes(org.planId, addOn)) throw conflict(`${name} is already part of your plan.`, { reason: "included" });
+    if (!live || !org.stripeCustomerId || !live.interval) {
+      throw conflict(`${name} is added to a paid plan. Choose a plan first.`, { reason: "plan_needed" });
+    }
+    if (live.addOnItems[addOn]) {
+      /** Bought by a request whose answer was lost. Nothing is charged; what Stripe has is written down. */
+      if (!ctx.dryRun) await mirrorSubscription(ctx.db, orgId, live);
+      return { addOn, confirmed: true, charging: false, note: `You already have ${name}.` };
+    }
+    if (live.status !== "active") {
+      throw conflict("Your last plan payment has not gone through. Pay it first, and then add this.", { reason: "payment_due" });
+    }
+    if (live.cancelAtPeriodEnd) {
+      throw conflict("Your plan is set to end. Keep it first, and then add this.", { reason: "plan_ending" });
+    }
+    const priced = await resolveAddOnPrice(addOn, live.interval);
+    if (!priced.ok) refuse(priced);
+
+    if (!confirm || ctx.dryRun) {
+      const preview = await previewAddOn({ customerId: org.stripeCustomerId, subscriptionId: live.subscriptionId, priceId: priced.price.id });
+      if (!preview.ok) refuse(preview);
+      return {
+        addOn,
+        confirmed: false,
+        charging: false,
+        preview: preview.preview,
+        /** Each renewal, before tax, on the same invoice as the plan. */
+        renewal: { amountMinor: priced.price.unitAmountMinor, currency: priced.price.currency, interval: live.interval, at: live.currentPeriodEnd?.toISOString() ?? null },
+        note: "Nothing has been charged. Call again with confirm: true to buy it.",
+      };
+    }
+
+    const added = await addSubscriptionAddOn({ subscriptionId: live.subscriptionId, priceId: priced.price.id });
+    if (!added.ok) {
+      if (added.status === 402) throw conflict(`Your card was not charged and nothing changed. ${added.message}`, { reason: "card_refused" });
+      refuse(added);
+    }
+    const mirrored = await mirrorSubscription(ctx.db, orgId, added.snapshot);
+    if ("stale" in mirrored) throw badRequest(mirrored.reason);
+    ctx.recordDiff({ entity: "organization", entityId: orgId, path: `addOns.${addOn}`, before: false, after: true });
+    return { addOn, confirmed: true, charging: true, note: `${name} is on.` };
+  },
+});
+
+export const removeAddOn = defineAction({
+  id: "billing.removeAddOn",
+  orgWide: true,
+  description:
+    "Take a paid add-on off the organization's plan. It stops working at once, and the unused days come off the next invoice.",
+  input: z.object({ addOn: addOnSchema }).strict(),
+  permission: "billing.write",
+  riskTier: "medium",
+  /** Buying it again is a new charge, which nobody asked an undo for. */
+  undoable: false,
+  async run({ addOn }, ctx) {
+    const { orgId, live } = await loadForAddOn(ctx.db, ctx.actor.orgId, { persist: !ctx.dryRun });
+    const itemId = live?.addOnItems[addOn];
+    if (!live || !itemId) throw conflict(`${ADD_ON_NAMES[addOn]} is not bought on this account.`, { reason: "not_bought" });
+    ctx.recordDiff({ entity: "organization", entityId: orgId, path: `addOns.${addOn}`, before: true, after: false });
+    if (ctx.dryRun) return { addOn, removed: false };
+
+    const removed = await removeSubscriptionAddOn({ subscriptionId: live.subscriptionId, itemId });
+    if (!removed.ok) refuse(removed);
+    const mirrored = await mirrorSubscription(ctx.db, orgId, removed.snapshot);
+    if ("stale" in mirrored) throw badRequest(mirrored.reason);
+    return { addOn, removed: true };
   },
 });
 

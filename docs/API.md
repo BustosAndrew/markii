@@ -34,10 +34,10 @@ carry an explicit status — **never call a `PLANNED` endpoint and never fake it
 | 14 | Sales analytics (funnel, sources, searches, export) | ✅ LIVE 2026-12-28 (D161; migration 0088, applied) | E |
 | 15 | Automations, activity, notifications, team | 🟡 PLANNED | E |
 | 16 | Accounts, organizations, staff | ✅ LIVE, complete (this cell said "partial" until 2026-11-26 while its own text said complete) — `/api/auth/*`, `/api/me`, `/api/org`, `/api/org/staff*`, `/api/org/tokens*`, `/api/org/switch`, **org scoping of §1–8**, and **MFA** (`/api/auth/mfa*`, enrol · challenge · recover, D40) are ✅ LIVE; the **audit log** (`/api/org/audit`, 2026-09-06) and **sessions** (`/api/org/sessions*`, 2026-09-07) are ✅ LIVE. **§16 is complete** — every `*_API_LIVE` constant in `lib/api/org.ts` is now `true`. (Tokens and org switching were listed as planned until 2026-08-03, and **MFA until 2026-08-18** — all three were already routed.) Frontend: `/dashboard/settings/account`, `/dashboard/settings/team`, `/dashboard/settings/audit`, the sidebar org switcher, `/mfa/*` | **A** |
-| 17 | Billing, plans, metering, threshold fees | ✅ **LIVE, and merchants are charged** (corrected 2026-08-18 — this row claimed "nothing is charged" long after it did). Usage ledger, threshold fee engine, meter, plan catalog, entitlements, period-close assessments, the **Stripe webhook** (verified + idempotent, platform **and** Connect handlers), subscriptions, plan changes with a Stripe-computed proration preview, cancellation at period end, payment methods, invoice history, and **threshold-fee invoicing onto the same invoice**. Scheduled monthly (§25). Add-on *purchase* alone refuses `409` — Agent Ops and Chargeback Assist are Phase F and do not exist | B |
+| 17 | Billing, plans, metering, threshold fees | ✅ **LIVE, and merchants are charged** (corrected 2026-08-18 — this row claimed "nothing is charged" long after it did). Usage ledger, threshold fee engine, meter, plan catalog, entitlements, period-close assessments, the **Stripe webhook** (verified + idempotent, platform **and** Connect handlers), subscriptions, plan changes with a Stripe-computed proration preview, cancellation at period end, payment methods, invoice history, and **threshold-fee invoicing onto the same invoice**. Scheduled monthly (§25). Chargeback Assist can be bought since 2026-12-28 (D166) | B |
 | 18 | Commerce core (variants, inventory, collections, customers, cart, checkout, discounts, tax, shipping, **memberships**) | ✅ LIVE except §18.5 **gift cards, ⛔ deferred** (D33) — the one reason this row is not marked complete. **Members-only posts and pages** ✅ LIVE 2026-11-26 (§18.9, migration 0054). Still open in §18.1: `PATCH`/`DELETE /api/variants/:id` REST aliases (writes are actions) and per-location stock allocation (holds sit on the default location; levels sum all). §18.1–18.6 ✅ LIVE, including the §18.4 card rail (Stripe Connect direct charges) and **§18.6 Stripe Tax** (2026-08-17); §18.5 gift cards are ⛔ **deferred** (D33). §18.7 order operations (incl. **processor-executed card refunds**), §18.8 digital delivery, and §18.9 membership gating + shopper login ✅ LIVE — **including recurring/auto-renewing membership billing** (Stripe Subscriptions on the merchant's own Connect account; this row claimed otherwise until 2026-08-18). `STRIPE_CONNECT_WEBHOOK_SECRET` is **set and verified in production** (2026-09-07) — this row called it outstanding for weeks after it was configured. `pnpm stripe:webhooks` confirms the Connect endpoint subscribes to all nine required events including `invoice.created`. Genuine Stripe-generated Connect delivery was proven 2026-09-08 through the CLI (`stripe trigger … --stripe-account`), which this row called unproven for five days after | C |
 | 19 | Site builder & content | ✅ LIVE (M1 foundation · M2 editor + preview · M3 brand agent · M4 templates, regions, bindings · M5 agent documents · M6 custom code, scripts, storefront CSP · M7 editor polish, saved blocks · theme packages and exports · content surfaces: redirects, blog, forms, members-only pages). The theme marketplace is §29 (this cell called it unbuilt after it shipped); **multi-language content is §30** | D |
-| 20 | Disputes & chargebacks | ✅ **LIVE: on the order, emailed, listed, and replied to with evidence** (2026-12-25, D76; 2026-12-28, D165). Reminders and win rates stay 🟡 PLANNED | F |
+| 20 | Disputes & chargebacks | ✅ **LIVE: on the order, emailed, listed, and replied to with evidence** (2026-12-25, D76; 2026-12-28, D165). Reminders and win rates are the paid Chargeback Assist (D166) | F |
 | 21 | Agent Ops add-on | ⤴ **Superseded by §27** (D47, 2026-10-15) — built as free beta merchant agents rather than a last-phase paid add-on; the add-on billing and the settings/audit endpoints remain unbuilt | F |
 | 22 | **Action registry & MCP** — agent-native architecture | ✅ LIVE (registry, invoke, dry-run, audit, **undo** — 2026-08-18, and the **MCP server** — 2026-09-07: tools, prompts **and resources**). `undoable` is now derived from an `inverse()` and refused if declared without one, which corrected four actions that claimed it falsely | **Registry: C · MCP: D** |
 | 24 | Email — sending domains, deliverability, suppression | ✅ LIVE — SES transport, templates, suppression list, bounce webhook, `/api/settings/email`, §22 actions. **Sending works as of 2026-08-11** (production access in `us-west-2`, verified by a live send). **Customer mail sends even before a merchant verifies a domain** (D44, 2026-08-16): without one it leaves from the storefront's own `accounts@{slug}.{ROOT_DOMAIN}` — still SES, still the store's name, **never bare `markii.shop` and never Resend**. A verified domain always wins when it exists. **The SNS → webhook hop has carried a real bounce end to end as of 2026-08-16** (`tests/integration/ses-suppression.test.ts`, gated on `MARKII_SES_TESTS=1`): a suppression row was written and **the next send to that address was refused**. This row claimed "never carried a real event" until 2026-08-18 | **C** |
@@ -2294,12 +2294,17 @@ not a second code path. **It runs only where `CRON_SECRET` is set** — unset, t
 503 and nothing is ever billed, which is the honest failure rather than an endpoint that hands out
 `system` actors to anyone who finds it.
 
-**⛔ Add-ons refuse to be sold, and the reason is the product, not the plumbing.** Agent Ops and
-Chargeback Assist are Phase F (`docs/DECISIONS.md` §G10) and neither exists. Every piece the sale
-would need is already built — a price would resolve, a subscription item would attach, the mirror
-would record it — so the refusal is deliberate rather than pending: charging $29/mo for a product
-that does not exist is the fabricated-success rule with a card behind it. `GET` is real, because
-Chargeback Assist arriving **included** on Scale is a legitimate `true`.
+**Chargeback Assist is sold as a second line on the plan's own subscription** (D166): $19.99 a month, or twelve of those at once on a
+yearly plan (`ADD_ON_MONTHLY_MINOR`, `lib/plans.ts`). One invoice, one card, one dunning path. Scale and Enterprise include it.
+
+- **Paid for now or not added.** The days left of the period are charged at once (`always_invoice`), and a refused card undoes the change
+  (`error_if_incomplete`): `409` with `details.reason: "card_refused"`. A card whose bank asks for a check on every payment cannot buy it this way.
+- **The plan's line is found by its lookup key, never by its place**: `toSnapshot` gives `itemId` and `addOnItems`.
+- **A plan change carries it**: onto a plan that includes it the line is dropped, and from month to year it is billed yearly too.
+- `organizations.addOnChargebackAssist` is written only by the mirror: the line is there and the subscription grants its plan.
+- **It is on sale where its Stripe Prices exist** (`pnpm stripe:prices --apply`); until then `availability.code` is `not_on_sale`.
+
+**Agent Ops is not sold**: the agents are part of every plan (D47), so it answers `409`.
 
 ```ts
 interface Entitlements {           // gate features on THIS, never on plan name
@@ -2351,8 +2356,9 @@ interface UsageRecord {            // immutable; written at event time, never de
 | `POST` | `/api/actions/billing.invoiceAssessments` | ✅ Bill closed assessments onto the next subscription invoice. `?dryRun=1` shows what would be charged and why. **Every id is answered for, on both sides**: already-billed and unknown ids in an explicit `assessmentIds` list come back in `skipped` with a reason, and when a Stripe failure stops the run the assessments it never reached are named there too rather than silently vanishing |
 | `POST` | `/api/billing/payment-method` | ✅ Stripe SetupIntent client secret, cards only (D101); card data never touches Markii. Must be followed by `billing.setDefaultPaymentMethod` or the card is attached but not charged |
 | `POST` | `/api/actions/billing.updateBillingAddress` | ✅ **2026-09-13 (G3).** `{ address: { line1, line2?, city?, state?, postalCode, country } }` — where Markii invoices the org. Written to the merchant's Stripe Customer in the same call, and if a subscription is live, switches `automatic_tax` on from the next invoice. `state` required for US/CA. Medium risk, no step-up, **undoable back to a previous address only** — an org that had none cannot be put back to none |
-| `GET` | `/api/billing/addons/:addon` | ✅ What the org actually has. Reports `includedInPlan` apart from `purchased`, so a Scale merchant is never asked to buy Chargeback Assist their plan already includes |
-| `POST` · `DELETE` | `/api/billing/addons/:addon` | ⛔ **Refuses with `409`** — Agent Ops and Chargeback Assist are Phase F and do not exist, so there is nothing to sell. Not a missing-credential `503`: no configuration makes an unbuilt product exist |
+| `GET` | `/api/billing/addons/:addon` | ✅ `{ entitled, includedInPlan, purchased, pricing, availability }`. `pricing` has `interval` and `renewalMinor`, billed as often as the plan is, before tax. `availability.code`: `available`, `bought`, `included`, `plan_needed`, `not_on_sale`, and `not_sold` for Agent Ops |
+| `POST` | `/api/billing/addons/chargebackAssist` | ✅ `billing.buyAddOn` (D166): **high, step-up**. Without `confirm: true` it answers `preview` (charged today, from Stripe) and `renewal`. `409` with `details.reason`: `included`, `plan_needed`, `payment_due`, `plan_ending`, `card_refused` |
+| `DELETE` | `/api/billing/addons/chargebackAssist` | ✅ `billing.removeAddOn`, medium. Stops at once; the unused days come off the next invoice |
 | `POST` | `/api/webhooks/stripe` | ✅ LIVE — signature-verified, idempotent, retry-safe. Handles Connect account state, `payment_intent.*`, refunds, **and Markii's own `customer.subscription.*` / `invoice.*`** (see below) |
 
 ### Dunning — ✅ LIVE 2026-09-14 (D10)
@@ -4360,9 +4366,18 @@ was deleted has no store, and only someone who reaches every store sees it.
 - **What is suggested is only what was recorded**: items, addresses, live shipments, downloads with their IP address, licence keys, emails sent,
   refunds and earlier paid orders. Markii does not record the address a shopper pays from, so that field is never suggested.
 
-**Not built:** a reminder before the deadline, win rates (`GET /api/disputes/stats`), Visa's Compelling Evidence 3.0, and the
-`buyerAuthorization` record of §13 for orders an agent placed. The list and the reply are free on every plan (D165). The paid
-Chargeback Assist add-on does not exist, and has only reminders and win rates left (`docs/PLAN.md` §6).
+**Chargeback Assist (D166, migration 0090, applied)** is the paid part: Scale and Enterprise include it, anyone else can add it (§17).
+
+- **Reminders** 3 days and 1 day before the deadline, by the hourly job (§25). `disputes.remindedAt` is when the last one went; whether one is due is
+  worked out from the deadline each time (`reminderDue`), so a deadline that moves brings its own.
+- **`GET /api/disputes/results`**, `commerce.read`, `?siteId=`: how the disputes opened in the last 12 months ended. Live payments only.
+  `{ from, won, lost, replied: { won, lost }, unanswered, open, closed, reasons[], money[] }`. A bank's question that closed is `closed`, neither won
+  nor lost. `403 ADD_ON_REQUIRED` with `details.addOn` without the add-on. MCP: `read_dispute_results`.
+- `disputes.replied` comes from Stripe's own count of replies, so one sent in Stripe counts. Null, on a dispute that ended before 0090, is not known
+  and is in neither `replied` nor `unanswered`.
+
+**Not built:** Visa's Compelling Evidence 3.0, and the
+`buyerAuthorization` record of §13 for orders an agent placed. The list and the reply are free on every plan (D165).
 
 **Rail honesty.** x402/USDC settlements are irreversible and have no chargeback path, so none appears here. Never show a
 chance of winning, and never send a reply nobody confirmed.
@@ -4717,6 +4732,14 @@ Hourly at `50 * * * *`. Emails merchants what has run low or sold out since the 
 Mints no actor. Stops starting new stores after 200 seconds; the order is random, so the same ones are never always last.
 
 Answers `{ stores, sent, failed, problems[] }`.
+
+### `GET /api/cron/dispute-reminders` — ✅ LIVE (D166, §20, migration 0090)
+
+Hourly at `15 * * * *`. Emails accounts with Chargeback Assist 3 days and 1 day before a dispute's deadline, one email an account a run
+(`lib/payments/dispute-reminders.ts`). Mints no actor. Stripe is asked first, so nobody who has replied there is chased; if it does not answer, the
+reminder still goes. A failed send is tried again by the next run. Appeals, and closed or suspended accounts, are left out.
+
+Answers `{ accounts, disputes, sent, failed, problems[] }`.
 
 ### `GET /api/cron/google-sync` — ✅ LIVE (D69, §8)
 

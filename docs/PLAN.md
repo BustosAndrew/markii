@@ -264,7 +264,7 @@ The shape:
   (Stripe et al., passed through at cost — never marked up).
 - **Above the threshold**, a Markii fee applies **only to the portion above it** (marginal, not a
   cliff), assessed on net sales per calendar year (D120).
-- **Add-ons**: Agent Ops (chat assistant), Chargeback Assist, extra seats/stores.
+- **Add-ons**: Chargeback Assist (built, D166), extra stores.
 
 Two claims carry obligations: "cheaper than Shopify/Squarespace" must be verified against their
 current published pricing before any public comparison and re-checked as they change; and the fee
@@ -282,7 +282,7 @@ Open question from the brief. Recommendation, split three ways:
 | **Not offered** | Financial guarantee / loss reimbursement | Insurance-like; needs underwriting, reserves, and licensing. Do not market "protection". |
 
 **Built 2026-12-28 (D165):** the inbox, and evidence filled in from the store's records and sent from Markii, **free on every plan** (owner).
-That leaves reminders and win rates for the add-on, and neither is built.
+The add-on is deadline reminders and win rates, built the same day (D166).
 
 Agent-originated orders deserve their own dispute handling: x402 settlements can't be charged back
 at all, while card orders placed by an agent may face elevated "unauthorized" claims — the evidence
@@ -302,7 +302,7 @@ inventory, cart, human checkout, customers, discounts, tax, orders, digital deli
 **polished themes** on the existing storefront renderer · the **rule-based readiness score**.
 
 **Deferred past launch:** **D** (site builder + action registry) · ~~**E** (Channels, Test Lab, full
-analytics funnel)~~ (built 2026-12-28, D159) · **F** (Chargeback Assist; its list and reply were built 2026-12-28, D165). Agent Ops chat was here and is being built now,
+analytics funnel)~~ (built 2026-12-28, D159) · ~~**F** (Chargeback Assist)~~ (built 2026-12-28, D165, D166). Agent Ops chat was here and is being built now,
 as free-beta merchant agents (D47, 2026-10-15).
 
 Two calls worth understanding. **Deferring the builder** is significant — it is the headline feature
@@ -326,7 +326,7 @@ Each phase is independently shippable. Phase A is blocking for everything.
 | **C — Commerce core** | Variants, inventory, collections, customers, cart, human checkout, discounts, tax + shipping rates, orders/refunds/manual fulfillment, **digital delivery** (secure/expiring downloads, download limits, licence keys, membership gating) | A real shopper can buy a real product end to end — digital or physical |
 | **D — Action layer + site builder** | `defineAction` registry, MCP server, node model, renderer, component registry, editor canvas, style system, custom code, templates, versioning, publish, content/blog/menus/SEO | A merchant builds and publishes a store visually — and an agent can do the same through MCP |
 | **E — AI commerce layer** | The v2 plan: readiness score, catalog health, channels, test lab, analytics funnel (`docs/API.md` §9–15) | The differentiator is live on top of a real platform |
-| **F — Add-ons** | Chargeback Assist (list and reply built, D165). ~~Agent Ops chat (last)~~ — pulled forward by D47 | Ops assistant proposes and executes approved changes safely |
+| **F — Add-ons** | ~~Chargeback Assist~~ (built, D165, D166). ~~Agent Ops chat (last)~~ — pulled forward by D47 | Ops assistant proposes and executes approved changes safely |
 
 **Sequencing notes.** B before C looks odd but isn't: metering hooks are far cheaper to design into
 the order pipeline than to retrofit, and nothing about C is billable without B. D can start in

@@ -8,7 +8,7 @@ Status: **partly settled.**
   an amount that disagrees with it.
 - **§3 threshold schedule — ✅ SIGNED OFF (D39, 2026-08-06).** Thresholds and overage rates. One
   threshold a year for everything sold since D120 (owner, 2026-12-26).
-- **Everything else remains PROPOSED**, including add-on prices (§3), the 14-day trial (§6), and
+- **Everything else remains PROPOSED**, including add-on prices (§3; except Chargeback Assist's, D166), the 14-day trial (§6), and
   any number not in the plan table. Requires owner sign-off before it is built, quoted, or
   published.
 
@@ -102,7 +102,6 @@ commerce and $79–105 for mid-tier; Markii undercuts both, hardest in the middl
 | AI legibility layer (readiness, channels, test lab) | ✅ | ✅ | ✅ |
 | Dispute inbox, and replying with evidence (D165) | ✅ | ✅ | ✅ |
 | Chargeback Assist add-on | available | available | included |
-| Agent Ops add-on | available | available | available |
 | Support — first response | 2 business days | 1 business day | 8 business hours |
 
 **Enterprise (D59, owner 2026-12-21): no published price.** Price, threshold, both rates, stores,
@@ -116,9 +115,9 @@ merchant who uses all of it, at Anthropic's list prices: $2 to $10 a month on St
 output; up to five times that with Haiku, whose price rises on messages over 100,000 tokens). **The owner accepted that Scale's $99 a month may not
 cover it.** Used up, the agents stop until the 1st; nothing is billed. The amounts live in `lib/plans.ts`.
 
-**Add-ons (PROPOSED):** Agent Ops $29/mo + metered usage above a monthly action allowance;
-Chargeback Assist $19/mo; extra storefront $9/mo. Replying to a dispute with evidence is free on every plan (D165, owner
-2026-12-28), so Chargeback Assist has only reminders and win rates left to sell. Look at its price again before it is offered.
+**Add-ons:** Chargeback Assist **$19.99/mo**, or $239.88 a year with a yearly plan (owner, 2026-12-28, D166): built, and on sale once
+its live Stripe Prices are created. It is reminders and win rates; replying to a dispute is free on every plan (D165). Extra storefront $9/mo is PROPOSED and not
+built. Agent Ops is not sold: the agents are in every plan (D47).
 **Media overage:** $0.20/GB stored, $0.12/GB delivered — a modest markup over cost, never a profit
 centre (`docs/DECISIONS.md` §G5).
 **Not charged today** (2026-10-07): storage is a hard allowance at upload, and delivery is shown
@@ -418,7 +417,7 @@ forever.
    ledger over historical orders is painful and lossy)
 3. Rollups, threshold meter UI, projection
 4. Period close, fee assessment, invoice lines, adjustment/credit handling
-5. Add-on entitlements (Agent Ops, Chargeback Assist), metered add-on usage
+5. ~~Add-on entitlements~~ (Chargeback Assist, D166)
 
 ## 8. Open decisions
 

@@ -9,6 +9,7 @@ export const JOBS = {
   "account-erasure": { title: "Deleting closed accounts", everyHours: 24 },
   billing: { title: "Monthly billing", everyHours: 31 * 24 },
   connections: { title: "Checking Stripe, email and domains", everyHours: 24 },
+  "dispute-reminders": { title: "Reminders about disputes", everyHours: 1 },
   "exchange-rates": { title: "Updating exchange rates", everyHours: 24 },
   "google-sync": { title: "Google product sync", everyHours: 1 },
   "job-report": { title: "This report", everyHours: 24 },

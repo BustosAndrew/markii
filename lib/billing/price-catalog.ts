@@ -1,5 +1,5 @@
 import type { PlanId, PublicPlanId } from "../db";
-import { planPricing } from "../plans";
+import { ADD_ON_MONTHLY_MINOR, planPricing, type SoldAddOn } from "../plans";
 
 /**
  * What Markii's Stripe Prices must look like, derived from `lib/plans.ts`.
@@ -52,6 +52,18 @@ export function expectedUnitAmountMinor(planId: PublicPlanId, interval: BillingI
  */
 export function enterpriseLookupKey(orgId: string, monthlyPriceMinor: number): string {
   return `markii_enterprise_month_${monthlyPriceMinor}_${orgId}`;
+}
+
+/** An add-on's Price is a second line on the plan's subscription, so it recurs when the plan does (D166). */
+const ADD_ON_KEYS: Record<SoldAddOn, string> = { chargebackAssist: "markii_addon_chargeback_assist" };
+
+export const addOnLookupKey = (addOn: SoldAddOn, interval: BillingInterval) => `${ADD_ON_KEYS[addOn]}_${interval}`;
+export const addOnProductId = (addOn: SoldAddOn) => ADD_ON_KEYS[addOn];
+export const addOnUnitAmountMinor = (addOn: SoldAddOn, interval: BillingInterval) =>
+  ADD_ON_MONTHLY_MINOR[addOn] * (interval === "year" ? 12 : 1);
+
+export function addOnFromLookupKey(key: string | null | undefined): SoldAddOn | null {
+  return (Object.keys(ADD_ON_KEYS) as SoldAddOn[]).find((a) => key === `${ADD_ON_KEYS[a]}_month` || key === `${ADD_ON_KEYS[a]}_year`) ?? null;
 }
 
 /** Stripe Product id per plan. Set explicitly so provisioning is idempotent. */

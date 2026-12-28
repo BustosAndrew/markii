@@ -72,4 +72,5 @@ export { jobReport } from "./job-report";
 export { salesStopped } from "./sales-stopped";
 export { unmatchedPaymentNotice } from "./lost-payment";
 export { disputeNotice } from "./dispute";
+export { disputeReminder } from "./dispute-reminder";
 export { refundAlert } from "./refund-alert";

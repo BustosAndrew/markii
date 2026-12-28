@@ -16,10 +16,8 @@ const BILLING_SECTION = "API §17";
  * records. **Backend owns correcting this in the same change that moves the
  * badge.**
  *
- * One route still refuses by design: buying an add-on answers `409`, because
- * Agent Ops and Chargeback Assist do not exist. That is not gated to `false`
- * either — the contract is agreed and the route is real; what is missing is the
- * product. Let it call and render the refusal.
+ * Chargeback Assist can be bought (D166). Agent Ops is not sold: the agents are part
+ * of every plan, so asking to buy it answers `409`.
  */
 const BILLING_API_LIVE = true;
 
@@ -87,9 +85,7 @@ export type PlanCatalogItem = {
  *
  * `"proposed"` meant "do not present this as final" and every price surface
  * carried a caveat because of it. The §3 plan schedule was signed off on
- * 2026-08-10, so plan prices are `"final"`. Add-on prices are **still
- * `"proposed"`** — Agent Ops and Chargeback Assist do not exist and their
- * pricing was never part of that sign-off.
+ * 2026-08-10, so plan prices are `"final"`.
  */
 export type PriceStatus = "proposed" | "final";
 
@@ -674,24 +670,36 @@ export type AddonResponse = {
   entitled: boolean;
   includedInPlan: boolean;
   purchased: boolean;
-  /**
-   * Add-on prices stay `"proposed"`. The 2026-08-10 sign-off covered the §3
-   * plan schedule; Agent Ops and Chargeback Assist do not exist and their
-   * prices were never part of it.
-   */
-  pricing: { monthlyPriceMinor: number; currency: string; status: PriceStatus };
-  /** Always `not_built` today — the products do not exist. */
-  availability: { code: "not_built"; message: string; detail: string };
+  /** Billed as often as the plan is, before tax. Null for Agent Ops, which is not sold. */
+  pricing: { monthlyPriceMinor: number; currency: string; interval: BillingInterval; renewalMinor: number } | null;
+  /** Offer it only on `available`. `not_on_sale`: this deployment has no Stripe price for it yet. */
+  availability: { code: "available" | "bought" | "included" | "plan_needed" | "not_on_sale" | "not_sold"; message: string };
+};
+
+export type AddOnPurchase = {
+  confirmed: boolean;
+  charging: boolean;
+  note: string;
+  /** What is charged today, from Stripe. Only before confirming. */
+  preview?: Omit<PlanChangePreview, "kind">;
+  /** Each renewal, before tax. Only before confirming. */
+  renewal?: { amountMinor: number; currency: string; interval: BillingInterval; at: string | null };
 };
 
 /**
- * What the org actually has. Render `includedInPlan` apart from `purchased` — a
- * Scale merchant already has Chargeback Assist and must not be asked to buy it.
- *
- * There is deliberately **no purchase function here.** `POST` answers `409`
- * because Agent Ops and Chargeback Assist do not exist, so show them as
- * unavailable with the reason — never as an upsell with a working buy button.
+ * Buy Chargeback Assist (D166). Without `confirm`, what it would cost. With it the card is
+ * charged at once; `409` with `details.reason: "card_refused"` means nothing changed.
  */
+export function buyAddOn(confirm: boolean, init?: RequestInit) {
+  return apiPost<ActionOutcome<AddOnPurchase>>("/api/billing/addons/chargebackAssist", { confirm }, init);
+}
+
+/** Stops it at once. The unused days come off the next invoice. */
+export function removeAddOn(init?: RequestInit) {
+  return apiDelete<ActionOutcome<{ removed: boolean }>>("/api/billing/addons/chargebackAssist", init);
+}
+
+/** What the org has. Render `includedInPlan` apart from `purchased`: a Scale merchant must not be asked to buy it. */
 export function getAddon(addon: Addon, init?: RequestInit) {
   return callWhenLive(BILLING_API_LIVE, BILLING_SECTION, () =>
     apiGet<AddonResponse>(`/api/billing/addons/${addon}`, undefined, init),
