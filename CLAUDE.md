@@ -533,7 +533,8 @@ which still works after a disconnect in Markii; anything that charges or refunds
 off a product is copied there, or named in `notCopied`. **A sold file that is deleted keeps its row** (D146, `lib/commerce/removed-files.ts`), so any query that lists,
 attaches, delivers or adds up `digital_assets` filters on `hasFile`; a newer version goes through `delivery.replaceFile`, which keeps the old id. **Order mail that
 came back is told to the merchant once per order and address** (D147, `lib/email/undelivered.ts`, by the hourly receipts job). Search counts everything it matches (D148), and
-`/sitemap.xml` becomes a list of parts above 3 MB (D149).
+`/sitemap.xml` becomes a list of parts above 3 MB (D149). **It is answered by the route `store-map.xml`**, which both proxies send it to
+(`@markii/renderer/sitemap-route`): Next takes a route named `sitemap.xml` for a fixed file and Vercel then answers 500, which no local test shows.
 **A cart reminder must be stoppable** (D150, 2026-12-27, `lib/email/cart-reminders.ts`; migration 0085, applied): anything that sends one
 excludes `cart_reminder_opt_outs` and carries its link and headers, and order mail never reads that table. **An error nobody planned for is recorded in `server_errors`, and emailed at once
 where shoppers pay** (D151, `lib/server-errors/`), so throw an `ApiError` for a refusal, and read a body with `parseJson` or `req.json()`, never `JSON.parse`: junk from a
@@ -1266,7 +1267,7 @@ beside a live preview, and chose the full `docs/BUILDER.md` builder to carry it.
   tax, shipping, domains) — with redirects from `inventory` → `catalog` and
   `finances` → `orders/settlements`
 - `app/%5Fsites/[site]/` — multi-tenant storefront renderer + `llms.txt` / `agent.md` /
-  `sitemap.xml` / `api/checkout` (x402) routes. **The folder must stay `%5Fsites`**: a
+  `store-map.xml` (served as `/sitemap.xml`) / `api/checkout` (x402) routes. **The folder must stay `%5Fsites`**: a
   literal `_sites` is a Next.js *private folder* and is dropped from routing entirely
   (every storefront 404s). `%5F` is the documented escape hatch; the public URL is
   still `/_sites/{slug}/…`.

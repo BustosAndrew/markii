@@ -34,9 +34,14 @@ describe("the export's proxy", () => {
   });
 
   it("routes the dotted routes, and leaves any other dotted path to `public/`", () => {
-    for (const p of ["/llms.txt", "/llms-full.txt", "/agent.md", "/sitemap.xml", "/blog/feed.xml"]) {
+    for (const p of ["/llms.txt", "/llms-full.txt", "/agent.md", "/blog/feed.xml"]) {
       expect(new URL(rewriteOf(proxy(new NextRequest(`https://shop.test${p}`)))!).pathname, p).toBe(`/_${p}`);
     }
+    // Next would take a route of that name for a fixed file (`lib/special-routes.test.ts`).
+    const map = (path: string) => new URL(rewriteOf(proxy(new NextRequest(`https://shop.test${path}`)))!);
+    expect(map("/sitemap.xml?part=2").pathname).toBe("/_/store-map.xml");
+    expect(map("/sitemap.xml?part=2").search).toBe("?part=2");
+    expect(map("/fr/sitemap.xml").pathname).toBe("/fr/store-map.xml");
     expect(rewriteOf(proxy(new NextRequest("https://shop.test/robots.txt")))).toBeNull();
     expect(rewriteOf(proxy(new NextRequest("https://shop.test/images/logo.png")))).toBeNull();
   });

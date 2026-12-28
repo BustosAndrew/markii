@@ -11,6 +11,7 @@ import { STORE_CHECK_HEADER, STORE_CHECK_PATH } from "./lib/domains/store-check"
 import { LANGUAGE_HEADER, PATH_HEADER } from "./lib/i18n/header";
 import { SOURCE_HEADER, sourceOf } from "./lib/traffic-source";
 import { splitLanguagePrefix } from "./packages/renderer/src/languages";
+import { routeFor } from "./packages/renderer/src/sitemap-route";
 import { CROSS_ORIGIN_REFUSAL, crossOriginWriteRefused } from "./lib/http/cross-origin";
 import {
   cspHeaderName,
@@ -92,6 +93,9 @@ function withLanguage(path: string): { lang: string | null; rest: string } {
   return splitLanguagePrefix(path);
 }
 
+/** The route in `app/%5Fsites/[site]` that answers a storefront path. */
+const routePath = (slug: string, rest: string) => `/_sites/${slug}${rest === "/" ? "" : routeFor(rest)}`;
+
 /**
  * The builder's live preview (D51): `/t/{token}/{slug}/…` on the preview host
  * (or `/preview/t/…` where subdomains do not work) becomes the storefront page
@@ -117,7 +121,7 @@ function previewResponse(req: NextRequest, preview: PreviewRequest): NextRespons
   }
   const { lang, rest } = withLanguage(preview.rest);
   const url = req.nextUrl.clone();
-  url.pathname = `/_sites/${preview.slug}${rest === "/" ? "" : rest}`;
+  url.pathname = routePath(preview.slug, rest);
   const csp = storefrontCspFor(req, rest, { preview: true });
   csp.headers.set(PREVIEW_TOKEN_HEADER, preview.token);
   if (lang) csp.headers.set(LANGUAGE_HEADER, lang);
@@ -171,10 +175,10 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
     const throttled = throttleStorefront(req, directSlug, waitUntil, lang);
     if (throttled) return throttled;
     const csp = storefrontCspFor(req, rest, { preview: false });
-    if (!lang) return csp.apply(NextResponse.next({ request: { headers: csp.headers } }));
-    csp.headers.set(LANGUAGE_HEADER, lang);
+    if (!lang && routeFor(rest) === rest) return csp.apply(NextResponse.next({ request: { headers: csp.headers } }));
+    if (lang) csp.headers.set(LANGUAGE_HEADER, lang);
     const url = req.nextUrl.clone();
-    url.pathname = `/_sites/${directSlug}${rest === "/" ? "" : rest}`;
+    url.pathname = routePath(directSlug, rest);
     return csp.apply(NextResponse.rewrite(url, { request: { headers: csp.headers } }));
   }
 
@@ -227,6 +231,6 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
 
   const csp = storefrontCspFor(req, rest, { preview: false });
   if (lang) csp.headers.set(LANGUAGE_HEADER, lang);
-  url.pathname = `/_sites/${slug}${rest === "/" ? "" : rest}`;
+  url.pathname = routePath(slug, rest);
   return csp.apply(NextResponse.rewrite(url, { request: { headers: csp.headers } }));
 }

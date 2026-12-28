@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isLanguageCode } from "@markii/renderer/languages";
+import { isLanguageCode, splitLanguagePrefix } from "@markii/renderer/languages";
+import { routeFor } from "@markii/renderer/sitemap-route";
 import { OWN_LANGUAGE } from "./lib/language";
 
 /**
@@ -28,13 +29,17 @@ export function proxy(req: NextRequest) {
   const first = pathname.split("/")[1] ?? "";
   if (isLanguageCode(first)) {
     headers.set(LANGUAGE_HEADER, first);
-    return NextResponse.next({ request: { headers } });
+    const { rest } = splitLanguagePrefix(pathname);
+    if (routeFor(rest) === rest) return NextResponse.next({ request: { headers } });
+    const url = req.nextUrl.clone();
+    url.pathname = `/${first}${routeFor(rest)}`;
+    return NextResponse.rewrite(url, { request: { headers } });
   }
   const last = pathname.slice(pathname.lastIndexOf("/") + 1);
   if (last.includes(".") && !DOTTED_ROUTES.has(pathname)) return NextResponse.next({ request: { headers } });
   headers.set(LANGUAGE_HEADER, OWN_LANGUAGE);
   const url = req.nextUrl.clone();
-  url.pathname = `/${OWN_LANGUAGE}${pathname === "/" ? "" : pathname}`;
+  url.pathname = `/${OWN_LANGUAGE}${pathname === "/" ? "" : routeFor(pathname)}`;
   return NextResponse.rewrite(url, { request: { headers } });
 }
 

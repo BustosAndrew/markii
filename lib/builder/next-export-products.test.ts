@@ -5,7 +5,7 @@ import CategoryRoute from "@/packages/renderer/next-app/app/[lang]/c/[slug]/page
 import CollectionRoute from "@/packages/renderer/next-app/app/[lang]/collections/[handle]/page";
 import Home from "@/packages/renderer/next-app/app/[lang]/page";
 import SearchRoute from "@/packages/renderer/next-app/app/[lang]/search/page";
-import { GET as sitemap } from "@/packages/renderer/next-app/app/[lang]/sitemap.xml/route";
+import { GET as sitemap } from "@/packages/renderer/next-app/app/[lang]/store-map.xml/route";
 import { renderContext } from "@/packages/renderer/next-app/lib/page";
 import { getStore } from "@/packages/renderer/next-app/lib/markii";
 

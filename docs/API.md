@@ -4811,7 +4811,7 @@ preview tabs):
 | `/llms.txt` | LLM-readable store summary; lists the store's published pages (§19 M5) | ✅ LIVE |
 | `/llms-full.txt` | the full text of the store's published pages as Markdown, home first; noindex pages left out; `404` with none published or agent discovery off | ✅ LIVE (2026-11-12, §19 M5) |
 | `/agent.md` | agent protocol + purchase instructions: by card through `/api/cart` and `/cart?recover={token}`, in the product's own currency (D57, 2026-12-21), and x402 on Base Sepolia (a test network) | ✅ LIVE |
-| `/sitemap.xml` | sitemap — catalogue, collections, and published builder pages except noindex ones. **Over 50,000 addresses or 3 MB it is a sitemap index** of `/sitemap.xml?part=1`, `?part=2`… (D149, 2026-12-27); a part that does not exist is `404` | ✅ LIVE |
+| `/sitemap.xml` | sitemap — catalogue, collections, and published builder pages except noindex ones. **Over 50,000 addresses or 3 MB it is a sitemap index** of `/sitemap.xml?part=1`, `?part=2`… (D149, 2026-12-27); a part that does not exist is `404`. Answered by the route `store-map.xml`, since Next claims the name `sitemap.xml` (fixed 2026-12-28) | ✅ LIVE |
 | `/api/checkout` | x402 payment endpoint (402 challenge → settle) | ✅ LIVE |
 | `/api/cart*` · `/api/checkout/session*` | cart + checkout API | ✅ LIVE (§18.4) — both rails (this row said "card rail PLANNED" for weeks after Stripe Connect direct charges shipped) |
 | `/cart` | the human cart page (§18.4) — the sanctioned island; checkout continues from it | ✅ LIVE (this row said PLANNED for weeks after `app/%5Fsites/[site]/cart/page.tsx` shipped) |
