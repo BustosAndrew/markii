@@ -1,4 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Discount } from "@/lib/api/commerce";
 import type { Site } from "@/lib/api/types";
@@ -76,5 +78,66 @@ describe("DiscountForm", () => {
     const body = await save(() => fireEvent.change(screen.getByLabelText("Type"), { target: { value: "free_shipping" } }));
     expect(screen.queryByLabelText("On memberships that renew")).toBeNull();
     expect(body).toMatchObject({ renewingMemberships: "none" });
+  });
+});
+
+describe("discount dates", () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  const box = (label: RegExp) => screen.getByLabelText<HTMLInputElement>(label);
+  const save = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateDiscount).toHaveBeenCalled());
+    return updateDiscount.mock.lastCall![0];
+  };
+
+  // January 5, midnight to the last second, as the merchant's own browser saved it.
+  const zones: [string, string, string][] = [
+    ["America/Los_Angeles", "2026-01-05T08:00:00.000Z", "2026-01-06T07:59:59.000Z"],
+    ["Asia/Tokyo", "2026-01-04T15:00:00.000Z", "2026-01-05T14:59:59.000Z"],
+  ];
+
+  it.each(zones)("shows the days that were picked and saves them unchanged: %s", async (tz, startsAt, endsAt) => {
+    process.env.TZ = tz;
+    render(<DiscountForm mode="edit" discount={{ ...discount, startsAt, endsAt }} sites={[]} canEdit />);
+    expect([box(/Starts/).value, box(/Ends/).value]).toEqual(["2026-01-05", "2026-01-05"]);
+    expect(await save()).toMatchObject({ startsAt, endsAt });
+  });
+
+  it.each(zones)("saves a changed end as the end of that day, and leaves the start alone: %s", async (tz, startsAt, endsAt) => {
+    process.env.TZ = tz;
+    render(<DiscountForm mode="edit" discount={{ ...discount, startsAt, endsAt }} sites={[]} canEdit />);
+    fireEvent.change(box(/Ends/), { target: { value: "2026-01-06" } });
+    const nextDay = new Date(new Date(endsAt).getTime() + 24 * 60 * 60 * 1000).toISOString();
+    expect(await save()).toMatchObject({ startsAt, endsAt: nextDay });
+  });
+
+  it("keeps a time of day set outside this form, and clears a date that is emptied", async () => {
+    process.env.TZ = "America/Los_Angeles";
+    const startsAt = "2026-01-05T20:30:00.000Z";
+    render(<DiscountForm mode="edit" discount={{ ...discount, startsAt, endsAt: zones[0][2] }} sites={[]} canEdit />);
+    fireEvent.change(box(/Ends/), { target: { value: "" } });
+    expect(await save()).toMatchObject({ startsAt, endsAt: null });
+  });
+
+  it("moves from the server's day to the merchant's without an error", async () => {
+    const [tz, startsAt, endsAt] = zones[0];
+    const page = <DiscountForm mode="edit" discount={{ ...discount, startsAt, endsAt }} sites={[]} canEdit />;
+    const errors: unknown[] = [];
+    const host = document.body.appendChild(document.createElement("div"));
+    process.env.TZ = "UTC";
+    host.innerHTML = renderToString(page);
+    process.env.TZ = tz;
+    const root = await act(async () =>
+      hydrateRoot(host, page, { onRecoverableError: (error) => errors.push(error) }),
+    );
+    expect(errors).toEqual([]);
+    expect(box(/Ends/).value).toBe("2026-01-05");
+    act(() => root.unmount());
+    host.remove();
   });
 });

@@ -71,6 +71,23 @@ export function localDateText(value: DateValue): string {
   return asDate(value)?.toLocaleString(undefined, shortDateOpts) ?? String(value);
 }
 
+/**
+ * The viewer's own day as `2026-10-03`, which is what a date box holds. A form filled
+ * from the UTC day and saved in local time moves the date a day on every save.
+ */
+export function useLocalDay(value: string | null | undefined): string {
+  const date = value ? asDate(value) : null;
+  return useSyncExternalStore(
+    neverChanges,
+    () => {
+      if (!date) return "";
+      const two = (n: number) => String(n).padStart(2, "0");
+      return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+    },
+    () => date?.toISOString().slice(0, 10) ?? "",
+  );
+}
+
 type Props = {
   value: DateValue | null | undefined;
   fallback?: string;

@@ -15,14 +15,8 @@ import { ApiClientError, type Site } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Select } from "@/components/ui/field";
+import { useLocalDay } from "@/components/ui/local-date";
 import { Toggle } from "@/components/ui/toggle";
-
-function toDateInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toISOString().slice(0, 10);
-}
 
 function parseMinorInput(value: string, currency: string): number | null {
   return parseDecimalToMinor(value, currency) || null;
@@ -61,8 +55,13 @@ export function DiscountForm({
       : "",
   );
   const [enabled, setEnabled] = useState(discount?.enabled ?? true);
-  const [startsAt, setStartsAt] = useState(toDateInput(discount?.startsAt ?? null));
-  const [endsAt, setEndsAt] = useState(toDateInput(discount?.endsAt ?? null));
+  const savedStart = useLocalDay(discount?.startsAt);
+  const savedEnd = useLocalDay(discount?.endsAt);
+  // Null until the box is changed: the saved day is only known once the browser has loaded.
+  const [pickedStart, setStartsAt] = useState<string | null>(null);
+  const [pickedEnd, setEndsAt] = useState<string | null>(null);
+  const startsAt = pickedStart ?? savedStart;
+  const endsAt = pickedEnd ?? savedEnd;
   const [usageLimit, setUsageLimit] = useState(
     discount?.usageLimit != null ? String(discount.usageLimit) : "",
   );
@@ -91,8 +90,15 @@ export function DiscountForm({
       renewingMemberships: type === "free_shipping" ? "none" : renewingMemberships,
       enabled,
       code: code.trim() ? code.trim().toUpperCase() : null,
-      startsAt: startsAt ? new Date(`${startsAt}T00:00:00`).toISOString() : null,
-      endsAt: endsAt ? new Date(`${endsAt}T23:59:59`).toISOString() : null,
+      // The same day goes back exactly as it was saved, time of day included.
+      startsAt:
+        startsAt === savedStart
+          ? (discount?.startsAt ?? null)
+          : startsAt ? new Date(`${startsAt}T00:00:00`).toISOString() : null,
+      endsAt:
+        endsAt === savedEnd
+          ? (discount?.endsAt ?? null)
+          : endsAt ? new Date(`${endsAt}T23:59:59`).toISOString() : null,
       usageLimit: usageLimit.trim() ? Number(usageLimit) : null,
       usageLimitPerCustomer: perCustomer.trim() ? Number(perCustomer) : null,
     };
