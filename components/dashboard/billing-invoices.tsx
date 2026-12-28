@@ -79,11 +79,11 @@ function AssessmentRow({ row }: { row: FeeAssessment }) {
 
 export function BillingInvoices({ data }: { data: InvoicesResponse }) {
   return (
-    <div className="space-y-8">
-      <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
-        <h2 className="text-base font-medium text-foreground">Invoices</h2>
+    <div className="divide-y divide-border rounded-[var(--radius-card)] border border-border bg-surface">
+      <section className="p-5 sm:p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Invoices</h2>
         <p className="mt-1 text-sm leading-6 text-muted">
-          Demands for payment from Stripe. PDFs open on Stripe&apos;s hosted pages.
+          Your Markii invoices. PDFs open on Stripe&apos;s hosted pages.
         </p>
         {data.invoicesState ? (
           <p className="mt-4 text-sm text-muted">{data.invoicesState.message}</p>
@@ -112,9 +112,9 @@ export function BillingInvoices({ data }: { data: InvoicesResponse }) {
         ) : null}
       </section>
 
-      <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
-        <h2 className="text-base font-medium text-foreground">
-          Threshold fee assessments
+      <section className="p-5 sm:p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">
+          Monthly sales fee history
         </h2>
         <p className="mt-1 text-sm leading-6 text-muted">
           What each month measured, closed automatically on a schedule: the sales fee that came out of

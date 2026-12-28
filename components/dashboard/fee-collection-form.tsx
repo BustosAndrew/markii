@@ -45,7 +45,7 @@ export function FeeCollectionForm({ collection }: { collection: FeeCollection })
   }
 
   return (
-    <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+    <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 sm:p-6">
       <fieldset disabled={busy}>
         <legend className="text-base font-medium text-foreground">How you pay the sales fee</legend>
         <p className="mt-1 text-sm leading-6 text-muted">

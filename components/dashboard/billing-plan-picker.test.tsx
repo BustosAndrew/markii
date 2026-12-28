@@ -47,17 +47,18 @@ const show = (enterpriseTerms: EnterpriseTerms | null) =>
 it("sends a merchant without terms to contact Markii, and shows no Enterprise price", () => {
   show(null);
   expect(screen.getByRole("link", { name: /Enterprise/ }).getAttribute("href")).toBe("/contact");
-  expect(screen.queryByRole("heading", { name: "enterprise" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Enterprise" })).toBeNull();
 });
 
 it("shows the agreed terms, and always asks for them monthly", async () => {
   update.mockResolvedValue({ ok: false });
   show(terms);
-  const card = within(screen.getByRole("heading", { name: "enterprise" }).closest("article")!);
+  const card = within(screen.getByRole("heading", { name: "Enterprise" }).closest("article")!);
   fireEvent.click(screen.getByRole("button", { name: "Yearly" }));
-  expect(card.getByText("$499.00")).toBeTruthy();
-  expect(card.getByText(/0\.25% physical, 0\.5% digital/)).toBeTruthy();
-  fireEvent.click(card.getByRole("button", { name: "Subscribe" }));
+  expect(card.getByText("$499")).toBeTruthy();
+  expect(card.getByText("Physical goods above it").nextElementSibling?.textContent).toBe("0.25%");
+  expect(card.getByText("Digital goods above it").nextElementSibling?.textContent).toBe("0.5%");
+  fireEvent.click(card.getByRole("button", { name: "Choose Enterprise" }));
   await vi.waitFor(() =>
     expect(update).toHaveBeenCalledWith({ planId: "enterprise", interval: "month" }),
   );

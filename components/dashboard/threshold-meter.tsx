@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import type { UsageResponse } from "@/lib/api/billing";
 import { ComingSoon } from "@/components/ui/coming-soon";
 import { LocalDateRange, LocalDateTime } from "@/components/ui/local-date";
@@ -56,10 +57,10 @@ export function ThresholdMeter({
   };
 
   return (
-    <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
+    <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-medium text-foreground">Threshold meter</h2>
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">Sales fees</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             Everything you have sold this year, against your plan’s yearly threshold.
           </p>
@@ -92,7 +93,7 @@ export function ThresholdMeter({
         </span>
       </div>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="mt-6">
         <div>
           <div className="flex items-end justify-between gap-3 text-sm">
             <div>
@@ -137,8 +138,7 @@ export function ThresholdMeter({
               }}
             />
           </div>
-          <p className="mt-2 text-xs text-muted">Counts from January 1 to December 31 (UTC), then starts again from zero.</p>
-          <p className="mt-1 text-xs text-muted">In US dollars. A sale in another currency is converted at the exchange rate on the day.</p>
+          <p className="mt-2 text-xs leading-5 text-muted">Counts from January 1 to December 31 (UTC), in US dollars.</p>
           {usage.byClass.length > 0 ? (
             <dl className="mt-3 space-y-1.5 text-sm">
               {usage.byClass.map((m) => (
@@ -168,46 +168,47 @@ export function ThresholdMeter({
             </p>
           ) : null}
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <Metric
-              label="This period net sales"
-              value={money(usage.periodNetSalesMinor, usage.currency)}
-            />
-            {usage.feeCollection === "per_sale" ? (
+          <div className="mt-6 border-t border-border pt-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-sm font-semibold text-foreground">Current period</h3>
+              <p className="text-sm text-muted">
+                <LocalDateRange
+                  start={usage.period.start}
+                  end={usage.period.end}
+                  withTime
+                />
+              </p>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
               <Metric
-                label="Fee taken from sales this period"
-                value={money(usage.feeTakenThisPeriodMinor, usage.currency)}
+                label="This period net sales"
+                value={money(usage.periodNetSalesMinor, usage.currency)}
               />
-            ) : (
+              {usage.feeCollection === "per_sale" ? (
+                <Metric
+                  label="Fee taken from sales this period"
+                  value={money(usage.feeTakenThisPeriodMinor, usage.currency)}
+                />
+              ) : (
+                <Metric
+                  label="Fee accrued this period"
+                  value={money(usage.feeAccruedMinor, usage.currency)}
+                />
+              )}
               <Metric
-                label="Fee accrued this period"
-                value={money(usage.feeAccruedMinor, usage.currency)}
+                label="Sales above the threshold this period"
+                value={money(usage.billableThisPeriodMinor, usage.currency)}
               />
-            )}
-            <Metric
-              label="Sales above the threshold this period"
-              value={money(usage.billableThisPeriodMinor, usage.currency)}
-            />
-            <Metric
-              label="Projected period fee"
-              value={money(usage.projectedPeriodFeeMinor, usage.currency)}
-              note={usage.projectedPeriodFeeMinor !== null ? "Projected, not owed" : undefined}
-            />
+              <Metric
+                label="Projected period fee"
+                value={money(usage.projectedPeriodFeeMinor, usage.currency)}
+                note={usage.projectedPeriodFeeMinor !== null ? "Projected, not owed" : undefined}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="rounded-[var(--radius-control)] border border-border bg-surface-elevated p-4">
-          <p className="text-sm font-medium text-foreground">Current period</p>
-          <p className="mt-1 text-sm text-muted">
-            <LocalDateRange
-              start={usage.period.start}
-              end={usage.period.end}
-              withTime
-            />
-          </p>
-          {usage.processorFeesNote ? (
-            <p className="mt-4 text-sm leading-6 text-muted">{usage.processorFeesNote}</p>
-          ) : null}
+        <div className="mt-6">
 
           {/*
             Every figure above looks like a bill. Whether anything is actually
@@ -216,10 +217,10 @@ export function ThresholdMeter({
           */}
           <p
             className={cn(
-              "mt-4 rounded-[var(--radius-control)] px-3 py-2 text-sm leading-6",
+              "text-sm leading-6",
               usage.billingStatus.charging
-                ? "bg-surface text-muted"
-                : "bg-warning-bg text-warning-text",
+                ? "text-muted"
+                : "rounded-[var(--radius-control)] bg-warning-bg px-3 py-2 text-warning-text",
             )}
           >
             {usage.billingStatus.reason}
@@ -240,7 +241,7 @@ export function ThresholdMeter({
           {usage.upgradeSuggestion ? (
             <div className="mt-4 rounded-[var(--radius-control)] border border-brand/20 bg-error-bg/30 p-4">
               <p className="text-sm font-medium text-foreground">
-                Upgrade suggestion: {usage.upgradeSuggestion.planId}
+                Upgrade suggestion: <span className="capitalize">{usage.upgradeSuggestion.planId}</span>
               </p>
               <p className="mt-1 text-sm leading-6 text-muted">
                 The suggested plan changes monthly price by{" "}
@@ -253,6 +254,17 @@ export function ThresholdMeter({
               </p>
             </div>
           ) : null}
+          <details className="group mt-6 border-t border-border pt-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
+              How sales fees are calculated
+              <ChevronDown aria-hidden className="size-4 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+            </summary>
+            <div className="mt-3 max-w-3xl space-y-2 text-sm leading-6 text-muted">
+              <p>Physical and digital sales count together from January 1 to December 31 (UTC), then start again from zero.</p>
+              <p>In US dollars. A sale in another currency is converted at the exchange rate on the day.</p>
+              {usage.processorFeesNote ? <p>{usage.processorFeesNote}</p> : null}
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -269,9 +281,9 @@ function Metric({
   note?: string;
 }) {
   return (
-    <div className="rounded-[var(--radius-control)] border border-border bg-surface-elevated p-4">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-base font-medium text-foreground">{value}</p>
+    <div className="min-w-0">
+      <p className="text-sm leading-5 text-muted">{label}</p>
+      <p className="mt-1.5 text-base font-medium tabular-nums text-foreground">{value}</p>
       {note ? <p className="mt-1 text-xs text-muted">{note}</p> : null}
     </div>
   );

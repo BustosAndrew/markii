@@ -42,16 +42,18 @@ export function BillingEmailForm({ currentEmail, suspended }: { currentEmail: st
   return (
     <section
       id="billing-email"
-      className="scroll-mt-24 rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]"
+      className="grid scroll-mt-24 gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-10"
     >
-      <h2 className="text-base font-medium text-foreground">Billing email</h2>
-      <p className="mt-1 text-sm leading-6 text-muted">
-        Where Markii emails you about new orders, your free month and failed
-        payments, for all your stores. Changing it does not change how anyone
-        signs in.
-      </p>
+      <div>
+        <h2 className="text-base font-semibold text-foreground">Billing email</h2>
+        <p className="mt-1 text-sm leading-6 text-muted">
+          Where Markii emails you about new orders, your free month and failed
+          payments, for all your stores. Changing it does not change how anyone
+          signs in.
+        </p>
+      </div>
 
-      <form className="mt-4 max-w-md" onSubmit={(e) => void onSubmit(e)}>
+      <form className="min-w-0" onSubmit={(e) => void onSubmit(e)}>
         <Label htmlFor="billing-email-input">Email</Label>
         <Input
           id="billing-email-input"
@@ -74,7 +76,7 @@ export function BillingEmailForm({ currentEmail, suspended }: { currentEmail: st
           </p>
         ) : null}
         <div className="mt-3">
-          <Button type="submit" disabled={busy || suspended || email.trim() === "" || email.trim() === savedEmail}>
+          <Button type="submit" variant="secondary" disabled={busy || suspended || email.trim() === "" || email.trim() === savedEmail}>
             {busy ? "Saving…" : "Update billing email"}
           </Button>
         </div>

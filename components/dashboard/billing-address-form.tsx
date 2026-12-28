@@ -65,44 +65,48 @@ export function BillingAddressForm({
   }
 
   return (
-    <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[var(--shadow-sm)]">
-      <h2 className="text-base font-medium text-foreground">Billing address</h2>
-      <p className="mt-1 text-sm leading-6 text-muted">
-        The postal address on your Markii invoices. Sales tax on your plan is
-        calculated from it.
-      </p>
+    <section id="billing-address" className="grid scroll-mt-24 gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-10">
+      <div>
+        <h2 className="text-base font-semibold text-foreground">Billing address</h2>
+        <p className="mt-1 text-sm leading-6 text-muted">
+          The postal address on your Markii invoices. Sales tax on your plan is
+          calculated from it.
+        </p>
 
-      <p
-        className={`mt-3 rounded-[var(--radius-control)] px-3 py-2 text-sm leading-6 ${
-          tax.reason === "no_billing_address"
-            ? "bg-warning-bg text-warning-text"
-            : "bg-surface-elevated text-muted"
-        }`}
-      >
-        {tax.message}
-      </p>
+        <p
+          className={`mt-3 text-sm leading-6 ${
+            tax.reason === "no_billing_address"
+              ? "rounded-[var(--radius-control)] bg-warning-bg px-3 py-2 text-warning-text"
+              : "text-muted"
+          }`}
+        >
+          {tax.message}
+        </p>
+      </div>
 
-      <form className="mt-4 grid max-w-xl gap-4" onSubmit={(e) => void onSubmit(e)}>
-        <div>
-          <Label htmlFor="billing-line1">Address</Label>
-          <Input
-            id="billing-line1"
-            autoComplete="address-line1"
-            required
-            value={line1}
-            disabled={busy}
-            onChange={(e) => setLine1(e.target.value)}
-          />
-        </div>
-        <div>
-          <Label htmlFor="billing-line2">Apartment, suite (optional)</Label>
-          <Input
-            id="billing-line2"
-            autoComplete="address-line2"
-            value={line2}
-            disabled={busy}
-            onChange={(e) => setLine2(e.target.value)}
-          />
+      <form className="grid min-w-0 gap-4" onSubmit={(e) => void onSubmit(e)}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="billing-line1">Address</Label>
+            <Input
+              id="billing-line1"
+              autoComplete="address-line1"
+              required
+              value={line1}
+              disabled={busy}
+              onChange={(e) => setLine1(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label htmlFor="billing-line2">Apartment, suite (optional)</Label>
+            <Input
+              id="billing-line2"
+              autoComplete="address-line2"
+              value={line2}
+              disabled={busy}
+              onChange={(e) => setLine2(e.target.value)}
+            />
+          </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -157,7 +161,7 @@ export function BillingAddressForm({
         <FieldError>{error}</FieldError>
         {saved ? <p className="text-sm text-success-text">{saved}</p> : null}
         <div>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" variant="secondary" disabled={busy}>
             {busy ? "Saving…" : address ? "Update address" : "Save address"}
           </Button>
         </div>
