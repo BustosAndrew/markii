@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import type { AccountStanding } from "@/lib/api/billing";
+import { readClosedNotice, saveClosedNotice } from "@/lib/dismissed-notice";
 
 function BannerShell({
   className,
@@ -51,11 +52,25 @@ function trialIsUrgent(daysLeft: number) {
   return daysLeft <= 3;
 }
 
-/** What a dismissal covers: this notice at this severity, so a worse one still appears. */
+/**
+ * What a dismissal covers: this notice at this severity, so a worse one still appears.
+ * The date in it tells this occurrence from a later one, which must appear too: a
+ * dismissal is remembered, and a card can fail again next year.
+ */
 function noticeKey(standing: AccountStanding): string {
-  if (standing.state === "past_due") return `past_due:${standing.dunning.step}`;
-  if (standing.state === "trialing" && trialIsUrgent(standing.daysLeft)) return "trialing:urgent";
-  return standing.state;
+  switch (standing.state) {
+    case "past_due":
+      return `past_due:${standing.dunning.step}:${standing.dunning.since}`;
+    case "trialing":
+      return `trialing:${trialIsUrgent(standing.daysLeft) ? "urgent" : "early"}:${standing.endsAt}`;
+    case "expired":
+      return `expired:${standing.endedAt}`;
+    case "suspended":
+    case "closed":
+      return `${standing.state}:${standing.since}`;
+    default:
+      return standing.state;
+  }
 }
 
 /**
@@ -70,17 +85,38 @@ function noticeKey(standing: AccountStanding): string {
  * **Nothing is shown while subscribed or ungated.** A permanent band of chrome
  * telling a paying merchant they are paying is noise, and noise is what makes
  * people stop reading the banner that matters.
+ *
+ * `closedNotice` is the one this browser closed before, read from its cookie by the
+ * layout. The browser reads the cookie again itself, since a layout Next.js kept from
+ * an earlier visit can hold an older answer.
  */
-export function TrialBanner({ standing }: { standing: AccountStanding }) {
+export function TrialBanner({
+  standing,
+  orgId,
+  closedNotice,
+}: {
+  standing: AccountStanding;
+  orgId: string;
+  closedNotice: string | null;
+}) {
   const notice = noticeKey(standing);
-  const [dismissedNotice, setDismissedNotice] = useState<string | null>(null);
-  const dismissed = dismissedNotice === notice;
+  const saved = useSyncExternalStore(
+    neverChanges,
+    () => readClosedNotice(orgId),
+    () => closedNotice,
+  );
+  // Also held here, so closing it works for this visit when cookies are blocked.
+  const [justClosed, setJustClosed] = useState<string | null>(null);
+  const dismissed = saved === notice || justClosed === `${orgId}:${notice}`;
   const visible =
     standing.state !== "subscribed" && standing.state !== "ungated" && !dismissed;
 
   if (!visible) return null;
 
-  const dismiss = () => setDismissedNotice(notice);
+  const dismiss = () => {
+    saveClosedNotice(orgId, notice);
+    setJustClosed(`${orgId}:${notice}`);
+  };
 
   /**
    * Held by Markii (G12). No plan link and no card link — neither lifts it —

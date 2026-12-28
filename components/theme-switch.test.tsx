@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { THEME_KEY, themeScript } from "@/lib/theme";
@@ -77,6 +77,34 @@ describe("light, dark and auto", () => {
     fireEvent.click(screen.getAllByLabelText("Dark")[0]);
     for (const dark of screen.getAllByLabelText<HTMLInputElement>("Dark")) expect(dark.checked).toBe(true);
   });
+
+  it.each([["storage works", false], ["storage is blocked", true]])(
+    "puts the choice back when React strips <html>, and Auto still works: %s",
+    async (_name, blocked) => {
+      if (blocked) {
+        const refuse = () => {
+          throw new Error("blocked");
+        };
+        vi.stubGlobal("localStorage", { getItem: refuse, setItem: refuse });
+      }
+      device.matches = false;
+      loadPage();
+      render(<ThemeSwitch />);
+      fireEvent.click(screen.getByLabelText("Dark"));
+      await act(async () => {});
+
+      await act(async () => {
+        html.removeAttribute("data-theme");
+        html.removeAttribute("data-theme-choice");
+      });
+      await waitFor(() => expect(html.dataset.theme).toBe("dark"));
+      expect(screen.getByLabelText<HTMLInputElement>("Dark").checked).toBe(true);
+
+      fireEvent.click(screen.getByLabelText("Auto"));
+      expect(html.dataset.themeChoice).toBe("auto");
+      expect(html.dataset.theme).toBe("light");
+    },
+  );
 
   it("ignores a stored value it does not know", () => {
     localStorage.setItem(THEME_KEY, "sepia");

@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 import { MobileNav } from "@/components/dashboard/mobile-nav";
@@ -10,6 +11,7 @@ import { loadOrError } from "@/lib/api/load";
 import { mfaPathForGate } from "@/lib/api/mfa-errors";
 import { getMe, getMfaStatus } from "@/lib/api/server";
 import { ApiClientError } from "@/lib/api/types";
+import { closedNoticeFrom } from "@/lib/dismissed-notice";
 
 /**
  * Applies to every segment beneath this layout. The whole dashboard resolves
@@ -59,6 +61,7 @@ export default async function DashboardLayout({
     }),
   );
   if (me === "no_organization") redirect("/invite");
+  const closedNotice = me ? closedNoticeFrom(await cookies(), me.org.id) : null;
 
   return (
     <MfaStepUpProvider>
@@ -76,7 +79,9 @@ export default async function DashboardLayout({
                 Above the page, on every page. The reminder email can be unscheduled
                 or bounce; this cannot — it renders from state derived on the request.
               */}
-              {me?.standing ? <TrialBanner standing={me.standing} /> : null}
+              {me?.standing ? (
+                <TrialBanner standing={me.standing} orgId={me.org.id} closedNotice={closedNotice} />
+              ) : null}
               {children}
             </main>
           </div>

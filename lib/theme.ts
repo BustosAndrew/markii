@@ -24,15 +24,24 @@ export const THEME_EVENT = "markii:theme";
 /**
  * Runs in `<head>` and stays for the life of the page: it is also what follows
  * the device while on auto, and a choice made in another tab.
+ *
+ * The observer puts the attributes back when React removes them. If anything on
+ * the page differs from what the server drew (a date in another time zone, a
+ * browser extension's edit), React draws the whole page again and strips
+ * `<html>` of every attribute it does not know. That left a page light whatever
+ * was picked, with a switch that took Auto as already chosen and ignored it. An
+ * observer runs before the next paint, so nothing flashes.
  */
 export const themeScript = `(function(){
-var d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)");
-function saved(){try{return localStorage.getItem("${THEME_KEY}")}catch(e){return d.dataset.themeChoice}}
+var d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)"),last;
+function saved(){try{return localStorage.getItem("${THEME_KEY}")}catch(e){return d.dataset.themeChoice||last}}
 function apply(){
 var c=saved();if(c!=="light"&&c!=="dark")c="auto";
 d.dataset.themeChoice=c;d.dataset.theme=c==="auto"?(m.matches?"dark":"light"):c;
 dispatchEvent(new Event("${THEME_EVENT}"))}
 apply();
+new MutationObserver(function(){if(d.dataset.theme&&d.dataset.themeChoice)last=d.dataset.themeChoice;else apply()})
+.observe(d,{attributes:true,attributeFilter:["data-theme","data-theme-choice"]});
 m.addEventListener("change",apply);
 addEventListener("storage",function(e){if(e.key===null||e.key==="${THEME_KEY}")apply()});
 })()`;

@@ -1,12 +1,33 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { TrialBanner } from "./trial-banner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TrialBanner as Banner } from "./trial-banner";
 import type { AccountStanding } from "@/lib/api/billing";
+import { closedNoticeFrom, readClosedNotice } from "@/lib/dismissed-notice";
+
+const closedCookie = "markii-closed-notice-org_1";
+let jar = "";
+
+/** The page as the server and then the browser draw it, from whatever cookie is set. */
+function TrialBanner({ standing, orgId = "org_1" }: { standing: AccountStanding; orgId?: string }) {
+  return <Banner standing={standing} orgId={orgId} closedNotice={readClosedNotice(orgId)} />;
+}
+
+beforeEach(() => {
+  // The test page is not under /dashboard, so a real jar would never hand the cookie back.
+  jar = "";
+  vi.spyOn(document, "cookie", "get").mockImplementation(() => jar);
+  vi.spyOn(document, "cookie", "set").mockImplementation((cookie) => {
+    const [pair] = cookie.split("; ");
+    const others = jar.split("; ").filter((c) => c && c.split("=")[0] !== pair.split("=")[0]);
+    jar = [...others, pair].join("; ");
+  });
+});
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -29,12 +50,15 @@ const trialing = (daysLeft: number): AccountStanding => ({
   daysLeft,
 });
 
-const pastDue = (step: "grace" | "restricted_growth"): AccountStanding => ({
+const pastDue = (
+  step: "grace" | "restricted_growth",
+  since = "2026-10-03T00:00:00.000Z",
+): AccountStanding => ({
   state: "past_due",
   message: "",
   dunning: {
     step,
-    since: "2026-10-03T00:00:00.000Z",
+    since,
     day: step === "grace" ? 1 : 7,
     nextStep: step === "grace" ? "restricted_growth" : "restricted_writes",
     nextStepAt: "2026-10-10T00:00:00.000Z",
@@ -61,6 +85,42 @@ describe("TrialBanner", () => {
     dismiss();
     rerender(<TrialBanner standing={after} />);
     expect(screen.getByRole("status")).toBeTruthy();
+  });
+
+  it.each([
+    ["the free month", trialing(20)],
+    ["an offline store", expiredStanding],
+    ["a failing payment", pastDue("grace")],
+  ])("stays closed after the page is reloaded: %s", (_name, standing) => {
+    const page = render(<TrialBanner standing={standing} />);
+    dismiss();
+    page.unmount();
+
+    // The server leaves it out too, or it would show for a moment on every load.
+    const value = decodeURIComponent(jar.slice(closedCookie.length + 1));
+    const closedNotice = closedNoticeFrom(
+      { get: (name) => (name === closedCookie ? { value } : undefined) },
+      "org_1",
+    );
+    expect(renderToString(<Banner standing={standing} orgId="org_1" closedNotice={closedNotice} />)).toBe("");
+    render(<TrialBanner standing={standing} />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("closes one notice, not the next one or another organization's", () => {
+    const page = render(<TrialBanner standing={pastDue("grace")} />);
+    dismiss();
+    page.rerender(<TrialBanner standing={pastDue("grace")} orgId="org_2" />);
+    expect(screen.getByRole("status")).toBeTruthy();
+    page.rerender(<TrialBanner standing={pastDue("grace", "2027-10-03T00:00:00.000Z")} />);
+    expect(screen.getByRole("status")).toBeTruthy();
+  });
+
+  it("closes for this visit when cookies are blocked", () => {
+    vi.spyOn(document, "cookie", "set").mockImplementation(() => {});
+    render(<TrialBanner standing={expiredStanding} />);
+    dismiss();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it.each([
