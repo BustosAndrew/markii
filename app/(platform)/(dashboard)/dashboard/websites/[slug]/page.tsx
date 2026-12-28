@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getMe, getSite, getSiteDomain, getSiteSummary, listLocations, listStorefrontKeys } from "@/lib/api/server";
+import { getMe, getSite, getSiteDomain, getSiteSummary, listLocations, listStaff, listStorefrontKeys } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
 import {
   accountTakesWrites,
@@ -25,6 +25,7 @@ import { StoreExportPanel } from "@/components/dashboard/store-export-panel";
 import { StorefrontKeysPanel } from "@/components/dashboard/storefront-keys-panel";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
 import { PAGE_VIEW_MONTHS } from "@/lib/retention";
+import { canGetStoreMail } from "@/lib/store-mail";
 import { x402Available } from "@/lib/x402-hold";
 
 export default async function WebsiteDetailPage({
@@ -66,6 +67,7 @@ export default async function WebsiteDetailPage({
     ? await loadOrError(() => listStorefrontKeys(site.slug))
     : { data: null, error: null };
   const locationsResult = await loadOrError(() => listLocations(site.id));
+  const staffResult = await loadOrError(() => listStaff());
   const showExport = canExportStore(me.data?.role);
 
   return (
@@ -154,6 +156,11 @@ export default async function WebsiteDetailPage({
         orderEmail={me.data?.org.billingEmail ?? null}
         offerX402={x402Available()}
         maxCartDays={me.data?.entitlements.abandonedCartMaxDays ?? null}
+        people={
+          staffResult.data?.items
+            .filter((m) => canGetStoreMail(m, site.id))
+            .map(({ id, name, email }) => ({ id, name, email })) ?? null
+        }
         canChangeOrderEmail={canWriteOrg(me.data?.role) && reachesAllStores(me.data?.storeIds)}
       />
     </div>

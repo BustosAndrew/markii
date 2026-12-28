@@ -22,7 +22,7 @@ describe("evidence from a store's own records", () => {
     const e = evidenceFromRecords({
       ...nothing,
       order: {
-        id: 42, placedAt: at("2026-12-01T10:00:00Z"), totalMinor: 1500, currency: "JPY",
+        number: 42, placedAt: at("2026-12-01T10:00:00Z"), totalMinor: 1500, currency: "JPY",
         shippingAddress: { name: "Ada Lovelace", line1: "1 Test St", line2: null, city: "Denver", province: "CO", postalCode: "80202", country: "US", phone: "+1 303 555 0100" },
       },
       billing: { name: "A Lovelace", email: "card@example.com", address: "1 Test St, Denver, CO 80202, US" },
@@ -56,7 +56,7 @@ describe("evidence from a store's own records", () => {
   it("offers no address once the customer was erased, and never more than a field takes", () => {
     const e = evidenceFromRecords({
       ...nothing,
-      order: { id: 1, placedAt: at("2026-12-01T10:00:00Z"), totalMinor: 1, currency: "USD", shippingAddress: { name: null, line1: null, line2: null, city: null, province: "CO", postalCode: null, country: "US", phone: null } as never },
+      order: { number: 1, placedAt: at("2026-12-01T10:00:00Z"), totalMinor: 1, currency: "USD", shippingAddress: { name: null, line1: null, line2: null, city: null, province: "CO", postalCode: null, country: "US", phone: null } as never },
       lines: Array.from({ length: 400 }, () => ({ title: "x".repeat(200), variantTitle: null, quantity: 1, addOns: [] })),
     });
     expect(e.shipping_address).toBeUndefined();

@@ -74,6 +74,7 @@ const NOT_READ: Record<string, string> = {
   keyId: "credentials are managed by a person",
   tokenId: "credentials are managed by a person",
   memberId: "who is on the team is managed by a person, on the team screen",
+  alertStaffIds: "who is on the team is managed by a person; the store's own page lists who can be chosen",
   submissionId: "messages are written by strangers and are personal data; a person reads them",
   entryId: "the blocklist sits beside those messages",
 };

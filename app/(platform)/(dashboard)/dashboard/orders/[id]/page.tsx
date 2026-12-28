@@ -370,7 +370,7 @@ export default async function OrderDetailPage({
     return (
       <div>
         <PageHeader
-          title={`Order #${orderId}`}
+          title="Order"
           description=""
           actions={
             <Link href="/dashboard/orders" className="text-sm text-muted hover:text-foreground">
@@ -390,7 +390,7 @@ export default async function OrderDetailPage({
   return (
     <div>
       <PageHeader
-        title={`Order #${o.id}`}
+        title={`Order #${o.number}`}
         description={
           <>
             <LocalDateTime value={o.createdAt} short />

@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 vi.mock("@/lib/api/sites", () => ({ updateSite, deleteSite, siteDeletionImpact, deploySite: vi.fn() }));
 
 const site = (paymentProviders: Site["paymentProviders"]) =>
-  ({ id: 7, slug: "tea", name: "Tea", status: "live", newOrderEmails: true, lowStockEmailAt: 5, abandonedCartDays: 30, themeId: "studio", paymentProviders }) as Site;
+  ({ id: 7, slug: "tea", name: "Tea", status: "live", newOrderEmails: true, alertStaffIds: [] as string[], lowStockEmailAt: 5, abandonedCartDays: 30, themeId: "studio", paymentProviders }) as unknown as Site;
 
 beforeEach(() => {
   updateSite.mockImplementation(async (_slug, body) => ({ ...site({ x402: false, stripe: true }), ...body }));
@@ -69,6 +69,32 @@ it("names the inbox order emails go to, and links to changing it only for who ca
   expect(screen.getByRole("link", { name: /Change this email/ }).getAttribute("href")).toBe("/dashboard/billing#billing-email");
   rerender(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail={null} maxCartDays={180} />);
   expect(screen.getByText(/your organization’s billing email each time/)).toBeTruthy();
+});
+
+it("sends the store's emails to the team members chosen, and says so", async () => {
+  const people = [
+    { id: "s1", name: "Anna", email: "anna@tea.example" },
+    { id: "s2", name: "Bo", email: "bo@tea.example" },
+  ];
+  render(<SiteControls site={site({ x402: false, stripe: true })} canEdit orderEmail="orders@tea.example" canChangeOrderEmail maxCartDays={180} people={people} />);
+  const group = screen.getByRole("group", { name: "Who gets these emails" });
+  const save = within(group).getByRole("button", { name: "Save" });
+  expect(within(group).getByText(/With nobody chosen, they go to orders@tea\.example/)).toBeTruthy();
+  expect(save.hasAttribute("disabled")).toBe(true);
+
+  fireEvent.click(within(group).getByRole("checkbox", { name: /Bo/ }));
+  fireEvent.click(save);
+  await waitFor(() => expect(updateSite).toHaveBeenCalledWith("tea", { alertStaffIds: ["s2"] }));
+  expect(await screen.findByText(/Email bo@tea\.example each time an order comes in/)).toBeTruthy();
+  expect(screen.queryByRole("link", { name: /Change this email/ })).toBeNull();
+});
+
+it("drops somebody who left from the choice, and does not guess when the team cannot be read", () => {
+  const chosen = { ...site({ x402: false, stripe: true }), alertStaffIds: ["gone"] };
+  const { rerender } = render(<SiteControls site={chosen} canEdit orderEmail="orders@tea.example" maxCartDays={180} people={[]} />);
+  expect(screen.getByText(/orders@tea\.example each time an order comes in/)).toBeTruthy();
+  rerender(<SiteControls site={chosen} canEdit orderEmail="orders@tea.example" maxCartDays={180} people={null} />);
+  expect(screen.getByText(/Your team could not be loaded/)).toBeTruthy();
 });
 
 it("says what deleting a website takes with it before anyone can miss it", async () => {

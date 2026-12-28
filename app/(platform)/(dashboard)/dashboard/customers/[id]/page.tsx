@@ -189,7 +189,7 @@ export default async function CustomerDetailPage({
                 <tbody>
                   {orders.data.items.map((o) => (
                     <tr key={o.id} className="border-b border-border last:border-0">
-                      <td className="py-2.5 pr-4 text-foreground">#{o.id}</td>
+                      <td className="py-2.5 pr-4 text-foreground">#{o.number}</td>
                       <td className="py-2.5 pr-4">
                         <Badge
                           variant={

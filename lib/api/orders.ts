@@ -1,7 +1,7 @@
 import { invokeAction } from "./actions";
 import { apiGet, buildQuery } from "./client";
 import type { DisputeState } from "../payments/dispute-state";
-import type { Order } from "./types";
+import type { Order, Paginated } from "./types";
 
 /**
  * Orders service (§13). Reads only — every order mutation is a registry action
@@ -64,7 +64,10 @@ export type OrdersResponse = {
  * route answers 400 rather than pretending to filter on them.
  */
 export type OrdersQuery = {
+  /** An order number (with or without `#`), an email address or a transaction hash. */
   q?: string;
+  /** The number people see. Two stores can both have it, so add `siteId` to get one order. */
+  number?: number;
   siteId?: number;
   customerId?: number;
   productId?: number;
@@ -81,6 +84,20 @@ export type OrdersQuery = {
   limit?: number;
   sort?: "-createdAt" | "createdAt" | "amountCents" | "-amountCents";
 };
+
+/**
+ * Bank payments that have not arrived (D169), oldest first. **None is an order**: it has no order number,
+ * and nothing in it should be sent. `store.id` works as the list's `siteId` filter.
+ */
+export type PendingPaymentsResponse = Paginated<{
+  id: string;
+  store: { id: number; name: string };
+  email: string | null;
+  amountMinor: number;
+  currency: string;
+  items: { title: string; variantTitle: string | null; quantity: number }[];
+  since: string;
+}>;
 
 /** A line as sold — a snapshot, not a join against today's catalog. */
 export type OrderLine = {

@@ -2,7 +2,7 @@ import { button, paragraph, paragraphLines, renderHtml, renderText, type Rendere
 
 export type UndeliveredMail = {
   storeName: string;
-  orders: { orderId: number; url: string }[];
+  orders: { orderNumber: number; url: string }[];
   ordersUrl: string;
 };
 
@@ -27,14 +27,14 @@ export function undelivered(ctx: UndeliveredMail): RenderedEmail {
     html: renderHtml({
       storeName: "Markii",
       heading,
-      blocks: [paragraph(intro), paragraphLines([...shown.map((o) => `Order #${o.orderId}`), ...more]), paragraph(next), button(label, url)],
+      blocks: [paragraph(intro), paragraphLines([...shown.map((o) => `Order #${o.orderNumber}`), ...more]), paragraph(next), button(label, url)],
     }),
     text: renderText([
       heading,
       "",
       intro,
       "",
-      ...shown.map((o) => `- Order #${o.orderId}: ${o.url}`),
+      ...shown.map((o) => `- Order #${o.orderNumber}: ${o.url}`),
       ...more.map((m) => `- ${m}`),
       "",
       next,

@@ -23,6 +23,7 @@ import { siteScope } from "../../tenancy";
 import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
+import { orderIdInput } from "../../commerce/order-number";
 
 /**
  * Digital delivery configuration (§18.8) — the D5 beachhead.
@@ -735,7 +736,7 @@ export const markOwedKeysSent = defineAction({
   description:
     "Stop an order waiting for licence keys, because you sent the customer theirs yourself. Markii will not give it any more. " +
     "Nothing is sent to the customer.",
-  input: z.object({ orderId: z.number().int().positive() }).strict(),
+  input: z.object({ orderId: orderIdInput }).strict(),
   permission: "commerce.write",
   riskTier: "medium",
   undoable: false,

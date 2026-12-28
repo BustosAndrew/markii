@@ -9,6 +9,7 @@ import { decimalMinor } from "@markii/renderer/money";
 
 const COLUMNS = [
   "id",
+  "order_number",
   "date",
   "product",
   "quantity",
@@ -51,6 +52,7 @@ export const GET = orgHandler(
       COLUMNS,
       items.map((o) => [
         o.id,
+        o.number,
         o.createdAt instanceof Date ? o.createdAt.toISOString() : o.createdAt,
         sold.get(o.id)?.text ?? o.product?.name ?? "",
         sold.get(o.id)?.units ?? o.quantity,

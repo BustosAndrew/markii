@@ -43,6 +43,7 @@ import { GET as disputeResultsGET } from "@/app/api/disputes/results/route";
 import { GET as disputeGET } from "@/app/api/disputes/[id]/route";
 import { GET as disputeEvidenceGET } from "@/app/api/disputes/[id]/evidence/route";
 import { GET as ordersGET } from "@/app/api/orders/route";
+import { GET as pendingPaymentsGET } from "@/app/api/orders/pending-payments/route";
 import { GET as orderGET } from "@/app/api/orders/[id]/route";
 import { GET as overviewGET } from "@/app/api/overview/route";
 import { GET as collectionsGET } from "@/app/api/collections/route";
@@ -112,7 +113,7 @@ import type {
   SessionRecord,
   StaffMember,
 } from "./org";
-import type { OrderDetail, OrdersQuery, OrdersResponse } from "./orders";
+import type { OrderDetail, OrdersQuery, OrdersResponse, PendingPaymentsResponse } from "./orders";
 import type { ReadinessIssue, ReadinessReport } from "./readiness";
 import type { SetupChecklist } from "./setup";
 import type {
@@ -619,6 +620,9 @@ export const getDiscount = (id: number) =>
  */
 export const listOrders = (query?: OrdersQuery) =>
   call<OrdersResponse>(ordersGET, "/api/orders", query as Record<string, QueryValue>);
+
+export const listPendingPayments = (query?: { siteId?: number; page?: number; limit?: number }) =>
+  call<PendingPaymentsResponse>(pendingPaymentsGET, "/api/orders/pending-payments", query);
 
 /**
  * The whole order in one call — lines, refunds, fulfillments, timeline,

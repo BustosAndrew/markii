@@ -7,7 +7,7 @@ import { refundAlert, type RefundAlert } from "./refund-alert";
 
 describe("the refund emails", () => {
   const ctx = (over: Partial<RefundAlert>): RefundAlert => ({
-    kind: "outside", storeName: "Acme <b>\nSupply", orderId: 12, amountMinor: 1500, currency: "JPY", reason: null,
+    kind: "outside", storeName: "Acme <b>\nSupply", orderNumber: 12, amountMinor: 1500, currency: "JPY", reason: null,
     livemode: true, orderUrl: "https://markii.shop/dashboard/orders/12", ...over,
   });
 
@@ -25,7 +25,7 @@ describe("the refund emails", () => {
 });
 
 describe("the missing receipts email", () => {
-  const order = (orderId: number, over = {}) => ({ orderId, receipt: true, downloads: false, keys: false, url: `https://markii.shop/dashboard/orders/${orderId}`, ...over });
+  const order = (orderNumber: number, over = {}) => ({ orderNumber, receipt: true, downloads: false, keys: false, url: `https://markii.shop/dashboard/orders/${orderNumber}`, ...over });
   const mail = (orders: ReturnType<typeof order>[], overDailyLimit = false) =>
     receiptsMissing({ storeName: "Acme", orders, overDailyLimit, ordersUrl: "https://markii.shop/dashboard/orders?siteId=1" });
 
@@ -50,7 +50,7 @@ describe("the returned order emails email", () => {
   const mail = (n: number) =>
     undelivered({
       storeName: "Acme <b>",
-      orders: Array.from({ length: n }, (_, i) => ({ orderId: i + 1, url: `https://markii.shop/dashboard/orders/${i + 1}` })),
+      orders: Array.from({ length: n }, (_, i) => ({ orderNumber: i + 1, url: `https://markii.shop/dashboard/orders/${i + 1}` })),
       ordersUrl: "https://markii.shop/dashboard/orders?siteId=1",
     });
 
@@ -63,7 +63,7 @@ describe("the returned order emails email", () => {
 });
 
 describe("the missing tax records email", () => {
-  const item = (kind: "sale" | "refund", orderId: number) => ({ kind, orderId, url: `https://markii.shop/dashboard/orders/${orderId}` });
+  const item = (kind: "sale" | "refund", orderNumber: number) => ({ kind, orderNumber, url: `https://markii.shop/dashboard/orders/${orderNumber}` });
   const mail = (items: ReturnType<typeof item>[], yours = false) =>
     taxNotRecorded({ items, reason: "Stripe Tax isn't <active>", yours, integrationsUrl: "https://markii.shop/dashboard/integrations" });
 

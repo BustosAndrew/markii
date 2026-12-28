@@ -121,7 +121,7 @@ export function whatToShow(reason: string, sold: Sold): string {
 
 /** What this store recorded about the sale. */
 export type SaleRecords = {
-  order: { id: number; placedAt: Date; totalMinor: number; currency: string; shippingAddress: CartAddress | null } | null;
+  order: { number: number; placedAt: Date; totalMinor: number; currency: string; shippingAddress: CartAddress | null } | null;
   /** As the customer gave it with their card, from Stripe. */
   billing: { name: string | null; email: string | null; address: string | null };
   customer: { name: string | null; email: string | null };
@@ -193,7 +193,7 @@ function history(r: SaleRecords): string {
     ...(r.membership ? [{ at: r.membership.since, text: `joined the "${r.membership.tierName}" membership` }] : []),
     ...(r.membership?.renewalStoppedAt ? [{ at: r.membership.renewalStoppedAt, text: "automatic renewal was turned off" }] : []),
     ...(r.order
-      ? [{ at: r.order.placedAt, text: `order #${r.order.id} placed and paid by card: ${formatMinor(r.order.totalMinor, r.order.currency)}` }]
+      ? [{ at: r.order.placedAt, text: `order #${r.order.number} placed and paid by card: ${formatMinor(r.order.totalMinor, r.order.currency)}` }]
       : []),
     ...r.emails.slice(0, LOG_ENTRIES).map((e) => ({ at: e.at, text: `${e.what} emailed to ${e.to}` })),
     ...r.shipments.map((s) => ({

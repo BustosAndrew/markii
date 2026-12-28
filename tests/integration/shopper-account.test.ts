@@ -67,6 +67,9 @@ async function submit(path: string, fields: Record<string, string>) {
   return { status: res.status, to: new URL(res.headers.get("location") ?? "about:blank", BASE_URL) };
 }
 
+/** Unlike any id, so a page that took one for the other would be caught (D167). */
+const numberOf = (id: number) => id + 500_000;
+
 async function insertOrder(o: { site?: number; customerId?: number | null; email: string; status?: string }) {
   const [row] = await sql`insert into orders
     (site_id, amount_cents, subtotal_minor, currency, provider, status, email, customer_id, financial_status)
@@ -74,6 +77,7 @@ async function insertOrder(o: { site?: number; customerId?: number | null; email
             ${o.customerId ?? null}, 'paid')
     returning id`;
   cleanup.orderIds.push(row.id);
+  await sql`update orders set number = ${numberOf(row.id)} where id = ${row.id}`;
   await sql`insert into order_lines (order_id, title, quantity, unit_price_minor, subtotal_minor, total_minor)
     values (${row.id}, 'Field Guide', 1, 1400, 1400, 1400)`;
   return row.id as number;
@@ -196,15 +200,15 @@ describe("orders", () => {
 
     const list = (await account(client)).text;
     for (const id of [mine, asGuest]) {
-      expect(list).toContain(`/account/orders/${id}"`);
-      const page = await account(client, `/orders/${id}`);
+      expect(list).toContain(`/account/orders/${numberOf(id)}"`);
+      const page = await account(client, `/orders/${numberOf(id)}`);
       expect(page.status).toBe(200);
       expect(page.text).toContain("Field Guide");
       expect(page.text).toContain("$14.00");
     }
     for (const id of hidden) {
-      expect(list).not.toContain(`/account/orders/${id}"`);
-      expect((await account(client, `/orders/${id}`)).status).toBe(404);
+      expect(list).not.toContain(`/account/orders/${numberOf(id)}"`);
+      expect((await account(client, `/orders/${numberOf(id)}`)).status).toBe(404);
     }
   });
 
@@ -217,7 +221,7 @@ describe("orders", () => {
     // Set by Vercel in production: the evening of October 2 in Los Angeles.
     const west = { "x-vercel-ip-timezone": "America/Los_Angeles" };
 
-    for (const path of ["", `/orders/${id}`]) {
+    for (const path of ["", `/orders/${numberOf(id)}`]) {
       const shown = await account(client, path, west);
       expect(shown.status).toBe(200);
       expect(shown.text).toContain("October 2, 2026");
@@ -237,11 +241,11 @@ describe("orders", () => {
   it("sends a signed-out visitor to sign in, and back to the order", async () => {
     const user = await createUser("return");
     const id = await insertOrder({ email: user.email });
-    const res = await fetch(`${BASE_URL}/_sites/${slug}/account/orders/${id}`, { redirect: "manual" });
-    expect(res.headers.get("location")).toContain(`/account?order=${id}`);
+    const res = await fetch(`${BASE_URL}/_sites/${slug}/account/orders/${numberOf(id)}`, { redirect: "manual" });
+    expect(res.headers.get("location")).toContain(`/account?order=${numberOf(id)}`);
 
-    const back = await submit("sign-in", { ...user, order: String(id) });
-    expect(back.to.pathname.endsWith(`/account/orders/${id}`)).toBe(true);
+    const back = await submit("sign-in", { ...user, order: String(numberOf(id)) });
+    expect(back.to.pathname.endsWith(`/account/orders/${numberOf(id)}`)).toBe(true);
     // Only ever an order's number: anything else is not somewhere to send people.
     const elsewhere = await submit("sign-in", { ...user, order: "//evil.example" });
     expect(elsewhere.to.pathname.endsWith("/account")).toBe(true);
@@ -255,7 +259,7 @@ describe("orders", () => {
     const token = `tok-${id}-${Date.now()}`;
     await sql`insert into download_grants (token, order_id, asset_id, email) values (${token}, ${id}, ${asset.id}, ${user.email})`;
 
-    const typed = await account(await signedIn(user), `/orders/${id}`);
+    const typed = await account(await signedIn(user), `/orders/${numberOf(id)}`);
     expect(typed.text).toContain(`/download/${token}`);
 
     // A session that is real but did not begin with a password.
@@ -270,7 +274,7 @@ describe("orders", () => {
       cookies: { getAll: () => [], setAll: (all) => all.forEach((c) => jar.set(c.name, c.value)) },
     });
     await supabase.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token });
-    const locked = await fetch(`${BASE_URL}/_sites/${slug}/account/orders/${id}`, {
+    const locked = await fetch(`${BASE_URL}/_sites/${slug}/account/orders/${numberOf(id)}`, {
       headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") },
     });
     const text = await locked.text();

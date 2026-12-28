@@ -160,7 +160,7 @@ describe("a membership that starts free (D114)", () => {
 describe("coming back", () => {
   it("shows the order, where its membership waits, and cleans the address", async () => {
     back("succeeded");
-    api.completeCheckoutSession.mockResolvedValue({ ok: true, orderId: 77, membershipHeldFor: "a@example.com" });
+    api.completeCheckoutSession.mockResolvedValue({ ok: true, orderId: 9779, orderNumber: 77, membershipHeldFor: "a@example.com" });
     // The cart that was paid for no longer opens.
     api.getCart.mockRejectedValue(refused());
     show();
@@ -174,7 +174,7 @@ describe("coming back", () => {
 
   it("keeps a different cart held by the browser the payment app returned to", async () => {
     back("succeeded");
-    api.completeCheckoutSession.mockResolvedValue({ ok: true, orderId: 77 });
+    api.completeCheckoutSession.mockResolvedValue({ ok: true, orderId: 9779, orderNumber: 77 });
     show();
     await screen.findByText("Order #77 is confirmed.");
     await waitFor(() => expect(api.getCart).toHaveBeenCalled());
@@ -223,7 +223,7 @@ describe("coming back", () => {
     await screen.findByText(l.paidNotConfirmed);
     expect(screen.queryByText(l.continueToPayment)).toBeNull();
 
-    api.completeCheckoutSession.mockResolvedValue({ ok: true, orderId: 78 });
+    api.completeCheckoutSession.mockResolvedValue({ ok: true, orderId: 9789, orderNumber: 78 });
     fireEvent.click(screen.getByText(l.checkAgain));
     await screen.findByText("Order #78 is confirmed.");
     expect(api.completeCheckoutSession).toHaveBeenLastCalledWith("s1", { paymentReference: "pi_1" });

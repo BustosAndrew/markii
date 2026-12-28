@@ -1039,6 +1039,12 @@ fills in only what the store recorded, and who may see a dispute is `ownDisputes
 and `GET /api/disputes/results`. Whether a reminder is due is worked out by `reminderDue`, never stored. A win rate always comes with its counts and is
 what happened, never a chance. Listing and replying stay free.
 
+**People see `orders.number`, code passes `orders.id`** (D167, 2026-12-28; migration 0091, applied). Numbers count per store from
+1001 and come from a database trigger, so never set one, and never look an order up by number without its store. Whatever shows or mails an order uses the number.
+**A bank payment that takes days is not an order until it is paid** (D169, `lib/commerce/pending-payments.ts`): its checkout has `payment_pending_at` and keeps
+its stock, `isPendingPayment` / `pendingPayments()` ask for it, and only Stripe's own answer ends it (`endPendingPayment`). The hourly payments job does all of it.
+**A store's own emails go to `storeRecipients(siteId)`** (D168), never `billingEmail` directly. Disputes, refunds, renewals, tax and Markii's bills stay with the billing email.
+
 **Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), and §15.
 
 **Authorization on the v1 REST surface was closed 2026-08-11.** `orgHandler` authorizes **every
@@ -1072,7 +1078,7 @@ that sold a licence key cannot be deleted. **A new table that cascades from `sit
 merchant would miss joins `SiteDeletionImpact`.** `/api/import/commit` still inserts products directly.
 
 **The merchant is emailed about each new order** (D66, `lib/email/new-order.ts`, `sites.newOrderEmails`, on by
-default; migration 0066, applied): platform mail to `billingEmail`, 200 a day per store.
+default; migration 0066, applied): platform mail to `storeRecipients`, 200 a day per store.
 
 **Every call to an outside service has a time limit** (D68, 2026-12-25): use `stripeFetch` / `fetchWithin`
 (`lib/http/outbound.ts`), never a bare `fetch` in server code; a unit test holds it. **No answer is not a refusal**: a write

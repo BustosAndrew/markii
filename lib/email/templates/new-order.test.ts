@@ -5,7 +5,7 @@ import { newOrder, type NewOrderContext } from "./new-order";
 const ctx = (over: Partial<NewOrderContext> = {}): NewOrderContext => ({
   order: {
     storeName: "Acme Supply",
-    orderId: 1042,
+    orderNumber: 1042,
     currency: "USD",
     lines: [{ title: "Notebook <b>A5</b>", variantTitle: "Grid", sku: "FN-01", quantity: 2, totalMinor: 3000 }],
     subtotalMinor: 3000,

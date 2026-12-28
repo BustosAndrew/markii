@@ -11,6 +11,8 @@ import type { Paginated } from "./types";
 export type DisputeListItem = OrderDispute & {
   /** Null for a membership payment, and for an order whose store was deleted. */
   orderId: number | null;
+  /** Show this one; `orderId` is for links (D167). */
+  orderNumber: number | null;
   membership: boolean;
   store: { id: number; name: string } | null;
   /** The customer's, from the order. Null for a membership payment. */

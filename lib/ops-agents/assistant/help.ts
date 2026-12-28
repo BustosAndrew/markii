@@ -212,9 +212,9 @@ When a customer replies to an order email, the reply goes to the address under E
 
 New accounts have a daily sending limit while they build a track record: 100 a day during the free month, 1,000 a day for a paying account's first 30 days.
 
-You get an email for each new order, sent to your organization's billing email. An owner or administrator can change that email on the Billing page; it is the same for all your stores and also gets notices about your free month and failed payments. Each store has a New order emails switch on its Websites page.
+You get an email for each new order. It goes to your organization's billing email unless you choose people from your team under Who gets these emails on the store's Websites page: up to 5, for each store separately. They must have accepted their invitation and be able to open that store. They get the emails about new orders, low stock, bank payments and order emails that did not reach a customer. Emails about disputes, refunds, failed renewals and your Markii plan always go to the billing email, which an owner or administrator can change on the Billing page. Each store has a New order emails switch on its Websites page.
 
-The same address gets a low stock email when something runs low or sells out. Markii checks once an hour and tells you once per drop, and again only after you restock. Low means 5 or fewer left unless you change it under Low stock emails on the store's Websites page, where you can also turn it off; 0 means only when something sells out. The number is per store, not per product. Products whose stock you do not count are left out.
+The same people get a low stock email when something runs low or sells out. Markii checks once an hour and tells you once per drop, and again only after you restock. Low means 5 or fewer left unless you change it under Low stock emails on the store's Websites page, where you can also turn it off; 0 means only when something sells out. The number is per store, not per product. Products whose stock you do not count are left out.
 
 Abandoned-cart reminders are off by default and switched on per store — one reminder per cart, sent once the cart has been left for an hour. Nobody gets one if they bought from the store in the last day, are paying for the cart, or were already reminded that day. Each reminder has a link that stops them for that shopper at that store; receipts and other order emails still arrive. A shopper can come back to a cart for 14 days. After that Markii deletes it, with any email and address in it, once the days chosen under Delete abandoned carts on the store's Websites page have passed: 30 unless changed, 7 at the least, and at the most what the plan allows. Moving to a plan that allows less deletes older carts that night. Carts that became orders are not affected. Marketing campaigns and newsletters are not offered; use a dedicated email marketing service for those.`,
       links: [
@@ -305,7 +305,7 @@ If a renewal payment fails, the member is emailed a link to pay with the same ca
     {
       id: "orders_and_refunds",
       title: "Orders, fulfillment and refunds",
-      summary: "Fulfilling, cancelling and refunding orders, per payment method, and exporting orders and customers.",
+      summary: "Order numbers, bank payments, fulfilling, cancelling and refunding orders, per payment method, and exporting orders and customers.",
       body: `Orders are where you fulfil, cancel, add notes, resend the confirmation, and refund.
 
 Only what ships needs fulfilling. An order of downloads, licence keys or memberships reads No shipping, and so does one refunded before anything was sent.
@@ -315,6 +315,10 @@ Each shipment on an order can be corrected with Edit: tracking number, carrier, 
 If a customer typed their email or delivery address wrong, correct it on the order with Change email or Change address. With a new email you can send the receipt, download links and licence keys again, and a guest's membership moves to it; if it cannot, the order's timeline says why. The delivery address can be changed while something is still to be sent. The tax and delivery already charged stay the same, and the customer is not emailed about it. Download links sent to the old address keep working unless you revoke them on the order.
 
 An order shows the delivery address and the delivery option the shopper chose. Both are in the new-order email and the orders export too. The option is not known for orders placed before this was added.
+
+Each store numbers its own orders, starting at 1001. Orders placed before that began on December 28, 2026 keep the number they had, and the store carries on from its highest one. Two of your stores can have an order with the same number.
+
+Some customers pay from a bank account, and the money can take a few days to arrive. Until then there is no order: the payment is listed under Payments on their way at the top of the Orders page, and the items are kept for that customer. Do not send anything yet. When the money arrives the order is made and everyone gets the usual emails. If the bank does not pay, the items go back on sale and Markii emails you and the customer, who can open their cart and pay again.
 
 An order with nothing to pay, because a code covered the whole price or the items are free, is placed without a card, and works before card payments are set up. The customer has to give an email address. There is nothing to refund on one; cancel it instead, which takes back any downloads, licence keys and membership it gave and returns items not yet sent to stock.
 

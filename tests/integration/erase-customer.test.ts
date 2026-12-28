@@ -200,12 +200,13 @@ describe("erasing a customer", () => {
   it("refuses while the details are still needed, and changes nothing", async () => {
     const id = await customer("waiting@example.com");
     const orderId = await order("waiting@example.com", { customerId: id, ships: true });
+    const [{ number }] = await sql`select number from orders where id = ${orderId}`;
     const before = await everything(orderId);
     const attempt = (input = {}) => refusal(run("customers.delete", { customerId: id, ...input }));
 
     expect(await attempt()).toMatchObject({
       status: 409,
-      message: `The details on this customer's orders are still needed, so nothing was removed. Order #${orderId} still has items to send.`,
+      message: `The details on this customer's orders are still needed, so nothing was removed. Order #${number} still has items to send.`,
       details: { reason: "details_still_needed", waiting: [{ orderId, why: "to_send" }] },
     });
     expect(await everything(orderId)).toBe(before);

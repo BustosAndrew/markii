@@ -598,8 +598,9 @@ describe("order operations", () => {
     expect(counted + list.json.totals.testOrderCount).toBe(list.json.total);
 
     // Findable by the order number a merchant would paste from a support email.
-    const byId = await merchant.get(`/api/orders?q=${orderId}`);
-    expect(byId.json.items.map((o: any) => o.id)).toContain(orderId);
+    const { number } = list.json.items.find((o: any) => o.id === orderId);
+    const byNumber = await merchant.get(`/api/orders?q=${encodeURIComponent(`#${number}`)}`);
+    expect(byNumber.json.items.map((o: any) => o.id)).toContain(orderId);
   });
 
   it("keeps unpaid orders out of the revenue total while still listing them", async () => {
@@ -660,7 +661,7 @@ describe("order operations", () => {
     const csv = await merchant.getRaw(`${path}/export`);
     expect(csv.status).toBe(200);
     const rows = csv.text.trim().split("\r\n");
-    expect(rows[0]).toBe("id,date,product,quantity,amount,currency,provider,status,tx_hash,agent,refunded");
+    expect(rows[0]).toBe("id,order_number,date,product,quantity,amount,currency,provider,status,tx_hash,agent,refunded");
     expect(json.transactions.total).toBeGreaterThan(0);
     expect(rows.length - 1).toBe(json.transactions.total);
   });
@@ -677,7 +678,7 @@ describe("order operations", () => {
 
     const rows = csv.text.trim().split("\r\n");
     expect(rows[0]).toBe(
-      "id,created_at,site,status,financial_status,fulfillment_status,payment_rail,currency," +
+      "id,order_number,created_at,site,status,financial_status,fulfillment_status,payment_rail,currency," +
         "subtotal,discount,tax,shipping,total,refunded,email,shipping_method,ship_to_name,ship_to_line1,ship_to_line2," +
         "ship_to_city,ship_to_region,ship_to_postal_code,ship_to_country,ship_to_phone,product,quantity,tx_hash,agent",
     );
@@ -696,10 +697,10 @@ describe("order operations", () => {
     const cells = rows[1].split(",");
     // The rail is named as such, not flattened into "payment method".
     // The newest order is the one the list test above moved to card.
-    expect(cells[6]).toBe("stripe");
+    expect(cells[7]).toBe("stripe");
     // Money is a plain decimal in the row's own currency: no symbol (not a
     // digit) and no grouping separator (a column break in a CSV).
-    for (const i of [8, 9, 10, 11, 12, 13]) {
+    for (const i of [9, 10, 11, 12, 13, 14]) {
       expect(cells[i]).toMatch(/^-?\d+(\.\d+)?$/);
     }
 
@@ -707,7 +708,7 @@ describe("order operations", () => {
     // the exact minor-unit integer, whatever the currency's exponent.
     const top = list.json.items.find((o: any) => o.id === Number(cells[0]));
     expect(top).toBeDefined();
-    expect(Number(cells[12].replace(".", ""))).toBe(top.amountCents);
-    expect(Number(cells[8].replace(".", ""))).toBe(top.subtotalMinor);
+    expect(Number(cells[13].replace(".", ""))).toBe(top.amountCents);
+    expect(Number(cells[9].replace(".", ""))).toBe(top.subtotalMinor);
   });
 });

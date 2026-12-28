@@ -48,7 +48,7 @@ export type DeliveryLicenceKey = { key: string; productName: string };
 
 export type DeliveryMailContext = {
   storeName: string;
-  orderId: number;
+  orderNumber: number;
   items: DeliveryItem[];
   licenceKeys: DeliveryLicenceKey[];
   /** Shown so the email doubles as a receipt for a download-only order. */
@@ -82,7 +82,7 @@ export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
   const blocks: string[] = [
     paragraph(
       fillMail(keysOnly ? t.keysBody : one ? t.deliveryBodyOne : t.deliveryBodyMany, {
-        id: ctx.orderId,
+        id: ctx.orderNumber,
         count: ctx.items.length,
       }),
     ),
@@ -124,7 +124,7 @@ export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
         : t.troubleReply,
   ];
   if (ctx.totalMinor != null && ctx.currency) {
-    footer.unshift(`${fillMail(t.orderLine, { id: ctx.orderId })} · ${esc(money(ctx.totalMinor, ctx.currency, ctx.lang))}`);
+    footer.unshift(`${fillMail(t.orderLine, { id: ctx.orderNumber })} · ${esc(money(ctx.totalMinor, ctx.currency, ctx.lang))}`);
   }
 
   return {
@@ -139,7 +139,7 @@ export function digitalDelivery(ctx: DeliveryMailContext): RenderedEmail {
     text: renderText([
       heading,
       ``,
-      fillMail(t.orderLine, { id: ctx.orderId }),
+      fillMail(t.orderLine, { id: ctx.orderNumber }),
       ``,
       ...ctx.items.flatMap((item) => [
         `${item.name}`,

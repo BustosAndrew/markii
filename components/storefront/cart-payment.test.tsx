@@ -87,7 +87,7 @@ describe("a card payment whose order is not confirmed", () => {
   it("says it went through, and asks again without paying again", async () => {
     await openCard();
     confirmPayment.mockResolvedValue({ paymentIntent: { id: "pi_1", status: "succeeded" } });
-    completeCheckoutSession.mockRejectedValueOnce(refusal).mockResolvedValueOnce({ ok: true, orderId: 7 });
+    completeCheckoutSession.mockRejectedValueOnce(refusal).mockResolvedValueOnce({ ok: true, orderId: 979, orderNumber: 7 });
 
     fireEvent.click(screen.getByRole("button", { name: "Pay now" }));
     expect(await screen.findByText(/Your payment went through/)).toBeTruthy();
@@ -167,7 +167,7 @@ describe("a cart with nothing to pay", () => {
     await renderCart(0, false);
     expect(screen.getByText("There is nothing to pay.")).toBeTruthy();
     expect(screen.queryByText(/cannot take payment/)).toBeNull();
-    createCheckoutSession.mockResolvedValue({ id: "cs_1", payment: {}, orderId: 8 });
+    createCheckoutSession.mockResolvedValue({ id: "cs_1", payment: {}, orderId: 989, orderNumber: 8 });
     fireEvent.click(screen.getByRole("button", { name: "Place order" }));
     await waitFor(() => expect(screen.getByText(/8/)).toBeTruthy());
     expect(completeCheckoutSession).not.toHaveBeenCalled();

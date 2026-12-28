@@ -108,7 +108,7 @@ export async function eraseCustomerDetails(
     );
 
   const past = await ctx.db
-    .select({ id: orders.id, email: orders.email, status: orders.status, cancelledAt: orders.cancelledAt, fulfillment: orders.fulfillmentStatus })
+    .select({ id: orders.id, number: orders.number, email: orders.email, status: orders.status, cancelledAt: orders.cancelledAt, fulfillment: orders.fulfillmentStatus })
     .from(orders)
     .where(and(eq(orders.siteId, siteId), theirs(orders)))
     .orderBy(asc(orders.id))
@@ -117,11 +117,19 @@ export async function eraseCustomerDetails(
 
   const s = checkoutSessions;
   const [open] = await ctx.db
-    .select({ until: s.expiresAt })
+    .select({ until: s.expiresAt, onItsWay: s.paymentPendingAt })
     .from(s)
     .where(and(eq(s.siteId, siteId), theirs(s), inArray(s.status, ["requires_payment", "processing"]), gt(s.expiresAt, sql`now()`)))
     .orderBy(sql`${s.expiresAt} desc`)
     .limit(1);
+  if (open?.onItsWay) {
+    throw new ApiError(
+      "CONFLICT",
+      409,
+      "This customer's bank is still sending a payment, so nothing was removed. Try again once it arrives or fails, which can take a few days.",
+      { reason: "payment_on_its_way" },
+    );
+  }
   if (open) {
     const minutes = Math.max(1, Math.ceil((open.until.getTime() - Date.now()) / 60_000));
     throw new ApiError(
@@ -140,7 +148,7 @@ export async function eraseCustomerDetails(
         .map((o) => ({ id: o.id, toShip: o.fulfillment === "unfulfilled" || o.fulfillment === "partially_fulfilled" })),
     );
     if (waiting.length > 0) {
-      const named = waiting.slice(0, NAMED).map((w) => `Order #${w.orderId} ${WAITING[w.why]}.`).join(" ");
+      const named = waiting.slice(0, NAMED).map((w) => `Order #${past.find((o) => o.id === w.orderId)!.number} ${WAITING[w.why]}.`).join(" ");
       const more = waiting.length > NAMED ? ` ${waiting.length - NAMED} more are waiting too.` : "";
       throw new ApiError(
         "CONFLICT",

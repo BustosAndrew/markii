@@ -13,6 +13,8 @@ import {
 } from "@/lib/db";
 import { completeCheckout, failCheckout, recordUsage } from "@/lib/commerce/orders";
 import { flagUnmatchedPayment, PAID_WITHOUT_CHECKOUT } from "@/lib/commerce/lost-payments";
+import { isPendingPayment } from "@/lib/commerce/payable-checkouts";
+import { endPendingPayment, keepForPendingPayment } from "@/lib/commerce/pending-payments";
 import { recordMembershipRedemptions } from "@/lib/commerce/discounts";
 import { UNFINISHED_AFTER_MS } from "@/lib/cron/findings";
 import {
@@ -52,6 +54,7 @@ import {
 import { retrieveSubscription, toSnapshot } from "@/lib/billing/stripe-billing";
 import { upsertIntegration } from "@/lib/integrations";
 import { withAccountState } from "@/lib/payments/accounts";
+import { retrievePaymentIntent } from "@/lib/payments/stripe-charges";
 import { fetchAccount, readAccount, type StripeAccountBody } from "@/lib/payments/connect";
 import {
   cardPaymentsChange,
@@ -297,10 +300,35 @@ const HANDLERS: Record<string, (event: StripeEventEnvelope) => Promise<HandlerRe
    * can still be made with another card, on the page the shopper is looking at.
    * Ending it here gave their stock away and then told them "already failed"
    * after the second card was charged. The hold runs out by itself.
+   *
+   * **For a bank payment on its way it is the end** (D169): the shopper left days
+   * ago. Stripe is asked, since this can be about an attempt before the one accepted.
    */
   "payment_intent.payment_failed": async (event) => {
     const { id } = event.data.object as { id?: string };
+    const session = id ? await checkoutPaidBy(id) : null;
+    if (id && session && isPendingPayment(session)) {
+      const account = event.account ?? session.stripeAccountId;
+      const intent = account ? await retrievePaymentIntent(account, id) : null;
+      // Thrown, so Stripe sends it again (D130).
+      if (!intent?.ok) throw new Error(`Could not ask Stripe how the payment ${id} ended.`);
+      if (!intent.paid && intent.status !== "processing") return bankSaidNo(session.id);
+    }
     return { changed: false, detail: `A payment attempt on ${id ?? "an unnamed payment"} was declined; its checkout stays open.` };
+  },
+
+  /** Accepted by the bank and not paid yet. The hourly job finds these too, without this event (D169). */
+  "payment_intent.processing": async (event) => {
+    const { id } = event.data.object as { id?: string };
+    const session = id ? await checkoutPaidBy(id) : null;
+    if (!session) return { changed: false, detail: `No checkout session for ${id ?? "an unnamed payment"}.` };
+    // It can arrive after the payment has ended, so Stripe is asked how it stands now.
+    const account = event.account ?? session.stripeAccountId;
+    const intent = account ? await retrievePaymentIntent(account, id!) : null;
+    if (!intent?.ok) throw new Error(`Could not ask Stripe about the payment ${id}.`);
+    if (intent.status !== "processing") return { changed: false, detail: `The payment ${id} is already "${intent.status}".` };
+    const kept = await keepForPendingPayment(session.id);
+    return { changed: kept, detail: kept ? `Stock kept for session ${session.id}: its payment is on its way.` : `Session ${session.id} needs nothing.` };
   },
 
   /** The payment was called off and can never be made. **Release the stock.** */
@@ -744,15 +772,25 @@ async function renewalFeeTaken(
   return org && !collectsPerSale(org) ? null : 0;
 }
 
+async function checkoutPaidBy(paymentIntentId: string) {
+  const [session] = await db.select().from(checkoutSessions).where(eq(checkoutSessions.paymentReference, paymentIntentId)).limit(1);
+  return session ?? null;
+}
+
+async function bankSaidNo(sessionId: string): Promise<HandlerResult> {
+  const notify = await endPendingPayment(sessionId);
+  if (!notify) return { changed: false, detail: `Session ${sessionId} had already ended.` };
+  return tellAfter({
+    detail: `The bank payment for session ${sessionId} was not completed; its stock was given back.`,
+    notify: async () => void (await notify()),
+  });
+}
+
 async function releaseIntent(event: StripeEventEnvelope): Promise<HandlerResult> {
   const intent = event.data.object as { id?: string };
   if (!intent.id) return { changed: false, detail: "Event carried no PaymentIntent id." };
 
-  const [session] = await db
-    .select()
-    .from(checkoutSessions)
-    .where(eq(checkoutSessions.paymentReference, intent.id))
-    .limit(1);
+  const session = await checkoutPaidBy(intent.id);
   if (!session) return { changed: false, detail: `No checkout session for ${intent.id}.` };
   if (session.status === "completed") {
     /**
@@ -762,6 +800,7 @@ async function releaseIntent(event: StripeEventEnvelope): Promise<HandlerResult>
     return { changed: false, detail: `Session ${session.id} already completed; stock kept.` };
   }
 
+  if (isPendingPayment(session)) return bankSaidNo(session.id);
   await failCheckout(session.id, `Stripe reported ${event.type}`);
   return { detail: `Released the reservation for session ${session.id}.` };
 }
@@ -1290,6 +1329,7 @@ const EXPECTED_TYPES = new Set([
   "invoice.payment_action_required",
   "payment_intent.succeeded",
   "payment_intent.payment_failed",
+  "payment_intent.processing",
   "payment_intent.canceled",
   "charge.refunded",
   "charge.refund.updated",

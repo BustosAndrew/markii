@@ -10,6 +10,7 @@ import { BASE_URL } from "./setup";
 const cleanup = new Cleanup();
 let siteId: number;
 let orderId: number;
+let number: number;
 let intent: string;
 let n = 0;
 type Mail = Parameters<typeof sendPlatformMail>[0];
@@ -32,8 +33,8 @@ beforeEach(async () => {
   mails = [];
   outcome = { sent: true, provider: "resend", id: "m1" };
   intent = `pi_ra_${Date.now()}_${n++}`;
-  [{ id: orderId }] = await sql`insert into orders (site_id, status, amount_cents, currency, provider, payment_reference, financial_status)
-    values (${siteId}, 'success', 5000, 'USD', 'stripe', ${intent}, 'paid') returning id`;
+  [{ id: orderId, number }] = await sql`insert into orders (site_id, status, amount_cents, currency, provider, payment_reference, financial_status)
+    values (${siteId}, 'success', 5000, 'USD', 'stripe', ${intent}, 'paid') returning id, number`;
 });
 afterAll(async () => {
   await sql`delete from orders where site_id = ${siteId}`;
@@ -49,7 +50,7 @@ describe("a refund made in Stripe", () => {
     expect(notes[0].message).toMatch(/^\$12\.50 was refunded in Stripe and is not recorded here\./);
     expect(notes[0].data.unrecordedMinor).toBe(1250);
     expect(mails).toHaveLength(1);
-    expect(mails[0].subject).toBe(`Record a $12.50 refund: order #${orderId} on Test Store refund-alerts`);
+    expect(mails[0].subject).toBe(`Record a $12.50 refund: order #${number} on Test Store refund-alerts`);
     expect(mails[0].text).toContain(`/dashboard/orders/${orderId}`);
     expect(mails[0].text).not.toContain("test payment");
   });

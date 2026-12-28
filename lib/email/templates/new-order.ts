@@ -27,8 +27,8 @@ export function newOrder(ctx: NewOrderContext): RenderedEmail {
   const store = order.storeName.replace(/\s+/g, " ").trim().slice(0, 80);
   const total = money(order.totalMinor, order.currency);
   const who = ctx.customerEmail
-    ? `${ctx.customerEmail} placed order #${order.orderId} on ${store}.`
-    : `Order #${order.orderId} was placed on ${store}. The buyer left no email address.`;
+    ? `${ctx.customerEmail} placed order #${order.orderNumber} on ${store}.`
+    : `Order #${order.orderNumber} was placed on ${store}. The buyer left no email address.`;
   // x402 settles on a test network (`lib/x402.ts`): never let it read as money received.
   const paid =
     ctx.provider === "x402"
@@ -44,7 +44,7 @@ export function newOrder(ctx: NewOrderContext): RenderedEmail {
   const off = `You can turn these emails off in the settings for ${store}: ${ctx.settingsUrl}`;
 
   return {
-    subject: `New order #${order.orderId} on ${store}: ${total}`,
+    subject: `New order #${order.orderNumber} on ${store}: ${total}`,
     html: renderHtml({
       storeName: "Markii",
       heading: `New order: ${total}`,

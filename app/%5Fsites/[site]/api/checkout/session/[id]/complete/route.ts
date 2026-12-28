@@ -7,6 +7,8 @@ import { parseAgentName } from "@/lib/agents";
 import { loadStore } from "@/lib/commerce/cart";
 import { deliveryForOrder } from "@/lib/commerce/delivery";
 import { completeCheckout, failCheckout } from "@/lib/commerce/orders";
+import { isPendingPayment } from "@/lib/commerce/payable-checkouts";
+import { endPendingPayment, keepForPendingPayment } from "@/lib/commerce/pending-payments";
 import { getIntegration } from "@/lib/integrations";
 import { retrievePaymentIntent } from "@/lib/payments/stripe-charges";
 import { checkoutSessions, db, orderEvents, orders } from "@/lib/db";
@@ -30,6 +32,12 @@ const schema = z.object({
   paymentReference: z.string().min(1).max(200),
   payerReference: z.string().max(200).nullish(),
 });
+
+/** What the shopper is shown and their emails say (D167). `orderId` is for the store's own systems. */
+async function orderNumberOf(orderId: number): Promise<number> {
+  const [order] = await db.select({ number: orders.number }).from(orders).where(eq(orders.id, orderId)).limit(1);
+  return order?.number ?? orderId;
+}
 
 /** The address a guest's membership waits for (D89), from the order's own note of it. */
 async function membershipHeldFor(orderId: number): Promise<string | null> {
@@ -58,6 +66,7 @@ export const POST = handler(async (req, { params }) => {
     NextResponse.json({
       ok: true,
       orderId,
+      orderNumber: await orderNumberOf(orderId),
       alreadyCompleted,
       /** As `checkout/session` says it, for a shopper who left the page to pay (D101). */
       membershipHeldFor: await membershipHeldFor(orderId),
@@ -116,8 +125,10 @@ export const POST = handler(async (req, { params }) => {
     const intent = await retrievePaymentIntent(accountId, session.paymentReference);
     if (!intent.ok) throw shopperConflict("paymentUnverified", { reason: intent.reason });
     if (!intent.paid) {
-      // A bank debit can take days. It is not refused as expired while the money is on its way.
-      if (intent.status !== "processing") await refuseIfClosed(intent.status);
+      // A bank debit can take days. It keeps its stock, and is not refused as expired, while the money is on its way (D169).
+      if (intent.status === "processing") await keepForPendingPayment(session.id);
+      else if (isPendingPayment(session)) await (await endPendingPayment(session.id))?.();
+      else await refuseIfClosed(intent.status);
       // The status too: a shopper back from their bank is told whether to wait or pay again (D101).
       throw shopperConflict("paymentIncomplete", { status: intent.status }, { paymentStatus: intent.status });
     }
@@ -202,6 +213,7 @@ export const POST = handler(async (req, { params }) => {
   return NextResponse.json({
     ok: true,
     orderId: result.orderId,
+    orderNumber: await orderNumberOf(result.orderId),
     alreadyCompleted: result.alreadyCompleted,
     rail: "x402",
     amountMinor: session.totalMinor,

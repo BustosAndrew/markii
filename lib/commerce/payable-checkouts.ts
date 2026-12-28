@@ -1,5 +1,5 @@
-import { and, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
-import { checkoutSessions as s } from "../db";
+import { and, eq, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { checkoutSessions as s, type CheckoutSession } from "../db";
 
 /** Marks a checkout whose payment was cancelled for a newer one. */
 export const REPLACED = "replaced by a newer checkout";
@@ -17,3 +17,11 @@ export const couldStillBePaid = () =>
 
 /** Checkouts whose frozen price includes this discount. */
 export const pricedWith = (discountId: number) => sql`${s.appliedDiscounts} @> ${JSON.stringify([{ discountId }])}::jsonb`;
+
+/** Its payment was on its way when last asked, and nothing has said how it ended. */
+export const isPendingPayment = (c: Pick<CheckoutSession, "paymentPendingAt" | "status">) =>
+  c.paymentPendingAt !== null && (c.status === "processing" || c.status === "expired");
+
+/** The same, for a query. `expired` is one whose hold ran out while Stripe could not be asked. */
+export const pendingPayments = (): SQL =>
+  and(isNotNull(s.paymentPendingAt), inArray(s.status, ["processing", "expired"]))!;

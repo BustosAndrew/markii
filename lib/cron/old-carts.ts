@@ -16,6 +16,7 @@ import { cartDaysKept, MIN_CART_DAYS } from "../retention";
  * **Deleting a cart deletes its checkouts**, so a cart is left alone when one of them:
  * - was paid (it is what a refund reads the order's lines from);
  * - was paid the wrong amount, which only the merchant can settle (D75);
+ * - has a bank payment on its way (D169);
  * - still holds stock. The ledger counts that hold until it is released, and with
  *   its record gone nothing ever would release it. The hourly job frees it, and
  *   the cart goes the next night.
@@ -61,7 +62,7 @@ export async function deleteOldCarts(
             and not exists (
               select 1 from checkout_sessions s
               where s.cart_id = c.id and (
-                s.status = 'completed' or s.payment_problem_at is not null
+                s.status = 'completed' or s.payment_problem_at is not null or s.payment_pending_at is not null
                 or exists (select 1 from inventory_reservations r where r.checkout_session_id = s.id and r.status = 'held')
               )
             )

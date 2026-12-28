@@ -31,7 +31,7 @@ export const GET = orgHandler(
     const mine = and(ownDisputes(orgId), siteId ? eq(disputes.siteId, Number(siteId)) : undefined)!;
     const [rows, [counts], stripe] = await Promise.all([
       db
-        .select({ dispute: disputes, siteName: sites.name, email: orders.email })
+        .select({ dispute: disputes, siteName: sites.name, email: orders.email, orderNumber: orders.number })
         .from(disputes)
         .leftJoin(sites, eq(sites.id, disputes.siteId))
         .leftJoin(orders, eq(orders.id, disputes.orderId))

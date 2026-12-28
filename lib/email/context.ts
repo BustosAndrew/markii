@@ -73,7 +73,7 @@ export function orderMailContext(input: {
   const lang = order.language ?? input.storeLanguage ?? null;
   return {
     storeName: input.storeName,
-    orderId: order.id,
+    orderNumber: order.number,
     currency: order.currency,
     lines: input.lines.map((l) => ({
       title: l.title,
@@ -112,11 +112,11 @@ export function localizedOrderLines<L extends OrderLine>(order: Pick<Order, "sit
  * never made is worse than none.
  */
 export function accountOrderUrl(
-  order: Pick<Order, "id" | "customerId" | "language">,
+  order: Pick<Order, "number" | "customerId" | "language">,
   site: StoreAddress,
 ): string | null {
   if (order.customerId === null) return null;
-  return `${accountUrl(order, site)}/orders/${order.id}`;
+  return `${accountUrl(order, site)}/orders/${order.number}`;
 }
 
 type StoreAddress = Pick<Site, "slug" | "customDomain" | "domainStatus" | "languages">;

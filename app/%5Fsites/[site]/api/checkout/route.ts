@@ -452,6 +452,7 @@ async function checkout(req: Request, siteSlug: string, input: unknown) {
       success: true,
       order: {
         id: order.id,
+        number: order.number,
         product: { id: product.id, name: product.name, slug: product.slug },
         variant: defaultVariant ? { id: defaultVariant.id, title: defaultVariant.title } : null,
         addOns: quote.addOns,

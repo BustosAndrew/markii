@@ -155,8 +155,8 @@ describe("order emails that did not go out", () => {
     expect(first.problems.join()).toMatch(/failed in a row.*7 order emails not sent after 4 hours/s);
     expect(merchant).toHaveLength(1);
     expect(merchant[0].subject).toMatch(/^7 customers have not had their order emails: Test Store/);
-    for (const id of ids) expect(merchant[0].text).toContain(`Order #${id}: receipt`);
-    expect(merchant[0].text).not.toContain(`Order #${recent}:`);
+    for (const id of ids) expect(merchant[0].text).toMatch(new RegExp(`Order #\\d+: receipt: \\S+/orders/${id}\\s`));
+    expect(merchant[0].text).not.toMatch(new RegExp(`/orders/${recent}\\s`));
     await run(1);
     expect(merchant).toHaveLength(1);
   });
@@ -217,7 +217,7 @@ describe("order emails that came back (D147)", () => {
     expect(await run()).toMatchObject({ told: 1, problems: [] });
     expect(merchant).toHaveLength(1);
     expect(merchant[0].subject).toMatch(/^Your order emails are not reaching 2 customers/);
-    for (const id of [a, b]) expect(merchant[0].text).toContain(`Order #${id}:`);
+    for (const id of [a, b]) expect(merchant[0].text).toMatch(new RegExp(`Order #\\d+: \\S+/orders/${id}\\s`));
     expect((await run(1)).told).toBe(0);
 
     // Another email to the same address is old news. A corrected address that bounces too is not.

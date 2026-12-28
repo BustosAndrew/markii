@@ -82,6 +82,7 @@ async function productNames(ids: number[], siteId: number | null, lang: string |
 export async function sendDeliveryMail(input: {
   orgId: string;
   orderId: number;
+  orderNumber: number;
   to: string | null;
   storeName: string;
   delivery: DeliveryMailPayload;
@@ -118,7 +119,7 @@ export async function sendDeliveryMail(input: {
 
     const email = digitalDelivery({
       storeName: input.storeName,
-      orderId: input.orderId,
+      orderNumber: input.orderNumber,
       items: input.delivery.downloads.map((d) => ({
         name: d.fileName,
         url: d.url,

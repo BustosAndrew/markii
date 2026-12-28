@@ -1,7 +1,7 @@
 import { button, paragraph, paragraphLines, renderHtml, renderText, type RenderedEmail } from "./layout";
 
 export type TaxNotRecorded = {
-  items: { kind: "sale" | "refund"; orderId: number; url: string }[];
+  items: { kind: "sale" | "refund"; orderNumber: number; url: string }[];
   /** Stripe's own words, or ours when Stripe was never asked. */
   reason: string;
   /** Something on the merchant's side stops it, and they can put it right. */
@@ -18,7 +18,7 @@ export function taxNotRecorded(ctx: TaxNotRecorded): RenderedEmail {
   const what = ctx.items.every((i) => i.kind === "refund") ? "refund" : refundsToo ? "sale or refund" : "sale";
   const many = { refund: "refunds", sale: "sales", "sale or refund": "sales and refunds" }[what];
   const heading = n === 1 ? `A ${what} is missing from your Stripe Tax report` : `${n} ${many} are missing from your Stripe Tax report`;
-  const line = (i: TaxNotRecorded["items"][number]) => (i.kind === "refund" ? `Refund on order #${i.orderId}` : `Order #${i.orderId}`);
+  const line = (i: TaxNotRecorded["items"][number]) => (i.kind === "refund" ? `Refund on order #${i.orderNumber}` : `Order #${i.orderNumber}`);
   const more = n > SHOWN ? [`and ${n - SHOWN} more`] : [];
   const intro =
     "Your customers were charged the right tax. We could not add these to the Stripe Tax report you file from, so for now it is " +

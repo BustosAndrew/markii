@@ -28,7 +28,8 @@ export async function generateMetadata({ params }: Pick<Props, "params">): Promi
 }
 
 /**
- * `/account/orders/{id}` (§18.3, D72): one order, for the shopper whose it is.
+ * `/account/orders/{number}` (§18.3, D72): one order, for the shopper whose it is, by the
+ * number they know it by (D167). An order from before that has its id as its number, so old links work.
  *
  * **Downloads and licence keys wait for a password typed in the last 15
  * minutes** (D40). They are the only things here someone could carry off from a
@@ -71,7 +72,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
         <p className="sf-crumb">
           <a href={`${baseUrl}/account`}>{a.backToAccount}</a>
         </p>
-        <h1 className="sf-title">{fill(a.order, { id: order.id })}</h1>
+        <h1 className="sf-title">{fill(a.order, { id: order.number })}</h1>
         <p className="sf-muted">
           {[fill(a.orderPlaced, { date: day(order.createdAt) }), ...orderStatus(order, a)].join(" · ")}
         </p>
@@ -195,7 +196,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 <p>{a.downloadsLocked}</p>
                 <form className="sf-form" method="post" action={`${baseUrl}/api/auth/sign-in`}>
                   <input type="hidden" name="email" value={email ?? ""} autoComplete="username" />
-                  <input type="hidden" name="order" value={order.id} />
+                  <input type="hidden" name="order" value={order.number} />
                   <label htmlFor="confirm-password">{a.password}</label>
                   <input id="confirm-password" name="password" type="password" autoComplete="current-password" required />
                   <button type="submit">{a.showDownloads}</button>

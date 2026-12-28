@@ -123,6 +123,7 @@ export async function sendCompletionTemplate(
       {
         orgId: row.orgId,
         orderId: order.id,
+        orderNumber: order.number,
         to,
         storeName: row.name,
         delivery: template === "licence_keys" ? { ...delivery, downloads: [] } : delivery,

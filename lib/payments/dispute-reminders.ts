@@ -1,7 +1,7 @@
 import "server-only";
 
 import { and, asc, eq, gt, isNull, like, lte, notLike } from "drizzle-orm";
-import { db, disputes, orderEvents, organizations, sites } from "../db";
+import { db, disputes, orderEvents, orders, organizations, sites } from "../db";
 import { sendPlatformMail } from "../email";
 import { disputeReminder } from "../email/templates";
 import { getIntegration } from "../integrations";
@@ -37,10 +37,11 @@ export async function sweepDisputeReminders(
   const result: ReminderSweep = { accounts: 0, disputes: 0, sent: 0, failed: 0, problems: [] };
 
   const rows = await db
-    .select({ d: disputes, org: organizations, storeName: sites.name })
+    .select({ d: disputes, org: organizations, storeName: sites.name, orderNumber: orders.number })
     .from(disputes)
     .innerJoin(organizations, eq(organizations.id, disputes.orgId))
     .leftJoin(sites, eq(sites.id, disputes.siteId))
+    .leftJoin(orders, eq(orders.id, disputes.orderId))
     .where(
       and(
         like(disputes.status, "%needs_response"),
@@ -75,7 +76,7 @@ export async function sweepDisputeReminders(
   return result;
 }
 
-type Row = { d: typeof disputes.$inferSelect; org: typeof organizations.$inferSelect; storeName: string | null };
+type Row = { d: typeof disputes.$inferSelect; org: typeof organizations.$inferSelect; storeName: string | null; orderNumber: number | null };
 
 async function remind(orgId: string, found: Row[], now: Date, send: typeof sendPlatformMail, result: ReminderSweep) {
   const connection = await getIntegration(orgId, "stripe");
@@ -109,7 +110,7 @@ async function remind(orgId: string, found: Row[], now: Date, send: typeof sendP
       disputes: told.map((r) => ({
         amountMinor: r.d.amountMinor,
         currency: r.d.currency,
-        orderId: r.d.orderId,
+        orderNumber: r.orderNumber,
         storeName: r.storeName,
         replyBy: r.d.evidenceDueAt!,
         draftSaved: r.live ? r.live.drafted : null,

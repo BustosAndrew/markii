@@ -7,7 +7,7 @@ export type DisputeReminder = {
     amountMinor: number;
     currency: string;
     /** Null for a membership payment, which has no order. */
-    orderId: number | null;
+    orderNumber: number | null;
     storeName: string | null;
     replyBy: Date;
     /** Null when Stripe did not say. */
@@ -28,7 +28,7 @@ export function disputeReminder({ disputes, listUrl }: DisputeReminder): Rendere
     : `${disputes.length} disputes need a reply, the first by ${by}`;
   const lines = disputes.map((d) => {
     const store = d.storeName?.replace(/\s+/g, " ").trim().slice(0, 80);
-    const about = `${money(d.amountMinor, d.currency)} for ${d.orderId ? `order #${d.orderId}` : "a membership"}${store ? ` on ${store}` : ""}`;
+    const about = `${money(d.amountMinor, d.currency)} for ${d.orderNumber ? `order #${d.orderNumber}` : "a membership"}${store ? ` on ${store}` : ""}`;
     const draft =
       d.draftSaved === null ? "" : d.draftSaved ? " You saved a draft, but it has not been sent." : " Nothing has been written yet.";
     return `${about}: reply by ${deadlineWords(d.replyBy)}.${draft}${d.livemode ? "" : " This is a test payment."}`;

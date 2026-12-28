@@ -59,8 +59,8 @@ export type ShopperOrder = {
 };
 
 /** One of their orders, or null for anyone else's, exactly as for one that does not exist. */
-export async function shopperOrder(siteId: number, customerId: number, orderId: number): Promise<ShopperOrder | null> {
-  const [order] = await db.select().from(orders).where(and(await theirs(siteId, customerId), eq(orders.id, orderId))).limit(1);
+export async function shopperOrder(siteId: number, customerId: number, orderNumber: number): Promise<ShopperOrder | null> {
+  const [order] = await db.select().from(orders).where(and(await theirs(siteId, customerId), eq(orders.number, orderNumber))).limit(1);
   if (!order) return null;
   const lines = await db.select().from(orderLines).where(eq(orderLines.orderId, order.id)).orderBy(asc(orderLines.id));
   const shipments = await db

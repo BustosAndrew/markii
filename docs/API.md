@@ -157,6 +157,7 @@ Mode flag with a persistent indicator, and must never be presented as production
   abandonedCartEmails: boolean,  // default false (§24)
   abandonedCartDays: number,     // default 30: days an abandoned cart is kept after it stops working (D80, §24)
   newOrderEmails: boolean,       // default true: email the merchant about each order (D66, §24)
+  alertStaffIds: string[],       // default []: which team members get this store's own emails, at most 5; empty is the billing email (D168, §24). PATCH only
   lowStockEmailAt: number | null, // default 5: email the merchant when this many or fewer are left; 0 only when sold out, null never (D81, §24)
   contactEmail: string | null,   // where customers' replies go, and the address order emails name (D106, §24)
   currencies: string[],          // computed: what its products are priced in, main one first; never empty (D122)
@@ -1623,9 +1624,15 @@ rail lives in `provider` (`x402 | stripe`).
 
 ### `GET /api/orders` ✅ LIVE
 
-Query: `q`, `siteId`, `customerId`, `productId`, `status`, `financialStatus`,
+**Every order has a `number` and an `id`** (D167, 2026-12-28; migration 0091, applied). `number` is what people see and say: it counts
+per store from 1001, so two stores can both have an order 1001. `id` is what every route, link and action takes. Show the
+first, send the second. Orders from before the change kept their old number, which was their `id`. Shoppers' own order
+pages go by number, `/account/orders/{number}`, and links already sent still open. A completed checkout answers both
+`orderId` and `orderNumber`. The database gives each order its number as it is written, so no code path can forget to.
+
+Query: `q`, `number`, `siteId`, `customerId`, `productId`, `status`, `financialStatus`,
 `fulfillmentStatus`, `provider` (`x402|stripe` — the payment rail), `from`, `to`, `page`, `limit`,
-`sort` (`-createdAt|createdAt|amountCents|-amountCents`). `q` matches order id, buyer email,
+`sort` (`-createdAt|createdAt|amountCents|-amountCents`). `q` matches the order number (with or without `#`), buyer email,
 tx hash, agent name, and product name.
 
 **The filters are the columns that exist.** `channelId`, `environment`, `exception`,
@@ -1647,6 +1654,15 @@ has two totals, and one merged number is not money in either (D31). x402 orders 
 counted in `testOrderCount` (D83, §7). `grossMinor` counts
 `status: "success"` only: pending and failed orders are requests, not receipts. `orderCount`
 still covers every matched row, so a status filter never looks like an empty result.
+
+The export has `order_number` beside `id`, and so has the settlements export (§7).
+
+### `GET /api/orders/pending-payments` ✅ LIVE (D169, 2026-12-28)
+
+Bank payments accepted at checkout that have not arrived, oldest first. Query: `siteId`, `page`, `limit`. **None is an order**:
+it has no number, and nothing in it should be sent. `listPendingPayments` in `lib/api/server.ts`.
+
+→ `{ items: [{ id, store: { id, name }, email, amountMinor, currency, items: [{ title, variantTitle, quantity }], since }], total, page, limit }`
 
 ### `GET /api/orders/:id/timeline` — ❌ not built, and not planned
 
@@ -2462,7 +2478,8 @@ money, on the platform account):
 | `account.updated` | Writes `chargesEnabled`, `payoutsEnabled`, and `requirements.currently_due` onto the merchant's integration row. A change that would switch cards on or off is read back from Stripe first, and emailed (D139) |
 | `account.application.deauthorized` | Turns the card rail off the moment a merchant revokes access from their own dashboard, and emails every organization with members still renewing on that account (D138) |
 | `payment_intent.succeeded` | **The authoritative completion signal** — completes the checkout idempotently, whether or not the shopper's browser ever came back. Re-checks the amount against the frozen quote |
-| `payment_intent.payment_failed` | **Changes nothing (D96)**: one card was declined, and the same payment can still be made with another. The checkout and its stock hold run out by themselves |
+| `payment_intent.payment_failed` | **Changes nothing (D96)**: one card was declined, and the same payment can still be made with another. The checkout and its stock hold run out by themselves. **A bank payment on its way ends here (D169)**, once Stripe confirms it was not paid. Optional: the hourly job finds out too |
+| `payment_intent.processing` | **D169.** Keeps the stock for a bank payment on its way (§18.4). Optional, for the same reason |
 | `payment_intent.canceled` | Releases the stock reservation. The expiry sweep is a backstop, not the mechanism |
 | `charge.refunded` | Detects a charge refunded **outside** Markii (from the merchant's own dashboard) and flags the gap on the order timeline and by email (D84). Deliberately writes no refund row — see §18.7. A **membership payment** has no order to flag, so its share comes straight off net sales (2026-12-22) |
 | `charge.dispute.created` · `charge.dispute.updated` | **2026-12-25, D76.** Copies the dispute to `disputes`, notes it on the order's timeline, and emails the merchant when a reply is due (§20) |
@@ -2995,7 +3012,7 @@ Its response carries `membershipHeldFor`: the address a guest's membership will 
 language. Stripe decides: about $0.50, and it depends on the currency the merchant is paid out in.
 
 **A cart with nothing to pay becomes an order as `checkout/session` opens** (D96): a code for the whole price, or items
-priced at zero. The answer is `201` with `status: "completed"`, `rail: "free"`, `orderId`, an empty `payment` and
+priced at zero. The answer is `201` with `status: "completed"`, `rail: "free"`, `orderId`, `orderNumber`, an empty `payment` and
 `delivery` (as `/complete` returns it); there is nothing to complete. `orderId` is `null` on every other checkout. It works
 whatever payments the store takes, `rail` is ignored, and it needs an email address (`409`). A code's limits are checked
 again as the order is placed.
@@ -3054,6 +3071,19 @@ completable, because USDC already sent cannot be called back. A cart's own hold 
 that cart (`availableToSell(variantId, cartId)`), only in everyone else's. **A session completed after
 its hold was released still takes its stock** (`consumeForSession`) — a card declined and then retried
 used to sell a unit without reducing stock.
+
+**A bank payment that takes days keeps its stock until it ends** (D169, 2026-12-28; migration 0091, applied,
+`lib/commerce/pending-payments.ts`). Its fifteen minutes used to run out, so the item could be sold again before the money
+came, and nobody was told that a payment was on its way or that it had failed. While Stripe says `processing`:
+
+- the checkout has `payment_pending_at`, and its hold lasts 7 days from the last time Stripe was asked, which is every hour;
+- there is no order. One would let goods be sent and the sale be counted before anybody was paid;
+- after 10 minutes the shopper and the merchant are emailed once. Most such payments finish in seconds and are not mentioned;
+- when it is paid, the order is made like any other. When it is not, the stock goes back, both are emailed, and the
+  shopper's cart opens for 7 more days.
+
+The hourly job (§25) does all of this. Two Stripe events only make it quicker (§17), and nothing depends on them. While a
+payment is on its way the cart is not deleted (D80) and its shopper cannot be erased (`409`, `reason: "payment_on_its_way"`).
 
 Card data will go to Stripe-hosted elements only (PCI SAQ-A). **The card rail is not implemented**:
 `lib/payments/` returns an explicit `configuration_required`, and `/complete` refuses a `stripe`
@@ -4289,7 +4319,7 @@ header opens the header.
 
 ---
 
-## 20. Disputes & chargebacks ✅ LIVE (D76, migration 0071; list and reply 2026-12-28, D165, no migration) · reminders and win rates 🟡 PLANNED
+## 20. Disputes & chargebacks ✅ LIVE (D76, migration 0071; list and reply 2026-12-28, D165, no migration; reminders and win rates 2026-12-28, D166, migration 0090)
 
 A customer's dispute with their bank is shown on its order, and the merchant is emailed when a reply is due. Stripe holds
 the dispute, the draft and the reply; Markii copies what is needed to say that there is one, why, and by when
@@ -4331,7 +4361,7 @@ the dispute, the draft and the reply; Markii copies what is needed to say that t
 | `GET` | `/api/disputes/:id/evidence` | `commerce.write` | The draft or reply Stripe holds, and what this store recorded. Asks Stripe |
 | `POST` | `/api/disputes/:id/files` | `commerce.write` | Multipart `file` → `201 { id, name, sizeBytes }`. PDF, JPG or PNG by its first bytes; 4 MB, which is also the limit for one reply's files together. Goes straight to the merchant's Stripe account |
 
-An item is the shape above plus `orderId`, `membership`, `store: { id, name } | null` and the order's `email`. A dispute whose store
+An item is the shape above plus `orderId`, `orderNumber`, `membership`, `store: { id, name } | null` and the order's `email`. A dispute whose store
 was deleted has no store, and only someone who reaches every store sees it.
 
 ```ts
@@ -4780,13 +4810,14 @@ Answers `{ ok, stores: [{ bucket, checked, deleted, bytes, unrecognized, finishe
 Hourly at `40 * * * *`. Finds card payments that went through and left no order (`lib/commerce/lost-payments.ts`): it asks
 Stripe about each checkout that never completed, at about 1, 4, 16 and 64 hours after it was opened, for 7 days. Paid in full, it
 makes the order through the same `completeCheckout` the webhook uses, receipt included, and never twice. Paid a different
-amount, it makes none and emails the merchant once. It covers card orders, not membership renewals, which rely on Stripe's own
+amount, it makes none and emails the merchant once. **A bank payment on its way is asked about every hour, however old** (D169,
+§18.4), and this job sends the emails about it. It covers card orders, not membership renewals, which rely on Stripe's own
 retries. Mints no actor. `?orgId=` checks one organization.
 
 It also gives back in the ledger what expired checkouts held (D78), whatever `?orgId=` says. `holdsReleased` is `null` if
 that failed.
 
-Answers `{ ok, checked, recovered: [orderId], unmatched, problems[], holdsReleased }`.
+Answers `{ ok, checked, recovered: [orderId], unmatched, failed, pendingTold, problems[], holdsReleased }`.
 
 ### `GET /api/cron/job-report` — ✅ LIVE (D75, migration 0070)
 
@@ -5190,17 +5221,33 @@ With a `contactEmail`, order emails name it instead of saying to reply.
 ### New-order email to the merchant — ✅ LIVE (D66)
 
 `sites.newOrderEmails`, default **true**, set through `PATCH /api/sites/:idOrSlug` (migration 0066,
-applied). When a checkout completes, Markii emails the organization's `billingEmail` what was bought,
+applied). When a checkout completes, Markii emails the store's chosen people (below) what was bought,
 the total and a link to the order, with the customer as Reply-To. Sent once per order on any rail, by
 `completeCheckout`; an x402 order says no real money was received. It is Markii's own mail, so it does not
 count toward the store's sending cap. At most 200 a day per store. The order's timeline says whether it went
 (`email_sent` / `email_failed`, `data.template: "new_order"`). A subscription's payments create no order and
 send nothing.
 
+### Who gets a store's own emails — ✅ LIVE (D168, migration 0091)
+
+`sites.alertStaffIds`: up to 5 `staff.id`s, set through `PATCH /api/sites/:idOrSlug`. **Empty is the billing email.** They get
+new orders, low stock, bank payments (D169), and order emails that never left or did not arrive. Only active members who can read
+that store's orders can be chosen (`400`, `details.alertStaffIds`), because the emails carry customers' details and must not go
+to an address somebody typed.
+
+`storeRecipients(siteId)` (`lib/email/store-recipients.ts`) works out the addresses as each email is sent, so somebody
+who leaves the team stops getting them, and if nobody chosen is left it is the billing email again. **Money and deadlines always go
+to the billing email**: disputes, refunds, payments that do not match, membership renewals, tax and Markii's own bills.
+
+### Bank payment emails — ✅ LIVE (D169)
+
+To the shopper, from the store, in their language: `payment_on_its_way` and `payment_not_completed`, with a link to their cart. To
+the merchant, from Markii: the same two facts, while `newOrderEmails` is on, at most 100 a day per store.
+
 ### Low stock email to the merchant — ✅ LIVE (D81)
 
 `sites.lowStockEmailAt`, default **5**, set through `PATCH /api/sites/:idOrSlug` (0 to 10,000, migration 0074). Once an hour
-(§25) Markii emails the organization's `billingEmail` one message per store naming what has fallen to that many or fewer, and
+(§25) Markii emails the same people one message per store naming what has fallen to that many or fewer, and
 what has sold out. 0 tells only when something sells out; `null` turns it off. It is Markii's own mail, outside the store's sending cap.
 
 **Each drop is told once.** `stock_alerts` holds the level each item was last seen at, written before the email is sent, so

@@ -184,6 +184,16 @@ export const sites = pgTable(
      */
     newOrderEmails: boolean("new_order_emails").notNull().default(true),
     /**
+     * `staff.id` of the team members who get this store's own emails: new orders,
+     * low stock, bank payments and order emails that did not arrive (D168, migration
+     * 0091). Empty is the organization's billing email. Read it only through
+     * `storeRecipients` (`lib/email/store-recipients.ts`), which drops anyone who has
+     * left the team or lost the store.
+     */
+    alertStaffIds: jsonb("alert_staff_ids").$type<string[]>().notNull().default([]),
+    /** The next order's number. Only the database moves it (see `orders.number`). */
+    nextOrderNumber: integer("next_order_number").notNull().default(1001),
+    /**
      * Markii emails the merchant when an item has this many or fewer left, and when
      * it sells out (D81, migration 0074). 0 is only when it sells out; null is never.
      */
@@ -471,6 +481,17 @@ export const orders = pgTable(
   {
     id: serial("id").primaryKey(),
     siteId: integer("site_id").references(() => sites.id, { onDelete: "set null" }),
+    /**
+     * The number people see, counted per store from 1001 (D167, migration 0091). Orders
+     * from before that keep the number they had, which was `id`.
+     *
+     * **Never set it.** A trigger (`assign_order_number`) does, under a lock on the
+     * store's row, whoever inserts the order. `id` is still what the API, actions and
+     * dashboard addresses take: two stores can both have an order 1001.
+     */
+    number: integer("number")
+      .notNull()
+      .$defaultFn(() => sql`default` as unknown as number),
     productId: integer("product_id").references(() => products.id, { onDelete: "set null" }),
     /**
      * Set for orders placed by a known shopper (§18.3). Null for the existing
@@ -585,6 +606,7 @@ export const orders = pgTable(
   },
   (t) => [
     index("orders_site_idx").on(t.siteId),
+    uniqueIndex("orders_site_number_uq").on(t.siteId, t.number),
     index("orders_created_idx").on(t.createdAt),
     index("orders_financial_status_idx").on(t.financialStatus),
     index("orders_fulfillment_status_idx").on(t.fulfillmentStatus),
@@ -1904,6 +1926,14 @@ export const checkoutSessions = pgTable(
     paymentCheckedAt: timestamp("payment_checked_at", { withTimezone: true }),
     /** When a payment was found that is not `totalMinor`, so no order was made. Set once; the merchant is told then. */
     paymentProblemAt: timestamp("payment_problem_at", { withTimezone: true }),
+    /**
+     * When Stripe first said this payment was on its way (D169, migration 0091). Some
+     * bank payments take days. Its stock is kept until Stripe says how it ended
+     * (`lib/commerce/pending-payments.ts`).
+     */
+    paymentPendingAt: timestamp("payment_pending_at", { withTimezone: true }),
+    /** When the shopper and the merchant were emailed that it is on its way. */
+    paymentPendingToldAt: timestamp("payment_pending_told_at", { withTimezone: true }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1912,6 +1942,7 @@ export const checkoutSessions = pgTable(
     index("checkout_sessions_cart_idx").on(t.cartId),
     index("checkout_sessions_site_idx").on(t.siteId),
     index("checkout_sessions_status_expires_idx").on(t.status, t.expiresAt),
+    index("checkout_sessions_pending_idx").on(t.siteId, t.paymentPendingAt).where(sql`${t.paymentPendingAt} is not null`),
     // A payment reference settles exactly one checkout. This is the database
     // half of replay protection: two concurrent completions of the same Stripe
     // intent or the same on-chain transaction cannot both create an order.

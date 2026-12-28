@@ -202,14 +202,14 @@ const STRIPE_DOWN_AFTER = 5;
 
 export type TaxRetries = { due: number; recorded: number; failed: number; told: number; problems: string[] };
 
-type Pending = { kind: "sale" | "refund"; id: number; orderId: number; at: string };
+type Pending = { kind: "sale" | "refund"; id: number; orderId: number; orderNumber: number; at: string };
 type Failed = Pending & { reason: string; code: StripeTaxFailure["code"] };
 
 /** Every sale and refund that should be on a Stripe Tax report and is not. */
 const pendingRows = (now: Date) => {
   const at = (ms: number) => sql`${new Date(now.getTime() - ms).toISOString()}::timestamptz`;
   return sql`
-    select 'sale' as kind, o.id, o.id as order_id, s.org_id, o.created_at as at
+    select 'sale' as kind, o.id, o.id as order_id, o.number as order_number, s.org_id, o.created_at as at
     from orders o
     join checkout_sessions c on c.order_id = o.id and c.tax_calculation_id is not null
     join sites s on s.id = o.site_id
@@ -218,7 +218,7 @@ const pendingRows = (now: Date) => {
       and o.financial_status <> 'refunded'
       and o.created_at > ${at(GIVE_UP_AFTER_MS)} and o.created_at <= ${at(LEAVE_ALONE_MS)}
     union all
-    select 'refund', r.id, o.id, s.org_id, r.created_at
+    select 'refund', r.id, o.id, o.number, s.org_id, r.created_at
     from refunds r
     join orders o on o.id = r.order_id and o.tax_transaction_id is not null
     join sites s on s.id = o.site_id
@@ -257,7 +257,7 @@ export async function retryTaxFilings(
   for (const { orgId } of orgs) {
     // In no fixed order: a few that can never be recorded must not stand in front of the rest.
     const pending = await db.execute<Pending>(sql`
-      select p.kind, p.id, p.order_id as "orderId", p.at from (${pendingRows(now)}) p
+      select p.kind, p.id, p.order_id as "orderId", p.order_number as "orderNumber", p.at from (${pendingRows(now)}) p
       where p.org_id = ${orgId} order by random() limit ${PER_ORG}`);
     const failures: Failed[] = [];
     let inARow = 0;
@@ -341,7 +341,7 @@ async function tellMerchant(
   if (old.length === 0) return;
   // When the account itself is the trouble, all of what it is missing, not only the few that were tried.
   const missing = await db.execute<Pending>(sql`
-    select p.kind, p.id, p.order_id as "orderId", p.at from (${pendingRows(now)}) p
+    select p.kind, p.id, p.order_id as "orderId", p.order_number as "orderNumber", p.at from (${pendingRows(now)}) p
     where p.org_id = ${orgId} and not ${told}
       and p.at <= ${new Date(now.getTime() - TELL_AFTER_MS).toISOString()}::timestamptz
       ${everythingFailed ? sql`` : sql`and p.kind || ':' || p.id in (${sql.join(old.map((f) => sql`${markerOf(f)}`), sql`, `)})`}
@@ -363,7 +363,7 @@ async function tellMerchant(
     const mail = await send({
       to,
       ...taxNotRecorded({
-        items: missing.map((m) => ({ kind: m.kind, orderId: m.orderId, url: `${base}/dashboard/orders/${m.orderId}` })),
+        items: missing.map((m) => ({ kind: m.kind, orderNumber: m.orderNumber, url: `${base}/dashboard/orders/${m.orderId}` })),
         reason,
         yours: code === "configuration_required",
         integrationsUrl: `${base}/dashboard/integrations`,

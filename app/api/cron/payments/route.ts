@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sweepLostPayments } from "@/lib/commerce/lost-payments";
+import { tellAboutPendingPayments } from "@/lib/commerce/pending-payments";
 import { sweepExpiredReservations } from "@/lib/commerce/reservations";
 import { authenticateCron } from "@/lib/cron/auth";
 import { recordRun } from "@/lib/cron/runs";
@@ -10,6 +11,9 @@ import { recordRun } from "@/lib/cron/runs";
  *
  * A backstop: Stripe's own retries do this first. Mints no actor: it completes a
  * checkout exactly as the webhook does, once Stripe says it was paid.
+ *
+ * It follows bank payments that take days, keeps their stock, and emails the shopper
+ * and the merchant (D169).
  *
  * It also gives back in the ledger what expired checkouts held (D78), as
  * `holdsReleased`, so a merchant's "committed" does not wait for the next checkout.
@@ -34,7 +38,14 @@ export async function GET(request: Request) {
     request,
     async () => {
       const lost = await sweepLostPayments(new Date(), { onlyOrgId });
-      return { ...lost, holdsReleased: await releaseExpiredHolds() };
+      // After Stripe was asked, so nobody is told "on its way" about one that has just arrived.
+      const told = await tellAboutPendingPayments(new Date(), { onlyOrgId });
+      return {
+        ...lost,
+        pendingTold: told.told,
+        problems: [...lost.problems, ...told.problems],
+        holdsReleased: await releaseExpiredHolds(),
+      };
     },
     (r) => [...r.problems, ...(r.holdsReleased === null ? ["Stock held by expired checkouts could not be given back."] : [])],
   );

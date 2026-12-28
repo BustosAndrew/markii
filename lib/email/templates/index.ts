@@ -56,6 +56,9 @@ export const TEMPLATE_IDS = [
   "auth_email_change",
   /** The one merchant email a shopper did not ask for — see templates/cart.ts. */
   "abandoned_cart",
+  /** A bank payment that takes days, and one that did not go through (D169). */
+  "payment_on_its_way",
+  "payment_not_completed",
   /** A membership renewal that failed, and one that ended unpaid (D73). */
   "membership_renewal_failed",
   "membership_ended",
@@ -71,6 +74,7 @@ export type { SignupReviewContext } from "./signup-review";
 export { jobReport } from "./job-report";
 export { salesStopped } from "./sales-stopped";
 export { unmatchedPaymentNotice } from "./lost-payment";
+export { bankPaymentNotice, paymentNotCompleted, paymentOnItsWay } from "./bank-payment";
 export { disputeNotice } from "./dispute";
 export { disputeReminder } from "./dispute-reminder";
 export { refundAlert } from "./refund-alert";

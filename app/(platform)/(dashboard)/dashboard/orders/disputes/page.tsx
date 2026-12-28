@@ -92,7 +92,7 @@ function Row({ dispute: d }: { dispute: DisputeListItem }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <Link href={`/dashboard/orders/disputes/${d.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">
-            {formatMinor(d.amountMinor, d.currency)} · {d.membership ? "Membership payment" : d.orderId ? `Order #${d.orderId}` : "Order from a deleted store"}
+            {formatMinor(d.amountMinor, d.currency)} · {d.membership ? "Membership payment" : d.orderId ? `Order #${d.orderNumber}` : "Order from a deleted store"}
           </Link>
           <DisputeBadge state={d.state} />
           {d.livemode ? null : <Badge variant="info">Test payment</Badge>}

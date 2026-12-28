@@ -14,14 +14,14 @@ let withVariants: number;
 let blue: number;
 let red: number;
 
-type Mail = { to: string; subject: string; text: string };
+type Mail = { to: string[]; subject: string; text: string };
 
 /** One run, and what it sent this store. Other stores in the database may be told too; they are left out. */
 async function run(): Promise<Mail[]> {
   const send = vi.fn<(mail: Mail) => Promise<object>>(async () => ({ sent: true, provider: "resend", id: "test" }));
   const result = await sweepLowStock({ send: send as never });
   expect(result.problems).toEqual([]);
-  return send.mock.calls.map(([m]) => m).filter((m) => m.to === `stock-${orgId}@example.com`);
+  return send.mock.calls.map(([m]) => m).filter((m) => m.to.includes(`stock-${orgId}@example.com`));
 }
 const stock = (n: number) => sql`update products set stock = ${n} where id = ${plain}`;
 const move = (variantId: number, by: number) => sql`insert into inventory_ledger

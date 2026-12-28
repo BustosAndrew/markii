@@ -20,6 +20,7 @@ import {
   type ThemeId,
 } from "@/lib/api/types";
 import { DEFAULT_LOW_STOCK, MAX_LOW_STOCK } from "@/lib/low-stock";
+import { MAX_ALERT_STAFF } from "@/lib/store-mail";
 import { cartDaysKept, CART_LIFE_DAYS, MAX_CART_DAYS, MIN_CART_DAYS } from "@/lib/retention";
 import { THEMES } from "@markii/renderer/themes";
 import { Button } from "@/components/ui/button";
@@ -34,11 +35,12 @@ export function SiteControls({
   canChangeOrderEmail = false,
   offerX402 = false,
   maxCartDays,
+  people = null,
 }: {
   site: Site;
   /** `cms.write`, and no hold on the account. False shows the settings read-only. */
   canEdit: boolean;
-  /** The organization's billing email, where new-order emails go. Null when it could not be read. */
+  /** The organization's billing email, where this store's emails go while nobody is chosen. Null when it could not be read. */
   orderEmail: string | null;
   /** Owner or administrator with every store: the ones Billing shows the field to. */
   canChangeOrderEmail?: boolean;
@@ -46,6 +48,8 @@ export function SiteControls({
   offerX402?: boolean;
   /** The longest the plan lets abandoned carts be kept. Null when it could not be read. */
   maxCartDays: number | null;
+  /** Team members who can get this store's emails (`canGetStoreMail`). Null when they could not be read. */
+  people?: Person[] | null;
 }) {
   const router = useRouter();
   const [current, setCurrent] = useState(site);
@@ -56,6 +60,12 @@ export function SiteControls({
   const [deleteOpen, setDeleteOpen] = useState(false);
   /** What deleting would remove. Null while counting, "failed" when it could not be counted. */
   const [impact, setImpact] = useState<SiteDeletionImpact | "failed" | null>(null);
+
+  const chosen = (people ?? []).filter((p) => current.alertStaffIds.includes(p.id));
+  const billing = orderEmail ?? "your organization’s billing email";
+  // Somebody chosen and no team to look them up in: say neither address.
+  const unknown = people === null && current.alertStaffIds.length > 0;
+  const inboxes = unknown ? "the people you chose" : chosen.length > 0 ? new Intl.ListFormat("en-US").format(chosen.map((p) => p.email)) : billing;
 
   function openDelete() {
     setDeleteOpen(true);
@@ -202,8 +212,8 @@ export function SiteControls({
             label="New order emails"
             description={
               <>
-                Email {orderEmail ?? "your organization’s billing email"} each time an order comes in.
-                {canChangeOrderEmail ? (
+                Email {inboxes} each time an order comes in.
+                {canChangeOrderEmail && inboxes === billing ? (
                   <>
                     {" "}
                     <Link href="/dashboard/billing#billing-email" className="underline hover:text-foreground">
@@ -222,7 +232,7 @@ export function SiteControls({
         <div className="border-t border-border">
           <Toggle
             label="Low stock emails"
-            description="Email the same address when something you sell runs low or sells out. Checked once an hour, for products whose stock you count."
+            description="Email the same people when something you sell runs low or sells out. Checked once an hour, for products whose stock you count."
             checked={current.lowStockEmailAt !== null}
             disabled={busy}
             onChange={(on) => patch({ lowStockEmailAt: on ? DEFAULT_LOW_STOCK : null })}
@@ -235,6 +245,16 @@ export function SiteControls({
               onSave={(lowStockEmailAt) => void patch({ lowStockEmailAt })}
             />
           ) : null}
+        </div>
+        <div className="border-t border-border">
+          <StoreEmailPeople
+            key={current.alertStaffIds.join()}
+            people={people}
+            chosen={chosen.map((p) => p.id)}
+            billing={billing}
+            busy={busy}
+            onSave={(alertStaffIds) => void patch({ alertStaffIds })}
+          />
         </div>
         <div className="border-t border-border">
           <ContactEmail
@@ -401,6 +421,69 @@ function LowStockAt({ chosen, busy, onSave }: { chosen: number; busy: boolean; o
       <p id="low-stock-range" className={`mt-2 text-sm leading-6 ${allowed ? "text-muted" : "text-error-text"}`}>
         From 0 to {MAX_LOW_STOCK.toLocaleString("en-US")}. With 0, you hear only when something sells out.
       </p>
+    </form>
+  );
+}
+
+type Person = { id: string; name: string; email: string };
+
+/** Which of the team get the store's own emails (D168). Only the team: they carry customers' details. */
+function StoreEmailPeople({
+  people,
+  chosen,
+  billing,
+  busy,
+  onSave,
+}: {
+  people: Person[] | null;
+  chosen: string[];
+  billing: string;
+  busy: boolean;
+  onSave: (ids: string[]) => void;
+}) {
+  const [picked, setPicked] = useState(chosen);
+  const changed = picked.length !== chosen.length || picked.some((id) => !chosen.includes(id));
+  return (
+    <form
+      className="py-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (changed) onSave(picked);
+      }}
+    >
+      <fieldset disabled={busy} aria-describedby="store-email-help">
+        <legend className="text-sm font-medium text-foreground">Who gets these emails</legend>
+        <p id="store-email-help" className="mt-1 text-sm leading-6 text-muted">
+          Emails about new orders, low stock, bank payments and order emails that did not reach a customer. Choose up to{" "}
+          {MAX_ALERT_STAFF} people from your team. With nobody chosen, they go to {billing}. Disputes, refunds and your Markii bills
+          always go there.
+        </p>
+        {people === null ? (
+          <p className="mt-2 text-sm text-error-text">Your team could not be loaded. Refresh the page to try again.</p>
+        ) : (
+          <ul className="mt-2 space-y-2">
+            {people.map((p) => (
+              <li key={p.id}>
+                <label className="flex items-start gap-2 text-sm text-foreground">
+                  <input
+                    type="checkbox"
+                    className="mt-1 accent-brand"
+                    checked={picked.includes(p.id)}
+                    disabled={!picked.includes(p.id) && picked.length >= MAX_ALERT_STAFF}
+                    onChange={(e) => setPicked(e.target.checked ? [...picked, p.id] : picked.filter((id) => id !== p.id))}
+                  />
+                  <span className="wrap-anywhere">
+                    {p.name} <span className="text-muted">{p.email}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Button type="submit" variant="secondary" className="mt-3" disabled={busy || people === null || !changed}>
+          Save
+        </Button>
+      </fieldset>
     </form>
   );
 }

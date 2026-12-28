@@ -231,11 +231,11 @@ export function serializeDispute(d: Dispute, managedAccountId: string | null | u
   };
 }
 
-type Found = { dispute: Dispute; siteName: string | null; email: string | null };
+type Found = { dispute: Dispute; siteName: string | null; email: string | null; orderNumber: number | null };
 
 export async function findDispute(orgId: string, id: string): Promise<Found> {
   const [row] = await db
-    .select({ dispute: disputes, siteName: sites.name, email: orders.email })
+    .select({ dispute: disputes, siteName: sites.name, email: orders.email, orderNumber: orders.number })
     .from(disputes)
     .leftJoin(sites, eq(sites.id, disputes.siteId))
     .leftJoin(orders, eq(orders.id, disputes.orderId))
@@ -245,11 +245,13 @@ export async function findDispute(orgId: string, id: string): Promise<Found> {
   return row;
 }
 
-export function listedDispute({ dispute, siteName, email }: Found, managedAccountId: string | null | undefined) {
+export function listedDispute({ dispute, siteName, email, orderNumber }: Found, managedAccountId: string | null | undefined) {
   return {
     ...serializeDispute(dispute, managedAccountId),
     /** Null for a membership payment, which has no order, and for an order whose store was deleted. */
     orderId: dispute.siteId === null ? null : dispute.orderId,
+    /** What people call it (D167). `orderId` is what opens it. */
+    orderNumber: dispute.siteId === null ? null : orderNumber,
     membership: dispute.orderId === null,
     store: dispute.siteId === null ? null : { id: dispute.siteId, name: siteName ?? "" },
     /** Null for a membership payment, and once the customer was erased. */
@@ -273,6 +275,7 @@ async function tellMerchant(d: Dispute, send: typeof sendPlatformMail): Promise<
   const [site] = d.siteId
     ? await db.select({ name: sites.name }).from(sites).where(eq(sites.id, d.siteId)).limit(1)
     : [];
+  const [order] = d.orderId ? await db.select({ number: orders.number }).from(orders).where(eq(orders.id, d.orderId)).limit(1) : [];
 
   const note = async (sent: boolean, message: string) => {
     if (!d.orderId) return;
@@ -300,7 +303,7 @@ async function tellMerchant(d: Dispute, send: typeof sendPlatformMail): Promise<
     to,
     ...disputeNotice({
       storeName: site?.name ?? null,
-      orderId: d.orderId,
+      orderNumber: order?.number ?? null,
       amountMinor: d.amountMinor,
       currency: d.currency,
       status: d.status,

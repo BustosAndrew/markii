@@ -98,10 +98,11 @@ export const STORE_TABLES: StoreTable[] = [
       "walletAddress",
       "paymentProviders",
       "status",
+      "alertStaffIds",
     ],
     omitReason:
       "A domain is proved again where the store now lives; payout and payment rails are connected " +
-      "again by a person (they move only through payments.connectRail); the store arrives as a draft.",
+      "again by a person (they move only through payments.connectRail); the store arrives as a draft; the team who get its emails stays behind.",
   },
   { key: "categories", table: schema.categories, scope: { kind: "site", column: "siteId" } },
   { key: "membershipTiers", table: schema.membershipTiers, scope: { kind: "site", column: "siteId" } },
@@ -146,7 +147,13 @@ export const STORE_TABLES: StoreTable[] = [
       "now lives, with the same email, and find their orders and memberships waiting.",
   },
   { key: "customerAddresses", table: schema.customerAddresses, scope: { kind: "parent", column: "customerId", parent: "customers" } },
-  { key: "orders", table: schema.orders, scope: { kind: "site", column: "siteId" } },
+  {
+    key: "orders",
+    table: schema.orders,
+    scope: { kind: "site", column: "siteId" },
+    // An export from before orders had a number of their own (D167): theirs was their id.
+    remap: (row) => ({ ...row, number: row.number ?? row.id }),
+  },
   { key: "customerMemberships", table: schema.customerMemberships, scope: { kind: "parent", column: "customerId", parent: "customers" } },
   {
     key: "orderLines",

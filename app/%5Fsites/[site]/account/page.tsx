@@ -104,7 +104,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
                 {bought.orders.map((o) => (
                   <li key={o.id}>
                     <div>
-                      <a href={`${baseUrl}/account/orders/${o.id}`}>{fill(a.order, { id: o.id })}</a>
+                      <a href={`${baseUrl}/account/orders/${o.number}`}>{fill(a.order, { id: o.number })}</a>
                       <p className="sf-muted">
                         {[
                           day(o.createdAt),

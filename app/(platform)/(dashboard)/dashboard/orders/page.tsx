@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ExportCsv } from "@/components/dashboard/export-csv";
 import { FetchError } from "@/components/dashboard/fetch-error";
 import { OrdersSubnav } from "@/components/dashboard/orders-subnav";
+import { PendingPayments } from "@/components/dashboard/pending-payments";
 import { Badge } from "@/components/ui/badge";
 import { testOrdersNote } from "@/components/ui/sales-text";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -13,7 +14,7 @@ import { dayFilters } from "@/lib/api/day-filters";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import { formatMinor } from "@markii/renderer/money";
 import { ordersExportUrl, type OrderListItem, type OrderTotals } from "@/lib/api/orders";
-import { listOrders, listSites } from "@/lib/api/server";
+import { listOrders, listPendingPayments, listSites } from "@/lib/api/server";
 import type { Order } from "@/lib/api/types";
 
 /**
@@ -176,7 +177,7 @@ function OrderRow({ order }: { order: OrderListItem }) {
           href={`/dashboard/orders/${order.id}`}
           className="font-medium text-foreground hover:text-brand"
         >
-          #{order.id}
+          #{order.number}
         </Link>
         <div className="text-xs text-muted">
           <LocalDate value={order.createdAt} short />
@@ -234,9 +235,10 @@ export default async function OrdersPage({
 
   const filters = { q, siteId, status, financialStatus, fulfillmentStatus, provider, from, to, tz };
 
-  const [orders, sites] = await Promise.all([
+  const [orders, sites, pending] = await Promise.all([
     loadOrError(() => listOrders({ ...filters, page, limit })),
     loadOrError(() => listSites({ limit: 100 })),
+    loadOrError(() => listPendingPayments({ siteId, limit: 10 })),
   ]);
 
   const filtered = Boolean(
@@ -256,6 +258,12 @@ export default async function OrdersPage({
         }
       />
       <OrdersSubnav />
+
+      {pending.data ? (
+        <PendingPayments pending={pending.data} />
+      ) : (
+        <FetchError title="Payments on their way could not be loaded" message={pending.error ?? "Try again."} />
+      )}
 
       <ListFilters
         searchPlaceholder="Order number, email, tx hash…"

@@ -3,6 +3,7 @@ import "server-only";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db, emailDeliveries, orderEvents } from "../db";
 import { consumeRateLimit } from "../rate-limit-store";
+import { storeRecipients } from "./store-recipients";
 import type { sendPlatformMail } from "./index";
 import { undelivered } from "./templates/undelivered";
 
@@ -55,9 +56,9 @@ export async function recordReturned(messageId: string, signal: { reason: string
 
 type Undelivered = {
   orderId: number;
+  orderNumber: number;
   siteId: number;
   storeName: string;
-  billingEmail: string | null;
   deliveryId: number;
 };
 
@@ -69,7 +70,7 @@ type Undelivered = {
  */
 async function cannotBeReached(now: Date, onlyOrgId: string | undefined): Promise<Undelivered[]> {
   const rows = await db.execute<Undelivered>(sql`
-    select o.id as "orderId", s.id as "siteId", s.name as "storeName", g.billing_email as "billingEmail", max(d.id)::int as "deliveryId"
+    select o.id as "orderId", o.number as "orderNumber", s.id as "siteId", s.name as "storeName", max(d.id)::int as "deliveryId"
     from organizations g
     join lateral (
       select id, order_id, template, to_email from email_deliveries
@@ -90,7 +91,7 @@ async function cannotBeReached(now: Date, onlyOrgId: string | undefined): Promis
         select 1 from order_events e join email_deliveries told on told.id = (e.data ->> 'undeliveredAlert')::int
         where e.order_id = o.id and e.data ? 'undeliveredAlert' and lower(told.to_email) = lower(o.email)
       )
-    group by o.id, s.id, s.name, g.billing_email
+    group by o.id, s.id, s.name
     order by o.id
     limit ${BATCH}`);
   return [...rows];
@@ -105,15 +106,16 @@ export async function tellAboutUndelivered(
 ): Promise<void> {
   const base = (process.env.NEXT_PUBLIC_APP_URL || "https://markii.shop").replace(/\/+$/, "");
   for (const [siteId, rows] of Map.groupBy(await cannotBeReached(now, onlyOrgId), (r) => r.siteId)) {
-    const [{ storeName, billingEmail: to }] = rows;
-    if (!to) continue;
+    const [{ storeName }] = rows;
     try {
+      const to = await storeRecipients(siteId);
+      if (to.length === 0) continue;
       if (!(await consumeRateLimit(`undelivered-alert:${siteId}`, CLAIM, now)).allowed) continue;
       const mail = await send({
         to,
         ...undelivered({
           storeName,
-          orders: rows.map(({ orderId }) => ({ orderId, url: `${base}/dashboard/orders/${orderId}` })),
+          orders: rows.map(({ orderId, orderNumber }) => ({ orderNumber, url: `${base}/dashboard/orders/${orderId}` })),
           ordersUrl: `${base}/dashboard/orders?siteId=${siteId}`,
         }),
       });
@@ -126,7 +128,7 @@ export async function tellAboutUndelivered(
         rows.map((r) => ({
           orderId: r.orderId,
           type: "note" as const,
-          message: `Emails about this order are not reaching the customer. We told you at ${to}. Correct their address, then send the emails again.`,
+          message: `Emails about this order are not reaching the customer. We told you at ${to.join(", ")}. Correct their address, then send the emails again.`,
           data: { undeliveredAlert: r.deliveryId },
           visibility: "internal" as const,
           actorType: "system" as const,

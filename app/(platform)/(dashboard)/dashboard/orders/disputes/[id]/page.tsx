@@ -36,7 +36,7 @@ export default async function DisputePage({ params }: { params: Promise<{ id: st
           <span className="text-sm text-muted">
             {d.orderId ? (
               <Link href={`/dashboard/orders/${d.orderId}`} className="text-foreground underline underline-offset-4">
-                Order #{d.orderId}
+                Order #{d.orderNumber}
               </Link>
             ) : d.membership ? (
               "Membership payment"

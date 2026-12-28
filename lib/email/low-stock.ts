@@ -2,15 +2,16 @@ import "server-only";
 
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { siteHalted } from "../billing/standing-guard";
-import { db, organizations, sites } from "../db";
+import { db, sites } from "../db";
 import type { StockLevel } from "../low-stock";
+import { storeRecipients } from "./store-recipients";
 import { sendPlatformMail } from "./index";
 import { lowStock, type LowStockItem } from "./templates/low-stock";
 
 /**
  * Tells the merchant when something they sell runs low or sells out (§24, D81).
  *
- * Markii's own mail, to the organization's billing email, like the new-order one.
+ * Markii's own mail, to the same people as the new-order one (`storeRecipients`).
  *
  * **Once per drop.** `stock_alerts` holds the level each item was last seen at, and
  * only a fall is told: fine to low, or either to sold out. Restocking is recorded
@@ -82,9 +83,8 @@ export async function sweepLowStock(
   const result: LowStockSweep = { stores: 0, sent: 0, failed: 0, problems: [] };
 
   const stores = await db
-    .select({ id: sites.id, slug: sites.slug, name: sites.name, lowAt: sites.lowStockEmailAt, to: organizations.billingEmail })
+    .select({ id: sites.id, slug: sites.slug, name: sites.name, lowAt: sites.lowStockEmailAt })
     .from(sites)
-    .innerJoin(organizations, eq(organizations.id, sites.orgId))
     .where(and(eq(sites.status, "live"), isNotNull(sites.lowStockEmailAt)))
     // A different store first each time, so running out of time never leaves out the same ones.
     .orderBy(sql`random()`);
@@ -96,7 +96,8 @@ export async function sweepLowStock(
     }
     try {
       // Not recorded either, so what sold out meanwhile is told when the store is back.
-      if (!store.to || (await siteHalted(store.id)).halted) continue;
+      const to = await storeRecipients(store.id);
+      if (to.length === 0 || (await siteHalted(store.id)).halted) continue;
       result.stores++;
       const fallen = await recordLevels(store.id, store.lowAt!);
       if (fallen.length === 0) continue;
@@ -111,7 +112,7 @@ export async function sweepLowStock(
         url: `${base}/dashboard/catalog?siteId=${store.id}`,
         settingsUrl: `${base}/dashboard/websites/${store.slug}`,
       });
-      const sent = await send({ to: store.to, subject: mail.subject, html: mail.html, text: mail.text });
+      const sent = await send({ to, subject: mail.subject, html: mail.html, text: mail.text });
       if (sent.sent) result.sent++;
       // A deployment with no platform mail at all (self-hosted, local) has nothing to report.
       else if (sent.provider !== "none") {

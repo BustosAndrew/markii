@@ -23,7 +23,7 @@ import {
 
 const base: OrderMailContext = {
   storeName: "Acme Supply",
-  orderId: 1042,
+  orderNumber: 1042,
   currency: "USD",
   lines: [
     { title: "Field Notebook", variantTitle: "Grid", sku: "FN-01", quantity: 2, totalMinor: 3000 },
@@ -247,7 +247,7 @@ describe("digitalDelivery", () => {
     // version still has to be able to copy it.
     const mail = digitalDelivery({
       storeName: "Acme Supply",
-      orderId: 1042,
+      orderNumber: 1042,
       items: [item],
       licenceKeys: [],
     });
@@ -257,7 +257,7 @@ describe("digitalDelivery", () => {
   it("states the download limit and expiry, which are the terms being imposed", () => {
     const mail = digitalDelivery({
       storeName: "Acme Supply",
-      orderId: 1042,
+      orderNumber: 1042,
       items: [item],
       licenceKeys: [],
     });
@@ -268,7 +268,7 @@ describe("digitalDelivery", () => {
   it("says unlimited rather than omitting the limit line", () => {
     const mail = digitalDelivery({
       storeName: "Acme Supply",
-      orderId: 1042,
+      orderNumber: 1042,
       items: [{ ...item, downloadLimit: null, expiresOn: null }],
       licenceKeys: [],
     });
@@ -277,7 +277,7 @@ describe("digitalDelivery", () => {
 
   it("never talks about downloads when there are only licence keys", () => {
     for (const lang of ["en", "es", "fr", "de", "it", "pt", "ja"]) {
-      const mail = digitalDelivery({ storeName: "S", orderId: 7, items: [], licenceKeys: [{ key: "K-1", productName: "App" }], lang });
+      const mail = digitalDelivery({ storeName: "S", orderNumber: 7, items: [], licenceKeys: [{ key: "K-1", productName: "App" }], lang });
       for (const part of [mail.subject, mail.html, mail.text]) {
         expect(part).not.toMatch(/download|descarga|téléchargement|ダウンロード/i);
       }
@@ -287,7 +287,7 @@ describe("digitalDelivery", () => {
   });
 
   it("tells the buyer when some of their keys are still to come", () => {
-    const base = { storeName: "S", orderId: 1, currency: "USD", lines: [], subtotalMinor: 0, discountMinor: 0, taxMinor: 0, shippingMinor: 0, totalMinor: 0 };
+    const base = { storeName: "S", orderNumber: 1, currency: "USD", lines: [], subtotalMinor: 0, discountMinor: 0, taxMinor: 0, shippingMinor: 0, totalMinor: 0 };
     expect(orderConfirmation({ ...base, keysOwed: true }).text).toContain("are not ready yet");
     expect(orderConfirmation(base).text).not.toContain("not ready yet");
   });
@@ -295,7 +295,7 @@ describe("digitalDelivery", () => {
   it("lists licence keys with the product they belong to", () => {
     const mail = digitalDelivery({
       storeName: "Acme Supply",
-      orderId: 1042,
+      orderNumber: 1042,
       items: [item],
       licenceKeys: [{ key: "AAAA-BBBB", productName: "Preset Pack" }],
     });
@@ -304,10 +304,10 @@ describe("digitalDelivery", () => {
   });
 
   it("uses singular wording for a single download", () => {
-    const one = digitalDelivery({ storeName: "S", orderId: 1, items: [item], licenceKeys: [] });
+    const one = digitalDelivery({ storeName: "S", orderNumber: 1, items: [item], licenceKeys: [] });
     const two = digitalDelivery({
       storeName: "S",
-      orderId: 1,
+      orderNumber: 1,
       items: [item, { ...item, name: "Second.zip" }],
       licenceKeys: [],
     });
@@ -375,7 +375,7 @@ describe("translated order mail", () => {
   it("writes digital delivery and the cart reminder in the shopper's language", () => {
     const delivery = digitalDelivery({
       storeName: "Acme Supply",
-      orderId: 7,
+      orderNumber: 7,
       items: [{ name: "guide.pdf", url: "https://x.test/d/1", downloadLimit: 3, expiresOn: "1 janvier 2027", sizeLabel: null }],
       licenceKeys: [],
       lang: "fr",

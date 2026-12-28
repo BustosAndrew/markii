@@ -28,6 +28,7 @@ import {
   unregisterDomain,
 } from "../../domains/platform";
 import { ensureLocation } from "../../commerce/locations";
+import { assertAlertStaff } from "../../email/store-recipients";
 import { entitlementsFor } from "../../plans";
 import { SITE_SLUG_MAX, siteCreateSchema, siteSlugProblem, siteUpdateSchema } from "../../validation";
 import { patchInverse } from "../inverse";
@@ -205,7 +206,7 @@ export const updateSite = defineAction({
   description:
     "Change a storefront's settings: name, slug (its address), theme, whether it is live or paused, search " +
     "indexing, agent documents, purchases, payment rails, where customers' replies go (`contactEmail`, null for the default), abandoned cart emails to shoppers, how many days abandoned carts are kept after they stop working " +
-    "(up to the plan's limit), and the merchant's own emails: new orders, and low stock (`lowStockEmailAt`: when that many or fewer are left, 0 for only when sold out, null for never). Only the fields supplied change. Pausing takes the store offline and stops its members being billed until it is live again.",
+    "(up to the plan's limit), and the merchant's own emails: new orders, low stock (`lowStockEmailAt`: at that many or fewer, 0 for only sold out, null for never), and which team members get them (`alertStaffIds`, empty for the billing email). Only the fields supplied change. Pausing takes the store offline and stops its members being billed until it is live again.",
   input: siteUpdateSchema.extend({ siteId: z.number().int().positive() }).strict(),
   permission: "cms.write",
   riskTier: "medium",
@@ -240,6 +241,11 @@ export const updateSite = defineAction({
     // Not when it is unchanged: after moving down a plan, a form sending every field must still save.
     if (input.abandonedCartDays !== undefined && input.abandonedCartDays !== site.abandonedCartDays) {
       await assertCartDaysAllowed(ctx, input.abandonedCartDays);
+    }
+
+    // Not when it is unchanged: somebody on the list may have left since, and the rest of the form must still save.
+    if (input.alertStaffIds && !sameFields(site.alertStaffIds, input.alertStaffIds)) {
+      await assertAlertStaff(ctx.db, ctx.actor.orgId!, site.id, input.alertStaffIds);
     }
 
     // The column is replaced whole, so a client that sends only the rails must

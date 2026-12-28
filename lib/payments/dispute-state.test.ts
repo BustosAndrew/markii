@@ -47,7 +47,7 @@ describe("the email to the merchant", () => {
   const notice = (over: Partial<DisputeNotice> = {}) =>
     disputeNotice({
       storeName: "Atelier <b>",
-      orderId: 42,
+      orderNumber: 42,
       amountMinor: 1500,
       currency: "JPY",
       status: "needs_response",
@@ -85,7 +85,7 @@ describe("the email to the merchant", () => {
   });
 
   it("covers a membership payment and a test payment", () => {
-    const mail = notice({ orderId: null, orderUrl: null, storeName: null, livemode: false });
+    const mail = notice({ orderNumber: null, orderUrl: null, storeName: null, livemode: false });
     expect(mail.text).toContain("paid for a membership.");
     expect(mail.text).toContain("No real money is involved.");
     expect(mail.text).not.toContain("See the order");

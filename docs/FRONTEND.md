@@ -815,7 +815,7 @@ password. Nothing changed for the dashboard. The labels are in `labels.account`
 - **`deleteProduct` can answer `409`** with `details.reason: "licence_keys_sold"`. The message is written for the
   merchant; show it.
 - **`Site.newOrderEmails`** (boolean, default true) is a toggle on the same screen. It names the address the mail
-  goes to, `me.org.billingEmail`.
+  goes to: the people chosen for the store (D168), else `me.org.billingEmail`.
 - **The billing email has a field on `/dashboard/billing`** (`billing-email-form.tsx`, `updateOrg({ billingEmail })`).
   Say "billing email" for it and "billing address" only for the postal one. The save can answer `502` when Stripe
   is unreachable; nothing is changed then.
@@ -1579,6 +1579,16 @@ made two small changes to your components so nothing regressed — review them.
 - **Draft list and allocate table (2026-10-23):** each imported row shows its own currency
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
+
+### 🟢 Changed 2026-12-28 — order numbers, bank payments, who gets a store's emails (D167–D169); screens built
+
+- **Show `Order.number`, never `Order.id`.** `id` is still what links, routes and actions take. The same goes for `orderNumber`
+  beside `orderId` on disputes and on both checkout answers. Numbers count per store, so name the store wherever several are listed.
+- `listOrders` takes `number`, and `q` matches the number with or without `#`. It no longer matches the id.
+- `listPendingPayments({ siteId })` (`lib/api/server.ts`) and `components/dashboard/pending-payments.tsx`: bank payments on their
+  way, above the orders list. **Never call one an order.**
+- `Site.alertStaffIds` and `MAX_ALERT_STAFF` (`lib/store-mail.ts`). Offer only `listStaff()` members who pass `canGetStoreMail`, and leave out
+  ids that no longer do. Empty means the billing email; the copy says which address applies.
 
 ### 🟢 New 2026-12-28 — Chargeback Assist can be bought (D166, §17, §20); screens built
 

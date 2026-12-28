@@ -201,8 +201,10 @@ describe("store export and import", () => {
     expect(cust.auth_user_id).toBeNull();
     expect((await sql`select count(*)::int as n from customer_addresses where customer_id = ${cust.id}`)[0].n).toBe(1);
 
-    const [order] = await sql`select id, customer_id, product_id from orders where site_id = ${site}`;
-    expect(order).toMatchObject({ customer_id: cust.id, product_id: one.id });
+    const [order] = await sql`select id, number, customer_id, product_id from orders where site_id = ${site}`;
+    // Its customer knows it by this number (D167), and the store carries on counting from it.
+    expect(order).toMatchObject({ number: 1001, customer_id: cust.id, product_id: one.id });
+    expect((await sql`select next_order_number as n from sites where id = ${site}`)[0].n).toBe(1002);
     const [line] = await sql`select id, variant_id, location_id from order_lines where order_id = ${order.id}`;
     expect(line).toMatchObject({ variant_id: v.id, location_id: loc.id });
     const [rl] = await sql`select rl.order_line_id, r.invocation_id from refund_lines rl join refunds r on r.id = rl.refund_id where r.order_id = ${order.id}`;

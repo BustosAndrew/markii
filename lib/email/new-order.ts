@@ -2,8 +2,9 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 import { owedForOrder } from "../commerce/licence-keys";
-import { db, orderEvents, orders, organizations, sites } from "../db";
+import { db, orderEvents, orders, sites } from "../db";
 import { consumeRateLimit } from "../rate-limit-store";
+import { storeRecipients } from "./store-recipients";
 import { orderLinesFor, orderMailContext } from "./context";
 import { sendPlatformMail } from "./index";
 import { newOrder } from "./templates/new-order";
@@ -12,9 +13,9 @@ import type { SendResult } from "./types";
 /**
  * Tells the merchant an order came in (§24, D66).
  *
- * **Markii's mail to the merchant**, so `sendPlatformMail`, to the
- * organization's billing email: the one address every organization has. The
- * shopper is Reply-To, as on a form submission.
+ * **Markii's mail to the merchant**, so `sendPlatformMail`, to the people chosen for
+ * this store (D168) or else the billing email. The shopper is Reply-To, as on a form
+ * submission.
  *
  * Called from `completeCheckout` by the one caller that completed the order, so
  * it goes once. **Never throws**: the shopper has paid, and a mail problem must
@@ -40,15 +41,15 @@ export async function sendNewOrderMail(orderId: number): Promise<void> {
         slug: sites.slug,
         storeName: sites.name,
         enabled: sites.newOrderEmails,
-        to: organizations.billingEmail,
       })
       .from(orders)
       .innerJoin(sites, eq(sites.id, orders.siteId))
-      .innerJoin(organizations, eq(organizations.id, sites.orgId))
       .where(eq(orders.id, orderId))
       .limit(1);
-    if (!row?.enabled || !row.to) return;
-    const { order, to } = row;
+    if (!row?.enabled) return;
+    const { order } = row;
+    const to = await storeRecipients(row.siteId);
+    if (to.length === 0) return;
 
     const budget = await consumeRateLimit(`new-order-mail:site:${row.siteId}`, NEW_ORDER_MAIL_LIMIT);
     if (!budget.allowed) {
@@ -88,7 +89,8 @@ export async function sendNewOrderMail(orderId: number): Promise<void> {
 }
 
 /** On the order's timeline, worded so it cannot be mistaken for the customer's receipt. */
-async function record(orderId: number, to: string, result: SendResult): Promise<void> {
+async function record(orderId: number, recipients: string[], result: SendResult): Promise<void> {
+  const to = recipients.join(", ");
   await db.insert(orderEvents).values({
     orderId,
     type: result.sent ? "email_sent" : "email_failed",

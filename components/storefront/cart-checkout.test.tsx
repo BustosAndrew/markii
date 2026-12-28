@@ -437,7 +437,7 @@ describe("storefront cart with a membership", () => {
       id: "s1", rail: "x402", currency: "USD", totalMinor: 10800, payment: { payTo: "0xabc" },
       membershipHeldFor: "a@example.com",
     });
-    completeCheckoutSession.mockResolvedValue({ orderId: 12 });
+    completeCheckoutSession.mockResolvedValue({ orderId: 9129, orderNumber: 12 });
     await renderCart(club(null));
     fireEvent.change(document.querySelector('input[type="email"]')!, { target: { value: "a@example.com" } });
     fireEvent.click(screen.getByText("Continue to payment"));

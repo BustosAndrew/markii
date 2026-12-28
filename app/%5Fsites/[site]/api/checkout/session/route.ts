@@ -27,7 +27,7 @@ import {
   reserveForSession,
   sweepExpiredReservations,
 } from "@/lib/commerce/reservations";
-import { checkoutSessions, db } from "@/lib/db";
+import { checkoutSessions, db, orders } from "@/lib/db";
 import { rememberCartLanguage, shopperLanguage } from "@/lib/i18n/cart";
 import { startPayment } from "@/lib/payments";
 
@@ -324,10 +324,13 @@ export const POST = handler(async (req, { params }) => {
     .limit(1);
 
   let session = opened;
+  let orderNumber: number | null = null;
   if (free) {
     try {
       const done = await completeCheckout({ session, paymentReference: null, userAgent: req.headers.get("user-agent") });
       session = { ...session, status: "completed", orderId: done.orderId };
+      const [order] = await db.select({ number: orders.number }).from(orders).where(eq(orders.id, done.orderId)).limit(1);
+      orderNumber = order.number;
     } catch (e) {
       // Nobody paid, so nothing is owed: give the stock back and say why.
       await failCheckout(sessionId, "a free order could not be placed");
@@ -354,7 +357,7 @@ export const POST = handler(async (req, { params }) => {
       /** Set when nothing was due: the order is placed, and there is nothing to complete. */
       orderId: session.orderId,
       ...(session.orderId != null
-        ? { delivery: await deliveryForOrder(db, session.orderId, tenantBaseUrl(slug)) }
+        ? { orderNumber, delivery: await deliveryForOrder(db, session.orderId, tenantBaseUrl(slug)) }
         : {}),
       expiresAt: session.expiresAt.toISOString(),
     },

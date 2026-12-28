@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, gt, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lt, ne, not, or, sql } from "drizzle-orm";
 import { checkoutSessions, db, organizations, sites } from "../db";
 import { sendPlatformMail } from "../email";
 import { unmatchedPaymentNotice } from "../email/templates";
@@ -8,6 +8,8 @@ import { paymentAccount } from "../payments/accounts";
 import { retrievePaymentIntent, type IntentStatus } from "../payments/stripe-charges";
 import { PAYMENT_RECOVERY_DAYS } from "../retention";
 import { completeCheckout } from "./orders";
+import { isPendingPayment, pendingPayments } from "./payable-checkouts";
+import { endPendingPayment, keepForPendingPayment, pendingToAsk } from "./pending-payments";
 
 /**
  * Card payments that went through and left no order (D75).
@@ -74,6 +76,8 @@ export type LostPaymentSweep = {
   /** Orders made for payments that had none. */
   recovered: number[];
   unmatched: number;
+  /** Bank payments that turned out not to be paid. */
+  failed: number;
   problems: string[];
 };
 
@@ -81,7 +85,11 @@ export type LostPaymentSweep = {
  * Asks Stripe about checkouts that were opened for a card and never completed.
  *
  * Each is asked about at about 1, 4, 16 and 64 hours, not every hour: most are
- * simply abandoned, and a few (a bank debit, a tab left open) are paid much later.
+ * simply abandoned, and a few (a tab left open) are paid much later.
+ *
+ * **One whose payment is on its way is asked about every hour until it ends** (D169),
+ * however long that takes. This, not an event, is what finds out: it works whether or
+ * not Stripe is set up to send one.
  *
  * Safe beside the webhook and the browser: `completeCheckout` takes a lock and
  * hands back the order that already exists.
@@ -99,7 +107,16 @@ export async function sweepLostPayments(
   const start = clock();
   const { createdAt, paymentCheckedAt } = checkoutSessions;
 
-  const due = await db
+  /** Apart from the rest, so a day of abandoned checkouts cannot keep these waiting. */
+  const onTheirWay = await db
+    .select({ session: checkoutSessions, orgId: sites.orgId })
+    .from(checkoutSessions)
+    .innerJoin(sites, eq(sites.id, checkoutSessions.siteId))
+    .where(and(pendingToAsk(now), isNull(checkoutSessions.paymentProblemAt), opts.onlyOrgId ? eq(sites.orgId, opts.onlyOrgId) : undefined))
+    .orderBy(sql`${paymentCheckedAt} asc nulls first`, asc(createdAt))
+    .limit(BATCH);
+
+  const unfinished = await db
     .select({ session: checkoutSessions, orgId: sites.orgId })
     .from(checkoutSessions)
     .innerJoin(sites, eq(sites.id, checkoutSessions.siteId))
@@ -107,6 +124,7 @@ export async function sweepLostPayments(
       and(
         eq(checkoutSessions.provider, "stripe"),
         ne(checkoutSessions.status, "completed"),
+        not(pendingPayments()),
         isNotNull(checkoutSessions.paymentReference),
         isNull(checkoutSessions.paymentProblemAt),
         lt(createdAt, new Date(now.getTime() - LEAVE_ALONE_MS)),
@@ -121,9 +139,9 @@ export async function sweepLostPayments(
     .orderBy(sql`${paymentCheckedAt} asc nulls first`, asc(createdAt))
     .limit(BATCH);
 
-  const result: LostPaymentSweep = { checked: 0, recovered: [], unmatched: 0, problems: [] };
+  const result: LostPaymentSweep = { checked: 0, recovered: [], unmatched: 0, failed: 0, problems: [] };
   let silent = 0;
-  for (const { session, orgId } of due) {
+  for (const { session, orgId } of [...onTheirWay, ...unfinished]) {
     if (clock() - start > RUN_BUDGET_MS) break;
     try {
       const accountId = orgId ? await paymentAccount(orgId, session.stripeAccountId) : null;
@@ -154,6 +172,14 @@ export async function sweepLostPayments(
                 `Order ${done.orderId} was paid for and missing, and has now been made. Stripe's event for ${session.paymentReference} did not make it.`,
               );
             }
+          }
+        } else if (intent.ok && intent.status === "processing") {
+          await keepForPendingPayment(session.id, now);
+        } else if (intent.ok && isPendingPayment(session)) {
+          const tell = await endPendingPayment(session.id, now);
+          if (tell) {
+            result.failed++;
+            result.problems.push(...(await tell()));
           }
         }
       }

@@ -89,7 +89,7 @@ export async function saleRecords(
     sold: { digital, shipped: Boolean(order) && lines.some((l) => l.requiresShipping ?? !digital) },
     records: {
       order: order
-        ? { id: order.id, placedAt: order.createdAt, totalMinor: order.amountCents, currency: order.currency, shippingAddress: order.shippingAddress }
+        ? { number: order.number, placedAt: order.createdAt, totalMinor: order.amountCents, currency: order.currency, shippingAddress: order.shippingAddress }
         : null,
       billing,
       customer: {

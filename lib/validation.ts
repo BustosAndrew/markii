@@ -2,6 +2,7 @@ import { z } from "zod";
 import { badRequest } from "@/lib/api";
 import { cleanGtin, GTIN_HELP, isGtin } from "@/lib/gtin";
 import { MAX_LOW_STOCK } from "@/lib/low-stock";
+import { MAX_ALERT_STAFF } from "@/lib/store-mail";
 import { MAX_CART_DAYS, MIN_CART_DAYS } from "@/lib/retention";
 
 // ---------- auth (§16) ----------
@@ -187,7 +188,15 @@ export function assertNoRedirectedSiteFields(body: unknown) {
 }
 
 /** `sites.update` checks a new slug itself: a form sends the present one back, which a later rule may not allow. */
-export const siteUpdateSchema = siteCreateSchema.partial().extend({ slug: slugSchema.optional() });
+export const siteUpdateSchema = siteCreateSchema.partial().extend({
+  slug: slugSchema.optional(),
+  /** The team members who get this store's own emails (D168). Empty is the billing email. Checked by the action. */
+  alertStaffIds: z
+    .array(z.string().min(1).max(100))
+    .max(MAX_ALERT_STAFF, `Choose up to ${MAX_ALERT_STAFF} people.`)
+    .transform((ids) => [...new Set(ids)])
+    .optional(),
+});
 
 // ---------- categories ----------
 

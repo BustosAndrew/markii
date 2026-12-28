@@ -165,6 +165,8 @@ export type CheckoutSession = {
   };
   /** Set when nothing was due (D96): the order is already placed, and `payment` is empty. */
   orderId?: number | null;
+  /** The number to show the shopper (D167). `orderId` is not it. */
+  orderNumber?: number | null;
   expiresAt: string;
 };
 
@@ -399,7 +401,7 @@ export function completeCheckoutSession(
   body: { paymentReference: string; payerReference?: string },
 ) {
   /** `membershipHeldFor`: as on `CheckoutSession`, for a shopper who comes back from paying elsewhere. */
-  return sfFetch<{ ok: true; orderId: number; alreadyCompleted?: boolean; membershipHeldFor?: string | null }>(
+  return sfFetch<{ ok: true; orderId: number; orderNumber: number; alreadyCompleted?: boolean; membershipHeldFor?: string | null }>(
     `/api/checkout/session/${encodeURIComponent(sessionId)}/complete`,
     {
       method: "POST",

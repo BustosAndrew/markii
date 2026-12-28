@@ -74,9 +74,14 @@ export type Site = {
    * Show `cartDaysKept(this, entitlements.abandonedCartMaxDays)` (`lib/retention.ts`): a plan can allow less.
    */
   abandonedCartDays: number;
-  /** Email the organization's billing address about each new order. On by default. */
+  /**
+   * Team members (`StaffMember.id`, at most `MAX_ALERT_STAFF`) who get this store's own emails: new orders, low stock,
+   * bank payments and undelivered order emails (D168). Empty: the organization's billing address.
+   */
+  alertStaffIds: string[];
+  /** Email them about each new order. On by default. */
   newOrderEmails: boolean;
-  /** Email that address when an item has this many or fewer left (D81). 0 is only when it sells out; null is never. */
+  /** Email them when an item has this many or fewer left (D81). 0 is only when it sells out; null is never. */
   lowStockEmailAt: number | null;
   /**
    * Where customers' replies to this store's emails go (D106). Null: the reply address set on the verified sending
@@ -239,7 +244,10 @@ export type Product = {
 };
 
 export type Order = {
+  /** What every route, link and action takes. **Never show it**: people know the order by `number`. */
   id: number;
+  /** "Order #1001", counted per store from 1001 (D167), so two stores can have the same one. */
+  number: number;
   // null once the referenced site/product has been deleted (order history is kept)
   siteId: number | null;
   productId: number | null;

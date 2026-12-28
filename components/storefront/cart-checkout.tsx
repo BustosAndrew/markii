@@ -128,7 +128,7 @@ function paymentStatusOf(err: unknown): string | null {
 }
 
 type Settled =
-  | { kind: "order"; id: number; heldFor: string | null }
+  | { kind: "order"; number: number; heldFor: string | null }
   | { kind: "membership" }
   | { kind: "waiting"; message: string }
   | { kind: "not_paid" };
@@ -161,7 +161,7 @@ function StripePay({
   sessionId: string | null;
   /** Set when the first payment is free: a card is saved, not charged, and this starts the membership on it (D114). */
   startWithCard?: (setupIntentId: string) => Promise<unknown>;
-  onOrderDone: (orderId: number) => void;
+  onOrderDone: (orderNumber: number) => void;
   onSubscriptionDone: () => void;
 }) {
   const stripe = useStripe();
@@ -177,7 +177,7 @@ function StripePay({
     try {
       const done = await completeCheckoutSession(sessionId!, { paymentReference: payment.id });
       clearCartToken();
-      onOrderDone(done.orderId);
+      onOrderDone(done.orderNumber);
     } catch (err) {
       // A bank debit has not arrived yet.
       setError(
@@ -329,7 +329,7 @@ export function CartCheckout({
     currency: string;
   } | null>(null);
   const [txHash, setTxHash] = useState("");
-  const [orderId, setOrderId] = useState<number | null>(null);
+  const [orderNumber, setOrderNumber] = useState<number | null>(null);
   const [membershipHeldFor, setMembershipHeldFor] = useState<string | null>(null);
   const [subscriptionStarted, setSubscriptionStarted] = useState<false | "paid" | "free">(false);
   /** Back from the payment's own page with no order to show yet: the reason, and what "Check again" asks about. */
@@ -346,7 +346,7 @@ export function CartCheckout({
     }
     try {
       const done = await completeCheckoutSession(back.checkout, { paymentReference: back.paymentIntentId });
-      return { kind: "order", id: done.orderId, heldFor: done.membershipHeldFor ?? null };
+      return { kind: "order", number: done.orderNumber, heldFor: done.membershipHeldFor ?? null };
     } catch (err) {
       const status = paymentStatusOf(err);
       // Stripe was asked, and says no money can come of it. Any other answer might still, so it never says "not charged".
@@ -362,7 +362,7 @@ export function CartCheckout({
     setWaiting(settled.kind === "waiting" ? { back, message: settled.message } : null);
     if (settled.kind === "order") {
       setMembershipHeldFor(settled.heldFor);
-      setOrderId(settled.id);
+      setOrderNumber(settled.number);
     }
     if (settled.kind === "membership") {
       clearCartToken();
@@ -472,11 +472,11 @@ export function CartCheckout({
     );
   }
 
-  if (orderId != null) {
+  if (orderNumber != null) {
     return (
       <div className="sf-cart-island">
         <h1 className="sf-title">{l.thankYou}</h1>
-        <p>{fill(l.orderConfirmed, { id: orderId })}</p>
+        <p>{fill(l.orderConfirmed, { id: orderNumber })}</p>
         {membershipHeldFor ? (
           <p>
             {fill(l.membershipHeld, { email: membershipHeldFor })}{" "}
@@ -981,9 +981,9 @@ export function CartCheckout({
                   }
 
                   setMembershipHeldFor(session.membershipHeldFor ?? null);
-                  if (session.orderId != null) {
+                  if (session.orderNumber != null) {
                     clearCartToken();
-                    setOrderId(session.orderId);
+                    setOrderNumber(session.orderNumber);
                     return;
                   }
                   // Dearer than the page says, whatever the reason: show it before asking for a card.
@@ -1065,7 +1065,7 @@ export function CartCheckout({
                     : undefined
                 }
                 onBusy={setBusy}
-                onOrderDone={(id) => setOrderId(id)}
+                onOrderDone={setOrderNumber}
                 onSubscriptionDone={() => setSubscriptionStarted(stripePay.saveCard ? "free" : "paid")}
               />
             </Elements>
@@ -1102,7 +1102,7 @@ export function CartCheckout({
                       paymentReference: txHash.trim(),
                     });
                     clearCartToken();
-                    setOrderId(done.orderId);
+                    setOrderNumber(done.orderNumber);
                   } catch (err) {
                     setError(
                       err instanceof Error ? err.message : l.couldNotComplete,

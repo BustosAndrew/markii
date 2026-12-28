@@ -210,7 +210,7 @@ async function tellMerchant(order: Order, alert: Alert, send: Send): Promise<voi
       reason,
       livemode,
       storeName: store.name,
-      orderId: order.id,
+      orderNumber: order.number,
       orderUrl: `${base}/dashboard/orders/${order.id}`,
     }),
   });

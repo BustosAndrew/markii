@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { hasFile } from "../commerce/removed-files";
 import { db, orderEvents } from "../db";
 import { consumeRateLimit } from "../rate-limit-store";
+import { storeRecipients } from "./store-recipients";
 import { sendMerchantMail, sendPlatformMail } from "./index";
 import { sendCompletionTemplate, type CompletionTemplate } from "./receipts";
 import { loadSendingCap } from "./sending-cap-guard";
@@ -42,10 +43,10 @@ export type ReceiptRetries = { due: number; sent: number; failed: number; told: 
 
 type Missing = {
   orderId: number;
+  orderNumber: number;
   siteId: number;
   orgId: string;
   storeName: string;
-  billingEmail: string | null;
   template: CompletionTemplate;
   /** Tried long enough ago to try again. */
   due: boolean;
@@ -70,8 +71,8 @@ async function missingMail(now: Date, onlyOrgId: string | undefined, want: "due"
       group by k.order_id
     )
     select * from (
-      select o.id as "orderId", s.id as "siteId", s.org_id as "orgId", s.name as "storeName",
-        g.billing_email as "billingEmail", t.template, last.status, last.reason, t.since,
+      select o.id as "orderId", o.number as "orderNumber", s.id as "siteId", s.org_id as "orgId", s.name as "storeName",
+        t.template, last.status, last.reason, t.since,
         (last.created_at is null or ${at(0)} - t.since >= 2 * (last.created_at - t.since)) as due,
         (t.since <= ${at(TELL_AFTER_MS)} and not exists (
           select 1 from order_events e where e.order_id = o.id and e.data ->> 'receiptAlert' = t.template
@@ -175,16 +176,17 @@ async function tellMerchants(
 ): Promise<void> {
   const base = (process.env.NEXT_PUBLIC_APP_URL || "https://markii.shop").replace(/\/+$/, "");
   for (const [siteId, rows] of Map.groupBy(missing, (m) => m.siteId)) {
-    const [{ storeName, billingEmail: to }] = rows;
-    if (!to) continue;
+    const [{ storeName }] = rows;
     try {
+      const to = await storeRecipients(siteId);
+      if (to.length === 0) continue;
       if (!(await consumeRateLimit(`receipt-alert:${siteId}`, CLAIM, now)).allowed) continue;
       const mail = await send({
         to,
         ...receiptsMissing({
           storeName,
           orders: [...Map.groupBy(rows, (r) => r.orderId)].map(([orderId, r]) => ({
-            orderId,
+            orderNumber: r[0].orderNumber,
             downloads: r.some((x) => x.template === "digital_delivery"),
             receipt: r.some((x) => x.template === "order_confirmation"),
             keys: r.some((x) => x.template === "licence_keys"),
@@ -206,7 +208,7 @@ async function tellMerchants(
         rows.map((r) => ({
           orderId: r.orderId,
           type: "note" as const,
-          message: `The customer has still not been sent ${MISSING[r.template]}. We told you at ${to}, and keep trying for three days.`,
+          message: `The customer has still not been sent ${MISSING[r.template]}. We told you at ${to.join(", ")}, and keep trying for three days.`,
           data: { receiptAlert: r.template },
           visibility: "internal" as const,
           actorType: "system" as const,

@@ -9,6 +9,7 @@ import { orderListFilters, serializeOrders } from "@/lib/queries";
 
 const COLUMNS = [
   "id",
+  "order_number",
   "created_at",
   "site",
   "status",
@@ -78,6 +79,7 @@ export const GET = orgHandler(
       const money = (minor: number) => decimalMinor(minor, o.currency);
       return [
         o.id,
+        o.number,
         o.createdAt instanceof Date ? o.createdAt.toISOString() : o.createdAt,
         o.site?.name ?? "",
         o.status,

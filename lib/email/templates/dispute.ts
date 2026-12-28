@@ -4,7 +4,7 @@ import { button, money, paragraph, renderHtml, renderText, type RenderedEmail } 
 export type DisputeNotice = {
   storeName: string | null;
   /** Null for a membership payment, which has no order. */
-  orderId: number | null;
+  orderNumber: number | null;
   amountMinor: number;
   currency: string;
   /** Stripe's own status; always one that is waiting for the merchant. */
@@ -28,7 +28,7 @@ export function disputeNotice(ctx: DisputeNotice): RenderedEmail {
   const amount = money(ctx.amountMinor, ctx.currency);
   const store = ctx.storeName?.replace(/\s+/g, " ").trim().slice(0, 80);
   const what =
-    (ctx.orderId ? `order #${ctx.orderId}` : "a membership") + (store ? ` on ${store}` : "");
+    (ctx.orderNumber ? `order #${ctx.orderNumber}` : "a membership") + (store ? ` on ${store}` : "");
   const by = ctx.replyBy ? deadlineWords(ctx.replyBy) : null;
   const once = "You can only reply once, so send everything together: proof of delivery, what was bought, and your messages with the customer.";
 

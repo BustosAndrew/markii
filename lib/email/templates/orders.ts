@@ -34,7 +34,7 @@ export type OrderMailLine = {
 
 export type OrderMailContext = {
   storeName: string;
-  orderId: number;
+  orderNumber: number;
   currency: string;
   lines: OrderMailLine[];
   subtotalMinor: number;
@@ -147,7 +147,7 @@ const signoff = (ctx: OrderMailContext) => fillMail(mailStrings(ctx.lang).signof
 
 export function orderConfirmation(ctx: OrderMailContext): RenderedEmail {
   const t = mailStrings(ctx.lang);
-  const ids = { id: ctx.orderId, store: ctx.storeName };
+  const ids = { id: ctx.orderNumber, store: ctx.storeName };
   const held = ctx.membership && {
     text: fillMail(t.membershipHeld, {
       tiers: ctx.membership.tiers.join(", "),
@@ -208,7 +208,7 @@ export type ShippingNoticeInput = {
 export function shippingNotice(input: ShippingNoticeInput): RenderedEmail {
   const { order } = input;
   const t = mailStrings(order.lang);
-  const ids = { id: order.orderId, store: order.storeName };
+  const ids = { id: order.orderNumber, store: order.storeName };
   const what = input.correction ? t.shipUpdateHeading : input.partial ? t.shipHeadingPart : t.shipHeadingAll;
   const body = fillMail(input.correction ? t.shipUpdateBody : input.partial ? t.shipBodyPart : t.shipBodyAll, ids);
 
@@ -272,7 +272,7 @@ export function refundNotice(input: RefundNoticeInput): RenderedEmail {
   const { order } = input;
   const t = mailStrings(order.lang);
   const amount = money(input.refundedMinor, order.currency, order.lang);
-  const vars = { amount, id: order.orderId, store: order.storeName };
+  const vars = { amount, id: order.orderNumber, store: order.storeName };
 
   const statusLine = fillMail(input.settled ? t.refundSettled : t.refundManual, vars);
 
@@ -320,7 +320,7 @@ export type CancellationNoticeInput = {
 export function cancellationNotice(input: CancellationNoticeInput): RenderedEmail {
   const { order } = input;
   const t = mailStrings(order.lang);
-  const ids = { id: order.orderId, store: order.storeName };
+  const ids = { id: order.orderNumber, store: order.storeName };
   const refunded =
     input.refundedMinor > 0
       ? fillMail(t.cancelRefunded, { amount: money(input.refundedMinor, order.currency, order.lang) })

@@ -8,6 +8,7 @@ import { customerAddresses, customers, orders, sites } from "../../db";
 import { ownSites, siteScope } from "../../tenancy";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
+import { orderIdInput } from "../../commerce/order-number";
 
 /**
  * Customer actions (§18.3).
@@ -373,7 +374,7 @@ export const eraseCustomerByOrder = defineAction({
     "Erase the person who placed an order, for one placed without signing in: everything customers.delete removes, " +
     "for every order and basket under the same email address at that store, and their customer record if they have one. " +
     "Same keepOrderDetails and the same refusals.",
-  input: z.object({ orderId: z.number().int().positive(), keepOrderDetails }),
+  input: z.object({ orderId: orderIdInput, keepOrderDetails }),
   permission: "commerce.write",
   riskTier: "high",
   undoable: false,

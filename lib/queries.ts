@@ -186,10 +186,13 @@ export async function serializeSites(list: Site[]) {
      * relied on somewhere it was never meant to be. `GET /api/sites/:id/domain`
      * is where it is needed and where it is served.
      */
-    const rest: Omit<Site, "domainVerificationToken"> & {
+    const rest: Omit<Site, "domainVerificationToken" | "nextOrderNumber"> & {
       domainVerificationToken?: string | null;
+      nextOrderNumber?: number;
     } = { ...s };
     delete rest.domainVerificationToken;
+    // The database's own counter.
+    delete rest.nextOrderNumber;
     return {
       ...rest,
       themeId: s.themeId ?? "studio",
@@ -335,6 +338,8 @@ export async function serializeOrders(list: Order[]) {
     const prod = o.productId != null ? prodMap.get(o.productId) : undefined;
     return {
       id: o.id,
+      /** What people see, counted per store (D167). `id` is what every route and action takes. */
+      number: o.number,
       siteId: o.siteId,
       productId: o.productId,
       quantity: o.quantity,
@@ -509,6 +514,9 @@ export function orderListFilters(
   const productId = intParam(sp, "productId");
   if (productId != null) conds.push(inArray(orders.id, orderIdsWithProduct(productId)));
 
+  const number = intParam(sp, "number");
+  if (number != null) conds.push(eq(orders.number, number));
+
   const status = enumParam(sp, "status", ORDER_STATUSES);
   if (status) conds.push(eq(orders.status, status));
   const financialStatus = enumParam(sp, "financialStatus", FINANCIAL_STATUSES);
@@ -542,7 +550,8 @@ export function orderListFilters(
       hasItemLike(like),
       ilike(orders.agentName, like),
     ];
-    if (/^\d+$/.test(q)) terms.push(eq(orders.id, Number(q)));
+    const number = /^#?(\d{1,9})$/.exec(q)?.[1];
+    if (number) terms.push(eq(orders.number, Number(number)));
     conds.push(or(...terms)!);
   }
 

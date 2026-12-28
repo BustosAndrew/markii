@@ -4,7 +4,7 @@ export type RefundAlert = {
   /** `outside`: made in Stripe and not recorded here. `failed`: Stripe could not deliver one that is. */
   kind: "outside" | "failed";
   storeName: string;
-  orderId: number;
+  orderNumber: number;
   amountMinor: number;
   currency: string;
   /** Stripe's reason a refund failed, in words. */
@@ -17,7 +17,7 @@ export type RefundAlert = {
 export function refundAlert(ctx: RefundAlert): RenderedEmail {
   const amount = money(ctx.amountMinor, ctx.currency);
   const store = ctx.storeName.replace(/\s+/g, " ").trim().slice(0, 80);
-  const order = `order #${ctx.orderId} on ${store}`;
+  const order = `order #${ctx.orderNumber} on ${store}`;
   const { heading, lines } = {
     outside: {
       heading: `Record a ${amount} refund`,

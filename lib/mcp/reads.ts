@@ -275,7 +275,9 @@ export const READ_TOOLS: ReadTool[] = [
   },
   {
     name: "read_orders",
-    description: "Orders, newest first. Use this to find an order id before refunding or cancelling.",
+    description:
+      "Orders, newest first. Each has a `number`, which is what people call it, and an `id`, which is what actions take. " +
+      "Two stores can have the same number, so find the id here before refunding or cancelling, with siteId when there are several.",
     handler: ordersGET,
     path: () => "/api/orders",
     /**
@@ -286,6 +288,7 @@ export const READ_TOOLS: ReadTool[] = [
      * is what stops an agent guessing "completed" and getting an error.
      */
     query: [
+      "number",
       "status",
       "financialStatus",
       "fulfillmentStatus",
@@ -299,6 +302,7 @@ export const READ_TOOLS: ReadTool[] = [
       "limit",
     ],
     properties: {
+      number: { type: "integer", description: "The order number people see, such as 1001." },
       status: { type: "string", enum: ["pending", "success", "cancel", "failed"] },
       financialStatus: {
         type: "string",
@@ -324,7 +328,7 @@ export const READ_TOOLS: ReadTool[] = [
     path: () => "/api/orders/detail",
     params: (a) => ({ id: String(a.id ?? "") }),
     query: [],
-    properties: { id: { type: "string", description: "Order id." } },
+    properties: { id: { type: "string", description: "The order's id, from read_orders. Not its number." } },
     required: ["id"],
   },
   {

@@ -52,6 +52,7 @@ import { siteScope } from "../../tenancy";
 import { patchInverse } from "../inverse";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
+import { orderIdInput } from "../../commerce/order-number";
 
 /**
  * Order operations (§18.7): refunds, cancellations, manual fulfillment, notes.
@@ -274,7 +275,7 @@ export const refundOrder = defineAction({
     "Connect, from the merchant's own balance) and refused on x402, whose settlements are final.",
   input: z
     .object({
-      orderId: z.number().int().positive(),
+      orderId: orderIdInput,
       lines: z
         .array(
           z.object({
@@ -750,7 +751,7 @@ export const cancelOrder = defineAction({
     "merchant and no record of what is owed.",
   input: z
     .object({
-      orderId: z.number().int().positive(),
+      orderId: orderIdInput,
       reason: z.string().min(1).max(500),
       restock: z.boolean().default(true),
       notifyCustomer: z.boolean().default(false),
@@ -817,7 +818,7 @@ export const cancelOrder = defineAction({
         }));
       ({ restocked, unrestockable } = await restockRefundLines(
         ctx.db,
-        `restocked by cancellation of order ${order.id}`,
+        `restocked by cancellation of order ${order.number}`,
         toRestock,
         { type: ctx.actor.type, id: ctx.actor.id },
       ));
@@ -897,7 +898,7 @@ export const fulfillOrder = defineAction({
     "sync tracking, so these values are what the merchant typed and are never verified.",
   input: z
     .object({
-      orderId: z.number().int().positive(),
+      orderId: orderIdInput,
       /** Omit to fulfill everything still to ship. */
       lines: z
         .array(
@@ -1221,7 +1222,7 @@ export const addOrderNote = defineAction({
     "record of what happened.",
   input: z
     .object({
-      orderId: z.number().int().positive(),
+      orderId: orderIdInput,
       note: z.string().min(1).max(2000),
       visibility: z.enum(["internal", "customer"]).default("internal"),
     })
@@ -1256,7 +1257,7 @@ export const resendOrderConfirmation = defineAction({
     "via SES, which must be configured before anything can be delivered.",
   input: z
     .object({
-      orderId: z.number().int().positive(),
+      orderId: orderIdInput,
       /** Overrides the address on the order, for a shopper who mistyped theirs. */
       to: z.email().max(255).optional(),
     })
@@ -1322,7 +1323,7 @@ export const updateOrderContact = defineAction({
     "already emailed keep working.",
   input: z
     .object({
-      orderId: z.number().int().positive(),
+      orderId: orderIdInput,
       email: z.string().trim().toLowerCase().pipe(z.email().max(255)).optional(),
       /** The whole address, not a patch: half of one address and half of another is nowhere. */
       shippingAddress: z

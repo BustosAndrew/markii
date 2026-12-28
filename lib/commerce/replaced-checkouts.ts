@@ -4,7 +4,7 @@ import { checkoutSessions, db, type Cart, type Site } from "../db";
 import { getIntegration } from "../integrations";
 import { accountForPayment } from "../payments/accounts";
 import { cancelPaymentIntent } from "../payments/stripe-charges";
-import { REPLACED } from "./payable-checkouts";
+import { isPendingPayment, REPLACED } from "./payable-checkouts";
 import { releaseForSession } from "./reservations";
 
 /**
@@ -41,6 +41,9 @@ export async function callOffEarlierCheckouts(site: Site, cart: Cart): Promise<R
       provider: checkoutSessions.provider,
       paymentReference: checkoutSessions.paymentReference,
       stripeAccountId: checkoutSessions.stripeAccountId,
+      status: checkoutSessions.status,
+      expiresAt: checkoutSessions.expiresAt,
+      paymentPendingAt: checkoutSessions.paymentPendingAt,
     })
     .from(checkoutSessions)
     .where(
@@ -76,10 +79,15 @@ export async function callOffEarlierCheckouts(site: Site, cart: Cart): Promise<R
       continue;
     }
     const accountId = accountForPayment(connection, session.stripeAccountId);
-    if (!accountId || !session.paymentReference) continue;
+    if (!accountId || !session.paymentReference) {
+      // Stripe is disconnected, so this cannot be asked about, and the bank may still pay it.
+      if (isPendingPayment(session) && session.expiresAt > new Date()) throw shopperConflict("paymentStillProcessing");
+      continue;
+    }
     const outcome = await cancelPaymentIntent(accountId, session.paymentReference);
     if (outcome === "paid") throw shopperConflict("cartCheckedOut");
-    if (outcome === "in_flight") throw shopperConflict("paymentStillProcessing");
+    // One that was on its way when last asked still counts as that when Stripe does not say (D169).
+    if (outcome === "in_flight" || (outcome === "unknown" && isPendingPayment(session))) throw shopperConflict("paymentStillProcessing");
     if (outcome === "canceled") {
       out.release.push(session.id);
       out.closed.push(session.id);
@@ -102,7 +110,7 @@ export async function releaseReplaced(tx: Tx, replaced: ReplacedCheckouts): Prom
   if (replaced.closed.length > 0) {
     await tx
       .update(checkoutSessions)
-      .set({ status: "expired", failureReason: REPLACED })
+      .set({ status: "expired", failureReason: REPLACED, paymentPendingAt: null })
       .where(and(inArray(checkoutSessions.id, replaced.closed), sql`${checkoutSessions.status} <> 'completed'`));
   }
 }
