@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ListFilters } from "@/components/ui/list-filters";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
+import { LocalDate } from "@/components/ui/local-date";
 
 const STATUS_VARIANT: Record<Discount["status"], "success" | "warning" | "error" | "neutral"> = {
   active: "success",
@@ -169,9 +170,9 @@ export default async function DiscountsPage({
                       ) : null}
                     </td>
                     <td className="px-4 py-3 text-muted">
-                      {d.startsAt ? new Date(d.startsAt).toLocaleDateString() : "—"}
+                      <LocalDate value={d.startsAt} short />
                       {" → "}
-                      {d.endsAt ? new Date(d.endsAt).toLocaleDateString() : "—"}
+                      <LocalDate value={d.endsAt} short />
                     </td>
                     <td className="px-4 py-3">
                       <Badge variant={STATUS_VARIANT[d.status]}>{d.status}</Badge>

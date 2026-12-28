@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
+import { LocalDateTime } from "@/components/ui/local-date";
 
 const STATUS = {
   pending: { label: "Not sent", variant: "warning" },
@@ -57,7 +58,7 @@ function Shipment({ shipment: f, order, canEdit }: { shipment: OrderFulfillment;
     <div className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-sm)]">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Badge variant={status.variant}>{status.label}</Badge>
-        <span className="text-xs text-muted">{new Date(f.createdAt).toLocaleString()}</span>
+        <span className="text-xs text-muted"><LocalDateTime value={f.createdAt} short /></span>
       </div>
       <ul className="mt-2 text-sm text-foreground">
         {f.lines.map((l) => {

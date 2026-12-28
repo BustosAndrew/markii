@@ -13,6 +13,7 @@ import { ApiClientError } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { LocalDateTime } from "@/components/ui/local-date";
 
 const ACTOR_LABEL: Record<AuditActorType, string> = {
   user: "Person",
@@ -174,7 +175,7 @@ export function AuditLog({ items }: { items: OrgAuditEntry[] }) {
                 >
                   <td className="px-4 py-3 whitespace-nowrap text-muted">
                     <time dateTime={entry.occurredAt}>
-                      {new Date(entry.occurredAt).toLocaleString()}
+                      <LocalDateTime value={entry.occurredAt} short />
                     </time>
                   </td>
                   <td className="px-4 py-3">

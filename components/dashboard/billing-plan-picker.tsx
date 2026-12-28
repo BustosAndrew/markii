@@ -20,6 +20,7 @@ import { ENTERPRISE_AI_SONNET_TOKENS, enterpriseCartMaxDays } from "@/lib/plans"
 import { SubscriptionPayForm } from "@/components/dashboard/subscription-pay-form";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { LocalDate, localDateText } from "@/components/ui/local-date";
 
 const PLAN_ORDER = ["starter", "growth", "scale"] as const;
 /** Enterprise terms carry no yearly price (D59). */
@@ -168,7 +169,7 @@ export function BillingPlanPicker({
         );
       } else {
         const ends = outcome.result?.endsAt
-          ? new Date(outcome.result.endsAt).toLocaleDateString()
+          ? localDateText(outcome.result.endsAt)
           : "the end of the billing period";
         setMessage(`Cancellation scheduled. You keep access until ${ends}.`);
       }
@@ -206,9 +207,12 @@ export function BillingPlanPicker({
             <p className="mt-1 text-sm leading-6 text-muted" aria-live="polite">
               {subscription.subscriptionState.message}
               {subscription.subscription?.cancelAtPeriodEnd &&
-              subscription.subscription.currentPeriodEnd
-                ? ` Access continues until ${new Date(subscription.subscription.currentPeriodEnd).toLocaleDateString()}.`
-                : null}
+              subscription.subscription.currentPeriodEnd ? (
+                <>
+                  {" "}
+                  Access continues until <LocalDate value={subscription.subscription.currentPeriodEnd} short />.
+                </>
+              ) : null}
             </p>
           </div>
           {showCancel ? (
@@ -550,7 +554,7 @@ export function BillingPlanPicker({
           unpaid
             ? "This subscription was never paid, so it grants nothing and nothing has been charged for it. Discarding it frees the organization to subscribe again."
             : subscription.subscription?.currentPeriodEnd
-              ? `You keep access until ${new Date(subscription.subscription.currentPeriodEnd).toLocaleDateString()}. Cancellation never ends immediately.`
+              ? `You keep access until ${localDateText(subscription.subscription.currentPeriodEnd)}. Cancellation never ends immediately.`
               : "You keep access until the end of the current billing period. Cancellation never ends immediately."
         }
         confirmLabel={unpaid ? "Discard subscription" : "Schedule cancellation"}

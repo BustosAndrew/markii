@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
+import { LocalDateTime } from "@/components/ui/local-date";
 
 /** What a sync has done so far, added up across its pages. */
 type SyncRun = Omit<GoogleSyncPage, "nextCursor"> & { nextCursor: number | null; done: boolean };
@@ -145,9 +146,12 @@ export function IntegrationsPanel({
           <p className="mb-3 text-sm text-muted">
             Merchant ID {google.merchantId}
             {google.country ? ` · selling in ${google.country}` : ""}
-            {google.lastSyncAt
-              ? ` · last sync ${new Date(google.lastSyncAt).toLocaleString()}`
-              : ""}
+            {google.lastSyncAt ? (
+              <>
+                {" "}
+                · last sync <LocalDateTime value={google.lastSyncAt} short />
+              </>
+            ) : null}
           </p>
         ) : null}
 

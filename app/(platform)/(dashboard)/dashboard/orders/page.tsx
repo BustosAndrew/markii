@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ListFilters } from "@/components/ui/list-filters";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
+import { LocalDate } from "@/components/ui/local-date";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import { formatMinor } from "@markii/renderer/money";
 import { ordersExportUrl, type OrderListItem, type OrderTotals } from "@/lib/api/orders";
@@ -177,7 +178,7 @@ function OrderRow({ order }: { order: OrderListItem }) {
           #{order.id}
         </Link>
         <div className="text-xs text-muted">
-          {new Date(order.createdAt).toLocaleDateString()}
+          <LocalDate value={order.createdAt} short />
         </div>
         <div className="mt-1 @2xl:hidden">
           {buyer}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import type { AccountStanding } from "@/lib/api/billing";
 import { readClosedNotice, saveClosedNotice } from "@/lib/dismissed-notice";
+import { localDateText } from "@/components/ui/local-date";
 
 function BannerShell({
   className,
@@ -42,7 +43,7 @@ const neverChanges = () => () => {};
 function BannerDate({ value }: { value: string }) {
   return useSyncExternalStore(
     neverChanges,
-    () => new Date(value).toLocaleDateString(),
+    () => localDateText(value),
     () => new Date(value).toLocaleDateString("en-US", { timeZone: "UTC", timeZoneName: "short" }),
   );
 }

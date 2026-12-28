@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { FeeAssessment, Invoice, InvoicesResponse } from "@/lib/api/billing";
 import { formatMinor } from "@markii/renderer/money";
 import { Badge } from "@/components/ui/badge";
+import { LocalDate } from "@/components/ui/local-date";
 
 function invoiceStatus(status: string): {
   label: string;
@@ -42,18 +43,20 @@ function InvoiceRow({ invoice }: { invoice: Invoice }) {
         {formatMinor(invoice.totalMinor, invoice.currency)}
       </td>
       <td className="py-3 text-sm text-muted">
-        {new Date(invoice.createdAt).toLocaleDateString()}
+        <LocalDate value={invoice.createdAt} short />
       </td>
     </tr>
   );
 }
 
+/** Periods start and end at midnight UTC: in local time, October would read as starting on September 30. */
+const utcDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC" });
+
 function AssessmentRow({ row }: { row: FeeAssessment }) {
   return (
     <tr className="border-t border-border">
       <td className="py-3 pr-4 text-sm text-foreground">
-        {new Date(row.periodStart).toLocaleDateString()} –{" "}
-        {new Date(row.periodEnd).toLocaleDateString()}
+        {utcDay(row.periodStart)} – {utcDay(row.periodEnd)}
       </td>
       <td className="py-3 pr-4 text-sm capitalize text-muted">
         {row.productClass ?? "unclassified"}

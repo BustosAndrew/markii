@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label } from "@/components/ui/field";
+import { LocalDateTime } from "@/components/ui/local-date";
 
 const STATUS_VARIANT: Record<SendingDomain["status"], "success" | "warning" | "error" | "neutral"> =
   {
@@ -152,7 +153,7 @@ export function EmailDomains({
 
               {d.lastCheckedAt ? (
                 <p className="mt-2 text-xs text-muted">
-                  Last checked {new Date(d.lastCheckedAt).toLocaleString()}
+                  Last checked <LocalDateTime value={d.lastCheckedAt} short />
                 </p>
               ) : null}
             </li>

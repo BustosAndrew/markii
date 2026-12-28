@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FetchError } from "@/components/dashboard/fetch-error";
@@ -12,6 +13,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Timeline } from "@/components/ui/timeline";
+import { LocalDate, LocalDateTime } from "@/components/ui/local-date";
 import { addressLines } from "@/lib/address";
 import { loadOrError } from "@/lib/api/load";
 import { STORE_LANGUAGES } from "@markii/renderer/languages";
@@ -232,7 +234,7 @@ function Refunds({ refunds, currency }: { refunds: OrderRefund[]; currency: stri
             <span className="font-medium tabular-nums text-foreground">
               {formatMinor(r.amountMinor, r.currency || currency)}
             </span>
-            <span className="text-xs text-muted">{new Date(r.createdAt).toLocaleString()}</span>
+            <span className="text-xs text-muted"><LocalDateTime value={r.createdAt} short /></span>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <Badge variant="neutral">{REFUND_REASONS[r.reason]}</Badge>
@@ -335,9 +337,9 @@ function Disputes({ disputes }: { disputes: OrderDispute[] }) {
   );
 }
 
-function refundNotes(e: OrderEvent): string[] {
+function refundNotes(e: OrderEvent): ReactNode[] {
   if (e.type !== "refunded" || !e.data || typeof e.data !== "object") return [];
-  const notes: string[] = [];
+  const notes: ReactNode[] = [];
   const keys = e.data.licenceKeysTakenBack;
   if (typeof keys === "number" && keys > 0) notes.push(`${keys} licence ${keys === 1 ? "key" : "keys"} taken back`);
   const unowed = e.data.licenceKeysNoLongerOwed;
@@ -352,15 +354,25 @@ function refundNotes(e: OrderEvent): string[] {
       )
     : [];
   if (shortened.length > 0) {
-    const summary = shortened
-      .map((entry) => {
-        const ends = entry.endsAt
-          ? `now ends ${new Date(entry.endsAt).toLocaleDateString()}`
-          : "no expiry";
-        return `${entry.tierName} (${ends})`;
-      })
-      .join(", ");
-    notes.push(`Membership shortened: ${summary}`);
+    notes.push(
+      <>
+        Membership shortened:{" "}
+        {shortened.map((entry, i) => (
+          <Fragment key={i}>
+            {i > 0 ? ", " : null}
+            {entry.tierName} (
+            {entry.endsAt ? (
+              <>
+                now ends <LocalDate value={entry.endsAt} short />
+              </>
+            ) : (
+              "no expiry"
+            )}
+            )
+          </Fragment>
+        ))}
+      </>,
+    );
   }
 
   const revokedNames = Array.isArray(e.data.membershipTiersRevoked)
@@ -416,7 +428,12 @@ export default async function OrderDetailPage({
     <div>
       <PageHeader
         title={`Order #${o.id}`}
-        description={`${new Date(o.createdAt).toLocaleString()}${o.site ? ` · ${o.site.name}` : ""}`}
+        description={
+          <>
+            <LocalDateTime value={o.createdAt} short />
+            {o.site ? ` · ${o.site.name}` : null}
+          </>
+        }
         actions={
           <Link href="/dashboard/orders" className="text-sm text-muted hover:text-foreground">
             Back to orders
@@ -501,8 +518,13 @@ export default async function OrderDetailPage({
                     */
                     e.visibility === "customer" ? "shown to customer" : "internal",
                     ...refundNotes(e),
-                  ].join(" · "),
-                  timestamp: new Date(e.createdAt).toLocaleString(),
+                  ].map((note, i) => (
+                    <Fragment key={i}>
+                      {i > 0 ? " · " : null}
+                      {note}
+                    </Fragment>
+                  )),
+                  timestamp: <LocalDateTime value={e.createdAt} short />,
                   tone: EVENT_TONES[e.type],
                 }))}
               />

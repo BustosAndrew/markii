@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FieldError, Input, Label } from "@/components/ui/field";
+import { LocalDate } from "@/components/ui/local-date";
 
 type SiteOption = { id: number; name: string };
 
@@ -366,7 +367,7 @@ export function DigitalAssetsPanel({
                         : (siteNameById.get(asset.siteId) ?? `Store #${asset.siteId}`)}
                     </td>
                     <td className="px-4 py-3 text-muted">
-                      {new Date(asset.createdAt).toLocaleDateString()}
+                      <LocalDate value={asset.createdAt} short />
                     </td>
                     <td className="px-4 py-3 text-right">
                       {!canEdit ? null : asset.siteId != null || reachesAllStores ? (

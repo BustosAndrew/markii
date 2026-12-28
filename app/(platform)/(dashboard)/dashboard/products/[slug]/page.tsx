@@ -17,6 +17,7 @@ import { ProductDeliveryPanel } from "@/components/dashboard/product-delivery-pa
 import { ProductForm } from "@/components/dashboard/product-form";
 import { VariantEditor } from "@/components/dashboard/variant-editor";
 import { PageHeader } from "@/components/ui/page-header";
+import { LocalDate } from "@/components/ui/local-date";
 import type { Product } from "@/lib/api/types";
 
 const IMPORT_SOURCE_LABEL: Record<NonNullable<Product["importSource"]>, string> = {
@@ -32,7 +33,12 @@ function ImportProvenance({ product }: { product: Product }) {
   return (
     <p className="mb-4 text-sm text-muted">
       Imported from {IMPORT_SOURCE_LABEL[product.importSource]}
-      {product.importedAt ? ` on ${new Date(product.importedAt).toLocaleDateString()}` : ""}
+      {product.importedAt ? (
+        <>
+          {" "}
+          on <LocalDate value={product.importedAt} short />
+        </>
+      ) : null}
       {product.importSourceUrl ? (
         <>
           {" · "}

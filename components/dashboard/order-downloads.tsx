@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label } from "@/components/ui/field";
+import { LocalDate, LocalDateTime } from "@/components/ui/local-date";
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -74,10 +75,20 @@ export function OrderDownloads({
 
             <p className="mt-2 text-sm text-muted">
               {download.downloadsUsed} of {download.downloadLimit ?? "unlimited"} downloads used
-              {download.expiresAt ? ` · expires ${new Date(download.expiresAt).toLocaleDateString()}` : ""}
-              {download.lastDownloadedAt
-                ? ` · last ${new Date(download.lastDownloadedAt).toLocaleString()}`
-                : " · never downloaded"}
+              {download.expiresAt ? (
+                <>
+                  {" "}
+                  · expires <LocalDate value={download.expiresAt} short />
+                </>
+              ) : null}
+              {download.lastDownloadedAt ? (
+                <>
+                  {" "}
+                  · last <LocalDateTime value={download.lastDownloadedAt} short />
+                </>
+              ) : (
+                " · never downloaded"
+              )}
             </p>
             {download.revokedReason ? (
               <p className="mt-1 text-sm text-muted">Revoked: {download.revokedReason}</p>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   updateCustomer,
   type Customer,
@@ -10,6 +10,7 @@ import {
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
+import { LocalDate } from "@/components/ui/local-date";
 
 type Editable = Pick<
   Customer,
@@ -32,13 +33,16 @@ type Editable = Pick<
  */
 export function CustomerDetails({ customer, canEdit }: { customer: Editable; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
-  const consent = customer.marketingConsentAt
-    ? ` on ${new Date(customer.marketingConsentAt).toLocaleDateString()}`
-    : "";
-  const rows: [string, string | null][] = [
+  const consent = customer.marketingConsentAt ? (
+    <>
+      {" "}
+      on <LocalDate value={customer.marketingConsentAt} short />
+    </>
+  ) : null;
+  const rows: [string, ReactNode][] = [
     ["Email", customer.email],
     ["Phone", customer.phone],
-    ["Marketing", customer.acceptsMarketing ? `Opted in${consent}` : "Not opted in"],
+    ["Marketing", customer.acceptsMarketing ? <>Opted in{consent}</> : "Not opted in"],
     ["Tags", customer.tags.join(", ")],
     ["Note", customer.note],
   ];

@@ -5,6 +5,7 @@ import { formatMinor } from "@markii/renderer/money";
 import { isConfigurationRequired } from "@/lib/api/planned";
 import { ApiClientError } from "@/lib/api/types";
 import { PageHeader } from "@/components/ui/page-header";
+import { LocalDateTime } from "@/components/ui/local-date";
 
 export default async function BillingInvoiceDetailPage({
   params,
@@ -64,7 +65,7 @@ export default async function BillingInvoiceDetailPage({
           <div>
             <dt className="text-xs text-muted-soft uppercase">Created</dt>
             <dd className="mt-1 text-sm text-foreground">
-              {new Date(invoice.createdAt).toLocaleString()}
+              <LocalDateTime value={invoice.createdAt} short />
             </dd>
           </div>
         </dl>

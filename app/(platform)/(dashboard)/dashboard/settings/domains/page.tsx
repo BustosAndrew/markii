@@ -5,6 +5,7 @@ import { isPlannedError } from "@/lib/api/planned";
 import { getOrgDomains } from "@/lib/api/server";
 import { Badge } from "@/components/ui/badge";
 import { ComingSoon } from "@/components/ui/coming-soon";
+import { LocalDate } from "@/components/ui/local-date";
 import { SettingsShell } from "@/components/dashboard/settings-shell";
 
 /**
@@ -159,7 +160,7 @@ function DomainRow({ row }: { row: OrgDomainRow }) {
       </td>
       <td className="px-5 py-3 text-muted">
         {row.checkedAt ? (
-          new Date(row.checkedAt).toLocaleDateString()
+          <LocalDate value={row.checkedAt} short />
         ) : row.status === "none" ? (
           <span>—</span>
         ) : (

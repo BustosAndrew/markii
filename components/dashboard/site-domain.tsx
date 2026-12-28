@@ -14,6 +14,7 @@ import { ApiClientError, type Site } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label } from "@/components/ui/field";
+import { LocalDate } from "@/components/ui/local-date";
 
 /**
  * Custom domain settings for one storefront.
@@ -179,9 +180,15 @@ function DomainState({ state }: { state: SiteDomain }) {
           {verified ? "✓" : "○"} Ownership
         </span>{" "}
         <span className="text-muted">
-          {verified
-            ? `verified${state.verifiedAt ? ` on ${new Date(state.verifiedAt).toLocaleDateString()}` : ""}`
-            : "not verified yet — publish the TXT record below, then check again"}
+          {!verified ? (
+            "not verified yet — publish the TXT record below, then check again"
+          ) : state.verifiedAt ? (
+            <>
+              verified on <LocalDate value={state.verifiedAt} short />
+            </>
+          ) : (
+            "verified"
+          )}
         </span>
       </p>
       <p>

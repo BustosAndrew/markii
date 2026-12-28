@@ -5,6 +5,7 @@ import type { Order } from "@/lib/api/types";
 import { formatCents } from "@markii/renderer/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LocalDateTime } from "@/components/ui/local-date";
 
 const statusVariant = {
   success: "success",
@@ -37,7 +38,7 @@ export function TransactionsTable({ orders }: { orders: Order[] }) {
                 className="border-t border-border hover:bg-table-hover"
               >
                 <td className="px-4 py-3 text-muted">
-                  {new Date(order.createdAt).toLocaleString()}
+                  <LocalDateTime value={order.createdAt} short />
                 </td>
                 <td className="px-4 py-3">
                   <p className="font-medium text-foreground">

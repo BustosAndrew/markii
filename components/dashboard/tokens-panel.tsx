@@ -16,6 +16,7 @@ import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Select } from "@/components/ui/field";
+import { LocalDate } from "@/components/ui/local-date";
 
 export function TokensPanel({
   tokens,
@@ -82,9 +83,13 @@ export function TokensPanel({
                     usually one that was minted and forgotten, which is exactly
                     the credential to revoke.
                   */}
-                  {t.lastUsedAt
-                    ? `last used ${new Date(t.lastUsedAt).toLocaleDateString()}`
-                    : "never used"}
+                  {t.lastUsedAt ? (
+                    <>
+                      last used <LocalDate value={t.lastUsedAt} short />
+                    </>
+                  ) : (
+                    "never used"
+                  )}
                 </p>
               </div>
               {storesWithinReach(t.storeIds, callerStoreIds) ? (

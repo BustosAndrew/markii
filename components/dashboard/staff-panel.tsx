@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Select } from "@/components/ui/field";
+import { LocalDate } from "@/components/ui/local-date";
 
 export function StaffPanel({
   staff,
@@ -348,7 +349,13 @@ export function StaffPanel({
                   <span className="font-medium text-foreground">{t.label}</span>{" "}
                   <span className="text-xs">
                     <span className="font-mono">{t.prefix}…</span> ·{" "}
-                    {t.lastUsedAt ? `last used ${new Date(t.lastUsedAt).toLocaleDateString()}` : "never used"}
+                    {t.lastUsedAt ? (
+                      <>
+                        last used <LocalDate value={t.lastUsedAt} short />
+                      </>
+                    ) : (
+                      "never used"
+                    )}
                     {revocable.includes(t) ? null : " · beyond your stores"}
                   </span>
                 </li>

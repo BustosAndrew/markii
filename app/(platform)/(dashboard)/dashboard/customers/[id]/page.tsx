@@ -17,6 +17,7 @@ import { FetchError } from "@/components/dashboard/fetch-error";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { LocalDate } from "@/components/ui/local-date";
 
 const STATUS_VARIANT: Record<MembershipStatus, "success" | "warning" | "error" | "neutral"> = {
   active: "success",
@@ -73,7 +74,7 @@ export default async function CustomerDetailPage({
         <section className="grid gap-4 sm:grid-cols-3">
           <Stat label="Orders" value={String(c.ordersCount)} />
           <Stat label="Total spent" value={c.spent.length === 0 ? "—" : c.spent.map((s) => formatMinor(s.minor, s.currency)).join(", ")} />
-          <Stat label="First seen" value={new Date(c.createdAt).toLocaleDateString()} />
+          <Stat label="First seen" value={<LocalDate value={c.createdAt} short />} />
         </section>
 
         <CustomerDetails key={c.id} customer={c} canEdit={canEdit} />
@@ -104,11 +105,15 @@ export default async function CustomerDetailPage({
                 const accessEnds =
                   (m.renewalFailedAt || m.status === "expired" ? m.accessEndsAt : m.endsAt) ?? m.accessEndsAt;
                 // This read has the local subscription link, not Stripe's current status.
-                const billingLabel = m.renewalCanceledAt
-                  ? `Renewal stopped on ${new Date(m.renewalCanceledAt).toLocaleDateString()}`
-                  : m.renews
-                    ? "Stripe subscription on file"
-                    : "No subscription on file";
+                const billingLabel = m.renewalCanceledAt ? (
+                  <>
+                    Renewal stopped on <LocalDate value={m.renewalCanceledAt} short />
+                  </>
+                ) : m.renews ? (
+                  "Stripe subscription on file"
+                ) : (
+                  "No subscription on file"
+                );
                 return (
                   <li
                     key={m.id}
@@ -118,18 +123,28 @@ export default async function CustomerDetailPage({
                       <p className="text-sm font-medium text-foreground">{m.tier.name}</p>
                       <p className="mt-0.5 text-xs text-muted">
                         Access: {m.status}
-                        {m.status === "revoked"
-                          ? m.revokedAt && ` on ${new Date(m.revokedAt).toLocaleDateString()}`
-                          : accessEnds
-                            ? ` · ${m.status === "expired" ? "ended" : "through"} ${new Date(accessEnds).toLocaleDateString()}`
-                            : " · no expiry"}
+                        {m.status === "revoked" ? (
+                          m.revokedAt && (
+                            <>
+                              {" "}
+                              on <LocalDate value={m.revokedAt} short />
+                            </>
+                          )
+                        ) : accessEnds ? (
+                          <>
+                            {" · "}
+                            {m.status === "expired" ? "ended" : "through"} <LocalDate value={accessEnds} short />
+                          </>
+                        ) : (
+                          " · no expiry"
+                        )}
                       </p>
                       <p className="mt-0.5 text-xs text-muted">
                         {m.source === "purchase" ? "Purchased" : "Granted by staff"} · {billingLabel}
                       </p>
                       {m.renewalFailedAt ? (
                         <p className="mt-1 text-xs font-medium text-warning-text">
-                          Renewal payment failed on {new Date(m.renewalFailedAt).toLocaleDateString()}. It is still unpaid.
+                          Renewal payment failed on <LocalDate value={m.renewalFailedAt} short />. It is still unpaid.
                         </p>
                       ) : null}
                       {m.renews && !m.renewalCanceledAt ? (
@@ -194,7 +209,7 @@ export default async function CustomerDetailPage({
                         {formatCents(o.amountCents, o.currency)}
                       </td>
                       <td className="py-2.5 text-muted">
-                        {new Date(o.createdAt).toLocaleDateString()}
+                        <LocalDate value={o.createdAt} short />
                       </td>
                     </tr>
                   ))}
@@ -211,7 +226,7 @@ export default async function CustomerDetailPage({
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-sm)]">
       <p className="text-sm text-muted">{label}</p>

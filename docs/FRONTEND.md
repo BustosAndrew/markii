@@ -48,6 +48,7 @@ components/dashboard/ sidebar · site-card · site-controls · product-form · c
                       import-dialog · create-website-wizard · preview-panes
                       transactions-table · integrations-panel · fetch-error
 components/theme-switch.tsx  light/dark/auto; useTheme() for what CSS cannot reach (Stripe frames)
+components/ui/local-date.tsx  every date on a page: LocalDate, LocalDateTime (`short` in tables); never toLocaleDateString()
 lib/api/              typed client per domain (products, sites, categories, orders, …)
                       + client.ts, server.ts, load.ts, money.ts, types.ts
 ```

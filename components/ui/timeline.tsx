@@ -17,8 +17,8 @@ export function Timeline({
   events: {
     id: string;
     title: string;
-    description?: string;
-    timestamp?: string;
+    description?: React.ReactNode;
+    timestamp?: React.ReactNode;
     tone?: TimelineTone;
   }[];
   className?: string;

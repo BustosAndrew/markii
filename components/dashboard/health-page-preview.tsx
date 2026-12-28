@@ -7,6 +7,7 @@ import { ComingSoon } from "@/components/ui/coming-soon";
 import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/field";
+import { LocalDate, LocalDateTime } from "@/components/ui/local-date";
 import { sanitizePublicCopy } from "@/lib/api/public-copy";
 import {
   getReadinessIssue,
@@ -147,7 +148,7 @@ export function HealthPagePreview({
               <p className="mt-1 text-xs text-muted">
                 {report.trend.delta >= 0 ? "+" : ""}
                 {report.trend.delta} since{" "}
-                {new Date(report.trend.since).toLocaleDateString()}
+                <LocalDate value={report.trend.since} short />
               </p>
             ) : null}
           </div>
@@ -489,7 +490,7 @@ function IssueDrawer({
           ) : null}
 
           <p className="text-xs text-muted">
-            Detected {new Date(issue.detectedAt).toLocaleString()}
+            Detected <LocalDateTime value={issue.detectedAt} short />
             {issue.assignedTo ? ` · Assigned to ${issue.assignedTo}` : ""}
           </p>
 

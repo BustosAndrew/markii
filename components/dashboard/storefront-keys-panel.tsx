@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label } from "@/components/ui/field";
+import { LocalDate } from "@/components/ui/local-date";
 
 /**
  * Per-store secret keys for an exported storefront's server (D53).
@@ -88,9 +89,14 @@ export function StorefrontKeysPanel({
                     <p className="text-sm font-medium text-foreground">{k.label}</p>
                     <p className="mt-0.5 text-xs text-muted">
                       <span className="font-mono">{k.prefix}…</span>
-                      {k.lastUsedAt
-                        ? ` · last used ${new Date(k.lastUsedAt).toLocaleDateString()}`
-                        : " · never used"}
+                      {" · "}
+                      {k.lastUsedAt ? (
+                        <>
+                          last used <LocalDate value={k.lastUsedAt} short />
+                        </>
+                      ) : (
+                        "never used"
+                      )}
                     </p>
                   </div>
                   {k.revokedAt ? (

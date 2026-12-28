@@ -1,27 +1,28 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
+
 /**
  * Dates from the API arrive as UTC ISO strings. Format them in the viewer's
  * own timezone (browser default) — California sees PDT/PST, New York EST/EDT,
  * etc. — rather than printing `…Z` or assuming the server's zone.
  *
+ * The server cannot know that zone, so it writes the date in UTC and the browser
+ * swaps in the local one once React has loaded. **Formatting a date while
+ * rendering, without these, breaks the page**: the browser's text differs from the
+ * server's, and React throws the whole page away and draws it again. A test
+ * (`local-date.test.tsx`) refuses it.
+ *
  * Note: `dateStyle` / `timeStyle` cannot be combined with `timeZoneName` in
  * Intl — that throws "Invalid option". Use discrete field options instead.
  */
 
-function asDate(value: string | Date): Date | null {
+type DateValue = string | Date;
+
+function asDate(value: DateValue): Date | null {
   const d = typeof value === "string" ? new Date(value) : value;
   return Number.isNaN(d.getTime()) ? null : d;
 }
-
-const dateTimeOpts: Intl.DateTimeFormatOptions = {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZoneName: "short",
-};
 
 const dateOpts: Intl.DateTimeFormatOptions = {
   year: "numeric",
@@ -30,30 +31,62 @@ const dateOpts: Intl.DateTimeFormatOptions = {
   timeZoneName: "short",
 };
 
-export function LocalDateTime({
-  value,
-  fallback = "—",
-}: {
-  value: string | Date | null | undefined;
-  fallback?: string;
-}) {
-  if (value == null) return <>{fallback}</>;
-  const d = asDate(value);
-  if (!d) return <>{fallback}</>;
-  return <>{d.toLocaleString(undefined, dateTimeOpts)}</>;
+const dateTimeOpts: Intl.DateTimeFormatOptions = {
+  ...dateOpts,
+  hour: "numeric",
+  minute: "2-digit",
+};
+
+/** `short`: 10/3/2026, for tables and running text, where naming the zone each time is noise. */
+const shortDateOpts: Intl.DateTimeFormatOptions = {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+};
+
+const shortDateTimeOpts: Intl.DateTimeFormatOptions = {
+  ...shortDateOpts,
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+};
+
+const neverChanges = () => () => {};
+
+function useLocalText(date: Date | null, opts: Intl.DateTimeFormatOptions): string {
+  return useSyncExternalStore(
+    neverChanges,
+    () => date?.toLocaleString(undefined, opts) ?? "",
+    // Also what the browser draws first, so it must come out the same there: some
+    // versions put a narrow space before AM and PM, and others an ordinary one.
+    () => date?.toLocaleString("en-US", { ...opts, timeZone: "UTC" }).replace(/\u202f/g, " ") ?? "",
+  );
 }
 
-export function LocalDate({
-  value,
-  fallback = "—",
-}: {
-  value: string | Date | null | undefined;
+/**
+ * The viewer's own date as plain text, for a message set in an event handler or a
+ * dialog that starts closed. Never for anything the server draws.
+ */
+export function localDateText(value: DateValue): string {
+  return asDate(value)?.toLocaleString(undefined, shortDateOpts) ?? String(value);
+}
+
+type Props = {
+  value: DateValue | null | undefined;
   fallback?: string;
-}) {
-  if (value == null) return <>{fallback}</>;
-  const d = asDate(value);
-  if (!d) return <>{fallback}</>;
-  return <>{d.toLocaleString(undefined, dateOpts)}</>;
+  short?: boolean;
+};
+
+export function LocalDateTime({ value, fallback = "—", short = false }: Props) {
+  const date = value == null ? null : asDate(value);
+  const text = useLocalText(date, short ? shortDateTimeOpts : dateTimeOpts);
+  return <>{date ? text : fallback}</>;
+}
+
+export function LocalDate({ value, fallback = "—", short = false }: Props) {
+  const date = value == null ? null : asDate(value);
+  const text = useLocalText(date, short ? shortDateOpts : dateOpts);
+  return <>{date ? text : fallback}</>;
 }
 
 /** Inclusive-looking range in the viewer's local timezone. */
@@ -62,13 +95,16 @@ export function LocalDateRange({
   end,
   withTime = false,
 }: {
-  start: string | Date;
-  end: string | Date;
+  start: DateValue;
+  end: DateValue;
   /** Include clock time when the bounds are not just calendar midnights. */
   withTime?: boolean;
 }) {
   const a = asDate(start);
   const b = asDate(end);
+  const opts = withTime ? dateTimeOpts : dateOpts;
+  const from = useLocalText(a, opts);
+  const to = useLocalText(b, opts);
   if (!a || !b) {
     return (
       <>
@@ -76,13 +112,11 @@ export function LocalDateRange({
       </>
     );
   }
-
-  const opts = withTime ? dateTimeOpts : dateOpts;
   return (
     <>
-      {a.toLocaleString(undefined, opts)}
+      {from}
       {" – "}
-      {b.toLocaleString(undefined, opts)}
+      {to}
     </>
   );
 }

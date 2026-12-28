@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ListFilters } from "@/components/ui/list-filters";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
+import { LocalDate } from "@/components/ui/local-date";
 
 /**
  * `/dashboard/customers` (§18.3).
@@ -130,7 +131,7 @@ export default async function CustomersPage({
                         {c.spent.length === 0 ? "—" : c.spent.map((s) => formatMinor(s.minor, s.currency)).join(", ")}
                       </td>
                       <td className="px-4 py-3 text-muted">
-                        {new Date(c.createdAt).toLocaleDateString()}
+                        <LocalDate value={c.createdAt} short />
                       </td>
                     </tr>
                   );

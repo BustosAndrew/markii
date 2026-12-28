@@ -7,6 +7,7 @@ import { ApiClientError } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label } from "@/components/ui/field";
+import { LocalDate } from "@/components/ui/local-date";
 
 const REASON_LABEL: Record<Suppression["reason"], string> = {
   bounce: "Bounced",
@@ -71,7 +72,7 @@ export function EmailSuppressions({
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{s.email}</p>
                 <p className="mt-0.5 text-xs text-muted">
-                  {new Date(s.createdAt).toLocaleDateString()}
+                  <LocalDate value={s.createdAt} short />
                   {s.detail ? ` · ${s.detail}` : ""}
                 </p>
               </div>
