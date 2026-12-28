@@ -374,6 +374,14 @@ export function ProductForm({
               required
             />
             {smallNote ? <p className="mt-1.5 text-xs leading-5 text-muted">{smallNote}</p> : null}
+            {product &&
+            product.grantsRenewalInterval !== "none" &&
+            parseDecimalToMinor(price, currency) !== null &&
+            parseDecimalToMinor(price, currency) !== product.priceCents ? (
+              <p className="mt-1.5 text-xs leading-5 text-muted">
+                New members pay the new price. Members who already renew keep the price they joined at.
+              </p>
+            ) : null}
           </div>
           <div>
             <Label htmlFor="sku">SKU</Label>

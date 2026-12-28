@@ -39,6 +39,7 @@ import { ImportDialog, ImportWarnings } from "@/components/dashboard/import-dial
 import { PreviewPanes } from "@/components/dashboard/preview-panes";
 import { categorySlugOf, newProductSlug, withCategories, withImported } from "@/lib/draft-catalog";
 import { slugPart, slugify } from "@/lib/slug";
+import { smallPriceNote } from "@/lib/minimum-charge";
 
 /** A subdomain holds 63 characters. */
 const siteSlugOf = (value: string) => slugPart(value, 63);
@@ -497,6 +498,11 @@ export function CreateWebsiteWizard({
                 placeholder={`Price (${orgCurrency}) e.g. ${hasNoFractions(orgCurrency) ? "1500" : "19.99"}`}
                 inputMode="decimal"
               />
+              {smallPriceNote(parseDecimalToMinor(productPrice, orgCurrency), orgCurrency) ? (
+                <p className="text-xs leading-5 text-muted">
+                  {smallPriceNote(parseDecimalToMinor(productPrice, orgCurrency), orgCurrency)}
+                </p>
+              ) : null}
               <Textarea
                 value={productDesc}
                 onChange={(e) => setProductDesc(e.target.value)}

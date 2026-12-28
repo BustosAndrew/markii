@@ -297,6 +297,25 @@ describe("the page SEO form (M5)", () => {
   });
 });
 
+describe("a new page's address (D125)", () => {
+  const existing = { id: 5, handle: "page", title: "お知らせ", deleted: false, published: true, path: "/pages/page", requiresTierId: null, updatedAt: "2026-11-12T00:00:00Z" };
+
+  it.each([
+    ["私たちについて", "", "page-2"],
+    ["Crème brûlée", "", "creme-brulee"],
+    ["私たちについて", "about", "about"],
+  ])("creates %s with the address override '%s' at %s", async (title, address, expected) => {
+    const onCreate = vi.fn(async () => true);
+    render(<PagesPanel pages={[existing]} currentId={null} currentSeo={{}} disabled={false} onOpen={noop} onCreate={onCreate} onRename={noop} onDelete={noop} onRestore={noop} />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: title } });
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: address } });
+    const create = screen.getByRole<HTMLButtonElement>("button", { name: "Create page" });
+    expect(create.disabled).toBe(false);
+    fireEvent.click(create);
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expected, title));
+  });
+});
+
 describe("the publish diff access labels", () => {
   it("renders requiresTierId as Access: Everyone → the tier name", () => {
     render(

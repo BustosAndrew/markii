@@ -63,3 +63,18 @@ it("says when stock has to be entered again", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Save options" }));
   expect((await screen.findByRole("status")).textContent).toMatch(/Back on sale: S, M\..*back at 0/);
 });
+
+it("warns about a small default price and explains a changed renewing price", () => {
+  render(<VariantEditor productId={1} siteId={1} currency="USD" matrix={matrix()} canEdit renewing />);
+  const warning = /Stripe refuses card payments under about/;
+  const note = /Members who already renew keep the price they joined at/;
+  const defaultPrice = screen.getByLabelText("Default price for new variants (USD)");
+  fireEvent.change(defaultPrice, { target: { value: "0.20" } });
+  expect(screen.getByText(warning)).toBeTruthy();
+  fireEvent.change(defaultPrice, { target: { value: "0" } });
+  expect(screen.queryByText(warning)).toBeNull();
+
+  expect(screen.queryByText(note)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Price for S"), { target: { value: "12.00" } });
+  expect(screen.getAllByText(note)).toHaveLength(1);
+});

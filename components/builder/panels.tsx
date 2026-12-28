@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { BlockRegistry, DesignPage, DesignTokens, PageSeo, SavedBlock, SharedDocument, ThemeId } from "@/lib/api/builder";
+import { freeSlug, slugPart, slugSaysItAll } from "@/lib/slug";
 import { WhoCanReadSelect, type AccessTier } from "@/components/dashboard/who-can-read-select";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/field";
@@ -166,7 +167,18 @@ export function PagesPanel({
 }) {
   const [title, setTitle] = useState("");
   const [handle, setHandle] = useState("");
-  const derived = handle || title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  let derived = handle;
+  if (!derived && title.trim()) {
+    const part = slugPart(title, 60);
+    if (part && slugSaysItAll(title)) {
+      derived = part;
+    } else {
+      // A name in another script: number it, so several such pages can be created (D125).
+      const taken = new Set(pages.map((p) => p.handle));
+      taken.add("home");
+      derived = freeSlug(part || "page", taken, 60);
+    }
+  }
   const current = pages.find((p) => p.id === currentId);
   return (
     <div className="space-y-5 p-3">

@@ -292,7 +292,8 @@ export function DiscountForm({
               <p className="mt-1 text-xs text-muted">
                 {renewingMemberships === "first"
                   ? "Take off the whole price for a free first period. The member's card is saved when they join and " +
-                    "charged from the second payment, and each person can start free once with this discount."
+                    "charged from the second payment, and each person can start free once with this discount. " +
+                    "Members who start free or at a lower price are emailed a reminder a week before their first full payment."
                   : "It must leave something to pay: a discount that covers the whole price is refused."}
                 {usageLimit.trim() ? " Each member counts once toward the usage limit." : null}
               </p>

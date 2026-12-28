@@ -131,3 +131,18 @@ it("clears the weight of something with nothing to ship, and leaves variants to 
   show({ stockTrackedBy: "variants" });
   expect(delivery()).toBeNull();
 });
+
+it("says existing renewing members keep their price when the membership price changes (D93)", () => {
+  const note = /Members who already renew keep the price they joined at/;
+  show({ grantsTierId: 9, grantsRenewalInterval: "month" });
+  expect(screen.queryByText(note)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Price (USD)"), { target: { value: "8.00" } });
+  expect(screen.getByText(note)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Price (USD)"), { target: { value: "5.00" } });
+  expect(screen.queryByText(note)).toBeNull();
+
+  cleanup();
+  show();
+  fireEvent.change(screen.getByLabelText("Price (USD)"), { target: { value: "8.00" } });
+  expect(screen.queryByText(note)).toBeNull();
+});

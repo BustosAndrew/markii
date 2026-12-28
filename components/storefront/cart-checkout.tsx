@@ -463,6 +463,7 @@ export function CartCheckout({
       <div className="sf-cart-island">
         <h1 className="sf-title">{l.subscriptionStarted}</h1>
         <p>{subscriptionStarted === "free" ? l.freeStartConfirming : l.subscriptionConfirming}</p>
+        <p className="sf-muted">{l.membershipTermsEmailing}</p>
         <p className="sf-muted">{fillNodes(l.manageRenewals, { link: <a href={accountHref}>{l.accountLink}</a> })}</p>
         <a className="sf-btn" href={homeHref}>
           {l.backToStore}
@@ -764,6 +765,9 @@ export function CartCheckout({
                   }),
                 })}
                 {cart.totalMinor === 0 ? <> {l.freeStart}</> : null}
+                {cart.subtotalMinor - cart.discount.amountMinor < cart.renewal.amountMinor ? (
+                  <> {l.firstFullPaymentReminder}</>
+                ) : null}
               </dd>
             </div>
           ) : null}

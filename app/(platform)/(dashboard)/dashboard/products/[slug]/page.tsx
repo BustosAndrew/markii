@@ -151,6 +151,7 @@ export default async function ProductDetailPage({
             currency={currency}
             matrix={matrixResult.data}
             canEdit={canEdit}
+            renewing={product.grantsRenewalInterval !== "none"}
           />
         ) : (
           <FetchError

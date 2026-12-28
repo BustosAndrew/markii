@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { decimalMinor, parseDecimalToMinor } from "@markii/renderer/money";
 import { amountHelp } from "@/lib/amount-help";
+import { smallPriceNote } from "@/lib/minimum-charge";
 import {
   createThemeListing,
   submitThemeListing,
@@ -288,6 +289,11 @@ export function ThemeListingForm({
                   <Button type="button" variant="ghost" onClick={() => setTiers((prev) => prev.filter((_, j) => j !== i))}>
                     Remove
                   </Button>
+                ) : null}
+                {smallPriceNote(parseDecimalToMinor(tier.price.trim(), currency), currency) ? (
+                  <p className="w-full text-xs leading-5 text-muted">
+                    {smallPriceNote(parseDecimalToMinor(tier.price.trim(), currency), currency)}
+                  </p>
                 ) : null}
               </div>
             ))}

@@ -89,11 +89,14 @@ export function VariantEditor({
   currency,
   matrix: initialMatrix,
   canEdit,
+  renewing = false,
 }: {
   productId: number;
   siteId: number;
   currency: string;
   matrix: VariantMatrix;
+  /** The product is a renewing membership. */
+  renewing?: boolean;
   /** `catalog.write`, and no hold on the account. False shows everything read-only. */
   canEdit: boolean;
 }) {
@@ -239,6 +242,11 @@ export function VariantEditor({
           <p className="mt-1 text-xs text-muted">
             Leave blank to use the product&apos;s base price for newly created combinations.
           </p>
+          {smallPriceNote(parseDecimalToMinor(defaultPriceInput, currency), currency) ? (
+            <p className="mt-1 text-xs leading-5 text-muted">
+              {smallPriceNote(parseDecimalToMinor(defaultPriceInput, currency), currency)}
+            </p>
+          ) : null}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -374,6 +382,13 @@ export function VariantEditor({
                         />
                         <p className="mt-1 text-xs text-muted">{formatMinor(v.priceMinor, currency)}</p>
                         {smallNote ? <p className="mt-1 max-w-56 text-xs text-muted">{smallNote}</p> : null}
+                        {renewing &&
+                        parseDecimalToMinor(draft.priceInput, currency) !== null &&
+                        parseDecimalToMinor(draft.priceInput, currency) !== v.priceMinor ? (
+                          <p className="mt-1 max-w-56 text-xs text-muted">
+                            New members pay the new price. Members who already renew keep the price they joined at.
+                          </p>
+                        ) : null}
                       </td>
                       <td className="py-3 pr-4">
                         <Input

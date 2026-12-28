@@ -183,6 +183,20 @@ describe("storefront cart totals", () => {
     expect(screen.getByText("Then $100.00 plus tax every year until you cancel.")).toBeTruthy();
   });
 
+  it.each([
+    [10000, 10000, true],
+    [2000, 10000, true],
+    [2000, 8000, false],
+    [0, 10000, false],
+  ])("mentions a reminder only before a higher first full payment (discount %i, renewal %i)", async (discount, renewal, reminded) => {
+    const cart = cartWith({ amountMinor: 0, state: "none", breakdown: [] }, 10000 - discount);
+    cart.discount = { ...cart.discount, amountMinor: discount };
+    cart.shipping = { ...cart.shipping, amountMinor: 0 };
+    cart.renewal = { interval: "month", amountMinor: renewal };
+    await renderCart(cart);
+    expect(document.body.textContent?.includes("You will receive an email reminder a week before your first full payment.")).toBe(reminded);
+  });
+
   it("itemises tax by jurisdiction", async () => {
     await renderCart(
       cartWith(
