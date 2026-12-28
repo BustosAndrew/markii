@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getMe, listCustomers, listSites } from "@/lib/api/server";
 import { canExportStore } from "@/lib/api/org";
+import { dayFilters } from "@/lib/api/day-filters";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import { formatMinor } from "@markii/renderer/money";
 import { ExportCustomers } from "@/components/dashboard/export-customers";
@@ -28,12 +29,11 @@ export default async function CustomersPage({
   const q = firstParam(sp.q);
   const siteIdRaw = firstParam(sp.siteId);
   const siteId = siteIdRaw ? Number(siteIdRaw) : undefined;
-  const from = firstParam(sp.from);
-  const to = firstParam(sp.to);
+  const { from, to, tz } = await dayFilters(sp);
   const page = parsePage(sp.page);
   const limit = parseLimit(sp.limit);
 
-  const filters = { q, siteId, from, to };
+  const filters = { q, siteId, from, to, tz };
 
   const [customers, sites, me] = await Promise.all([
     loadOrError(() => listCustomers({ ...filters, page, limit })),

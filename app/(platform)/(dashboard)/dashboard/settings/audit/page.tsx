@@ -5,6 +5,7 @@ import { SettingsShell } from "@/components/dashboard/settings-shell";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListFilters } from "@/components/ui/list-filters";
 import { Pagination } from "@/components/ui/pagination";
+import { dayFilters } from "@/lib/api/day-filters";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import {
   AUDIT_ACTOR_TYPES,
@@ -46,8 +47,7 @@ export default async function SettingsAuditPage({
     actionId: firstParam(sp.actionId) || undefined,
     riskTier: asRiskTier(firstParam(sp.riskTier)),
     ok: okRaw === "true" ? true : okRaw === "false" ? false : undefined,
-    from: firstParam(sp.from) || undefined,
-    to: firstParam(sp.to) || undefined,
+    ...(await dayFilters(sp)),
     page: parsePage(sp.page),
     limit: parseLimit(sp.limit),
   };

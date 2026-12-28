@@ -75,6 +75,8 @@ export type OrdersQuery = {
   provider?: Order["provider"];
   from?: string;
   to?: string;
+  /** The time zone a date-only `from` and `to` are days in. UTC without it. */
+  tz?: string;
   page?: number;
   limit?: number;
   sort?: "-createdAt" | "createdAt" | "amountCents" | "-amountCents";

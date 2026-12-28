@@ -5,6 +5,7 @@ import { badRequest, dateRange, notFound } from "../../api";
 import { customerListFilters, ordersByCustomer } from "../../commerce/customer-list";
 import { csvText, exportRefusal, MAX_EXPORT_ROWS } from "../../csv";
 import { customers, sites } from "../../db";
+import { isTimeZone } from "../../time-zone";
 import { defineAction } from "../registry";
 
 /**
@@ -52,6 +53,8 @@ export const exportCustomers = defineAction({
       /** First seen, both days included. */
       from: z.iso.date().optional(),
       to: z.iso.date().optional(),
+      /** The time zone those days are in; UTC without it. */
+      tz: z.string().max(64).refine(isTimeZone, "Unknown time zone").optional(),
     })
     .strict(),
   permission: "store.export",
@@ -69,6 +72,7 @@ export const exportCustomers = defineAction({
     const days = new URLSearchParams();
     if (input.from) days.set("from", input.from);
     if (input.to) days.set("to", input.to);
+    if (input.tz) days.set("tz", input.tz);
     const where = customerListFilters(orgId, { siteId: input.siteId, q: input.q?.trim(), ...dateRange(days) });
 
     const [found] = await ctx.db.select({ c: count() }).from(customers).where(where);

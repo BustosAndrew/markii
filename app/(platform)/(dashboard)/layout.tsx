@@ -5,6 +5,7 @@ import { MobileNav } from "@/components/dashboard/mobile-nav";
 import { MfaStepUpProvider } from "@/components/auth/mfa-step-up-provider";
 import { AgentsHost } from "@/components/dashboard/agent-panel";
 import { AgentsNavMenu } from "@/components/dashboard/agents-nav";
+import { TimeZoneCookie } from "@/components/dashboard/time-zone-cookie";
 import { TrialBanner } from "@/components/dashboard/trial-banner";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { loadOrError } from "@/lib/api/load";
@@ -65,6 +66,7 @@ export default async function DashboardLayout({
 
   return (
     <MfaStepUpProvider>
+      <TimeZoneCookie />
       <AgentsHost>
         <div className="dashboard-app flex min-h-dvh flex-col bg-background text-foreground lg:flex-row">
           <MobileNav me={me} />

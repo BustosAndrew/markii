@@ -15,13 +15,15 @@ export type FinancesQuery = {
   q?: string;
   from?: string;
   to?: string;
+  /** The time zone a date-only `from` and `to` are days in. UTC without it. */
+  tz?: string;
   status?: Order["status"];
   page?: number;
   limit?: number;
 };
 
 export function getFinancesOverview(
-  query?: Pick<FinancesQuery, "q" | "from" | "to">,
+  query?: Pick<FinancesQuery, "q" | "from" | "to" | "tz">,
   init?: RequestInit,
 ) {
   return apiGet<FinancesOverview>("/api/finances/overview", query, init);

@@ -9,6 +9,7 @@ import { ListFilters } from "@/components/ui/list-filters";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { LocalDate } from "@/components/ui/local-date";
+import { dayFilters } from "@/lib/api/day-filters";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import { formatMinor } from "@markii/renderer/money";
 import { ordersExportUrl, type OrderListItem, type OrderTotals } from "@/lib/api/orders";
@@ -227,12 +228,11 @@ export default async function OrdersPage({
     | Order["fulfillmentStatus"]
     | undefined;
   const provider = firstParam(sp.provider) as Order["provider"] | undefined;
-  const from = firstParam(sp.from);
-  const to = firstParam(sp.to);
+  const { from, to, tz } = await dayFilters(sp);
   const page = parsePage(sp.page);
   const limit = parseLimit(sp.limit);
 
-  const filters = { q, siteId, status, financialStatus, fulfillmentStatus, provider, from, to };
+  const filters = { q, siteId, status, financialStatus, fulfillmentStatus, provider, from, to, tz };
 
   const [orders, sites] = await Promise.all([
     loadOrError(() => listOrders({ ...filters, page, limit })),

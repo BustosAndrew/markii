@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getFinancesOverview, getMe } from "@/lib/api/server";
+import { dayFilters } from "@/lib/api/day-filters";
 import { firstParam, loadOrError } from "@/lib/api/load";
 import { canCreateSite } from "@/lib/api/org";
 import { OrdersSubnav } from "@/components/dashboard/orders-subnav";
@@ -18,11 +19,10 @@ export default async function SettlementsPage({
 }) {
   const sp = await searchParams;
   const q = firstParam(sp.q);
-  const from = firstParam(sp.from);
-  const to = firstParam(sp.to);
+  const { from, to, tz } = await dayFilters(sp);
 
   const [{ data, error }, me] = await Promise.all([
-    loadOrError(() => getFinancesOverview({ q, from, to })),
+    loadOrError(() => getFinancesOverview({ q, from, to, tz })),
     loadOrError(() => getMe()),
   ]);
 

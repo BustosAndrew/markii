@@ -210,8 +210,8 @@ export function getCollection(idOrHandle: string | number, init?: RequestInit) {
   );
 }
 
-/** `from`/`to` are `YYYY-MM-DD`, both days included, on when the customer was first seen. */
-export type CustomerExportFilters = { siteId?: number; q?: string; from?: string; to?: string };
+/** `from`/`to` are `YYYY-MM-DD`, both days included, on when the customer was first seen: days in `tz`, or in UTC without it. */
+export type CustomerExportFilters = { siteId?: number; q?: string; from?: string; to?: string; tz?: string };
 
 /**
  * The list as a CSV, with the filters the screen is showing (D82). Owner and

@@ -425,6 +425,8 @@ export type OrgAuditFilters = {
   /** ISO date or datetime; a date-only `to` covers the whole day. */
   from?: string;
   to?: string;
+  /** The time zone a date-only `from` and `to` are days in. UTC without it. */
+  tz?: string;
   page?: number;
   limit?: number;
 };

@@ -96,7 +96,9 @@ Mode flag with a persistent indicator, and must never be presented as production
   `priceCents: 1500`. They were described as "USD-shaped" until then, and every reader that
   believed it divided by 100.
 - **Dates:** ISO 8601 strings (`2026-07-24T18:00:00.000Z`). Date-range filters are
-  `?from=` / `?to=` (ISO date or datetime; inclusive).
+  `?from=` / `?to=` (ISO date or datetime; inclusive). A date without a time is a whole day in UTC, or in the time zone
+  named by `?tz=` (`America/New_York`; an unknown one is `400`). The dashboard sends the viewer's own on orders,
+  settlements, customers, the audit log and their exports. Analytics is counted by UTC day, so it sends none.
 - **Pagination:** `?page=1&limit=20` (default `page=1`, `limit=20`, max `limit=100`).
   List responses are always:
 
@@ -2814,7 +2816,7 @@ marketing consent is explicit, timestamped, and never defaulted on.
 
 #### `customers.export` — ✅ LIVE (D82)
 
-`POST /api/actions/customers.export` `{ siteId?, q?, from?, to? }` → `{ fileName, customers, csv }`, from the same filters
+`POST /api/actions/customers.export` `{ siteId?, q?, from?, to?, tz? }` → `{ fileName, customers, csv }`, from the same filters
 as the list (`lib/commerce/customer-list.ts`). **An action, not a `GET` like the orders export**, because every customer's
 personal data in one file is what a stolen session would take first: `store.export` permission (owner and administrator),
 `high`, step-up, so a token or agent can only dry-run it, and a dry run returns the count and no file. The audit row

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { siteFinancesExportUrl } from "@/lib/api/finances";
 import { getSiteFinances } from "@/lib/api/server";
+import { dayFilters } from "@/lib/api/day-filters";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
 import type { Order } from "@/lib/api/types";
 import { ExportCsv } from "@/components/dashboard/export-csv";
@@ -23,8 +24,7 @@ export default async function SettlementDetailPage({
   const { slug } = await params;
   const sp = await searchParams;
   const q = firstParam(sp.q);
-  const from = firstParam(sp.from);
-  const to = firstParam(sp.to);
+  const { from, to, tz } = await dayFilters(sp);
   const statusRaw = firstParam(sp.status);
   const status =
     statusRaw === "pending" ||
@@ -37,7 +37,7 @@ export default async function SettlementDetailPage({
   const limit = parseLimit(sp.limit);
 
   const { data, error } = await loadOrError(() =>
-    getSiteFinances(slug, { q, from, to, status, page, limit }),
+    getSiteFinances(slug, { q, from, to, tz, status, page, limit }),
   );
 
   if (error || !data) {
@@ -50,7 +50,7 @@ export default async function SettlementDetailPage({
     );
   }
 
-  const exportHref = siteFinancesExportUrl(slug, { q, from, to, status });
+  const exportHref = siteFinancesExportUrl(slug, { q, from, to, tz, status });
 
   return (
     <div>

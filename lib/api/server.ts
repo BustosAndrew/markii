@@ -250,7 +250,7 @@ export const getSiteAnalytics = (idOrSlug: string, query?: AnalyticsQuery) =>
     { idOrSlug },
   );
 
-export const getFinancesOverview = (query?: Pick<FinancesQuery, "q" | "from" | "to">) =>
+export const getFinancesOverview = (query?: Pick<FinancesQuery, "q" | "from" | "to" | "tz">) =>
   call<FinancesOverview>(
     financesOverviewGET,
     "/api/finances/overview",
@@ -592,6 +592,9 @@ export const getOrder = (id: number) =>
 export const listCustomers = (query?: {
   q?: string;
   siteId?: number;
+  from?: string;
+  to?: string;
+  tz?: string;
   page?: number;
   limit?: number;
 }) =>

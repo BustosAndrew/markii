@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { sanitizePublicCopy, sanitizePublicValue } from "@/lib/api/public-copy";
 import { asSaveConflict, brokenUniqueRule } from "@/lib/db/conflict";
+import { endOfDay, isTimeZone, startOfDay } from "@/lib/time-zone";
 import { shopperErrorText, type ErrorVars, type ShopperErrorId, type ShopperWording } from "@/lib/i18n/errors";
 
 export class ApiError extends Error {
@@ -325,15 +326,21 @@ export function enumParam<T extends string>(
   return v as T;
 }
 
-/** `from`/`to` filters (inclusive; date-only `to` extends to end of day). */
+/**
+ * `from`/`to` filters, both inclusive. A date without a time is a whole day, in the
+ * time zone `tz` names (`America/New_York`), or in UTC without one.
+ */
 export function dateRange(sp: URLSearchParams): { from?: Date; to?: Date } {
-  const parse = (name: string, endOfDay: boolean): Date | undefined => {
+  const tz = sp.get("tz") || "UTC";
+  if (!isTimeZone(tz)) throw badRequest("invalid tz: expected a time zone name such as America/New_York");
+  const parse = (name: string, last: boolean): Date | undefined => {
     const v = sp.get(name);
     if (!v) return undefined;
     const d = new Date(v);
     if (Number.isNaN(d.getTime())) return undefined;
-    if (endOfDay && /^\d{4}-\d{2}-\d{2}$/.test(v)) d.setUTCHours(23, 59, 59, 999);
-    return d;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return d;
+    const day = d.toISOString().slice(0, 10);
+    return last ? endOfDay(day, tz) : startOfDay(day, tz);
   };
   return { from: parse("from", false), to: parse("to", true) };
 }
