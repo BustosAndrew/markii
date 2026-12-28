@@ -63,7 +63,7 @@ export default async function DashboardLayout({
   return (
     <MfaStepUpProvider>
       <AgentsHost>
-        <div className="flex min-h-dvh flex-col bg-background text-foreground lg:flex-row">
+        <div className="dashboard-app flex min-h-dvh flex-col bg-background text-foreground lg:flex-row">
           <MobileNav me={me} />
           <DashboardSidebar me={me} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">

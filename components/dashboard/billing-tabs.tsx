@@ -75,7 +75,7 @@ export function BillingTabs({ tabs }: { tabs: BillingTab[] }) {
       <div
         role="tablist"
         aria-label="Billing sections"
-        className="mb-6 flex justify-between gap-0 overflow-x-auto border-b border-border sm:justify-start sm:gap-6"
+        className="mb-6 flex justify-between gap-0 border-b border-border sm:justify-start sm:gap-6"
       >
         {tabs.map((tab, index) => (
           <button
