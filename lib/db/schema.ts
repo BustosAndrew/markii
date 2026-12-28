@@ -3277,6 +3277,21 @@ export const exchangeRates = pgTable("exchange_rates", {
 });
 
 /**
+ * What the daily connection check last found (D158, `lib/connections/state.ts`). The
+ * key is `domain:…`, `email:…` or `bounces`. Deleted a week after the last check.
+ */
+export const connectionChecks = pgTable("connection_checks", {
+  key: text("key").primaryKey(),
+  /** For `bounces`, when the last test email went out. */
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  failingSince: timestamp("failing_since", { withTimezone: true }),
+  /** When the merchant was emailed about this break. Cleared when it works again. */
+  toldAt: timestamp("told_at", { withTimezone: true }),
+  /** `bounces` only: when a test email's bounce last came back. */
+  seenAt: timestamp("seen_at", { withTimezone: true }),
+});
+
+/**
  * Every run of a scheduled job (D75), written when it starts and again when it
  * ends, so one that was cut off is visible. Read by the daily report and deleted
  * after 90 days. No `orgId`: a run is Markii's, not a merchant's.

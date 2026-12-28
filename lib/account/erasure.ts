@@ -20,6 +20,7 @@ export const KEPT: Record<string, string> = {
   themeListingVersions: "The version those merchants bought, which they may still install.",
   themePurchases: "Another merchant's licence, or the record of a sale to this one.",
   stripeWebhookEvents: "Event ids, which stop a replay being acted on twice. The contents are emptied.",
+  connectionChecks: "Which domains answered at the last daily check. A closed account's are no longer checked, and go within a week.",
   jobRuns: "Which of Markii's own jobs ran and what failed. Deleted after 90 days.",
   serverErrors: "Unexpected errors, by route, with nothing that names a person or a store. Deleted after 90 days.",
   exchangeRates: "What one dollar buys in each currency. Nobody's data.",

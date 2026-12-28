@@ -1577,6 +1577,13 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-28 — stock on the product form, and domains checked daily (D157, D158); screens built
+
+- **A form never sends stock nobody typed.** `updateProduct` takes `stockWas` beside `stock`; a `409` with `details.reason: "stock_changed"`
+  carries the stock now. Show the message, keep what they typed, and send the new number as `stockWas` next time.
+- Merchants' domains are checked once a day, and they are emailed if one stops working. A sending domain's status can now change without
+  anyone pressing Check, so never assume `verified` lasts. No screen changes.
+
 ### 🟢 Changed 2026-12-27 — tokens that expire, stock locations, imports in the history (D153–D156); screens built
 
 - Migration 0086 is applied. Every token, order line and location read uses its columns.

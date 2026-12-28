@@ -238,4 +238,27 @@ describe("stock counting is optional", () => {
     expect(res.status).toBe(200);
     return res.json();
   }
+
+  it("does not put a sold unit back when the product is edited meanwhile (D157)", async () => {
+    const p = await create(`Edited ${randomUUID().slice(0, 6)}`, { stock: 10, requiresShipping: false });
+    await buy(p.id, 2);
+    expect((await row(p.id)).stock).toBe(8);
+    const edit = (body: unknown) => client.call<any>("PATCH", `/api/products/${p.slug}?siteId=${siteId}`, body, auth);
+
+    // The page was opened at 10. A new count typed against that is refused, and so is the rest of the save.
+    const refused = await edit({ description: "New", stock: 12, stockWas: 10 });
+    expect(refused.status).toBe(409);
+    expect(refused.json.error.details).toEqual({ reason: "stock_changed", stock: 8 });
+    expect(await row(p.id)).toMatchObject({ stock: 8, description: null });
+
+    // An edit that leaves stock out changes nothing about it, and a count typed against today's is saved.
+    expect((await edit({ description: "New" })).status).toBe(200);
+    expect(await row(p.id)).toMatchObject({ stock: 8, description: "New" });
+    const saved = await edit({ stock: 12, stockWas: 8 });
+    expect(saved.status, JSON.stringify(saved.json)).toBe(200);
+    expect((await row(p.id)).stock).toBe(12);
+    // Callers that never heard of `stockWas` still work.
+    expect((await edit({ stock: 5 })).status).toBe(200);
+    expect((await row(p.id)).stock).toBe(5);
+  });
 });

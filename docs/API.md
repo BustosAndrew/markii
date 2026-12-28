@@ -677,6 +677,10 @@ zero, else `stock`), **`continueSelling`** (some variant sold past zero) and **`
 (`"variants"` | `"product"`). **`PATCH` refuses a changed `stock` with `409` when `stockTrackedBy` is
 `"variants"`** — it would save a number no shopper or checkout sees; the unchanged value is accepted,
 so a form that saves every field keeps working. Variant stock moves with `inventory.adjust`.
+
+**Send `stockWas` with `stock`** (D157, 2026-12-28): the number the person was looking at. If something sold or came back since, the
+whole update is `409` with `details: { reason: "stock_changed", stock }`, the stock now. Without it the new number simply replaces the
+old one. Leave `stock` out of an update that is not about stock.
 **`taxable`** follows the same rule (2026-12-23, §18.6): the product's own until it has variants, then theirs.
 **So do `requiresShipping` and `weightGrams`** (2026-12-25, D88, migration 0075). `requiresShipping` is `true`, `false`, or
 **`null`: the merchant has not said**, which sells with no delivery charge and no address asked for. New variants copy both;
@@ -5362,6 +5366,21 @@ period rather than a correction to this one.
 
 Separating them is what lets billing fail without corrupting the measurement. The assessment is
 already durable, `invoiced` stays `false`, and the next sweep picks it up.
+
+### The daily connection check (D158, 2026-12-28)
+
+`GET /api/cron/connections`, `0 7 * * *`. Migration 0087, applied (`connection_checks`). It answers
+`{ storeDomains, emailDomains, told, problems }`, and `problems` reach Markii in the daily problem email.
+
+| Checked | How | Who is told |
+|---|---|---|
+| What Stripe sends | The live webhook endpoints, against `lib/payments/webhook-events.ts`. Skipped with a test key | Markii, daily |
+| That bounces are reported | One email a day to Amazon's always-bounces address. The next day asks whether its bounce reached `/api/webhooks/ses`. Needs `SES_CONFIGURATION_SET` | Markii, daily |
+| A store's own domain | `https://{domain}/.well-known/markii-store` must answer with the store's slug in `x-markii-store`, which `proxy.ts` sends for any store host | The merchant if the DNS leads elsewhere, else Markii |
+| A sending domain | Amazon SES is asked again (`refreshIdentity`), so its status is current | The merchant |
+
+A domain counts as broken after two daily checks in a row, and the merchant is emailed once until it has worked again. Being turned away
+(`401`, `403`, `429`, `503`) or unreadable DNS proves nothing and counts as neither. Nothing is disconnected.
 
 ### Authentication — read this before touching the route
 

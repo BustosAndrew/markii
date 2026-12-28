@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { noteProbeReturned } from "@/lib/connections/bounces";
 import { db, emailDeliveries } from "@/lib/db";
 import { recordReturned } from "@/lib/email/undelivered";
 import {
@@ -72,6 +73,9 @@ export const POST = async (req: Request) => {
     // Deliveries, opens, transient bounces. Acknowledged and dropped.
     return NextResponse.json({ ok: true, suppressed: 0 });
   }
+
+  // Markii's own daily test that this very report arrives (D158).
+  if (await noteProbeReturned(signals.map((s) => s.email))) return NextResponse.json({ ok: true, suppressed: 0, reason: "daily_check" });
 
   /**
    * Which merchant this was. Resolved through `email_deliveries`, because SES

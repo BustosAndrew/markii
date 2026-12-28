@@ -245,6 +245,8 @@ export const productCreateSchema = z.object({
 export const productUpdateSchema = productCreateSchema.partial().extend({
   /** A slug change leaves a redirect from the old `/p/` address unless this is false. */
   redirectOldLink: z.boolean().optional(),
+  /** The stock being replaced, as the caller last read it. Refused if something sold or came back since (D157). */
+  stockWas: z.number().int().optional().describe("Send with stock: the stock you read. Refused if it has changed since."),
 });
 
 // ---------- preview / template bundle ----------

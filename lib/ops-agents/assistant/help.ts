@@ -167,7 +167,7 @@ To use your own domain:
 2. Publish the TXT record shown, at _markii-verify.{your-domain}. This proves you own it.
 3. Point the domain at Markii with the CNAME or A record shown.
 
-Verification is what makes Markii serve the domain; pointing is reported separately and can take time to propagate. Once verified, a later DNS hiccup does not take the store offline.
+Verification is what makes Markii serve the domain; pointing is reported separately and can take time to propagate. Once verified, a later DNS hiccup does not take the store offline. Markii checks every day that the domain still opens the store, and emails you if it has not for two days.
 
 If another Markii store already uses the domain, you can still add it. Once your TXT record is found, the domain moves to your store, and the other store is disconnected from it and its owner emailed.`,
       links: [{ label: "Domains", href: "/dashboard/settings/domains" }],
@@ -193,7 +193,7 @@ If a receipt or download email cannot be sent, Markii tries again for three days
 
 If a customer's mail server sends an order email back, usually because the address was typed wrong, the order's timeline says so and Markii emails your billing address within about an hour, once for each order and address. Correct the address on the order, then send the emails again from there.
 
-Until you verify a domain of your own, they go from your store's own address (accounts@${storeAddress}), under your store's name. Verifying your domain — publishing the DNS records shown in email settings — makes them come from you.
+Until you verify a domain of your own, they go from your store's own address (accounts@${storeAddress}), under your store's name. Verifying your domain — publishing the DNS records shown in email settings — makes them come from you. If those records later go missing, emails go from your store's own address again until they are back, and we email you.
 
 When a customer replies to an order email, the reply goes to the address under Email for customer replies on the store's Websites page, and customers see that address. If it is empty, replies go to your organization's billing email, which customers can then see. Once you send from your own domain, they go to the reply address set for that domain, or to the address the email came from.
 

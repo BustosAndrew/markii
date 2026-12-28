@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { startTransition, useMemo, useState } from "react";
 import Link from "next/link";
 import type { MembershipTier } from "@/lib/api/memberships";
 import {
@@ -84,7 +84,9 @@ export function ProductForm({
   );
   const smallNote = smallPriceNote(parseDecimalToMinor(price, currency), currency);
   const [sku, setSku] = useState(product?.sku ?? "");
-  const [stock, setStock] = useState(String(product?.stock ?? 0));
+  /** Null until typed in: a sale while the page is open must not be undone by saving something else (D157). */
+  const [stockEdit, setStockEdit] = useState<{ value: string; was: number } | null>(null);
+  const stock = stockEdit?.value ?? String(product?.stock ?? 0);
   // Once there are variants, stock is theirs (the ledger); the product's own field moves nothing.
   const stockByVariant = product?.stockTrackedBy === "variants"; // So is whether it is taxed.
   const [categoryId, setCategoryId] = useState(
@@ -241,7 +243,11 @@ export function ProductForm({
         priceCents,
         currency,
         sku: sku.trim() || null,
-        stock: stockByVariant ? undefined : Number(stock) || 0,
+        ...(mode === "create"
+          ? { stock: Number(stock) || 0 }
+          : !stockByVariant && stockEdit && (Number(stock) || 0) !== stockEdit.was
+            ? { stock: Number(stock) || 0, stockWas: stockEdit.was }
+            : {}),
         trackStock,
         showStock,
         categoryId: categoryId ? Number(categoryId) : null,
@@ -281,16 +287,21 @@ export function ProductForm({
           siteId: product.siteId,
         },
         );
-        if (updated.slug !== product.slug) {
-          router.replace(
-            `/dashboard/products/${updated.slug}?siteId=${updated.siteId}`,
-          );
-        } else {
-          router.refresh();
-        }
+        // Together, so the old number is never shown between the save and the reload.
+        startTransition(() => {
+          setStockEdit(null);
+          if (updated.slug !== product.slug) {
+            router.replace(`/dashboard/products/${updated.slug}?siteId=${updated.siteId}`);
+          } else {
+            router.refresh();
+          }
+        });
       }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Save failed.");
+      const now = err instanceof ApiClientError ? (err.details as { stock?: unknown } | undefined)?.stock : undefined;
+      // They have been told the new number, so saving again is a decision about it.
+      if (typeof now === "number") setStockEdit((edit) => edit && { ...edit, was: now });
     } finally {
       setBusy(false);
     }
@@ -404,7 +415,7 @@ export function ProductForm({
                 id="stock"
                 inputMode="numeric"
                 value={stock}
-                onChange={(e) => setStock(e.target.value)}
+                onChange={(e) => setStockEdit({ value: e.target.value, was: stockEdit?.was ?? product?.stock ?? 0 })}
               />
             )}
           </div>

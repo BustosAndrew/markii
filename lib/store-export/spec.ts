@@ -348,6 +348,7 @@ export const LEFT_OUT: Record<string, string> = {
   stripeWebhookEvents: "This deployment's webhook receipts.",
   sitePreviewSessions: "Editor preview links on this deployment.",
   jobRuns: "This deployment's scheduled jobs.",
+  connectionChecks: "This deployment's daily check of its own connections.",
   serverErrors: "This deployment's own errors.",
   disputes: "Copies of what Stripe holds, kept up to date by this deployment's webhook. The order's timeline, which travels, tells the story.",
   rateLimitCounters: "This deployment's request counters.",

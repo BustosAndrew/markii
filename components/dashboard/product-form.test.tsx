@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Product, Site } from "@/lib/api/types";
+import { ApiClientError, type Product, type Site } from "@/lib/api/types";
 import { ProductForm } from "./product-form";
 
 const update = vi.hoisted(() => vi.fn());
@@ -72,7 +72,7 @@ it("lets a merchant stop counting stock, or keep the count to themselves", async
   fireEvent.click(shown()!);
   save();
   await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
-  expect(update.mock.calls[0][1]).toMatchObject({ trackStock: true, showStock: false, stock: 3 });
+  expect(update.mock.calls[0][1]).toMatchObject({ trackStock: true, showStock: false });
 
   await vi.waitFor(() => expect(count().disabled).toBe(false));
   fireEvent.click(count());
@@ -145,4 +145,25 @@ it("says existing renewing members keep their price when the membership price ch
   show();
   fireEvent.change(screen.getByLabelText("Price (USD)"), { target: { value: "8.00" } });
   expect(screen.queryByText(note)).toBeNull();
+});
+
+it("leaves stock out of a save that did not change it, so a sale meanwhile stands", async () => {
+  const save = show({ trackStock: true });
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Fresh" } });
+  save();
+  await vi.waitFor(() => expect(update).toHaveBeenCalled());
+  expect(update.mock.calls[0][1]).not.toHaveProperty("stock");
+});
+
+it("sends a typed count with the one it replaces, and asks again if that has moved", async () => {
+  const save = show({ trackStock: true });
+  update.mockRejectedValueOnce(new ApiClientError(409, "CONFLICT", "Stock changed from 3 to 1 while you were editing.", { reason: "stock_changed", stock: 1 }));
+  fireEvent.change(screen.getByLabelText("Stock"), { target: { value: "10" } });
+  save();
+  expect(await screen.findByText(/Stock changed from 3 to 1/)).toBeTruthy();
+  expect(update.mock.calls[0][1]).toMatchObject({ stock: 10, stockWas: 3 });
+  expect((screen.getByLabelText("Stock") as HTMLInputElement).value).toBe("10");
+  save();
+  await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  expect(update.mock.calls[1][1]).toMatchObject({ stock: 10, stockWas: 1 });
 });

@@ -7,6 +7,7 @@ import {
 } from "./lib/builder/preview-url";
 import { normalizeHost, resolveCustomDomain } from "./lib/domains";
 import { isPlatformHost } from "./lib/domains/records";
+import { STORE_CHECK_HEADER, STORE_CHECK_PATH } from "./lib/domains/store-check";
 import { LANGUAGE_HEADER, PATH_HEADER } from "./lib/i18n/header";
 import { splitLanguagePrefix } from "./packages/renderer/src/languages";
 import { CROSS_ORIGIN_REFUSAL, crossOriginWriteRefused } from "./lib/http/cross-origin";
@@ -206,6 +207,11 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
     slug = await resolveCustomDomain(host);
   }
   if (!slug) return NextResponse.next();
+
+  // The daily check that this hostname still reaches this store (D158). Before the throttle, and open or not.
+  if (req.nextUrl.pathname === STORE_CHECK_PATH) {
+    return new NextResponse(null, { status: 204, headers: { [STORE_CHECK_HEADER]: slug, "cache-control": "no-store" } });
+  }
 
   // Storefront fair use (G12): counted once, here — the rewrite below does not
   // pass back through the proxy. The count is written in the background.

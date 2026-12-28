@@ -610,6 +610,13 @@
       "when": 1798442157126,
       "tag": "0086_token_expiry_and_locations",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798445783312,
+      "tag": "0087_connection_checks",
+      "breakpoints": true
     }
   ]
 }

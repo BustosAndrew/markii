@@ -49,7 +49,7 @@ export function createProduct(
 
 export function updateProduct(
   idOrSlug: string,
-  body: Partial<Product> & { redirectOldLink?: boolean },
+  body: Partial<Product> & { redirectOldLink?: boolean; /** Send with `stock`: the number it replaces. */ stockWas?: number },
   scope?: Scope,
   init?: RequestInit,
 ) {

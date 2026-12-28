@@ -41,13 +41,14 @@ import type { ActionContext } from "../types";
  */
 
 /** Every action re-checks tenancy itself. An action is callable from HTTP, an agent, MCP, or CI. */
-async function ownedProduct(ctx: ActionContext, productId: number) {
+async function ownedProduct(ctx: ActionContext, productId: number, lock = false) {
   if (!ctx.actor.orgId) throw notFound("Product");
-  const [row] = await ctx.db
+  const query = ctx.db
     .select()
     .from(products)
     .where(and(eq(products.id, productId), siteScope(ctx.actor.orgId, products.siteId)))
     .limit(1);
+  const [row] = await (lock ? query.for("no key update") : query);
   if (!row) throw notFound("Product");
   return row;
 }
@@ -495,9 +496,21 @@ export const updateProduct = defineAction({
    */
   /** `redirect` diffs record the old link's redirect; they are not product fields to replay. */
   inverse: patchInverse({ actionId: "catalog.updateProduct", idField: "productId", ignore: ["redirect"] }),
-  async run({ productId, redirectOldLink, ...input }, ctx) {
-    const product = await ownedProduct(ctx, productId);
+  async run({ productId, redirectOldLink, stockWas, ...input }, ctx) {
+    // Locked when it sets stock, so no sale can land between reading the number and replacing it.
+    const product = await ownedProduct(ctx, productId, input.stock !== undefined);
     const orgId = ctx.actor.orgId!;
+
+    /**
+     * A new count is typed against the one on the screen. If something sold
+     * meanwhile, saving it would put those units back on sale (D157).
+     */
+    if (input.stock !== undefined && stockWas !== undefined && stockWas !== product.stock && input.stock !== product.stock) {
+      throw conflict(
+        `Stock changed from ${stockWas} to ${product.stock} while you were editing. Nothing was saved. Check the number, then save again.`,
+        { reason: "stock_changed", stock: product.stock },
+      );
+    }
 
     /**
      * Once a product has variants its stock is theirs, in the ledger, and the

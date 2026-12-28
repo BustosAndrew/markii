@@ -22,6 +22,8 @@
  * against a live key — and it *should* be, because live is the configuration
  * that bills real merchants. Run it with the live key after any dashboard edit.
  *
+ * The daily connection check (D158) asks the same question by itself.
+ *
  * **How the rail is decided.** Stripe returns no `connect` field on this
  * endpoint, so the tell is `application`: an endpoint listening to connected
  * accounts carries the platform's Connect application id (`ca_…`), and a
@@ -30,98 +32,8 @@
  * fallback — they only ever concern connected accounts — and anything still
  * ambiguous is reported as `unknown` rather than guessed at.
  */
-import {
-  missingEvents,
-  REQUIRED_CONNECT_EVENTS,
-  REQUIRED_PLATFORM_EVENTS,
-  type WebhookRail,
-} from "../lib/payments/webhook-events";
-
-const API = "https://api.stripe.com/v1";
-/**
- * The version this codebase *sends* with — mirrors the pin in
- * `lib/billing/stripe-billing.ts`, `fee-invoice.ts` and
- * `commerce/membership-billing.ts`, which carries the reasoning.
- *
- * Compared against each endpoint's own `api_version` below, because the two are
- * set independently and an endpoint's version decides the shape of what arrives.
- */
-const API_VERSION = "2026-07-29.dahlia";
-
-type EndpointRow = {
-  id: string;
-  url: string;
-  status: string;
-  enabled_events: string[];
-  application: string | null;
-  api_version: string | null;
-  /**
-   * Not returned by this endpoint at all in practice — checked against both
-   * live endpoints, where the key is simply absent. Kept because Stripe
-   * documents it on create, and an account that does return it should be
-   * believed over any inference.
-   */
-  connect?: boolean;
-  livemode: boolean;
-  description: string | null;
-};
-
-async function listEndpoints(
-  secret: string,
-): Promise<{ ok: true; data: EndpointRow[] } | { ok: false; message: string }> {
-  let res: Response;
-  try {
-    res = await fetch(`${API}/webhook_endpoints?limit=100`, {
-      headers: { authorization: `Bearer ${secret}`, "Stripe-Version": API_VERSION },
-    });
-  } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "network error" };
-  }
-  const json = (await res.json().catch(() => ({}))) as {
-    data?: EndpointRow[];
-    error?: { message?: string };
-  };
-  if (!res.ok) return { ok: false, message: json.error?.message ?? `HTTP ${res.status}` };
-  return { ok: true, data: json.data ?? [] };
-}
-
-/**
- * Which rail an endpoint serves.
- *
- * `connect` is authoritative when Stripe returns it. Otherwise the events
- * themselves are the tell: `account.updated` and `payment_intent.*` only ever
- * arrive from connected accounts, and `customer.subscription.*` on Markii's own
- * customers only from the platform. An endpoint carrying both, or neither,
- * is reported as `unknown` rather than guessed at — a wrong guess here would
- * report the wrong set of events as missing, which is worse than saying so.
- */
-function railOf(e: EndpointRow): WebhookRail | "unknown" {
-  if (typeof e.connect === "boolean") return e.connect ? "connect" : "platform";
-
-  /**
-   * **`application` is the discriminator.** An endpoint listening to connected
-   * accounts is owned by the Connect application and carries its `ca_…` id; a
-   * plain account endpoint has null.
-   */
-  if (e.application) return "connect";
-
-  /**
-   * Fallback, and the reason the first version of this got it wrong: an
-   * endpoint's events are *not* a reliable tell. Only `account.*` is
-   * Connect-exclusive. `customer.subscription.*` and `invoice.*` occur on both
-   * rails — a merchant's connected account raises them for shopper memberships
-   * (§18.9) exactly as Markii's platform account does for merchant plans — so
-   * treating them as platform-exclusive reported the real Connect endpoint as
-   * `unknown` and then announced that no Connect endpoint existed at all. A
-   * verifier that cries wolf is worse than none.
-   */
-  const events = new Set(e.enabled_events);
-  if (events.has("account.updated") || events.has("account.application.deauthorized")) {
-    return "connect";
-  }
-  if (events.has("*")) return "unknown";
-  return "platform";
-}
+import { API_VERSION, listEndpoints, railOf, type EndpointRow } from "../lib/payments/webhook-endpoints";
+import { missingEvents, REQUIRED_CONNECT_EVENTS, REQUIRED_PLATFORM_EVENTS } from "../lib/payments/webhook-events";
 
 function report(e: EndpointRow): { problems: number; lines: string[] } {
   const rail = railOf(e);

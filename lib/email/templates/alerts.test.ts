@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { receiptsMissing } from "./receipts-missing";
 import { undelivered } from "./undelivered";
+import { connectionLost } from "./connection-lost";
 import { taxNotRecorded } from "./tax-not-recorded";
 import { refundAlert, type RefundAlert } from "./refund-alert";
 
@@ -80,5 +81,26 @@ describe("the missing tax records email", () => {
     expect(theirs.text).toContain("Check your Stripe connection: https://markii.shop/dashboard/integrations");
     expect(theirs.text).toContain("and 3 more");
     expect(theirs.html).not.toContain("<active>");
+  });
+});
+
+describe("the emails about a domain that stopped working", () => {
+  it("say where the store still opens, and keep its name out of the markup", () => {
+    const mail = connectionLost({
+      kind: "store", domain: "shop.example", storeName: "Acme <b>\nSupply", storefrontUrl: "https://acme.markii.shop",
+      settingsUrl: "https://markii.shop/dashboard/settings/domains",
+    });
+    expect(mail.subject).toBe("shop.example no longer opens Acme <b> Supply");
+    expect(mail.html).not.toContain("<b>");
+    for (const part of [mail.html, mail.text]) {
+      expect(part).toContain("https://acme.markii.shop");
+      expect(part).toContain("https://markii.shop/dashboard/settings/domains");
+    }
+  });
+
+  it("say that customers still get their emails", () => {
+    const { subject, text } = connectionLost({ kind: "email", domain: "acme.example", settingsUrl: "https://markii.shop/dashboard/settings/email" });
+    expect(subject).toBe("We can no longer send your email from acme.example");
+    expect(text).toContain("Your customers still get their emails.");
   });
 });

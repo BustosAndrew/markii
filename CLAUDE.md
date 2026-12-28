@@ -543,6 +543,10 @@ never `revokedAt` alone, or an expired one gets in; a unit test holds it. **A st
 lists locations or adds up their stock filters on `inUse` (`lib/commerce/locations.ts`). **Units going back into stock go through `returnsTo` and then
 `locationsNow`** (D155), as a split order line has several places and one may be gone. **An import writes one `catalog.import` line in the change
 history** (D156, `lib/import-record.ts`), batches merged by `importId`.
+**An edit form sends stock only when it was typed, with `stockWas`** (D157, 2026-12-28), or saving anything else puts sold units back on sale; the
+same goes for any other number that changes by itself. **What can be switched off outside Markii is checked daily in `lib/connections/`** (D158;
+migration 0087, applied): a new webhook, sender or domain Markii depends on gets a check there. A merchant is told only after two
+checks in a row, and nothing there may disconnect anything.
 **Stripe's smallest payment is only ever a warning here** (D143, `lib/minimum-charge.ts`): Stripe decides, and its `amount_too_small` is what refuses a shopper.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is
