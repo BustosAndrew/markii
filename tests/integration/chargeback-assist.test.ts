@@ -112,7 +112,9 @@ describe("reminders", () => {
     const [mail, ...rest] = await run();
     expect(rest).toHaveLength(0);
     expect(mail.subject).toMatch(/^2 disputes need a reply/);
-    expect(mail.text.indexOf(`order #${orderId}`)).toBeLessThan(mail.text.indexOf("a membership"));
+    const [{ number }] = await sql`select number from orders where id = ${orderId}`;
+    expect(mail.text).toContain(`order #${number}`);
+    expect(mail.text.indexOf(`order #${number}`)).toBeLessThan(mail.text.indexOf("a membership"));
     expect(mail.text).toContain("You saved a draft, but it has not been sent.");
     expect(mail.text).toContain("Nothing has been written yet.");
     expect(await run()).toHaveLength(0);

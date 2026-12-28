@@ -345,7 +345,7 @@ describe("multi-language storefronts", () => {
     expect(order.language).toBe("fr");
     // Sent or not (a localhost server has no sender), the attempt is recorded — in French, and once.
     const mail = await sql`select subject from email_deliveries where order_id = ${done.json.orderId} and template = 'order_confirmation'`;
-    expect(mail.map((m) => m.subject)).toEqual([`Commande n° ${done.json.orderId} confirmée — ${(await sql`select name from sites where id = ${siteId}`)[0].name}`]);
+    expect(mail.map((m) => m.subject)).toEqual([`Commande n° ${done.json.orderNumber} confirmée — ${(await sql`select name from sites where id = ${siteId}`)[0].name}`]);
     const events = await sql`select type from order_events where order_id = ${done.json.orderId} and data ->> 'template' = 'order_confirmation'`;
     expect(events).toHaveLength(1);
     // The order itself keeps the store's own names — it is the merchant's record.
