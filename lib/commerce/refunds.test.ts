@@ -30,6 +30,7 @@ const line = (over: Partial<OrderLine> & { id: number }): OrderLine => ({
   quantityFulfilled: 0,
   requiresShipping: true,
   locationId: null,
+  stockFrom: null,
   createdAt: new Date(),
   ...over,
 });

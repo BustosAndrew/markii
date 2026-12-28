@@ -84,7 +84,16 @@ export const maxDuration = 300;
 type Ctx = { session: AuthContext; authorization: string };
 
 export async function POST(req: Request) {
-  const session = await mcpAuthContext(req);
+  let session: AuthContext | null;
+  /** Why the token was turned away, when there is more to say than that one is needed: it has expired (D153). */
+  let refused: string | null = null;
+  try {
+    session = await mcpAuthContext(req);
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    session = null;
+    refused = e.message;
+  }
   if (!session) {
     /**
      * **401 with `WWW-Authenticate`**, which is what an MCP client reads to
@@ -94,9 +103,10 @@ export async function POST(req: Request) {
       rpcError(
         null,
         RPC_INVALID_REQUEST,
-        "This MCP server requires a scoped Markii API token. Create one under " +
-          "Settings → Team → API tokens and send it as `Authorization: Bearer mk_live_…`. " +
-          "A dashboard session cookie is deliberately not accepted.",
+        refused ??
+          "This MCP server requires a scoped Markii API token. Create one under " +
+            "Settings → Team → API tokens and send it as `Authorization: Bearer mk_live_…`. " +
+            "A dashboard session cookie is deliberately not accepted.",
       ),
       { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="markii"' } },
     );

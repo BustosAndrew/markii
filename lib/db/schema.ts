@@ -60,7 +60,12 @@ export type SoldAddOn = {
   unitPriceMinor: number;
   /** Where a variant's stock left from, so a restock returns it there. Order lines only. */
   locationId?: number | null;
+  /** As `orderLines.stockFrom`: only when its units left from several places. */
+  stockFrom?: StockPart[] | null;
 };
+
+/** Units of one variant at, or from, one stock location. */
+export type StockPart = { locationId: number; quantity: number };
 
 /** A merchant's billing address (G3). Stripe's own field names, camel-cased. */
 export type BillingAddress = {
@@ -1327,6 +1332,13 @@ export const locations = pgTable(
       .references(() => sites.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     isDefault: boolean("is_default").notNull().default(false),
+    /**
+     * Removed by the merchant (D154, migration 0086), and never deleted: the
+     * stock ledger goes with a location that is, and it is append-only. **Whatever
+     * lists or picks a location filters on `inUse`** (`lib/commerce/locations.ts`).
+     * The default is never removed.
+     */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1413,6 +1425,11 @@ export const apiTokens = pgTable(
     storeIds: jsonb("store_ids").$type<number[] | "all">().notNull().default(sql`'"all"'::jsonb`),
     createdByUserId: text("created_by_user_id"),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    /**
+     * When it stops working by itself (D153, migration 0086). Null: never. Ask
+     * whether a token works through `tokenWorks`, never `revokedAt` alone.
+     */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     /** Soft revoke: the row stays so past audit entries remain attributable. */
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2295,6 +2312,12 @@ export const orderLines = pgTable(
      * Null for variant-less products, which have no ledger to return it to.
      */
     locationId: integer("location_id").references(() => locations.id, { onDelete: "set null" }),
+    /**
+     * How many units left from each place, when they left from several (D155,
+     * migration 0086), in the order a refund returns them. Null: all from
+     * `locationId`, which is otherwise the one that gave the most.
+     */
+    stockFrom: jsonb("stock_from").$type<StockPart[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

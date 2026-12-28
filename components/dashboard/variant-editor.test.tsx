@@ -43,6 +43,20 @@ it("adjusts stock at the main location unless another is picked, in the form the
   );
 });
 
+it("moves stock between two locations, counting what a checkout holds as not there", async () => {
+  invokeAction.mockResolvedValue({ ok: true });
+  const m = matrix();
+  m.variants[1].inventoryLevels = [{ locationId: 9, available: 5, committed: 2 }];
+  show(m);
+  fireEvent.change(await screen.findByLabelText("Variant"), { target: { value: "2" } });
+  expect(screen.getByText("3 of M can be moved from Main.")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Units"), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Move" }));
+  await waitFor(() =>
+    expect(invokeAction).toHaveBeenCalledWith("inventory.moveStock", { fromLocationId: 9, toLocationId: 4, items: [{ variantId: 2, quantity: 3 }] }, undefined),
+  );
+});
+
 it("says what came off sale, and lists it with how to sell it again", async () => {
   invokeAction.mockResolvedValue({
     ok: true, result: { productId: 1, created: 0, kept: 1, removed: [{ id: 2, title: "M" }], restored: [], stockCleared: false },

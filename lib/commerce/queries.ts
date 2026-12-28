@@ -10,6 +10,7 @@ import {
   type Variant,
 } from "../db";
 import { ownSites, siteScope, type OrgId } from "../tenancy";
+import { inUse } from "./locations";
 
 /**
  * Read helpers for variants and inventory (§18.1).
@@ -17,6 +18,13 @@ import { ownSites, siteScope, type OrgId } from "../tenancy";
  * Like `lib/queries.ts`, every export takes `orgId` as a **required** argument.
  * There is no unscoped variant to reach for by mistake.
  */
+
+/**
+ * A removed location has nothing at it, and is left out (D154). Should anything ever
+ * be there it is shown, because every total counts it. Needs `locations` joined.
+ */
+export const hasStockOrInUse = sql`${locations.archivedAt} is null
+  or sum(${inventoryLedger.availableDelta}) <> 0 or sum(${inventoryLedger.committedDelta}) <> 0`;
 
 /**
  * Inventory levels for a set of variants, derived by summing the ledger.
@@ -36,8 +44,10 @@ export async function levelsForVariants(variantIds: number[]) {
       committed: sql<string>`coalesce(sum(${inventoryLedger.committedDelta}), 0)`,
     })
     .from(inventoryLedger)
+    .innerJoin(locations, eq(locations.id, inventoryLedger.locationId))
     .where(inArray(inventoryLedger.variantId, variantIds))
-    .groupBy(inventoryLedger.variantId, inventoryLedger.locationId);
+    .groupBy(inventoryLedger.variantId, inventoryLedger.locationId, locations.archivedAt)
+    .having(hasStockOrInUse);
 
   const map = new Map<number, { locationId: number; available: number; committed: number }[]>();
   for (const r of rows) {
@@ -92,7 +102,7 @@ export async function variantsForProduct(orgId: OrgId, productId: number) {
 
 /** Locations belonging to the org, optionally narrowed to one store. */
 export async function locationsForOrg(orgId: OrgId, siteId?: number) {
-  const conds = [ownSites(orgId)];
+  const conds = [ownSites(orgId), inUse];
   if (siteId != null) conds.push(eq(locations.siteId, siteId));
   return db
     .select({

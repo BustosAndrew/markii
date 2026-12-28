@@ -48,7 +48,7 @@ export function StaffPanel({
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<StaffMember | null>(null);
   const [revokeTokens, setRevokeTokens] = useState(false);
-  const theirTokens = removing?.userId ? tokens.filter((t) => t.createdByUserId === removing.userId) : [];
+  const theirTokens = removing?.userId ? tokens.filter((t) => t.createdByUserId === removing.userId && !t.expired) : [];
   const revocable = theirTokens.filter((t) => storesWithinReach(t.storeIds, callerStoreIds));
   const [promoting, setPromoting] = useState<StaffMember | null>(null);
   const [email, setEmail] = useState("");

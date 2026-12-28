@@ -333,6 +333,8 @@ export const importCategorySchema = z.object({
 });
 
 export const importCommitSchema = z.object({
+  /** The same on every batch of one import, so the change history has one line for it (D156). */
+  importId: z.uuid().optional(),
   items: z.array(importItemSchema).default([]),
   categories: z.array(importCategorySchema).default([]),
   allocations: z

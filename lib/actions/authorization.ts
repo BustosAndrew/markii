@@ -1,8 +1,9 @@
 import "server-only";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { apiTokens, db, staff } from "../db";
 import { PLATFORM_PERMISSIONS, roleHasPermission } from "../auth/permissions";
+import { tokenWorks } from "../auth/token-state";
 import type { StoreIds } from "../store-scope";
 import { setAuthorizationResolver, setStoreScopeResolver } from "./registry";
 import type { Actor } from "./types";
@@ -46,7 +47,7 @@ async function resolve(actor: Actor, permission: string): Promise<boolean> {
   /**
    * Scoped tokens carry their own role rather than a user's (§16: "never a
    * user's session cookie"). A revoked token authorizes nothing, which is why
-   * `revokedAt` is re-checked here and not only at request parse time.
+   * that is re-checked here and not only at request parse time.
    */
   if (actor.type === "token") {
     const [token] = await db
@@ -56,7 +57,7 @@ async function resolve(actor: Actor, permission: string): Promise<boolean> {
         and(
           eq(apiTokens.id, actor.id),
           eq(apiTokens.orgId, actor.orgId),
-          isNull(apiTokens.revokedAt),
+          tokenWorks(),
         ),
       )
       .limit(1);
@@ -95,7 +96,7 @@ async function resolveStores(actor: Actor): Promise<StoreIds> {
     const [token] = await db
       .select({ storeIds: apiTokens.storeIds })
       .from(apiTokens)
-      .where(and(eq(apiTokens.id, actor.id), eq(apiTokens.orgId, actor.orgId), isNull(apiTokens.revokedAt)))
+      .where(and(eq(apiTokens.id, actor.id), eq(apiTokens.orgId, actor.orgId), tokenWorks()))
       .limit(1);
     return token?.storeIds ?? [];
   }

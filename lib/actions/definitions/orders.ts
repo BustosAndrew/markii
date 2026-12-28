@@ -811,6 +811,8 @@ export const cancelOrder = defineAction({
           variantId: l.variantId,
           productId: l.productId,
           locationId: l.locationId,
+          stockFrom: l.stockFrom,
+          returnedBefore: l.quantityRefunded,
           addOns: l.addOns,
         }));
       ({ restocked, unrestockable } = await restockRefundLines(

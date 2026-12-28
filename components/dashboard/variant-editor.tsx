@@ -20,6 +20,7 @@ import { smallPriceNote } from "@/lib/minimum-charge";
 import { ApiClientError } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { StockMoveForm } from "@/components/dashboard/stock-move-form";
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/field";
 
 type OptionDraft = { name: string; valuesText: string };
@@ -399,7 +400,18 @@ export function VariantEditor({
                           aria-label={`SKU for ${v.title}`}
                         />
                       </td>
-                      <td className="py-3 pr-4 tabular-nums text-foreground">{onHand}</td>
+                      <td className="py-3 pr-4 tabular-nums text-foreground">
+                        {onHand}
+                        {locations.length > 1 ? (
+                          <div className="text-xs text-muted">
+                            {locations.map((l) => (
+                              <div key={l.id} className="whitespace-nowrap">
+                                {l.name}: {v.inventoryLevels.find((x) => x.locationId === l.id)?.available ?? 0}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </td>
                       <td className="py-3 pr-4">
                         <Select
                           value={draft.inventoryPolicy}
@@ -570,6 +582,20 @@ export function VariantEditor({
             </table>
           </div>
         )}
+
+        {canEdit && locations.length > 1 && matrix.variants.length > 0 ? (
+          <StockMoveForm
+            variants={matrix.variants}
+            locations={locations}
+            busy={busy}
+            run={(key, work) =>
+              run(key, async () => {
+                await work();
+                await refreshMatrix();
+              })
+            }
+          />
+        ) : null}
 
         <p className="mt-3 text-xs leading-5 text-muted">
           Untick Taxable and no tax is charged on that variant, with your own rates or Stripe Tax. Tax codes are used

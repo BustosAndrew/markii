@@ -106,7 +106,10 @@ export type OrderLine = {
   /** Pre-derived by the API so a screen cannot compute them differently. */
   quantityRefundable: number;
   quantityUnfulfilled: number;
+  /** Where its stock left from; the one that gave the most, when that was several. */
   locationId: number | null;
+  /** Units from each, when they left from several (D155). A restocked refund goes back the same way. */
+  stockFrom: { locationId: number; quantity: number }[] | null;
   createdAt: string;
 };
 

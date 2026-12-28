@@ -12,6 +12,7 @@ import {
 import { returnAddOnStock, returnToProduct } from "./add-ons";
 import { shareOfUnits } from "./allocation";
 import { assertChargeable } from "./chargeable";
+import { locationsNow, returnsTo } from "./locations";
 
 /**
  * Refund arithmetic (§18.7) — pure, so it can be tested without a database.
@@ -50,6 +51,9 @@ export type ComputedRefundLine = {
   variantId: number | null;
   productId: number | null;
   locationId: number | null;
+  stockFrom: OrderLine["stockFrom"];
+  /** Units of the line that came back before these, so a split line's next refund goes on from there (D155). */
+  returnedBefore: number;
   /** Bought with every unit of the line, so returned with every unit of it. */
   addOns: OrderLine["addOns"];
 };
@@ -187,6 +191,8 @@ export function computeRefund(
       variantId: line.variantId,
       productId: line.productId,
       locationId: line.locationId,
+      stockFrom: line.stockFrom,
+      returnedBefore: line.quantityRefunded,
       addOns: line.addOns,
     });
   }
@@ -234,7 +240,8 @@ function assertWithinRemaining(ctx: RefundContext, amountMinor: number): void {
  *
  * A variant-backed line appends to the ledger at the location the stock left
  * from — restocking a Berlin return into a London warehouse it never reached
- * makes both counts wrong. A variant-less product still has only the legacy
+ * makes both counts wrong, and one that left from two places goes back to both
+ * (D155). A location removed since gives way to the store's default (D154). A variant-less product still has only the legacy
  * `products.stock` counter, so that is what moves; a line with neither is
  * reported back rather than silently skipped, because "we restocked it" and
  * "there was nowhere to restock it to" are different facts.
@@ -255,14 +262,19 @@ export async function restockRefundLines(
     if (!line.restock) continue;
 
     if (line.variantId != null && line.locationId != null) {
-      await tx.insert(inventoryLedger).values({
-        variantId: line.variantId,
-        locationId: line.locationId,
-        availableDelta: line.quantity,
-        reason,
-        actorType: actor.type,
-        actorId: actor.id,
-      });
+      const { variantId, locationId } = line;
+      const parts = returnsTo(line, line.returnedBefore, line.quantity);
+      const now = await locationsNow(tx, [locationId, ...parts.map((p) => p.locationId)]);
+      await tx.insert(inventoryLedger).values(
+        parts.map((p) => ({
+          variantId,
+          locationId: now.get(p.locationId) ?? now.get(locationId) ?? locationId,
+          availableDelta: p.quantity,
+          reason,
+          actorType: actor.type,
+          actorId: actor.id,
+        })),
+      );
       if (line.productId != null) await returnToProduct(tx, line.productId, line.quantity);
       restocked.push(line.orderLineId);
     } else if (line.productId != null) {

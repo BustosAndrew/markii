@@ -23,6 +23,7 @@ import { resolveSender } from "../email/identity";
 import { ownSites } from "../tenancy";
 import { expiredHolds } from "../commerce/held-stock";
 import { liveStockByProduct } from "../commerce/live-stock";
+import { inUse } from "../commerce/locations";
 import { hasFile } from "../commerce/removed-files";
 import { issueId, productFindings, shippedItems, storeFindings, type ProductFacts, type RuleFinding, type StoreFacts } from "./rules";
 import { buildReport, compareIssues } from "./score";
@@ -190,7 +191,7 @@ export async function loadFacts(orgId: string, filters: ReadinessFilters) {
     ? await db.select().from(taxSettings).where(inArray(taxSettings.siteId, siteIds))
     : [];
   const locationRows = siteIds.length
-    ? await db.select().from(locations).where(inArray(locations.siteId, siteIds))
+    ? await db.select().from(locations).where(and(inArray(locations.siteId, siteIds), inUse))
     : [];
 
   const orgWallet = await defaultWallet(orgId).catch(() => null);

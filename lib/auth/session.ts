@@ -14,6 +14,7 @@ import {
   type StaffRole,
 } from "../db";
 import { getSupabaseServerClient } from "../supabase/server";
+import { tokenExpired } from "./token-state";
 import { bearerFrom, hashesMatch, hashToken } from "./tokens";
 import { assertMfaSatisfied } from "./mfa";
 import type { InvitedUser } from "./invitations";
@@ -208,6 +209,13 @@ export async function contextFromToken(req: Request): Promise<AuthContext | null
   // comparing in constant time keeps the code honest if that ever becomes a
   // scan rather than an index probe.
   if (!hashesMatch(row.token.tokenHash, hashToken(plaintext))) return null;
+
+  // Said outright, or whoever runs the integration goes looking for a fault in it.
+  if (tokenExpired(row.token)) {
+    throw unauthorized(
+      `This API token expired on ${row.token.expiresAt!.toISOString().slice(0, 10)}. Create a new one under Settings, Team.`,
+    );
+  }
 
   // Best-effort last-used stamp. A failure here must not fail the request — it
   // is telemetry, not authorization.

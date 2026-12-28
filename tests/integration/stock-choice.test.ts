@@ -99,7 +99,7 @@ describe("stock counting is optional", () => {
     const refunded = await restockRefundLines(
       db,
       "test",
-      [{ orderLineId: line.id, quantity: 40, subtotalMinor: 0, discountMinor: 0, taxMinor: 0, restock: true, variantId: null, productId: p.id, locationId: null, addOns: [] }],
+      [{ orderLineId: line.id, quantity: 40, subtotalMinor: 0, discountMinor: 0, taxMinor: 0, restock: true, variantId: null, productId: p.id, locationId: null, stockFrom: null, returnedBefore: 0, addOns: [] }],
       { type: "system", id: "test" },
     );
     expect(refunded).toEqual({ restocked: [], unrestockable: [] });

@@ -132,7 +132,7 @@ export class ApiError extends Error {
 }
 
 export const notFound = (what: string) => new ApiError("NOT_FOUND", 404, `${what} not found`);
-export const conflict = (message: string) => new ApiError("CONFLICT", 409, message);
+export const conflict = (message: string, details?: unknown) => new ApiError("CONFLICT", 409, message, details);
 export const badRequest = (message: string, details?: unknown) =>
   new ApiError("VALIDATION_ERROR", 400, message, details);
 export const unauthorized = (message = "Authentication required") =>

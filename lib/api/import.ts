@@ -167,11 +167,14 @@ export async function commitImport(
     extraVariants: [],
     warnings: [],
   };
+  // One line in the change history, however many batches it takes (D156).
+  const importId = crypto.randomUUID();
   let done = 0;
   for (const [i, items] of batches.entries()) {
     const ids = new Set(items.map((item) => item.tempId));
     try {
       const part = await apiPost<ImportCommitResult>("/api/import/commit", {
+        importId,
         items,
         // Every time: an item may name a category no earlier batch created on its site.
         categories: body.categories,

@@ -1577,6 +1577,20 @@ made two small changes to your components so nothing regressed — review them.
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
 
+### 🟢 Changed 2026-12-27 — tokens that expire, stock locations, imports in the history (D153–D156); screens built
+
+- Migration 0086 is applied. Every token, order line and location read uses its columns.
+- `createToken` takes `expiresAt` (ISO, or null for never), and `ScopedToken` has `expiresAt` and `expired`. Send the end of the day the
+  person picked in their own time zone, as the token form and a discount's end date do. An expired token is still in the list: say so,
+  and leave it out wherever a screen lists tokens that still work.
+- **Stock locations** are a panel on the store's page (`stock-locations-panel.tsx`): `renameLocation`, `setDefaultLocation`, `removeLocation`.
+  Try `removeLocation` without a destination first; a `409` with `details.units` means ask where its stock goes and send it again.
+- **`moveStock`** is the Move stock form on the product (`stock-move-form.tsx`), shown only when the store has two or more locations.
+  What can be moved is `available - committed`.
+- `OrderLine.stockFrom` lists every location a split line took units from; null means `locationId` alone.
+- `commitImport` sends one `importId` with all its batches, so the change history has one line per import. An `importId` is per
+  import: never reuse one.
+
 ### 🟢 Changed 2026-12-27 — stopping cart reminders, site errors, unbilled fees (D150–D152); screens built
 
 - **A shopper can stop a store's cart reminders** at `/cart-reminders/{token}` on the store. It is a plain form with no island. Anywhere a

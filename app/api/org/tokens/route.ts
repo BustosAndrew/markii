@@ -2,6 +2,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { invokeAction } from "@/lib/actions";
 import { orgHandler } from "@/lib/auth/handler";
+import { tokenExpired } from "@/lib/auth/token-state";
 import { apiTokens, db, type ApiToken } from "@/lib/db";
 
 /** `GET`/`POST /api/org/tokens` — scoped API/MCP tokens (§16, §22 rule 6). */
@@ -18,6 +19,10 @@ function serializeToken(t: ApiToken) {
     createdByUserId: t.createdByUserId,
     createdAt: t.createdAt.toISOString(),
     lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
+    /** Null: it works until it is revoked. */
+    expiresAt: t.expiresAt?.toISOString() ?? null,
+    /** Still listed, so a merchant can see why something stopped working. */
+    expired: tokenExpired(t),
   };
 }
 

@@ -62,6 +62,15 @@ export type StoreTable = {
   remap?: (row: Row, ids: IdMaps) => Row;
 };
 
+/** The places a split order line's units left from (D155). One that did not come along is left out, and a refund uses the line's own. */
+const stockParts = (parts: unknown, map: Map<number, number> | undefined): schema.StockPart[] | null => {
+  if (!Array.isArray(parts)) return null;
+  return (parts as schema.StockPart[]).flatMap((p) => {
+    const locationId = map?.get(p.locationId);
+    return locationId === undefined ? [] : [{ ...p, locationId }];
+  });
+};
+
 const mapList = (values: unknown, map: Map<number, number> | undefined): number[] =>
   Array.isArray(values)
     ? values.flatMap((v) => {
@@ -146,9 +155,11 @@ export const STORE_TABLES: StoreTable[] = [
     // A refund restocks a line's add-ons by id. One whose product is gone keeps its name and price, under an id no row has.
     remap: (row, ids) => ({
       ...row,
+      stockFrom: stockParts(row.stockFrom, ids.get("locations")),
       addOns: Array.isArray(row.addOns)
-        ? row.addOns.map((a: { productId: number; variantId?: number | null; locationId?: number | null }) => ({
+        ? row.addOns.map((a: { productId: number; variantId?: number | null; locationId?: number | null; stockFrom?: unknown }) => ({
             ...a,
+            ...(a.stockFrom ? { stockFrom: stockParts(a.stockFrom, ids.get("locations")) } : {}),
             productId: ids.get("products")?.get(a.productId) ?? -1,
             variantId: a.variantId == null ? null : (ids.get("variants")?.get(a.variantId) ?? null),
             locationId: a.locationId == null ? null : (ids.get("locations")?.get(a.locationId) ?? null),

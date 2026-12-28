@@ -462,6 +462,10 @@ export type ScopedToken = {
   createdByUserId: string | null;
   createdAt: string;
   lastUsedAt: string | null;
+  /** When it stops working by itself. Null: never (D153). */
+  expiresAt: string | null;
+  /** It has. Still listed, and refused everywhere. */
+  expired: boolean;
 };
 
 export type RemovedStaff = {
@@ -609,7 +613,7 @@ export function listTokens(init?: RequestInit) {
 }
 
 export function createToken(
-  body: { label: string; role: StaffRole; storeIds?: number[] | "all" },
+  body: { label: string; role: StaffRole; storeIds?: number[] | "all"; expiresAt?: string | null },
   init?: RequestInit,
 ) {
   return callWhenLive(ORG_TOKENS_API_LIVE, ORG_SECTION, () =>

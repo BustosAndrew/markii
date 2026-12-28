@@ -538,6 +538,11 @@ came back is told to the merchant once per order and address** (D147, `lib/email
 excludes `cart_reminder_opt_outs` and carries its link and headers, and order mail never reads that table. **An error nobody planned for is recorded in `server_errors`, and emailed at once
 where shoppers pay** (D151, `lib/server-errors/`), so throw an `ApiError` for a refusal, and read a body with `parseJson` or `req.json()`, never `JSON.parse`: junk from a
 bot would count as an outage. **A fee the billing job skips is money still owed** (D152), and `sweepProblems` reports it.
+**Whether an API token works is asked through `tokenWorks()`** (D153, 2026-12-27, `lib/auth/token-state.ts`; migration 0086, applied),
+never `revokedAt` alone, or an expired one gets in; a unit test holds it. **A stock location is archived, never deleted** (D154), so any query that
+lists locations or adds up their stock filters on `inUse` (`lib/commerce/locations.ts`). **Units going back into stock go through `returnsTo` and then
+`locationsNow`** (D155), as a split order line has several places and one may be gone. **An import writes one `catalog.import` line in the change
+history** (D156, `lib/import-record.ts`), batches merged by `importId`.
 **Stripe's smallest payment is only ever a warning here** (D143, `lib/minimum-charge.ts`): Stripe decides, and its `amount_too_small` is what refuses a shopper.
 
 **x402 is on hold until the owner makes it live** (D87, 2026-12-25). `lib/x402-hold.ts` is the one switch and lists what must come first; it is

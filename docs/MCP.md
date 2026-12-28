@@ -195,7 +195,7 @@ log under list calls, degrading the one surface that has to stay legible during 
 
 ## 9. Troubleshooting
 
-**`401` with `WWW-Authenticate: Bearer`** — no token, a malformed one, or a revoked one. The header
+**`401` with `WWW-Authenticate: Bearer`** — no token, a malformed one, a revoked one, or one past its expiry date (the message says so). The header
 must be `Authorization: Bearer mk_live_…`. A session cookie will never work here.
 
 **The client connects but shows no tools** — the token's role has no permissions that match any

@@ -28,7 +28,8 @@ import { linesShip } from "./fulfillment";
 import { recordGuest } from "./guest-customers";
 import { grantMembershipsForOrder } from "./memberships";
 import { netSalesByClass, type ProductClass } from "./product-class";
-import { recordedAddOns, takeCountedStock } from "./add-ons";
+import { recordedAddOns, takeCountedStock, type LeftFrom } from "./add-ons";
+import { recordedStock, unitsBetween } from "./locations";
 import { fileTaxNow } from "./tax-filing";
 import { consumeForSession, releaseForSession } from "./reservations";
 import { sendNewOrderMail } from "../email/new-order";
@@ -207,17 +208,25 @@ async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession
    * the same place rather than to whichever location happens to be default
    * today. Variant-less products have no ledger and no location — their stock
    * is the legacy `products.stock` counter, and a restock adjusts that instead.
+   *
+   * A variant's units can have left from several places, and be on several lines
+   * and add-ons, so each takes the next ones of the same hold (D155).
    */
   const held = await tx
     .select({
       variantId: inventoryReservations.variantId,
       locationId: inventoryReservations.locationId,
+      quantity: inventoryReservations.quantity,
     })
     .from(inventoryReservations)
     .where(eq(inventoryReservations.checkoutSessionId, session.id))
-    // Taken from several (D108): the last one wins below, so it is the one that gave the most.
-    .orderBy(inventoryReservations.quantity, sql`${inventoryReservations.locationId} desc`);
-  const locationByVariant = new Map(held.map((h) => [h.variantId, h.locationId]));
+    .orderBy(sql`${inventoryReservations.quantity} desc`, inventoryReservations.locationId);
+  const taken = new Map<number, number>();
+  const leftFrom: LeftFrom = (variantId, units) => {
+    const skip = taken.get(variantId) ?? 0;
+    taken.set(variantId, skip + units);
+    return recordedStock(unitsBetween(held.filter((h) => h.variantId === variantId), skip, units));
+  };
 
   await tx.insert(orderLines).values(
     snapshot.map((line, i) => ({
@@ -233,8 +242,8 @@ async function writeOrderLines(tx: Tx, orderId: number, session: CheckoutSession
       discountMinor: lineDiscounts[i],
       taxMinor: taxes[i],
       totalMinor: line.subtotalMinor - lineDiscounts[i] + taxes[i],
-      addOns: recordedAddOns(line.addOns, locationByVariant),
-      locationId: line.variantId != null ? (locationByVariant.get(line.variantId) ?? null) : null,
+      ...(line.variantId != null ? leftFrom(line.variantId, line.quantity) : {}),
+      addOns: recordedAddOns(line.addOns, line.quantity, leftFrom),
       requiresShipping: ships[i],
     })),
   );

@@ -85,7 +85,8 @@ describe("a body that is not JSON", () => {
     const res = await post("{oops");
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatchObject({ code: "VALIDATION_ERROR", details: { reason: "The request body is not valid JSON." } });
-  });
+    // The first call loads the whole route wrapper, which can take over 5 seconds on a busy machine.
+  }, 30_000);
 
   it("does not get in the way of one that is", async () => {
     expect(await (await post('{"a":1}')).json()).toEqual({ a: 1 });

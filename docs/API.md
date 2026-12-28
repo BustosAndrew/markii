@@ -876,6 +876,11 @@ If an item names a `categoryTempId` that wasn't allocated to that item's `siteId
 category is created on the target site automatically (reusing one there with the same name, D125) rather than rejecting the item — so you don't have to allocate every staged
 category to every site its products land on.
 
+`importId` (a UUID, optional) names the import. **The change history has one entry per import** (D156, 2026-12-27): action
+`catalog.import`, with `productsImported` and `categoriesImported` per store, `importedFrom` and `importProblems`. Send the same
+`importId` with every batch, within a day, and they share one entry; without it each request is an entry of its own. The caller's
+own batches only: another person's never join it. It is not a registry action, so it cannot be invoked or undone.
+
 → `201`
 
 ```json
@@ -1904,6 +1909,11 @@ delivered when no mail service is wired.
 > same transaction. Never done unasked: a token usually runs something the business needs. A token that reaches stores the
 > caller does not is left, and listed. `GET /api/org/tokens` items carry `createdByUserId`.
 >
+> **An API token can expire** (D153, 2026-12-27; migration 0086, applied). `POST /api/org/tokens` takes `expiresAt`, an
+> ISO date and time with an offset, in the future; leave it out, or send null, for one that works until it is revoked. It cannot
+> be changed later. Items carry `expiresAt` and `expired`, and an expired one stays listed until it is revoked. Using it answers `401`
+> with "This API token expired on 2026-12-20. …", on `/api/mcp` too. `tokensStillActive` leaves expired ones out.
+>
 > ✅ **The owner can hand the account on** (2026-12-26, D107): `POST /api/actions/org.transferOwnership` with
 > `{ memberId }`, an active member. At once they hold `owner` and every store, and the caller becomes an
 > `administrator`. Only the current owner, signed in, with a fresh second factor: `403` for anyone else whatever their
@@ -2643,7 +2653,21 @@ out. Extends §4's Product.
 >
 > **Every store has a default location, "Main"** (D104), made with the store; there is one default per store.
 > **A sale takes its units from the default if it has them all, else from another that does, else from several** (D108,
-> `takeFrom`). `order_lines.locationId` is the one that gave the most, and is where a refund puts them back.
+> `takeFrom`). `order_lines.locationId` is the one that gave the most. **A line that took from several has them all in `stockFrom`**
+> (`[{ locationId, quantity }]`, null for one; D155, 2026-12-27; migration 0086, applied), as does each add-on, and a
+> restocked refund or a cancellation puts each unit back where it came from, going on from the units returned before.
+>
+> **Locations are managed with four more actions** (D154, 2026-12-27), all needing `catalog.write`:
+> - `inventory.renameLocation` `{ locationId, name }` and `inventory.setDefaultLocation` `{ locationId }`: low risk, undoable. A name
+>   another location of the store has is `409`, on `inventory.createLocation` too. Changing the default moves no stock.
+> - `inventory.moveStock` `{ fromLocationId, toLocationId, items: [{ variantId, quantity }] }`, up to 200 items: undoable, all or
+>   nothing. Only units no checkout holds: more is `409` with `details: { variantId, available }`.
+> - `inventory.removeLocation` `{ locationId, moveStockToLocationId? }` → `{ id, name, unitsMoved, movedToLocationId }`: not undoable.
+>   `409` for the default, for one a checkout is holding stock at (`details.held`), and for one with stock when nowhere is named
+>   (`details: { units, variants }`): ask where it goes and send it again.
+>
+> **A removed location is archived, never deleted.** `GET /api/locations` and stock levels leave it out; past orders and the
+> stock history still name it. A unit returned to one goes to the default.
 > `initialValues[].stock` is opening stock there, for variants the call creates.
 >
 > Levels are always summed from the ledger, never stored. Still planned: `PATCH`/`DELETE

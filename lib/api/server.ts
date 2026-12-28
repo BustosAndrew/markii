@@ -15,6 +15,7 @@ import { GET as billingUsageGET } from "@/app/api/billing/usage/route";
 import { GET as digitalAssetsGET } from "@/app/api/digital-assets/route";
 import { GET as taxSettingsGET } from "@/app/api/settings/tax/route";
 import { GET as inventoryLevelsGET } from "@/app/api/inventory/levels/route";
+import { GET as locationsGET } from "@/app/api/locations/route";
 import { GET as shippingZonesGET } from "@/app/api/shipping/zones/route";
 import { GET as productVariantsGET } from "@/app/api/products/[idOrSlug]/variants/route";
 import { GET as billingPlansGET } from "@/app/api/billing/plans/route";
@@ -85,7 +86,7 @@ import type {
 import type { MfaStatus } from "./mfa";
 import type { TaxSettings, ShippingZone } from "./tax-shipping";
 import type { DigitalAssetList } from "./delivery";
-import type { InventoryLevels, VariantMatrix } from "./commerce";
+import type { InventoryLevels, Location, VariantMatrix } from "./commerce";
 import type { EmailSettings } from "./email";
 import type { CustomerMembership, MembershipTier } from "./memberships";
 import type { Collection, Customer, Discount, DiscountDetail } from "./commerce";
@@ -345,6 +346,8 @@ export const listInventoryLevels = (query?: {
     "/api/inventory/levels",
     query as Record<string, QueryValue>,
   );
+
+export const listLocations = (siteId: number) => call<{ items: Location[] }>(locationsGET, "/api/locations", { siteId });
 
 export const getVariantMatrix = (idOrSlug: string, query?: { siteId?: number }) =>
   call<VariantMatrix>(

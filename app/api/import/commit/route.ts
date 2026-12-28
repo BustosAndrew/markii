@@ -1,11 +1,12 @@
 import { brokenUniqueRule } from "@/lib/db/conflict";
 import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { ApiError } from "@/lib/api";
+import { ApiError, noteUnexpected } from "@/lib/api";
 import { invokeAction } from "@/lib/actions";
 import { orgHandler } from "@/lib/auth/handler";
 import { categories, db, products, sites, type Category, type Product } from "@/lib/db";
 import { copyPhotos } from "@/lib/import-photos";
+import { importTotals, recordImport } from "@/lib/import-record";
 import { extraVariantsWarning, photosNotCopiedWarning, type PhotoNotCopied } from "@/lib/import-warnings";
 import { importableCurrency } from "@/lib/importer";
 import { ownSites } from "@/lib/tenancy";
@@ -25,7 +26,9 @@ import { importCommitSchema } from "@/lib/validation";
  * person committing — audited, permission-checked, standing-checked. The
  * product rows themselves are direct inserts rather than one
  * `catalog.createProduct` each, which would put up to 1,000 rows in the audit
- * log for one import.
+ * log for one import. The import has one line there instead (D156,
+ * `lib/import-record.ts`), written as soon as its products exist, and also when
+ * something stops it halfway.
  *
  * **Photos are copied into the org's own storage** once the products exist, so
  * the merchant can close the store they came from. Copying comes second on
@@ -37,7 +40,7 @@ export const maxDuration = 300;
 /** When copying stops starting new photos, leaving time to finish and answer. */
 const PHOTO_BUDGET_MS = 240_000;
 
-export const POST = orgHandler(async (req, { orgId, session }) => {
+export const POST = orgHandler(async (req, { orgId, session, params }) => {
   const deadline = Date.now() + PHOTO_BUDGET_MS;
   const input = importCommitSchema.parse(await req.json());
 
@@ -102,193 +105,214 @@ export const POST = orgHandler(async (req, { orgId, session }) => {
     return row.id;
   }
 
-  // categories first so products can land inside them
-  for (const alloc of input.allocations.filter((a) => categoryByTempId.has(a.tempId))) {
-    const staged = categoryByTempId.get(alloc.tempId)!;
-    if (!(await ensureSite(alloc.siteId))) {
-      failed.push({ tempId: alloc.tempId, reason: `site ${alloc.siteId} does not exist` });
-      continue;
-    }
-    if (alloc.parentCategoryId != null) {
-      const [parent] = await db
-        .select({ id: categories.id, siteId: categories.siteId })
-        .from(categories)
-        .where(eq(categories.id, alloc.parentCategoryId))
-        .limit(1);
-      if (!parent || parent.siteId !== alloc.siteId) {
-        failed.push({
-          tempId: alloc.tempId,
-          reason: `parent category ${alloc.parentCategoryId} not found on site ${alloc.siteId}`,
-        });
+  const save = async () => {
+    // categories first so products can land inside them
+    for (const alloc of input.allocations.filter((a) => categoryByTempId.has(a.tempId))) {
+      const staged = categoryByTempId.get(alloc.tempId)!;
+      if (!(await ensureSite(alloc.siteId))) {
+        failed.push({ tempId: alloc.tempId, reason: `site ${alloc.siteId} does not exist` });
         continue;
       }
+      if (alloc.parentCategoryId != null) {
+        const [parent] = await db
+          .select({ id: categories.id, siteId: categories.siteId })
+          .from(categories)
+          .where(eq(categories.id, alloc.parentCategoryId))
+          .limit(1);
+        if (!parent || parent.siteId !== alloc.siteId) {
+          failed.push({
+            tempId: alloc.tempId,
+            reason: `parent category ${alloc.parentCategoryId} not found on site ${alloc.siteId}`,
+          });
+          continue;
+        }
+      }
+      await createStagedCategory(staged, alloc.siteId, alloc.parentCategoryId);
     }
-    await createStagedCategory(staged, alloc.siteId, alloc.parentCategoryId);
-  }
 
-  for (const alloc of input.allocations.filter((a) => itemByTempId.has(a.tempId))) {
-    const item = itemByTempId.get(alloc.tempId)!;
-    if (!(await ensureSite(alloc.siteId))) {
-      failed.push({ tempId: alloc.tempId, reason: `site ${alloc.siteId} does not exist` });
-      continue;
-    }
-
-    let categoryId: number | null = null;
-    if (alloc.categoryId != null) {
-      const [cat] = await db
-        .select({ id: categories.id, siteId: categories.siteId })
-        .from(categories)
-        .where(eq(categories.id, alloc.categoryId))
-        .limit(1);
-      if (!cat || cat.siteId !== alloc.siteId) {
-        failed.push({
-          tempId: alloc.tempId,
-          reason: `category ${alloc.categoryId} not found on site ${alloc.siteId}`,
-        });
+    for (const alloc of input.allocations.filter((a) => itemByTempId.has(a.tempId))) {
+      const item = itemByTempId.get(alloc.tempId)!;
+      if (!(await ensureSite(alloc.siteId))) {
+        failed.push({ tempId: alloc.tempId, reason: `site ${alloc.siteId} does not exist` });
         continue;
       }
-      categoryId = cat.id;
-    } else if (alloc.categoryTempId) {
-      const staged = categoryByTempId.get(alloc.categoryTempId);
-      if (!staged) {
-        failed.push({
-          tempId: alloc.tempId,
-          reason: `unknown staged category "${alloc.categoryTempId}"`,
-        });
+
+      let categoryId: number | null = null;
+      if (alloc.categoryId != null) {
+        const [cat] = await db
+          .select({ id: categories.id, siteId: categories.siteId })
+          .from(categories)
+          .where(eq(categories.id, alloc.categoryId))
+          .limit(1);
+        if (!cat || cat.siteId !== alloc.siteId) {
+          failed.push({
+            tempId: alloc.tempId,
+            reason: `category ${alloc.categoryId} not found on site ${alloc.siteId}`,
+          });
+          continue;
+        }
+        categoryId = cat.id;
+      } else if (alloc.categoryTempId) {
+        const staged = categoryByTempId.get(alloc.categoryTempId);
+        if (!staged) {
+          failed.push({
+            tempId: alloc.tempId,
+            reason: `unknown staged category "${alloc.categoryTempId}"`,
+          });
+          continue;
+        }
+        // the category may have been allocated to a different site than this item;
+        // give the item's target site its own copy rather than dropping the item
+        categoryId = await createStagedCategory(staged, alloc.siteId);
+      }
+
+      /** Re-checked here, not only at parse: this route accepts items from the client. */
+      const currency = item.currency ?? (await mainCurrency(alloc.siteId));
+      if (!importableCurrency(currency)) {
+        failed.push({ tempId: alloc.tempId, reason: `"${currency}" is not a currency code` });
         continue;
       }
-      // the category may have been allocated to a different site than this item;
-      // give the item's target site its own copy rather than dropping the item
-      categoryId = await createStagedCategory(staged, alloc.siteId);
-    }
+      if (![item.priceCents, ...(item.variants ?? []).flatMap((v) => [v.priceCents, v.compareAtCents ?? 0])].every((n) => n <= MAX_AMOUNT_MINOR && isChargeable(n, currency))) {
+        failed.push({ tempId: alloc.tempId, reason: `price is too large, or more precise than ${currency} allows` });
+        continue;
+      }
 
-    /** Re-checked here, not only at parse: this route accepts items from the client. */
-    const currency = item.currency ?? (await mainCurrency(alloc.siteId));
-    if (!importableCurrency(currency)) {
-      failed.push({ tempId: alloc.tempId, reason: `"${currency}" is not a currency code` });
-      continue;
-    }
-    if (![item.priceCents, ...(item.variants ?? []).flatMap((v) => [v.priceCents, v.compareAtCents ?? 0])].every((n) => n <= MAX_AMOUNT_MINOR && isChargeable(n, currency))) {
-      failed.push({ tempId: alloc.tempId, reason: `price is too large, or more precise than ${currency} allows` });
-      continue;
-    }
+      /**
+       * A re-run of the same import recognises what it already brought in by the
+       * source's own id, not only by slug — a product renamed at the source would
+       * otherwise come in a second time under its new slug.
+       */
+      if (item.source && item.sourceId) {
+        const [already] = await db
+          .select({ id: products.id, name: products.name })
+          .from(products)
+          .where(
+            and(
+              eq(products.siteId, alloc.siteId),
+              eq(products.importSource, item.source),
+              eq(products.importSourceId, item.sourceId),
+            ),
+          )
+          .limit(1);
+        if (already) {
+          failed.push({
+            tempId: alloc.tempId,
+            reason: `already imported on site ${alloc.siteId} as "${already.name}" (#${already.id})`,
+          });
+          continue;
+        }
+      }
 
-    /**
-     * A re-run of the same import recognises what it already brought in by the
-     * source's own id, not only by slug — a product renamed at the source would
-     * otherwise come in a second time under its new slug.
-     */
-    if (item.source && item.sourceId) {
-      const [already] = await db
-        .select({ id: products.id, name: products.name })
+      /**
+       * One the source gave is kept, or refused when it is taken. One made from
+       * the name is numbered when another product has it, and refused when that
+       * product has the same name, which is this import being run again (D125).
+       */
+      const own = item.slug && item.slug !== slugify(item.name, "product") ? item.slug : null;
+      const slug = own ?? (await addressFor("product", alloc.siteId, item.name)) ?? slugify(item.name, "product");
+      const [taken] = await db
+        .select({ id: products.id })
         .from(products)
-        .where(
-          and(
-            eq(products.siteId, alloc.siteId),
-            eq(products.importSource, item.source),
-            eq(products.importSourceId, item.sourceId),
-          ),
-        )
+        .where(and(eq(products.siteId, alloc.siteId), eq(products.slug, slug)))
         .limit(1);
-      if (already) {
+      if (taken) {
+        failed.push({ tempId: alloc.tempId, reason: `duplicate slug "${slug}" on site ${alloc.siteId}` });
+        continue;
+      }
+
+      /**
+       * The two lookups above are the friendly answer; the unique indexes on
+       * slug and on source id are the guarantee. Two commits of one import
+       * racing each other both pass the lookups, and the loser lands here.
+       */
+      let row: Product;
+      try {
+        [row] = await db
+          .insert(products)
+          .values({
+            siteId: alloc.siteId,
+            categoryId,
+            name: item.name,
+            slug,
+            description: item.description ?? null,
+            priceCents: item.priceCents,
+            currency,
+            sku: item.sku ?? null,
+            stock: item.stock,
+            requiresShipping: item.requiresShipping ?? null,
+            weightGrams: item.weightGrams ?? null,
+            images: item.images,
+            importSource: item.source ?? null,
+            importSourceId: item.source ? (item.sourceId ?? null) : null,
+            importSourceUrl:
+              item.sourceUrl && /^https?:\/\//.test(item.sourceUrl) ? item.sourceUrl : null,
+            importedAt: new Date(),
+          })
+          .returning();
+      } catch (e) {
+        if (brokenUniqueRule(e) === null) throw e;
         failed.push({
           tempId: alloc.tempId,
-          reason: `already imported on site ${alloc.siteId} as "${already.name}" (#${already.id})`,
+          reason: `already imported, or slug "${slug}" taken, on site ${alloc.siteId} by a concurrent import`,
         });
         continue;
       }
-    }
+      createdProducts.push(row);
+      tempIdOf.set(row.id, alloc.tempId);
 
-    /**
-     * One the source gave is kept, or refused when it is taken. One made from
-     * the name is numbered when another product has it, and refused when that
-     * product has the same name, which is this import being run again (D125).
-     */
-    const own = item.slug && item.slug !== slugify(item.name, "product") ? item.slug : null;
-    const slug = own ?? (await addressFor("product", alloc.siteId, item.name)) ?? slugify(item.name, "product");
-    const [taken] = await db
-      .select({ id: products.id })
-      .from(products)
-      .where(and(eq(products.siteId, alloc.siteId), eq(products.slug, slug)))
-      .limit(1);
-    if (taken) {
-      failed.push({ tempId: alloc.tempId, reason: `duplicate slug "${slug}" on site ${alloc.siteId}` });
-      continue;
-    }
-
-    /**
-     * The two lookups above are the friendly answer; the unique indexes on
-     * slug and on source id are the guarantee. Two commits of one import
-     * racing each other both pass the lookups, and the loser lands here.
-     */
-    let row: Product;
-    try {
-      [row] = await db
-        .insert(products)
-        .values({
-          siteId: alloc.siteId,
-          categoryId,
-          name: item.name,
-          slug,
-          description: item.description ?? null,
-          priceCents: item.priceCents,
-          currency,
-          sku: item.sku ?? null,
-          stock: item.stock,
-          requiresShipping: item.requiresShipping ?? null,
-          weightGrams: item.weightGrams ?? null,
-          images: item.images,
-          importSource: item.source ?? null,
-          importSourceId: item.source ? (item.sourceId ?? null) : null,
-          importSourceUrl:
-            item.sourceUrl && /^https?:\/\//.test(item.sourceUrl) ? item.sourceUrl : null,
-          importedAt: new Date(),
-        })
-        .returning();
-    } catch (e) {
-      if (brokenUniqueRule(e) === null) throw e;
-      failed.push({
-        tempId: alloc.tempId,
-        reason: `already imported, or slug "${slug}" taken, on site ${alloc.siteId} by a concurrent import`,
-      });
-      continue;
-    }
-    createdProducts.push(row);
-    tempIdOf.set(row.id, alloc.tempId);
-
-    if (item.options?.length && item.variants?.length) {
-      try {
-        const outcome = await invokeAction<{ withoutInitialValues: number }>(
-          "catalog.setProductOptions",
-          {
-            productId: row.id,
-            options: item.options.map((o, i) => ({ name: o.name, position: i, values: o.values })),
-            // `priceCents` is already the currency's own minor unit (D49), so no conversion.
-            defaultPriceMinor: item.priceCents,
-            initialValues: item.variants.map((v) => ({
-              optionValues: v.optionValues,
-              priceMinor: v.priceCents,
-              compareAtMinor: v.compareAtCents ?? null,
-              sku: v.sku ?? null,
-              requiresShipping: v.requiresShipping,
-              weightGrams: v.weightGrams,
-              stock: v.stock,
-            })),
-          },
-          { actor: session.actor },
-        );
-        const extra = outcome.result?.withoutInitialValues ?? 0;
-        if (extra > 0) extraVariants.push({ tempId: alloc.tempId, count: extra });
-      } catch (e) {
-        failed.push({
-          tempId: alloc.tempId,
-          reason: `the product was created, but its variants were not: ${
-            e instanceof ApiError ? e.message : "the option matrix could not be built"
-          }`,
-        });
+      if (item.options?.length && item.variants?.length) {
+        try {
+          const outcome = await invokeAction<{ withoutInitialValues: number }>(
+            "catalog.setProductOptions",
+            {
+              productId: row.id,
+              options: item.options.map((o, i) => ({ name: o.name, position: i, values: o.values })),
+              // `priceCents` is already the currency's own minor unit (D49), so no conversion.
+              defaultPriceMinor: item.priceCents,
+              initialValues: item.variants.map((v) => ({
+                optionValues: v.optionValues,
+                priceMinor: v.priceCents,
+                compareAtMinor: v.compareAtCents ?? null,
+                sku: v.sku ?? null,
+                requiresShipping: v.requiresShipping,
+                weightGrams: v.weightGrams,
+                stock: v.stock,
+              })),
+            },
+            { actor: session.actor },
+          );
+          const extra = outcome.result?.withoutInitialValues ?? 0;
+          if (extra > 0) extraVariants.push({ tempId: alloc.tempId, count: extra });
+        } catch (e) {
+          failed.push({
+            tempId: alloc.tempId,
+            reason: `the product was created, but its variants were not: ${
+              e instanceof ApiError ? e.message : "the option matrix could not be built"
+            }`,
+          });
+        }
       }
     }
+
+  };
+
+  /** Before the photos, which can take minutes: a request cut short there has still imported these. */
+  const record = async () => {
+    try {
+      await recordImport(session, input.importId, importTotals([...siteExists].flatMap(([id, ok]) => (ok ? [id] : [])), input.items, createdProducts, createdCategories, failed.length));
+    } catch (e) {
+      // The products are saved, and saying the import failed would have it run again.
+      await noteUnexpected(e, req, { params });
+      console.error("[import] could not write the change history", e);
+    }
+  };
+  try {
+    await save();
+  } catch (e) {
+    if (createdProducts.length + createdCategories.length > 0) await record();
+    throw e;
   }
+  await record();
 
   const copies = await copyPhotos(createdProducts.flatMap((p) => p.images), { orgId, deadline });
   const notCopied: PhotoNotCopied[] = [];

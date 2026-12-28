@@ -8,10 +8,11 @@ import {
   locations,
   products,
   variants,
+  type DbHandle,
 } from "../db";
 import { countedUnits, soldVariants, type SoldLine } from "./add-ons";
 import { unitsInOpenCheckouts } from "./held-stock";
-import { takeFrom } from "./locations";
+import { inUse, locationsNow, takeFrom } from "./locations";
 import { offered } from "./offered";
 
 /**
@@ -42,7 +43,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * What a variant has free at each location, read under the caller's lock.
  * Committed stock is not free, until its checkout expires.
  */
-async function lockedLevels(tx: Tx, variantId: number): Promise<{ locationId: number; free: number }[]> {
+export async function lockedLevels(tx: DbHandle, variantId: number): Promise<{ locationId: number; free: number }[]> {
   const rows = await tx.execute<{ location_id: number; free: string }>(sql`
     select l.location_id, sum(l.available_delta - l.committed_delta) + coalesce((
       select sum(stale.quantity) from inventory_reservations stale
@@ -66,7 +67,7 @@ export async function locationForVariant(variantId: number, tx: Tx | typeof db =
     .from(locations)
     .innerJoin(products, eq(products.siteId, locations.siteId))
     .innerJoin(variants, eq(variants.productId, products.id))
-    .where(eq(variants.id, variantId))
+    .where(and(eq(variants.id, variantId), inUse))
     .orderBy(sql`${locations.isDefault} desc`, locations.id)
     .limit(1);
   return row?.id ?? null;
@@ -239,15 +240,19 @@ export async function consumeForSession(tx: Tx, sessionId: string): Promise<numb
     )
     .returning();
 
+  /** A hold can outlive its location, when that was removed after the hold ran out (D154). */
+  const now = await locationsNow(tx, held.map((r) => r.locationId));
   for (const r of held) {
-    await tx.insert(inventoryLedger).values({
-      variantId: r.variantId,
-      locationId: r.locationId,
-      availableDelta: -r.quantity,
-      committedDelta: -r.quantity,
-      reason: `sold via checkout ${sessionId}`,
-      actorType: "system",
-    });
+    const soldFrom = now.get(r.locationId) ?? r.locationId;
+    const sale = { variantId: r.variantId, reason: `sold via checkout ${sessionId}`, actorType: "system" as const };
+    await tx.insert(inventoryLedger).values(
+      soldFrom === r.locationId
+        ? [{ ...sale, locationId: r.locationId, availableDelta: -r.quantity, committedDelta: -r.quantity }]
+        : [
+            { ...sale, locationId: soldFrom, availableDelta: -r.quantity, committedDelta: 0 },
+            { ...sale, locationId: r.locationId, availableDelta: 0, committedDelta: -r.quantity },
+          ],
+    );
   }
 
   const released = await tx
@@ -260,10 +265,11 @@ export async function consumeForSession(tx: Tx, sessionId: string): Promise<numb
       ),
     )
     .returning();
+  const releasedNow = await locationsNow(tx, released.map((r) => r.locationId));
   for (const r of released) {
     await tx.insert(inventoryLedger).values({
       variantId: r.variantId,
-      locationId: r.locationId,
+      locationId: releasedNow.get(r.locationId) ?? r.locationId,
       availableDelta: -r.quantity,
       reason: `sold via checkout ${sessionId} after its hold was released`,
       actorType: "system",

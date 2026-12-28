@@ -18,6 +18,13 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError, Input, Label, Select } from "@/components/ui/field";
 import { LocalDate } from "@/components/ui/local-date";
 
+/** The day picked is the last one it works, to the end of it where the person is, as a discount's end date is. */
+function expiresAt(expiry: string, day: string): string | null {
+  if (expiry === "never") return null;
+  if (expiry === "date") return new Date(`${day}T23:59:59`).toISOString();
+  return new Date(Date.now() + Number(expiry) * 24 * 60 * 60 * 1000).toISOString();
+}
+
 export function TokensPanel({
   tokens,
   sites,
@@ -39,6 +46,9 @@ export function TokensPanel({
   const allStores = reachesAllStores(callerStoreIds);
   /** `"all"`, `"own"` (omit — the caller's stores), or a single store id. */
   const [scope, setScope] = useState<string>(allStores ? "all" : "own");
+  /** `never`, a number of days, or `date` for the one in `expiryDay`. */
+  const [expiry, setExpiry] = useState("never");
+  const [expiryDay, setExpiryDay] = useState("");
   const [minted, setMinted] = useState<CreatedToken | null>(null);
 
   async function run(key: string, fn: () => Promise<unknown>) {
@@ -90,6 +100,14 @@ export function TokensPanel({
                   ) : (
                     "never used"
                   )}
+                  {t.expiresAt ? (
+                    <>
+                      {" · "}
+                      <span className={t.expired ? "font-medium text-error-text" : undefined}>
+                        {t.expired ? "expired" : "expires"} <LocalDate value={t.expiresAt} short />
+                      </span>
+                    </>
+                  ) : null}
                 </p>
               </div>
               {storesWithinReach(t.storeIds, callerStoreIds) ? (
@@ -98,7 +116,7 @@ export function TokensPanel({
                   disabled={busy !== null}
                   onClick={() => setRemoving(t)}
                 >
-                  Revoke
+                  {t.expired ? "Remove" : "Revoke"}
                 </Button>
               ) : (
                 <span className="text-xs text-muted">Beyond your stores</span>
@@ -113,11 +131,12 @@ export function TokensPanel({
         onSubmit={(e) => {
           e.preventDefault();
           const value = label.trim();
-          if (!value) return;
+          if (!value || (expiry === "date" && !expiryDay)) return;
           void run("create", async () => {
             const created = await createToken({
               label: value,
               role,
+              expiresAt: expiresAt(expiry, expiryDay),
               ...(scope === "all"
                 ? { storeIds: "all" as const }
                 : scope === "own"
@@ -177,10 +196,47 @@ export function TokensPanel({
             </Select>
           </div>
         ) : null}
-        <Button type="submit" disabled={busy !== null || !label.trim() || roles.length === 0}>
+        <div>
+          <Label htmlFor="token-expiry">Expires</Label>
+          <Select
+            id="token-expiry"
+            className="mt-1.5 w-36"
+            value={expiry}
+            disabled={busy !== null}
+            onChange={(e) => setExpiry(e.target.value)}
+          >
+            <option value="never">Never</option>
+            <option value="30">In 30 days</option>
+            <option value="90">In 90 days</option>
+            <option value="365">In a year</option>
+            <option value="date">On a date</option>
+          </Select>
+        </div>
+        {expiry === "date" ? (
+          <div>
+            <Label htmlFor="token-expiry-day">Last day it works</Label>
+            <Input
+              id="token-expiry-day"
+              type="date"
+              value={expiryDay}
+              disabled={busy !== null}
+              onChange={(e) => setExpiryDay(e.target.value)}
+              className="mt-1.5 w-44"
+            />
+          </div>
+        ) : null}
+        <Button
+          type="submit"
+          disabled={busy !== null || !label.trim() || roles.length === 0 || (expiry === "date" && !expiryDay)}
+        >
           {busy === "create" ? "Creating…" : "Create token"}
         </Button>
       </form>
+      <p className="mt-2 text-xs text-muted">
+        {expiry === "never"
+          ? "Without an expiry date, a token works until someone revokes it."
+          : "Anything using the token stops working then. Create a new one before that day."}
+      </p>
 
       {minted ? (
         <div className="mt-4 rounded-[var(--radius-control)] border border-brand/30 bg-warning-bg p-4">
@@ -205,9 +261,13 @@ export function TokensPanel({
         open={removing !== null}
         danger
         busy={busy?.startsWith("revoke-") ?? false}
-        title={`Revoke ${removing?.label ?? ""}?`}
-        description="Anything using this token stops working immediately — scripts, agents, and CI included. Revoking cannot be undone; mint a new one instead."
-        confirmLabel="Revoke token"
+        title={`${removing?.expired ? "Remove" : "Revoke"} ${removing?.label ?? ""}?`}
+        description={
+          removing?.expired
+            ? "It has expired and no longer works. This takes it off the list; the change history keeps its name."
+            : "Anything using this token stops working immediately — scripts, agents, and CI included. Revoking cannot be undone; mint a new one instead."
+        }
+        confirmLabel={removing?.expired ? "Remove token" : "Revoke token"}
         onClose={() => setRemoving(null)}
         onConfirm={() => {
           const target = removing;

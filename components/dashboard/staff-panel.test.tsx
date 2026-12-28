@@ -76,7 +76,7 @@ it("offers it to nobody but the owner, and for nobody who has not joined", () =>
 it("names the API tokens someone leaving had made, and revokes them only when asked", async () => {
   api.deleteStaff.mockResolvedValue({});
   const token = (id: string, label: string, createdByUserId: string): ScopedToken => ({
-    id, label, createdByUserId, role: "developer", prefix: `mk_live_${id}`, storeIds: "all", createdAt: "2026-12-01T00:00:00Z", lastUsedAt: null,
+    id, label, createdByUserId, role: "developer", prefix: `mk_live_${id}`, storeIds: "all", createdAt: "2026-12-01T00:00:00Z", lastUsedAt: null, expiresAt: null, expired: false,
   });
   const joined = member({ status: "active", userId: "u_2" });
   show([joined], "owner", [token("a", "Stock sync", "u_2"), token("b", "Somebody else's", "u_3")]);

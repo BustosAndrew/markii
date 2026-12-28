@@ -142,7 +142,7 @@ describe("stock locations and removed options", () => {
     expect((await matrix(p)).removed).toMatchObject([{ id: m, optionValues: { Size: "M" } }]);
     await restockRefundLines(
       db, "test",
-      [{ orderLineId: line.id, quantity: 2, subtotalMinor: 0, discountMinor: 0, taxMinor: 0, restock: true, variantId: m, productId: p.id, locationId: line.location_id, addOns: [] }],
+      [{ orderLineId: line.id, quantity: 2, subtotalMinor: 0, discountMinor: 0, taxMinor: 0, restock: true, variantId: m, productId: p.id, locationId: line.location_id, stockFrom: null, returnedBefore: 0, addOns: [] }],
       { type: "system", id: "test" },
     );
 
@@ -177,7 +177,7 @@ describe("stock locations and removed options", () => {
     const [line] = await sql`select * from order_lines where order_id = ${paid}`;
     await restockRefundLines(
       db, "test",
-      [{ orderLineId: line.id, quantity: 1, subtotalMinor: 0, discountMinor: 0, taxMinor: 0, restock: true, variantId: m, productId: p.id, locationId: line.location_id, addOns: [] }],
+      [{ orderLineId: line.id, quantity: 1, subtotalMinor: 0, discountMinor: 0, taxMinor: 0, restock: true, variantId: m, productId: p.id, locationId: line.location_id, stockFrom: null, returnedBefore: 0, addOns: [] }],
       { type: "system", id: "test" },
     );
     expect((await productRow(p.id)).stock).toBe(7);

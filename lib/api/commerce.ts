@@ -484,6 +484,35 @@ export function adjustInventory(
   return invokeAction("inventory.adjust", { ...body, reason: body.reason?.trim() || "Adjusted in the dashboard" }, init);
 }
 
+export function createLocation(body: { siteId: number; name: string }, init?: RequestInit) {
+  return invokeAction<Location>("inventory.createLocation", body, init);
+}
+
+export function renameLocation(body: { locationId: number; name: string }, init?: RequestInit) {
+  return invokeAction<Location>("inventory.renameLocation", body, init);
+}
+
+export function setDefaultLocation(locationId: number, init?: RequestInit) {
+  return invokeAction<Location>("inventory.setDefaultLocation", { locationId }, init);
+}
+
+/** `409` with `details.units` when there is stock at it and nowhere is named for it. */
+export function removeLocation(body: { locationId: number; moveStockToLocationId?: number }, init?: RequestInit) {
+  return invokeAction<{ id: number; name: string; unitsMoved: number; movedToLocationId: number | null }>(
+    "inventory.removeLocation",
+    body,
+    init,
+  );
+}
+
+/** Units held by a checkout in progress cannot be moved: `409` with `details.available`. */
+export function moveStock(
+  body: { fromLocationId: number; toLocationId: number; items: { variantId: number; quantity: number }[] },
+  init?: RequestInit,
+) {
+  return invokeAction("inventory.moveStock", body, init);
+}
+
 export type DiscountInput = {
   code?: string | null;
   title: string;

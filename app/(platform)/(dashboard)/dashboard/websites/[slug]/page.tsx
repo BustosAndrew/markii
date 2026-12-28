@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { getMe, getSite, getSiteDomain, getSiteSummary, listStorefrontKeys } from "@/lib/api/server";
+import { getMe, getSite, getSiteDomain, getSiteSummary, listLocations, listStorefrontKeys } from "@/lib/api/server";
 import { loadOrError } from "@/lib/api/load";
 import {
   accountTakesWrites,
+  canEditCatalog,
   canEditSites,
   canExportStore,
   canManageTokens,
@@ -19,6 +20,7 @@ import { FetchError } from "@/components/dashboard/fetch-error";
 import { SiteControls } from "@/components/dashboard/site-controls";
 import { SiteDomainCard } from "@/components/dashboard/site-domain";
 import { siteStatus, storefrontsOffline } from "@/components/dashboard/site-status";
+import { StockLocationsPanel } from "@/components/dashboard/stock-locations-panel";
 import { StoreExportPanel } from "@/components/dashboard/store-export-panel";
 import { StorefrontKeysPanel } from "@/components/dashboard/storefront-keys-panel";
 import { WebsiteNav } from "@/components/dashboard/website-nav";
@@ -63,6 +65,7 @@ export default async function WebsiteDetailPage({
   const keysResult = canKeys
     ? await loadOrError(() => listStorefrontKeys(site.slug))
     : { data: null, error: null };
+  const locationsResult = await loadOrError(() => listLocations(site.id));
   const showExport = canExportStore(me.data?.role);
 
   return (
@@ -126,6 +129,13 @@ export default async function WebsiteDetailPage({
         state={domainResult.data ?? null}
         loadError={domainResult.error}
         canEdit={canEdit}
+      />
+
+      <StockLocationsPanel
+        siteId={site.id}
+        locations={locationsResult.data?.items ?? null}
+        canEdit={canEditCatalog(me.data)}
+        loadError={locationsResult.error}
       />
 
       <StorefrontKeysPanel

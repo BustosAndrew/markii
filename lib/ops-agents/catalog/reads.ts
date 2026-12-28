@@ -16,7 +16,9 @@ import { computeReadiness } from "../../readiness/compute";
 import { ownSitesForStaff, siteScopeForStaff } from "../../tenancy";
 import { membersAmong } from "../../commerce/collection-queries";
 import { liveStockFor, type LiveStock } from "../../commerce/live-stock";
+import { inUse } from "@/lib/commerce/locations";
 import { offered } from "@/lib/commerce/offered";
+import { hasStockOrInUse } from "@/lib/commerce/queries";
 
 /**
  * The catalog agent's reads (D47).
@@ -160,13 +162,15 @@ export async function getProduct(scope: ReadScope, productId: number) {
           available: sql<string>`sum(${inventoryLedger.availableDelta})`,
         })
         .from(inventoryLedger)
+        .innerJoin(locations, eq(locations.id, inventoryLedger.locationId))
         .where(
           inArray(
             inventoryLedger.variantId,
             variantRows.map((v) => v.id),
           ),
         )
-        .groupBy(inventoryLedger.variantId, inventoryLedger.locationId)
+        .groupBy(inventoryLedger.variantId, inventoryLedger.locationId, locations.archivedAt)
+        .having(hasStockOrInUse)
     : [];
 
   /** Rule-based collections too: those have no list to look the product up in. */
@@ -252,7 +256,7 @@ export async function listLocations(scope: ReadScope, siteId: number) {
   return db
     .select({ id: locations.id, name: locations.name, isDefault: locations.isDefault })
     .from(locations)
-    .where(eq(locations.siteId, siteId))
+    .where(and(eq(locations.siteId, siteId), inUse))
     .orderBy(asc(locations.id));
 }
 

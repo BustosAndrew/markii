@@ -8,6 +8,7 @@ import { roleHasPermission } from "../../auth/permissions";
 import { assertGrantWithin, assertManages, storesWithin } from "../../auth/reach";
 import { retryCopy } from "../../auth/rate-limits";
 import { serializeStaff } from "../../auth/serialize";
+import { tokenWorks } from "../../auth/token-state";
 import { mintToken } from "../../auth/tokens";
 import { assertGrowthAllowed } from "../../billing/standing-guard";
 import { apiTokens, organizations, staff, type ApiToken, type Staff, type StaffRole } from "../../db";
@@ -69,7 +70,7 @@ async function callerOf(ctx: ActionContext): Promise<Caller> {
     const [token] = await ctx.db
       .select({ role: apiTokens.role, storeIds: apiTokens.storeIds })
       .from(apiTokens)
-      .where(and(eq(apiTokens.id, actor.id), eq(apiTokens.orgId, actor.orgId), isNull(apiTokens.revokedAt)))
+      .where(and(eq(apiTokens.id, actor.id), eq(apiTokens.orgId, actor.orgId), tokenWorks()))
       .limit(1);
     if (!token) throw forbidden("This token no longer has access");
     return { orgId: actor.orgId, userId: null, ...token };
@@ -399,7 +400,7 @@ export const removeMember = defineAction({
           .select()
           .from(apiTokens)
           .where(
-            and(eq(apiTokens.orgId, caller.orgId), eq(apiTokens.createdByUserId, member.userId), isNull(apiTokens.revokedAt)),
+            and(eq(apiTokens.orgId, caller.orgId), eq(apiTokens.createdByUserId, member.userId), tokenWorks()),
           )
           .orderBy(asc(apiTokens.createdAt))
       : [];
@@ -426,7 +427,8 @@ export const removeMember = defineAction({
 export const createToken = defineAction({
   id: "tokens.create",
   description:
-    "Create a scoped API/MCP token. The secret is shown once. Its role and stores can never exceed the creator's own.",
+    "Create a scoped API/MCP token. The secret is shown once. Its role and stores can never exceed the creator's own. " +
+    "With `expiresAt` it stops working at that moment.",
   input: z
     .object({
       label: z.string().min(1).max(120),
@@ -436,6 +438,8 @@ export const createToken = defineAction({
        */
       role: grantableRole,
       storeIds: storeScope.optional(),
+      /** When it stops working by itself (D153). Left out or null: it works until it is revoked. */
+      expiresAt: z.iso.datetime({ offset: true }).nullish(),
     })
     .strict(),
   permission: "tokens.manage",
@@ -450,6 +454,8 @@ export const createToken = defineAction({
 
     const storeIds = input.storeIds ?? caller.storeIds;
     assertGrantWithin({ role: input.role, storeIds }, caller);
+    const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
+    if (expiresAt && expiresAt <= new Date()) throw badRequest("Choose an expiry date in the future.");
 
     const minted = mintToken();
     const [row] = await ctx.db
@@ -463,12 +469,14 @@ export const createToken = defineAction({
         prefix: minted.prefix,
         storeIds,
         createdByUserId: caller.userId,
+        expiresAt,
       })
       .returning();
 
     ctx.recordDiff({ entity: "api_token", entityId: row.id, path: "created", before: null, after: row.label });
     ctx.recordDiff({ entity: "api_token", entityId: row.id, path: "role", before: null, after: row.role });
     ctx.recordDiff({ entity: "api_token", entityId: row.id, path: "storeIds", before: null, after: row.storeIds });
+    ctx.recordDiff({ entity: "api_token", entityId: row.id, path: "expiresAt", before: null, after: expiresAt?.toISOString() ?? null });
 
     return {
       id: row.id,
@@ -479,6 +487,8 @@ export const createToken = defineAction({
       createdByUserId: row.createdByUserId,
       createdAt: row.createdAt.toISOString(),
       lastUsedAt: null,
+      expiresAt: row.expiresAt?.toISOString() ?? null,
+      expired: false,
       // The only time the plaintext exists outside the caller's hands: only its hash is stored.
       token: ctx.dryRun ? "" : minted.plaintext,
       tokenNote: "Copy this now — it cannot be shown again.",

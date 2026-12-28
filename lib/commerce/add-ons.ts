@@ -4,15 +4,16 @@ import {
   db,
   inventoryLedger,
   inventoryReservations,
-  locations,
   products,
   variants,
   type AddOnChoice,
   type DbHandle,
   type Product,
   type SoldAddOn,
+  type StockPart,
 } from "../db";
 import { expiredHolds, unitsInOpenCheckouts } from "./held-stock";
+import { locationsNow, returnsTo, type recordedStock } from "./locations";
 import { stripeTaxCode } from "./tax-lines";
 import { offered } from "./offered";
 
@@ -30,7 +31,9 @@ import { offered } from "./offered";
  */
 export type LineWithAddOns = {
   quantity: number;
-  addOns?: { productId: number; variantId?: number | null; locationId?: number | null }[] | null;
+  addOns?: { productId: number; variantId?: number | null; locationId?: number | null; stockFrom?: StockPart[] | null }[] | null;
+  /** Units of the line that came back before these. */
+  returnedBefore?: number;
 };
 export type SoldLine = LineWithAddOns & { productId: number; variantId: number | null };
 
@@ -364,22 +367,21 @@ export async function returnAddOnStock(
   await moveStock(tx, countedAddOnUnits(lines), "returned");
 
   const moves = lines.flatMap((l) =>
-    (l.addOns ?? []).flatMap((a) =>
-      a.variantId != null && a.locationId != null
-        ? [{ productId: a.productId, variantId: a.variantId, locationId: a.locationId, quantity: l.quantity }]
-        : [],
-    ),
+    (l.addOns ?? []).flatMap((a) => {
+      const variantId = a.variantId;
+      if (variantId == null) return [];
+      return returnsTo(a, l.returnedBefore ?? 0, l.quantity).map((part) => ({ productId: a.productId, variantId, ...part }));
+    }),
   );
   if (moves.length === 0) return;
-  const [variantRows, locationRows] = await Promise.all([
-    tx.select({ id: variants.id }).from(variants).where(inArray(variants.id, moves.map((m) => m.variantId))),
-    tx.select({ id: locations.id }).from(locations).where(inArray(locations.id, moves.map((m) => m.locationId))),
-  ]);
+  const variantRows = await tx.select({ id: variants.id }).from(variants).where(inArray(variants.id, moves.map((m) => m.variantId)));
+  const now = await locationsNow(tx, moves.map((m) => m.locationId));
   for (const m of moves) {
-    if (!variantRows.some((v) => v.id === m.variantId) || !locationRows.some((l) => l.id === m.locationId)) continue;
+    const locationId = now.get(m.locationId);
+    if (locationId === undefined || !variantRows.some((v) => v.id === m.variantId)) continue;
     await tx.insert(inventoryLedger).values({
       variantId: m.variantId,
-      locationId: m.locationId,
+      locationId,
       availableDelta: m.quantity,
       reason,
       actorType: actor.type,
@@ -398,12 +400,15 @@ export async function returnToProduct(tx: DbHandle, productId: number, quantity:
   await moveStock(tx, new Map([[productId, quantity]]), "returned");
 }
 
-/** Add-ons as an order line records them: what was sold, and where its stock left from. */
-export function recordedAddOns(addOns: SoldAddOn[], locationByVariant: Map<number, number>): SoldAddOn[] {
-  return addOns.map((a) => ({
-    ...a,
-    locationId: a.variantId != null ? (locationByVariant.get(a.variantId) ?? null) : null,
-  }));
+/** Where the next `units` of a variant this sale took left from. */
+export type LeftFrom = (variantId: number, units: number) => ReturnType<typeof recordedStock>;
+
+/** Add-ons as an order line records them: what was sold, and where its stock left from. One goes with every unit. */
+export function recordedAddOns(addOns: SoldAddOn[], quantity: number, leftFrom: LeftFrom): SoldAddOn[] {
+  return addOns.map((a) => {
+    const from = a.variantId != null ? leftFrom(a.variantId, quantity) : { locationId: null, stockFrom: null };
+    return { ...a, locationId: from.locationId, ...(from.stockFrom ? { stockFrom: from.stockFrom } : {}) };
+  });
 }
 
 async function moveStock(tx: DbHandle, units: Map<number, number>, direction: "sold" | "returned"): Promise<void> {
