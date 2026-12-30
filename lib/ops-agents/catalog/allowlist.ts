@@ -4,13 +4,17 @@
  */
 
 /**
- * What the Catalog agent may propose. The allowlist is the agent's whole write surface —
+ * What the Catalog agent may propose, new items included (D172). The allowlist is the agent's whole write surface —
  * billing, payouts, staff, customers, orders, deletion and publishing a store
  * are absent by construction, which is `docs/AGENT-OPS.md` §1's "never in
  * scope" list enforced by omission rather than by an instruction the model
  * could be talked out of.
  */
 export const CATALOG_PROPOSABLE_ACTIONS = [
+  "catalog.createProduct",
+  "catalog.setProductOptions",
+  "catalog.createCategory",
+  "catalog.createCollection",
   "catalog.updateProduct",
   "catalog.updateVariant",
   "catalog.updateCollection",

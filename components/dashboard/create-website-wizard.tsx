@@ -31,7 +31,7 @@ import {
   type ImportWarning,
 } from "@/lib/api/import";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
 import { PageHeader } from "@/components/ui/page-header";
@@ -407,9 +407,14 @@ export function CreateWebsiteWizard({
         title="Create website"
         description="Import or build a catalog, preview agent surfaces, then save or deploy."
         actions={
-          <Button variant="secondary" disabled={busy} onClick={() => void autofillTemplate()}>
-            Autofill from template
-          </Button>
+          <>
+            <ButtonLink variant="secondary" href="/dashboard/websites/new/agent">
+              Build with AI
+            </ButtonLink>
+            <Button variant="secondary" disabled={busy} onClick={() => void autofillTemplate()}>
+              Autofill from template
+            </Button>
+          </>
         }
       />
 

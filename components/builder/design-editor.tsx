@@ -594,6 +594,9 @@ export function DesignEditor({
     [refresh, reloadFrame],
   );
 
+  /** A product or a post is not in the draft, so the revision does not move and the poll would miss it. */
+  const onStoreChanged = useCallback(() => reloadFrame(), [reloadFrame]);
+
   // ---------- selections, clipboard, bulk edits (M7) ----------
 
   const tree = page?.tree ?? null;
@@ -934,6 +937,7 @@ export function DesignEditor({
                 onStop={stopAgent}
                 onBusyChange={onAgentBusy}
                 stopSignal={stopSignal}
+                onApplied={onStoreChanged}
               />
             </div>
             {tab === "layers" && tree ? (

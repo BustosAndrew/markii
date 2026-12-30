@@ -38,12 +38,14 @@ export function helpTopics(context: { rootDomain: string }): HelpTopic[] {
       summary: "The order to set up a new store in, and what each step is for.",
       body: `A store can take its first order once it has products, a way to be paid, shipping (only if something ships), a tax decision, and is put live. The setup checklist tracks each of these from your store's real state — nothing is ticked off by hand.
 
-1. Create a store — from scratch, or by importing an existing catalog (Shopify, WooCommerce, or a sitemap).
+1. Create a store — by describing it to the brand agent, from scratch, or by importing an existing catalog (Shopify, WooCommerce, or a sitemap).
 2. Add products.
 3. Set up payments — card is on for new stores, and starts working once you connect your own Stripe account or set up Markii Payments.
 4. Shipping zones and rates, if you sell anything that ships.
 5. Decide on tax — none, your own rates, or Stripe Tax.
 6. Put the store live.
+
+Build a store with AI (Websites → Build with AI) does this as one conversation. Name the store and describe the business; it designs a draft you watch take shape, asks about products, delivery and tax, and prepares each for you to approve. Choosing how to be paid, publishing the design and putting the store live are always yours to do.
 
 Recommended after that: fill catalog gaps (the Catalog agent can propose fixes), send email from your own domain, and connect a custom domain. Every account starts with one free month; choose a plan before it ends to keep the storefront running.`,
       links: [
@@ -253,7 +255,7 @@ You can import a catalog from a CSV file (up to ${limitLabel(MAX_CSV_BYTES)}), a
 - Running the same store import again skips products it already brought in, even if they were renamed at the source.
 - Each imported product records where it came from: the platform, its page there, and when it was imported.
 
-The Catalog agent can review your catalog and propose fixes — descriptions, prices, collections, stock — for you to approve one by one.`,
+The Catalog agent can add products (with sizes, colours and pictures you give it), collections and categories, and can review your catalog and propose fixes — descriptions, prices, stock. You approve each one before it is saved.`,
       links: [
         { label: "Catalog", href: "/dashboard/catalog" },
         { label: "Add a product", href: "/dashboard/products/new" },
@@ -395,7 +397,7 @@ Markii cannot tell you how often an AI assistant showed or recommended your prod
 - Everything you change is a draft. Shoppers see nothing until you press Publish, which publishes every page and the theme together. Problems that would break the page — an image with no picture chosen, a product that no longer exists — stop publishing until fixed; accessibility issues such as missing alt text are shown as warnings.
 - Every change can be undone. History lists each published version, and any of them can be copied back into your draft.
 - New pages live at /pages/your-page once published. Until a store's home page is first published from the editor, it keeps its original layout.
-- The editor's Agent tab is the brand agent: describe the look or change you want and it edits your draft while you watch the preview. While it works you can't edit — press Stop to take over. It sees any changes you make between messages, its edits can be undone like yours, and it cannot publish. It looks at the page on a computer and a phone to check its work. Add up to ${MAX_CHAT_PICTURES} pictures to a message (PNG, JPG or WebP, up to ${limitLabel(MAX_PHOTO_BYTES)} each) and it can use them in the design; it can also find pictures the store already has. It cannot make or edit pictures.
+- The editor's Agent tab is the brand agent: describe the look or change you want and it edits your draft while you watch the preview. While it works you can't edit — press Stop to take over. It sees any changes you make between messages, its edits can be undone like yours, and it cannot publish. It looks at the page on a computer and a phone to check its work. Add up to ${MAX_CHAT_PICTURES} pictures to a message (PNG, JPG or WebP, up to ${limitLabel(MAX_PHOTO_BYTES)} each) and it can use them in the design; it can also find pictures the store already has. It cannot make or edit pictures. It can also prepare products, collections, blog posts, forms, delivery zones and tax settings: each appears as a card, and nothing is added until you approve it.
 - The Pages tab also lists templates and the parts on every page. Customize the product page or collection page template to change how every product or collection looks; customize the header, footer or an announcement bar to change them on every page at once. A menu that runs down, as in a footer, shows its name as a title above its links; its settings can hide the title. Blocks in a template can show each product's own name, price, images and description (the Data section of a selected block), and any block can be set to show only when, say, a product is in stock. Reset puts the built-in layout back at the next publish.
 - Each page has search settings in the Pages tab: a title and description for search results (the description is also how AI agents see the page summarised in llms.txt), a share image for link previews, and "Hide from search engines and AI agents", which keeps the page out of search results, the sitemap and the documents agents read. Published pages appear in llms.txt and their full text in llms-full.txt, so agents can answer questions about your shipping or returns from your own words.
 - For things the blocks cannot do, the Theme tab has Custom CSS for the whole store, any block can be given your own class names (Custom classes in the inspector), and the Add tab's Advanced section has a Custom HTML block. HTML is cleaned when saved — scripts, iframes, forms and similar are removed. Only a person can write custom CSS or HTML; the brand agent can use your classes but cannot write code. Custom code is never shown on the cart or account pages. Custom scripts — analytics tags, ad pixels, site-verification tags — go in the Theme tab's Custom scripts field: only an owner, administrator or developer can save them, saving asks for their authenticator code, and they run on every storefront page once published, except the cart and account. They never run in the design preview. A script cannot go inside a Custom HTML block.
@@ -446,14 +448,15 @@ Open Languages on a website to choose the store's own language and up to six mor
 In every agent you choose which Claude model answers, above the message box, and can change it at any message. The model changes how fast the allowance is used: Haiku uses about 1/20 as much as Sonnet, and Opus about twice as much as Sonnet. Haiku is the fastest and suits quick questions and small edits, Sonnet suits most work, and Opus is the most capable. The share of the month's allowance already used is shown beside the choice. The Test Lab uses the same allowance.
 
 - The assistant (this chat) answers questions, checks your setup, and points you to the right page or agent. It changes nothing.
-- The Catalog agent, opened from the Catalog page, reviews products and proposes edits. Nothing changes until you approve each proposal, every approved change is in the audit log, and it can be undone.
-- The brand agent, in each store's design editor (Websites → choose a store → Edit design → Agent), redesigns your storefront with you. It edits your unpublished draft directly while you watch the preview; shoppers see nothing until you publish, which only a person can do. You can give it pictures to use, and it looks at the page to check its work; each picture it looks at uses some of the allowance. Press Stop at any time to take over.
+- The Catalog agent, opened from the Catalog page, reviews products, and proposes edits and new products, collections and categories. Nothing changes until you approve each proposal, and every approved change is in the audit log. Edits can be undone; a new product or collection is taken off sale or deleted from the catalog instead.
+- The brand agent, in each store's design editor (Websites → choose a store → Edit design → Agent), builds and redesigns your storefront with you. It edits your unpublished draft directly while you watch the preview; shoppers see nothing until you publish, which only a person can do. You can give it pictures to use, and it looks at the page to check its work; each picture it looks at uses some of the allowance. It also proposes products, posts, forms, delivery zones and tax settings, which you approve one by one or together; tax always on its own. It asks you for prices, delivery costs and tax rates, and cannot tell you what tax you owe. Press Stop at any time to take over.
 
-Agents never change what shoppers see on their own: the Catalog agent proposes and you approve, and the brand agent works only on your draft. Every change is in the audit log, can be undone, and is limited to what your role allows.
+Agents never change what shoppers see on their own: the brand agent's design work stays in your draft until you publish, and everything else waits for your approval. On a store that is already live, an approved product is on sale at once. Every change is in the audit log and is limited to what your role allows.
 
 To drive your store from your own AI tools — Claude Code, Cursor — connect over MCP with an API token from team settings. Tokens are scoped, revocable, and go through the same permissions and audit log as the dashboard. One can be given an expiry date when it is created, and stops working then; without one it works until it is revoked.`,
       links: [
         { label: "Catalog", href: "/dashboard/catalog" },
+        { label: "Build a store with AI", href: "/dashboard/websites/new/agent" },
         { label: "Brand agent — choose a store", href: "/dashboard/websites?open=design" },
         { label: "Team and API tokens", href: "/dashboard/settings/team" },
       ],

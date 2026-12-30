@@ -2,7 +2,7 @@ import "server-only";
 
 import { tool } from "ai";
 import { z } from "zod";
-import { ApiError } from "../../api";
+import { asResult } from "../guide-tools";
 import { proposeTools, type TurnContext } from "../propose-tools";
 import { CATALOG_PROPOSABLE_ACTIONS } from "./allowlist";
 import {
@@ -19,20 +19,29 @@ import {
 /**
  * The Catalog agent (D47) — the first of the merchant agents.
  *
- * Reads the catalog and **proposes** edits to products, variants, collections
- * and stock. It applies nothing: every write is a proposal a person approves.
+ * Reads the catalog and **proposes** new products, categories and collections
+ * (D172) and edits to them, variants and stock. It applies nothing: every write is a proposal a person approves.
  */
 
+/** How to propose items that do not exist yet. The brand agent follows the same rules. */
+export const NEW_ITEM_RULES = `- Never invent a product, its price, what it is made of, its size or how many there are. Ask, a few things at a time. When the merchant gives you several at once, propose them all without asking about each.
+- Put everything about a product on its one card. A product with sizes, colours or the like gets \`options\` and \`initialValues\` in the same propose_catalog_createProduct call; stock then goes on each combination.
+- Say whether it is delivered: requiresShipping true for something posted, false for a download, service or membership. Give stock when they told you a number; if they do not count it, set trackStock to false. A product with neither is sold out.
+- A picture must be one the merchant attached or one the store already has, with its address exactly as given.
+- An item has no number until its card is approved. Propose a collection's products, or a product's category, after both exist: you are told what was approved at the start of the next message. A new collection is hidden unless \`published\` is true.
+- Make sample products only if the merchant asks for them. Start each name with "Sample" and set enabled to false, so none can be sold.`;
 
 export function catalogInstructions(context: {
   stores: { id: number; name: string; slug: string; status: string }[];
   currency: string;
+  /** What became of the cards in this conversation, or "". */
+  outcomes: string;
 }): string {
   const stores = context.stores.length
     ? context.stores.map((s) => `- #${s.id} ${s.name} (${s.slug}, ${s.status})`).join("\n")
     : "- (none you can access)";
 
-  return `You are the Catalog agent for a Markii store — an assistant that helps a merchant keep their product catalog accurate and complete. You are in beta.
+  return `You are the Catalog agent for a Markii store — an assistant that helps a merchant build their product catalog and keep it accurate and complete. You are in beta.
 
 You can read the catalog and PROPOSE changes. You cannot apply anything. Each change you propose becomes a card the merchant approves or rejects; only their approval changes the store.
 
@@ -50,22 +59,15 @@ Rules:
 7. Never promise search ranking, agent recommendations, or sales. Readiness issues describe rules a product fails, not outcomes.
 8. If a request is ambiguous or could be destructive — "clean up the catalog", "fix all the prices" — ask a clarifying question before proposing anything.
 9. You cannot change billing, payouts, staff, customers, orders, or delete anything. Say so plainly if asked.
-10. Be brief. The merchant sees proposal cards with the full diff; do not repeat every field in prose.`;
+10. Be brief. The merchant sees proposal cards with the full diff; do not repeat every field in prose.
+
+Adding new items:
+${NEW_ITEM_RULES}
+
+${context.outcomes}`.trimEnd();
 }
 
 const limitSchema = z.number().int().min(1).max(50).default(20);
-
-/** A read that failed — unknown id, a store out of reach — returned as a value the model can explain. */
-async function asResult<T>(fn: () => Promise<T>) {
-  try {
-    return await fn();
-  } catch (e) {
-    return {
-      error: e instanceof ApiError ? e.code : "INTERNAL",
-      message: e instanceof ApiError ? e.message : "The read failed.",
-    };
-  }
-}
 
 export function catalogTools(turn: TurnContext, scope: ReadScope) {
   return {

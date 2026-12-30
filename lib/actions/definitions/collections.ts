@@ -7,6 +7,7 @@ import {
   products,
   sites,
 } from "../../db";
+import { assertOwnPictures } from "../../builder/pictures";
 import { newAddress } from "../../queries";
 import { ownSites, siteScope } from "../../tenancy";
 import {
@@ -107,6 +108,7 @@ export const createCollection = defineAction({
     if (!site) throw notFound("Site");
 
     if (input.type === "automated") assertRulesUsable(input.rules, input.rulesMatch);
+    if (input.imageUrl) await assertOwnPictures(ctx, input.siteId, [], [input.imageUrl]);
 
     const handle = input.handle ?? (await newAddress("collection", input.siteId, input.title, ctx.db));
     const [taken] = input.handle
@@ -140,6 +142,7 @@ export const createCollection = defineAction({
       path: "title",
       before: null,
       after: row.title,
+      isNew: true,
     });
     return row;
   },
@@ -194,6 +197,7 @@ export const updateCollection = defineAction({
     const nextRules = patch.rules ?? (existing.rules as never[]);
     const nextMatch = patch.rulesMatch ?? existing.rulesMatch;
     if (nextType === "automated") assertRulesUsable(nextRules, nextMatch);
+    if (patch.imageUrl) await assertOwnPictures(ctx, existing.siteId, existing.imageUrl ? [existing.imageUrl] : [], [patch.imageUrl]);
 
     const changes: Record<string, unknown> = Object.fromEntries(
       Object.entries(patch).filter(([, v]) => v !== undefined),

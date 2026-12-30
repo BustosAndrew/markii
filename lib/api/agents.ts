@@ -6,7 +6,7 @@ const AGENTS_SECTION = "API §27";
 
 /**
  * Merchant agents (§27, D47) — the Catalog agent, the assistant and the brand
- * agent (D51), in beta.
+ * agent (D51), in beta. The Catalog and brand agents propose, new items included (D172).
  *
  * **The chat itself is not a function here.** `POST /api/agents/:agent/chat`
  * streams an AI SDK UI message stream, which is `useChat`'s job — see
@@ -103,7 +103,7 @@ export type AgentProposal = {
   id: string;
   sessionId: string;
   agent: AgentKind;
-  /** The registry action approval runs — `catalog.updateProduct`, `inventory.adjust`, … */
+  /** The registry action approval runs — `catalog.createProduct`, `inventory.adjust`, … */
   actionId: string;
   input: unknown;
   riskTier: "read" | "low" | "medium" | "high";
@@ -122,6 +122,14 @@ export type AgentProposal = {
    * "Undone" and no Undo button.
    */
   undoneByInvocationId: string | null;
+  /** False: once applied it cannot be undone (a new product, a delivery zone), so offer no Undo. */
+  undoable: boolean;
+  /** What approving it made: `product`, `category`, `collection`, `blogPost`, `form` or `shippingZone`, and its id. Empty until then. */
+  created: { entity: string; id: string }[];
+  /** What the amounts in `input` and `diff` are in. They are whole minor units. */
+  currency: string | null;
+  /** The products `input.productIds` names. One that is missing here has been deleted. */
+  products: { id: number; name: string }[];
   error: string | null;
   decidedAt: string | null;
   createdAt: string;

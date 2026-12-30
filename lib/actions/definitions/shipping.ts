@@ -46,50 +46,6 @@ async function ownedZone(ctx: ActionContext, zoneId: number) {
 
 const countryList = z.array(z.string().length(2).regex(/^[A-Za-z]{2}$/)).max(250);
 
-export const createShippingZone = defineAction({
-  id: "shipping.createZone",
-  description:
-    "Create a shipping zone — the set of destinations one group of rates applies to. " +
-    "A zone with no countries is the store's catch-all for everywhere else.",
-  input: z.object({
-    siteId: z.number().int().positive(),
-    name: z.string().min(1).max(120),
-    countries: countryList.default([]),
-    provinces: z.array(z.string().min(1).max(10)).max(200).default([]),
-  }),
-  permission: "commerce.write",
-  riskTier: "medium",
-  undoable: false,
-  async run(input, ctx) {
-    await ownedSite(ctx, input.siteId);
-
-    // A province list without a country would match nothing, which looks like a
-    // working zone until a shopper's rates silently come back empty.
-    if (input.provinces.length > 0 && input.countries.length === 0) {
-      throw badRequest("A zone with provinces must also name at least one country");
-    }
-
-    const [row] = await ctx.db
-      .insert(shippingZones)
-      .values({
-        siteId: input.siteId,
-        name: input.name,
-        countries: input.countries.map((c) => c.toUpperCase()),
-        provinces: input.provinces.map((p) => p.toUpperCase()),
-      })
-      .returning();
-
-    ctx.recordDiff({
-      entity: "shippingZone",
-      entityId: String(row.id),
-      path: "created",
-      before: null,
-      after: row.name,
-    });
-    return row;
-  },
-});
-
 export const updateShippingZone = defineAction({
   id: "shipping.updateZone",
   description: "Rename a shipping zone or change the destinations it covers.",
@@ -222,6 +178,90 @@ function assertCoherent(r: {
   }
 }
 
+const rateSchema = z.object(rateShape);
+
+async function insertRate(ctx: ActionContext, zone: { id: number; siteId: number }, rate: z.infer<typeof rateSchema>) {
+  assertCoherent(rate);
+  const currency = rate.currency ?? (await mainCurrency(zone.siteId, ctx.db));
+  assertChargeable(currency, rate.priceMinor);
+
+  const [row] = await ctx.db
+    .insert(shippingRates)
+    .values({
+      zoneId: zone.id,
+      name: rate.name,
+      description: rate.description ?? null,
+      type: rate.type,
+      currency,
+      priceMinor: rate.priceMinor,
+      minWeightGrams: rate.minWeightGrams ?? null,
+      maxWeightGrams: rate.maxWeightGrams ?? null,
+      minSubtotalMinor: rate.minSubtotalMinor ?? null,
+      maxSubtotalMinor: rate.maxSubtotalMinor ?? null,
+      enabled: rate.enabled,
+      position: rate.position,
+    })
+    .returning();
+
+  ctx.recordDiff({
+    entity: "shippingRate",
+    entityId: String(row.id),
+    path: "created",
+    before: null,
+    after: `${row.name} @ ${formatMinor(row.priceMinor, row.currency)}`,
+    isNew: true,
+  });
+  return row;
+}
+
+export const createShippingZone = defineAction({
+  id: "shipping.createZone",
+  description:
+    "Create a shipping zone — the set of destinations one group of rates applies to. " +
+    "A zone with no countries is the store's catch-all for everywhere else. `rates` adds its rates at the same time; " +
+    "a zone without one refuses checkout to everywhere it covers.",
+  input: z.object({
+    siteId: z.number().int().positive(),
+    name: z.string().min(1).max(120),
+    countries: countryList.default([]),
+    provinces: z.array(z.string().min(1).max(10)).max(200).default([]),
+    rates: z.array(rateSchema).max(20).default([]).describe("As shipping.createRate takes them, without zoneId."),
+  }),
+  permission: "commerce.write",
+  riskTier: "medium",
+  undoable: false,
+  async run(input, ctx) {
+    await ownedSite(ctx, input.siteId);
+
+    // A province list without a country would match nothing, which looks like a
+    // working zone until a shopper's rates silently come back empty.
+    if (input.provinces.length > 0 && input.countries.length === 0) {
+      throw badRequest("A zone with provinces must also name at least one country");
+    }
+
+    const [row] = await ctx.db
+      .insert(shippingZones)
+      .values({
+        siteId: input.siteId,
+        name: input.name,
+        countries: input.countries.map((c) => c.toUpperCase()),
+        provinces: input.provinces.map((p) => p.toUpperCase()),
+      })
+      .returning();
+
+    ctx.recordDiff({
+      entity: "shippingZone",
+      entityId: String(row.id),
+      path: "created",
+      before: null,
+      after: row.name,
+      isNew: true,
+    });
+    for (const rate of input.rates) await insertRate(ctx, row, rate);
+    return row;
+  },
+});
+
 export const createShippingRate = defineAction({
   id: "shipping.createRate",
   description:
@@ -229,43 +269,14 @@ export const createShippingRate = defineAction({
     "their bounds; free-over-threshold is free once the subtotal reaches minSubtotalMinor. " +
     "`currency` is what the amounts are in, and only orders in it are offered the rate; left out, it is " +
     "the store's main currency. A store selling in several currencies needs a rate in each.",
-  input: z.object({ zoneId: z.number().int().positive(), ...rateShape }),
+  input: rateSchema.extend({ zoneId: z.number().int().positive() }),
   permission: "commerce.write",
   riskTier: "medium",
   undoable: false,
   async run(input, ctx) {
     const { zoneId, ...rate } = input;
     const zone = await ownedZone(ctx, zoneId);
-    assertCoherent(rate);
-    const currency = rate.currency ?? (await mainCurrency(zone.siteId, ctx.db));
-    assertChargeable(currency, rate.priceMinor);
-
-    const [row] = await ctx.db
-      .insert(shippingRates)
-      .values({
-        zoneId,
-        name: rate.name,
-        description: rate.description ?? null,
-        type: rate.type,
-        currency,
-        priceMinor: rate.priceMinor,
-        minWeightGrams: rate.minWeightGrams ?? null,
-        maxWeightGrams: rate.maxWeightGrams ?? null,
-        minSubtotalMinor: rate.minSubtotalMinor ?? null,
-        maxSubtotalMinor: rate.maxSubtotalMinor ?? null,
-        enabled: rate.enabled,
-        position: rate.position,
-      })
-      .returning();
-
-    ctx.recordDiff({
-      entity: "shippingRate",
-      entityId: String(row.id),
-      path: "created",
-      before: null,
-      after: `${row.name} @ ${formatMinor(row.priceMinor, row.currency)}`,
-    });
-    return row;
+    return insertRate(ctx, zone, rate);
   },
 });
 

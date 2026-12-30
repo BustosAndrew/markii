@@ -10,20 +10,10 @@ import {
 } from "@/lib/api/agents";
 import { publicErrorMessage } from "@/lib/api/public-copy";
 import { ApiClientError } from "@/lib/api/types";
+import { describeItem, fieldLabel, fieldValue, ProposedItem } from "@/components/dashboard/proposed-item";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-}
 
 function isStaleRefusal(error: unknown): boolean {
   if (!(error instanceof ApiClientError) || error.status !== 409) return false;
@@ -52,12 +42,21 @@ const STATUS_BADGE: Record<
   stale: { label: "Store changed", variant: "warning" },
 };
 
+/** Where to look at what an approval made. The rest are reached from the store's own tabs. */
+const ITEM_PAGE: Record<string, { label: string; path: string }> = {
+  product: { label: "Open the product", path: "/dashboard/products/" },
+  collection: { label: "Open the collection", path: "/dashboard/collections/" },
+};
+
 export function AgentProposalCard({
   proposal,
   onChange,
+  disabled = false,
 }: {
   proposal: AgentProposal;
   onChange: (next: AgentProposal) => void;
+  /** Every card is being approved at once. */
+  disabled?: boolean;
 }) {
   const [busy, setBusy] = useState<"approve" | "reject" | "undo" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +67,9 @@ export function AgentProposalCard({
   const undone = proposal.undoneByInvocationId !== null || alreadyUndone;
   const status = STATUS_BADGE[proposal.status];
   const pending = proposal.status === "pending" || proposal.status === "approving";
-  const deciding = proposal.status === "approving" || busy !== null;
+  const deciding = proposal.status === "approving" || busy !== null || disabled;
+  const item = describeItem(proposal);
+  const made = undone ? undefined : proposal.created.find((c) => c.entity in ITEM_PAGE);
 
   async function approve() {
     setBusy("approve");
@@ -126,7 +127,6 @@ export function AgentProposalCard({
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-medium text-foreground">{proposal.summary}</p>
-          <p className="mt-0.5 font-mono text-xs text-muted">{proposal.actionId}</p>
         </div>
         <Badge variant={undone ? "neutral" : status.variant}>
           {undone ? "Undone" : status.label}
@@ -140,14 +140,16 @@ export function AgentProposalCard({
         </p>
       ) : null}
 
-      {proposal.diff.length > 0 ? (
+      {item ? (
+        <ProposedItem item={item} />
+      ) : proposal.diff.length > 0 ? (
         <ul className="mt-3 space-y-1.5 rounded-[var(--radius-control)] border border-border bg-surface-elevated px-3 py-2.5 text-sm">
           {proposal.diff.map((entry) => (
             <li key={`${entry.entity}:${entry.entityId}:${entry.path}`}>
-              <span className="text-foreground">{entry.path}</span>
+              <span className="text-foreground">{fieldLabel(entry.path)}</span>
               <span className="text-muted">
                 {" "}
-                {formatValue(entry.before)} → {formatValue(entry.after)}
+                {fieldValue(entry.path, entry.before, proposal.currency)} → {fieldValue(entry.path, entry.after, proposal.currency)}
               </span>
             </li>
           ))}
@@ -156,11 +158,13 @@ export function AgentProposalCard({
         <p className="mt-3 text-sm text-muted">No field changes in this proposal.</p>
       )}
 
-      <p className="mt-2 text-xs text-muted">
-        {proposal.affectedCount === 1
-          ? "1 item affected"
-          : `${proposal.affectedCount} items affected`}
-      </p>
+      {item ? null : (
+        <p className="mt-2 text-xs text-muted">
+          {proposal.affectedCount === 1
+            ? "1 item affected"
+            : `${proposal.affectedCount} items affected`}
+        </p>
+      )}
 
       {proposal.status === "stale" ? (
         <p className="mt-3 text-sm leading-6 text-warning-text">
@@ -199,15 +203,22 @@ export function AgentProposalCard({
 
       {proposal.status === "executed" && proposal.invocationId && !undone ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            variant="secondary"
-            className="px-3 py-1.5 text-sm"
-            disabled={busy === "undo"}
-            onClick={() => setConfirmUndo(true)}
-          >
-            Undo
-          </Button>
+          {proposal.undoable ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="px-3 py-1.5 text-sm"
+              disabled={busy === "undo"}
+              onClick={() => setConfirmUndo(true)}
+            >
+              Undo
+            </Button>
+          ) : null}
+          {made ? (
+            <Link href={`${ITEM_PAGE[made.entity].path}${made.id}`} className="text-sm font-medium text-brand underline-offset-2 hover:underline">
+              {ITEM_PAGE[made.entity].label}
+            </Link>
+          ) : null}
           <Link
             href={`/dashboard/settings/audit?actionId=${encodeURIComponent(proposal.actionId)}`}
             className="text-sm text-muted underline-offset-2 hover:text-foreground hover:underline"

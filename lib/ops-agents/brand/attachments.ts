@@ -28,11 +28,12 @@ const describe = (part: FileUIPart, n: number) =>
 
 /**
  * The conversation as the model gets it. Earlier pictures become a line of text:
- * sent again they would cost the same at every message, and `look_at_picture`
- * opens one that matters.
+ * sent again they would cost the same at every message. With `canReopen` the
+ * agent has `look_at_picture` for one that matters.
  */
 export async function withPicturesForModel(
   messages: UIMessage[],
+  canReopen: boolean,
   load: (url: string, edge: number) => Promise<{ jpeg: Buffer } | null> = smallPicture,
 ): Promise<UIMessage[]> {
   const newest = messages.findLastIndex((m) => m.role === "user");
@@ -45,7 +46,7 @@ export async function withPicturesForModel(
         const picture = shown[i];
         const text = describe(file, i + 1);
         if (picture) return [{ type: "text", text }, { type: "file", mediaType: "image/jpeg", url: `data:image/jpeg;base64,${picture.jpeg.toString("base64")}` }];
-        return [{ type: "text", text: index === newest ? `${text} (it could not be opened to show you)` : `${text} (not shown again; look_at_picture opens it)` }];
+        return [{ type: "text", text: index === newest ? `${text} (it could not be opened to show you)` : `${text} (not shown again${canReopen ? "; look_at_picture opens it" : ""})` }];
       });
       // The merchant's words first: they say what the pictures are for.
       return { ...message, parts: [...message.parts.filter((p) => p.type !== "file"), ...pictures] };

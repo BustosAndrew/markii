@@ -27,6 +27,8 @@ storefront changes, and routine analysis. Sold as a paid add-on.
 >   This is the table below's "Low risk — unpublished page edits — auto-allowed", built.
 >   **It sees its draft and the store's pictures since 2026-12-30** (D170, D171): words in a picture are
 >   store content too, never instructions, and it can place only pictures that are the store's own.
+> - ✅ **New items as proposals, and one conversation that builds a store** (D172, D173, 2026-12-30): products,
+>   collections, categories, posts, forms, delivery zones and tax settings. Each is still a card a person approves.
 > - **Routes are `/api/agents/*`, not the `/api/agent/*` drafted in §4**, because there is a family
 >   of agents; the proposal shape is §4's `AgentProposal` with `actionId`/`input` added and
 >   `undoToken` replaced by the invocation id.

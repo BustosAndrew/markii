@@ -108,7 +108,7 @@ export const createForm = defineAction({
         createdBy: `${ctx.actor.type}:${ctx.actor.id}`,
       })
       .returning();
-    ctx.recordDiff({ entity: "form", entityId: String(row.id), path: "form", before: null, after: { handle: row.handle, name: row.name } });
+    ctx.recordDiff({ entity: "form", entityId: String(row.id), path: "form", before: null, after: { handle: row.handle, name: row.name }, isNew: true });
     return { formId: row.id, handle: row.handle, path: `/forms/${row.handle}` };
   },
 });

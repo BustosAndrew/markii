@@ -1,11 +1,13 @@
 import "server-only";
 
+import { and, eq } from "drizzle-orm";
 import { tool, type Tool } from "ai";
 import { z } from "zod";
 import { getAction, invokeAction } from "../actions";
-import { ApiError } from "../api";
+import { ApiError, notFound } from "../api";
 import type { Actor } from "../actions/types";
-import type { AgentKind } from "../db";
+import { blogPosts, collections, db, products, shippingZones, variants, type AgentKind } from "../db";
+import { offered } from "../commerce/offered";
 import { AGENT_MAX_PROPOSALS_PER_TURN } from "./config";
 import { createProposal } from "./proposals";
 import { diffForModel, proposeToolName } from "./proposal-diff";
@@ -53,7 +55,37 @@ function proposeSchema(actionInput: z.ZodType) {
   });
 }
 
-export function proposeTools(actionIds: readonly string[], turn: TurnContext) {
+/** The items an action's input can name, by their field. */
+const ITEMS = { productId: products, collectionId: collections, zoneId: shippingZones, postId: blogPosts } as const;
+
+/**
+ * An agent bound to one store proposes for no other, whatever number it was
+ * given or read. Products named beside a collection are checked by the action.
+ */
+async function assertOnSite(input: Record<string, unknown>, siteId: number): Promise<void> {
+  for (const [field, table] of Object.entries(ITEMS)) {
+    const id = input[field];
+    if (typeof id !== "number") continue;
+    const [row] = await db.select({ id: table.id }).from(table).where(and(eq(table.id, id), eq(table.siteId, siteId))).limit(1);
+    if (!row) throw notFound(`${field} ${id} on this store`);
+  }
+  if (typeof input.variantId === "number") {
+    const [row] = await db
+      .select({ id: variants.id })
+      .from(variants)
+      .innerJoin(products, eq(products.id, variants.productId))
+      .where(and(eq(variants.id, input.variantId), eq(products.siteId, siteId), offered))
+      .limit(1);
+    if (!row) throw notFound(`variantId ${input.variantId} on this store`);
+  }
+}
+
+/**
+ * With `siteId` the tools work on that store only: the model is never shown a
+ * `siteId` field. A new item gets the turn's; where the field would move
+ * something to another store, it is left out.
+ */
+export function proposeTools(actionIds: readonly string[], turn: TurnContext, siteId?: number) {
   let created = 0;
   const tools: Record<string, Tool> = {};
 
@@ -63,12 +95,16 @@ export function proposeTools(actionIds: readonly string[], turn: TurnContext) {
     // a tool that silently vanishes.
     if (!def) throw new Error(`Agent "${turn.agent}" names unknown action "${actionId}"`);
 
+    const fields = def.input as unknown as z.ZodObject;
+    const bound = siteId !== undefined && "siteId" in fields.shape;
+    const forSite = bound && !(fields.shape.siteId as z.ZodType).isOptional() ? { siteId } : {};
+
     tools[proposeToolName(actionId)] = tool({
       description:
         `Propose this change for the merchant to approve: ${def.description} ` +
         `Nothing changes until the merchant approves it. Risk tier: ${def.riskTier}.`,
-      inputSchema: proposeSchema(def.input as z.ZodType),
-      execute: async ({ input, summary, rationale }) => {
+      inputSchema: proposeSchema(bound ? fields.omit({ siteId: true }) : fields),
+      execute: async ({ input: given, summary, rationale }) => {
         if (created >= AGENT_MAX_PROPOSALS_PER_TURN) {
           return {
             status: "limit_reached" as const,
@@ -78,7 +114,9 @@ export function proposeTools(actionIds: readonly string[], turn: TurnContext) {
           };
         }
 
+        const input = { ...(given as Record<string, unknown>), ...forSite };
         try {
+          if (siteId !== undefined) await assertOnSite(input, siteId);
           const outcome = await invokeAction(actionId, input, { actor: turn.actor, dryRun: true });
           if (outcome.diff.length === 0) {
             return {

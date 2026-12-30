@@ -3609,6 +3609,12 @@ export type DiffEntry = {
   path: string;
   before: unknown;
   after: unknown;
+  /**
+   * This invocation made the row, so its id says nothing until it is saved: a dry
+   * run takes one from the sequence and the real run gets the next. Every action
+   * that inserts a row an agent may propose sets it (D172).
+   */
+  isNew?: true;
 };
 
 export type Site = typeof sites.$inferSelect;

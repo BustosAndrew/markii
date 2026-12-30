@@ -49,12 +49,12 @@ const COPY: Record<
 > = {
   catalog: {
     title: "Catalog agent",
-    description: "Proposes catalog edits. Nothing is applied until you approve it.",
+    description: "Adds and edits products, categories and collections. Nothing is applied until you approve it.",
     loadError: "Could not load the Catalog agent.",
   },
   brand: {
     title: "Brand agent",
-    description: "Redesigns your storefront in the site editor. It edits your draft; nothing goes live until you publish.",
+    description: "Builds or redesigns your store in the site editor. It edits your draft design, and proposes the rest for you to approve.",
     loadError: "Could not load the brand agent.",
   },
   assistant: {

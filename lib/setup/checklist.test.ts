@@ -218,6 +218,11 @@ describe("optional steps never block launch", () => {
     expect(c.stores[0].readyToLaunch).toBe(true);
   });
 
+  it("offers the agent that can do a step", () => {
+    expect(stepOf(facts({}), "add_products").agent).toBe("catalog");
+    expect(setupChecklist(facts({ stores: [] })).account[0]).toMatchObject({ id: "create_store", agent: "brand" });
+  });
+
   it("points catalog gaps at the Catalog agent", () => {
     const s = stepOf(facts({ productsWithIssues: new Map([[1, 4]]) }), "polish_catalog");
     expect(s.agent).toBe("catalog");

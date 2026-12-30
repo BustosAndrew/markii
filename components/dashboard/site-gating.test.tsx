@@ -128,7 +128,7 @@ describe.each(cases("developer", "commerce_manager"))("cms.write: %s, %s account
 
   it(`${canEdit ? "is" : "is not"} offered a new website`, async () => {
     await show(WebsitesPage({ searchParams: none }));
-    expect(links().includes("Create website")).toBe(canEdit);
+    for (const link of ["Build with AI", "Set it up yourself"]) expect(links().includes(link), link).toBe(canEdit);
     cleanup();
     await show(SettlementsPage({ searchParams: none }));
     expect(links().includes("Create website")).toBe(canEdit);

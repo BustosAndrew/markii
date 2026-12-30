@@ -91,8 +91,8 @@ describe("pictures in the brand agent's chat", () => {
     expect((screen.getByLabelText("Add pictures") as HTMLInputElement).disabled).toBe(false);
   });
 
-  it("is not offered by the other agents, whose server refuses it", () => {
-    chat("catalog");
+  it("is not offered by the assistant, whose server refuses it", () => {
+    chat("assistant");
     expect(screen.queryByLabelText("Add pictures")).toBeNull();
     expect(screen.queryByText(CHAT_PICTURES_TEXT)).toBeNull();
   });

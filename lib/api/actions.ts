@@ -27,6 +27,8 @@ export type DiffEntry = {
   path: string;
   before: unknown;
   after: unknown;
+  /** The change makes this item, so in a dry run `entityId` is not the number it will be saved under (D172). */
+  isNew?: true;
 };
 
 export type ActionOutcome<TResult = unknown> = {

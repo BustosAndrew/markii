@@ -346,4 +346,75 @@ describe("brand agent", () => {
     expect(JSON.parse(attached.text).error.details).toMatchObject({ reason: "outside_picture" });
     expect(await leaseReleased()).toBe(true);
   });
+
+  /**
+   * D172, D173. A proposed create was refused as stale every time, because the
+   * approval's own dry run draws another id. Only a real sequence shows that.
+   */
+  it("proposes what a store needs, and is told what became of each", async () => {
+    const res = await turn(
+      mock({
+        toolCalls: [
+          {
+            toolName: "propose_catalog_createProduct",
+            input: {
+              summary: "Add the tee",
+              input: {
+                name: "Agent tee",
+                priceCents: 2000,
+                requiresShipping: true,
+                options: [{ name: "Size", values: ["S", "M"] }],
+                initialValues: [{ optionValues: { Size: "S" }, stock: 3 }, { optionValues: { Size: "M" }, stock: 4, priceMinor: 2200 }],
+              },
+            },
+          },
+          {
+            toolName: "propose_shipping_createZone",
+            input: { summary: "Deliver at home", input: { name: "Agent zone", countries: ["US"], rates: [{ name: "Standard", type: "flat", priceMinor: 599 }] } },
+          },
+          { toolName: "propose_catalog_createCollection", input: { summary: "Group them", input: { title: "Agent picks", published: true } } },
+          { toolName: "propose_catalog_createProduct", input: { summary: "Borrowed photo", input: { name: "Photo", priceCents: 100, images: ["https://images.example.com/x.jpg"] } } },
+        ],
+        text: "Three cards are waiting.",
+      }),
+    );
+    expect(res.status, res.text.slice(0, 300)).toBe(200);
+    expect(res.text).toContain("That picture is not this store's");
+    expect(await leaseReleased()).toBe(true);
+    const session = res.headers.get("x-agent-session-id")!;
+    const cards = async () => (await merchant.get(`/api/agents/sessions/${session}`)).json.proposals as any[];
+    const waiting = await cards();
+    expect(waiting.map((p) => p.actionId).sort()).toEqual(["catalog.createCollection", "catalog.createProduct", "shipping.createZone"]);
+    // Nothing exists until a person says so.
+    expect(await sql`select id from products where site_id = ${siteId} and name = 'Agent tee'`).toHaveLength(0);
+
+    for (const p of waiting) {
+      const approved = await merchant.post(`/api/agents/proposals/${p.id}/approve`);
+      expect(approved.status, `${p.actionId}: ${JSON.stringify(approved.json)}`).toBe(200);
+      expect(approved.json.proposal).toMatchObject({ status: "executed", currency: "USD" });
+    }
+    const [tee] = await sql`select id from products where site_id = ${siteId} and name = 'Agent tee'`;
+    const made = (await cards()).find((p) => p.actionId === "catalog.createProduct");
+    expect(made).toMatchObject({ undoable: false, created: [{ entity: "product", id: String(tee.id) }] });
+    const sizes = await sql`select price_minor from variants where product_id = ${tee.id} order by price_minor`;
+    expect(sizes.map((v) => v.price_minor)).toEqual([2000, 2200]);
+    const rates = await sql`select r.price_minor from shipping_rates r join shipping_zones z on z.id = r.zone_id where z.site_id = ${siteId} and z.name = 'Agent zone'`;
+    expect(rates.map((r) => r.price_minor)).toEqual([599]);
+
+    const next = await turn(mock({ text: "{{instructions}}" }), { session });
+    const told = streamedText(next.text);
+    expect(told).toContain(`"Add the tee": approved and applied (product #${tee.id})`);
+    expect(await leaseReleased()).toBe(true);
+  }, 90_000);
+
+  it("cannot propose a change to another store's product", async () => {
+    const other = await createTestStore(cleanup, "brandother", { orgId });
+    const res = await turn(
+      mock({ toolCalls: [{ toolName: "propose_catalog_updateProduct", input: { summary: "x", input: { productId: other.products[0].id, name: "Taken" } } }], text: "Done." }),
+    );
+    expect(res.status, res.text.slice(0, 300)).toBe(200);
+    expect(res.text).toContain('"status":"refused"');
+    expect(await sql`select id from agent_proposals where org_id = ${orgId} and action_id = 'catalog.updateProduct'`).toHaveLength(0);
+    expect(await leaseReleased()).toBe(true);
+  });
 });

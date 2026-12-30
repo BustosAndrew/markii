@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   agentChatEndpoint,
+  approveAgentProposal,
   getAgentSession,
   type AgentDirectory,
   type AgentEditorContext,
@@ -24,6 +25,7 @@ import {
 import { publicErrorMessage, PUBLIC_CONFIGURATION_RESOLUTION } from "@/lib/api/public-copy";
 import { isPaymentPastDue, isTrialEnded } from "@/lib/api/trial-errors";
 import { ApiClientError, type ApiErrorBody } from "@/lib/api/types";
+import type { StartMessage } from "@/lib/start-message";
 import { AgentModelPicker, saveModel, startingModel } from "@/components/dashboard/agent-model-picker";
 import { AttachButton, AttachedPictures, PictureLimits, Thumbnail, pastedPictures, useChatPictures } from "@/components/dashboard/chat-pictures";
 import { AgentProposalCard } from "@/components/dashboard/agent-proposal-card";
@@ -89,7 +91,19 @@ const READ_TOOL_LABEL: Record<string, string> = {
   list_collections: "Read your collections",
   list_pictures: "Looked through your pictures",
   look_at_picture: "Looked at a picture",
+  list_locations: "Read your stock locations",
+  store_content: "Read your forms, posts, delivery and tax",
+  get_post: "Read a blog post",
+  catalog_issues: "Checked your catalog",
 };
+
+/** The cards a reply holds, in the order they were proposed. */
+const proposalIds = (message: UIMessage | undefined): string[] =>
+  message?.role === "assistant"
+    ? message.parts.filter(isToolUIPart).flatMap((p) => (p.state === "output-available" ? (proposalIdFromOutput(p.output) ?? []) : []))
+    : [];
+
+const waiting = (p: AgentProposal) => p.status === "pending" || p.status === "approving";
 
 /** `view_page` says which size it looked at, or that it could not (D170). */
 function viewPageNote(input: unknown, output: unknown): string {
@@ -271,17 +285,17 @@ function agentChatTransport(agent: AgentKind, slot: ChatSlot) {
 
 const EMPTY_COPY: Record<AgentKind, string> = {
   catalog:
-    "Ask about products, collections, or stock. The agent proposes edits; nothing changes until you approve a card.",
+    "Ask it to add products, or about your products, collections, or stock. Add photos for it to use. It proposes; nothing changes until you approve a card.",
   assistant:
     "Ask how Markii works, what to set up next, or where to go. The assistant can check your store and point you to a page — it cannot change anything.",
   brand:
-    "Describe the look you want, or ask for a change to the selected block. Add photos for it to use. The agent edits your draft while you watch the preview, and looks at the page to check its work; nothing goes live until you publish. You can't edit while it works — press Stop to take over.",
+    "Tell it about your store and it will build it with you, or ask for a change to the selected block. Add photos for it to use. It edits your draft design while you watch, and nothing in it goes live until you publish. Products, posts, forms, delivery and tax come as cards for you to approve. You can't edit while it works — press Stop to take over.",
 };
 
 const PLACEHOLDER: Record<AgentKind, string> = {
   catalog: "Ask about your catalog…",
   assistant: "Ask about setup, billing, or how Markii works…",
-  brand: "Ask for a redesign, new section, or copy change…",
+  brand: "Ask for a new section, a product, a page…",
 };
 
 const MESSAGE_LABEL: Record<AgentKind, string> = {
@@ -305,6 +319,8 @@ export function AgentChat({
   onStop,
   onBusyChange,
   stopSignal = 0,
+  onApplied,
+  firstMessage,
 }: {
   agent: AgentKind;
   directory: Pick<AgentDirectory, "models" | "defaultModel" | "allowance">;
@@ -328,6 +344,10 @@ export function AgentChat({
   onBusyChange?: (busy: boolean) => void;
   /** Incremented by a host to abort the stream from outside — the editor's own Stop button. */
   stopSignal?: number;
+  /** An approved or undone card changed the store itself, so what is on screen beside the chat may be old. */
+  onApplied?: () => void;
+  /** Sent once, by itself, when the chat opens (D173). */
+  firstMessage?: StartMessage;
 }) {
   const fieldId = useId();
   const [model, setModel] = useState(() =>
@@ -348,11 +368,14 @@ export function AgentChat({
   }));
 
   const [proposals, setProposals] = useState<AgentProposal[]>(initialProposals);
-  const [draft, setDraft] = useState("");
+  // A first message that cannot be sent now waits in the box until it can.
+  const [draft, setDraft] = useState(() => (firstMessage && !canSend ? firstMessage.text : ""));
+  const [approvingAll, setApprovingAll] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const [stopped, setStopped] = useState(false);
   const pictures = useChatPictures();
-  /** The other agents have nowhere to put one, and the server refuses it. */
-  const takesPictures = agent === "brand";
+  /** The assistant has nowhere to put one, and the server refuses it. */
+  const takesPictures = agent !== "assistant";
   const transport = useMemo(() => agentChatTransport(agent, slot), [agent, slot]);
 
   const { messages, sendMessage, stop, status, error, clearError } = useChat({
@@ -422,20 +445,65 @@ export function AgentChat({
    * agent, two whole turns of edits.
    */
   const sending = useRef(false);
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    const text = draft.trim();
-    const files = pictures.ready;
-    if ((!text && files.length === 0) || pictures.uploading || busy || !canSend || sending.current) return;
+  async function send({ text, files }: StartMessage) {
+    if ((!text && files.length === 0) || busy || !canSend || sending.current) return;
     sending.current = true;
-    setDraft("");
-    pictures.clear();
     clearError();
+    setProblem(null);
     try {
       await sendMessage(text ? { text, files } : { files });
     } finally {
       sending.current = false;
     }
+  }
+
+  function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const message = { text: draft.trim(), files: pictures.ready };
+    if ((!message.text && message.files.length === 0) || pictures.uploading || busy || !canSend || sending.current) return;
+    setDraft("");
+    pictures.clear();
+    void send(message);
+  }
+
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!firstMessage || opened.current) return;
+    opened.current = true;
+    void send(firstMessage);
+    // Once, when the chat opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---------- deciding on cards ----------
+
+  /** Tax and the like are read one at a time: a wrong one is charged to every shopper. */
+  const together = proposals.filter((p) => p.status === "pending" && p.riskTier !== "high");
+  const lastCards = proposalIds(last).flatMap((id) => proposalById.get(id) ?? []);
+  const allDecided = lastCards.length > 0 && !lastCards.some(waiting);
+
+  async function approveAll() {
+    setApprovingAll(true);
+    setProblem(null);
+    let failed = 0;
+    // One after another: a card may depend on the one before it, and each is its own entry in the audit log.
+    for (const { id } of together) {
+      try {
+        const { proposal } = await approveAgentProposal(id);
+        setProposals((now) => now.map((p) => (p.id === id ? proposal : p)));
+      } catch (e) {
+        failed += 1;
+        setProblem(publicErrorMessage(e, "A card could not be applied."));
+        // The account is on hold, or the second factor was not given: the rest would be refused the same way.
+        if (e instanceof ApiClientError && e.status !== 409 && e.status !== 400 && e.status !== 404) break;
+      }
+    }
+    // Refusals are recorded on the cards themselves.
+    if (failed && slot.sessionId) {
+      await getAgentSession(slot.sessionId).then((d) => setProposals(d.proposals), () => {});
+    }
+    setApprovingAll(false);
+    onApplied?.();
   }
 
   return (
@@ -523,10 +591,12 @@ export function AgentChat({
                       <AgentProposalCard
                         key={proposal.id}
                         proposal={proposal}
+                        disabled={approvingAll}
                         onChange={(next) => {
                           setProposals((current) =>
                             current.map((row) => (row.id === next.id ? next : row)),
                           );
+                          if (next.status === "executed") onApplied?.();
                         }}
                       />
                     );
@@ -617,7 +687,33 @@ export function AgentChat({
         <p className="mt-3 text-sm leading-6 text-error-text">{chatErrorCopy(agent, error)}</p>
       ) : null}
 
-      <form onSubmit={(event) => void onSubmit(event)} className="mt-4 shrink-0">
+      {!busy && together.length > 1 ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-surface-elevated px-3 py-2.5">
+          <p className="text-sm text-foreground">{together.length} cards are waiting for you.</p>
+          <Button type="button" className="px-3 py-1.5 text-sm" disabled={approvingAll} onClick={() => void approveAll()}>
+            {approvingAll ? "Applying…" : `Approve all ${together.length}`}
+          </Button>
+        </div>
+      ) : null}
+      {!busy && allDecided && canSend ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-surface-elevated px-3 py-2.5">
+          <p className="text-sm text-foreground">You have decided on every card.</p>
+          <Button
+            type="button"
+            className="px-3 py-1.5 text-sm"
+            onClick={() => void send({ text: "I have decided on the cards. What is next?", files: [] })}
+          >
+            Continue
+          </Button>
+        </div>
+      ) : null}
+      {problem ? (
+        <p role="alert" className="mt-3 text-sm leading-6 text-error-text">
+          {problem}
+        </p>
+      ) : null}
+
+      <form onSubmit={onSubmit} className="mt-4 shrink-0">
         <AgentModelPicker
           models={directory.models}
           value={model}

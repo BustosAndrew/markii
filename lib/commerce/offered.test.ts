@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 const ALL_OF_THEM: Record<string, string> = {
   "lib/actions/definitions/delivery.ts": "keys and files can be set up for a removed option a past order is still owed",
   "lib/actions/definitions/inventory.ts": "a removed option's stock can still be corrected or undone",
+  "lib/ops-agents/proposals.ts": "an earlier card keeps its currency after its option is removed",
   "lib/commerce/queries.ts": "the editor lists the removed ones, apart from the rest",
 };
 

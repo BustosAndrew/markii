@@ -31,6 +31,9 @@ function StepActions({ step }: { step: SetupStep }) {
       {step.agent === "catalog" ? (
         <AskAgentButton agent="catalog" label="Ask the Catalog agent" />
       ) : null}
+      {step.agent === "brand" ? (
+        <AskAgentButton agent="brand" label="Build it with AI" href="/dashboard/websites/new/agent" />
+      ) : null}
       {step.agent === "assistant" ? <AskAssistantButton /> : null}
     </div>
   );

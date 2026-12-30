@@ -7,16 +7,19 @@ import type { AgentKind } from "@/lib/api/agents";
 export function AskAgentButton({
   agent,
   label,
+  href = "/dashboard/websites?open=design",
 }: {
   agent: AgentKind;
   label: string;
+  /** For the brand agent, which is a page and not a drawer. */
+  href?: string;
 }) {
   const agents = useOpenAgent();
   // The brand agent has no dashboard drawer — it lives in the site editor.
   if (agent === "brand") {
     return (
       <ButtonLink
-        href="/dashboard/websites?open=design"
+        href={href}
         variant="secondary"
         className="px-3 py-1.5 text-sm"
       >

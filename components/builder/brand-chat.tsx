@@ -7,9 +7,11 @@ import {
   listAgentSessions,
   type AgentDirectory,
   type AgentEditorContext,
+  type AgentProposal,
   type AgentSessionSummary,
 } from "@/lib/api/agents";
 import { publicErrorMessage, PUBLIC_CONFIGURATION_RESOLUTION } from "@/lib/api/public-copy";
+import { takeStartMessage, type StartMessage } from "@/lib/start-message";
 import { AgentChat } from "@/components/dashboard/agent-chat";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
@@ -24,8 +26,14 @@ import { Select } from "@/components/ui/field";
  * only thing sent from here is `context`, which says where the merchant is.
  */
 
-type Thread = { key: string; sessionId: string | null; messages: unknown[] };
-const newThread = (): Thread => ({ key: `new-${Math.random().toString(36).slice(2)}`, sessionId: null, messages: [] });
+type Thread = { key: string; sessionId: string | null; messages: unknown[]; proposals: AgentProposal[]; firstMessage?: StartMessage };
+const newThread = (firstMessage?: StartMessage): Thread => ({
+  key: `new-${Math.random().toString(36).slice(2)}`,
+  sessionId: null,
+  messages: [],
+  proposals: [],
+  firstMessage,
+});
 
 export function BrandChat({
   siteId,
@@ -36,6 +44,7 @@ export function BrandChat({
   onStop,
   onBusyChange,
   stopSignal,
+  onApplied,
 }: {
   siteId: number;
   canEdit: boolean;
@@ -45,6 +54,8 @@ export function BrandChat({
   onStop: () => Promise<void>;
   onBusyChange: (busy: boolean) => void;
   stopSignal: number;
+  /** An approved card changed what the store sells or says. */
+  onApplied: () => void;
 }) {
   const [directory, setDirectory] = useState<AgentDirectory | null>(null);
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
@@ -67,7 +78,13 @@ export function BrandChat({
         if (cancelled) return;
         setDirectory(dir);
         setSessions(listed.items);
-        setThread(detail ? { key: detail.id, sessionId: detail.id, messages: detail.messages } : newThread());
+        // Read after the check above: a run that was cancelled must not use it up.
+        const start = takeStartMessage(siteId);
+        setThread(
+          detail && !start
+            ? { key: detail.id, sessionId: detail.id, messages: detail.messages, proposals: detail.proposals }
+            : newThread(start ?? undefined),
+        );
       })
       .catch((e) => {
         if (!cancelled) setLoadError(publicErrorMessage(e, "Could not load the brand agent."));
@@ -80,7 +97,7 @@ export function BrandChat({
   async function resume(id: string) {
     try {
       const detail = await getAgentSession(id);
-      setThread({ key: detail.id, sessionId: detail.id, messages: detail.messages });
+      setThread({ key: detail.id, sessionId: detail.id, messages: detail.messages, proposals: detail.proposals });
     } catch (e) {
       setLoadError(publicErrorMessage(e, "Could not open that chat."));
     }
@@ -135,7 +152,9 @@ export function BrandChat({
         directory={directory}
         sessionId={thread.sessionId}
         initialMessages={thread.messages}
-        initialProposals={[]}
+        initialProposals={thread.proposals}
+        firstMessage={thread.firstMessage}
+        onApplied={onApplied}
         canSend={canEdit && allowed}
         disabledReason={disabledReason}
         onSessionId={(id) => setThread((t) => (t && t.sessionId !== id ? { ...t, sessionId: id } : t))}

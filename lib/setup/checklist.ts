@@ -39,7 +39,7 @@ export type SetupStepId =
 export type SetupStepStatus = "done" | "todo" | "not_needed";
 
 /** Merchant agents that can help with a step. Mirrors `AgentKind` without importing the schema. */
-export type SetupAgent = "catalog" | "assistant";
+export type SetupAgent = "catalog" | "assistant" | "brand";
 
 export type SetupStep = {
   id: SetupStepId;
@@ -242,7 +242,7 @@ function storeSteps(facts: SetupFacts, s: SetupFacts["stores"][number]): SetupSt
         : "No products are on sale yet. Add one, or import a catalog from Shopify or WooCommerce.",
       href: "/dashboard/products/new",
       permission: "catalog.write",
-      agent: null,
+      agent: "catalog",
     }),
   );
 
@@ -424,7 +424,7 @@ export function setupChecklist(facts: SetupFacts): SetupChecklist {
           : "Create a storefront — start from scratch or import an existing catalog.",
       href: "/dashboard/websites/new",
       permission: "cms.write",
-      agent: null,
+      agent: "brand",
     }),
     plan,
   ];

@@ -5,7 +5,9 @@ import { allActions, getAction } from "../../actions/registry";
 import type { PageNode } from "@markii/renderer/types";
 import { AGENT_KINDS } from "../../db";
 import { draftToolName, draftTools } from "../draft-tools";
-import { BRAND_DRAFT_ACTIONS } from "./allowlist";
+import { CATALOG_PROPOSABLE_ACTIONS } from "../catalog/allowlist";
+import { proposeTools } from "../propose-tools";
+import { BRAND_DRAFT_ACTIONS, BRAND_PROPOSABLE_ACTIONS } from "./allowlist";
 import { changeActor, describeChanges, outlineTree, previousTurnStart, type ChangeRow } from "./format";
 
 /**
@@ -71,6 +73,30 @@ describe("the brand agent's write surface", () => {
       const json = JSON.stringify(z.toJSONSchema(t.inputSchema as z.ZodType, { io: "input" }));
       expect(json, name).not.toContain("$ref");
       expect(name).toMatch(/^[a-zA-Z0-9_]{1,64}$/);
+    }
+  });
+
+  /** What it may ask for beside the draft (D172). A list, so adding to it is a decision someone reads. */
+  it("proposes content, delivery and tax, and nothing that opens the store, takes money or deletes", () => {
+    expect(BRAND_PROPOSABLE_ACTIONS.filter((id) => !(CATALOG_PROPOSABLE_ACTIONS as readonly string[]).includes(id))).toEqual([
+      "blog.createPost", "blog.updatePost", "forms.createForm", "shipping.createZone", "shipping.createRate", "tax.updateSettings",
+    ]);
+    for (const id of BRAND_PROPOSABLE_ACTIONS) {
+      const def = getAction(id)!;
+      expect(def, id).toBeDefined();
+      expect(def.requiresStepUp ?? false, id).toBe(false);
+      expect(def.agentExecution, id).toBeUndefined();
+      expect(["catalog.write", "cms.write", "commerce.write"], id).toContain(def.permission);
+    }
+  });
+
+  it("binds every proposal to the turn's store too, and describes it as JSON Schema", () => {
+    const tools = proposeTools(BRAND_PROPOSABLE_ACTIONS, turn, 7);
+    expect(Object.keys(tools)).toHaveLength(BRAND_PROPOSABLE_ACTIONS.length);
+    for (const [name, t] of Object.entries(tools)) {
+      const schema = z.toJSONSchema(t.inputSchema as z.ZodType, { io: "input" }) as unknown as { properties: { input: { properties: object } } };
+      expect(Object.keys(schema.properties.input.properties), name).not.toContain("siteId");
+      expect(Object.keys(schema.properties.input.properties).length, name).toBeGreaterThan(0);
     }
   });
 

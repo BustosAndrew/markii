@@ -1,19 +1,23 @@
 import "server-only";
 
-import { and, asc, eq } from "drizzle-orm";
-import { invokeAction } from "../actions";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { getAction, invokeAction } from "../actions";
 import { ApiError, conflict, notFound } from "../api";
 import type { AuthContext } from "../auth/session";
+import { mainCurrency } from "../commerce/store-currency";
 import {
   actionInvocations,
   agentProposals,
   agentSessions,
   db,
+  products,
+  shippingZones,
+  variants,
   type AgentKind,
   type AgentProposal,
   type DiffEntry,
 } from "../db";
-import { affectedCount, sameDiff } from "./proposal-diff";
+import { affectedCount, createdItems, describeOutcomes, sameDiff } from "./proposal-diff";
 
 /**
  * Agent proposals (D47) — a stored dry run waiting for a person.
@@ -57,51 +61,125 @@ export async function createProposal(input: {
   return row;
 }
 
-/**
- * A proposal plus whether its applied change was later undone. The undo lives
- * on the invocation, not the proposal — `undoInvocation` is the ordinary
- * registry undo and knows nothing about agents — so it is read through a join
- * rather than copied onto the proposal, where it could drift.
- */
-export type ProposalWithUndo = AgentProposal & { undoneByInvocationId: string | null };
+/** The product ids an input names, for the card to show by name. */
+const productIdsIn = (input: unknown): number[] => {
+  const ids = (input as { productIds?: unknown } | null)?.productIds;
+  return Array.isArray(ids) ? ids.filter((id): id is number => Number.isInteger(id)) : [];
+};
 
-export function serializeProposal(p: AgentProposal | ProposalWithUndo) {
-  return {
-    id: p.id,
-    sessionId: p.sessionId,
-    agent: p.agent,
-    actionId: p.actionId,
-    input: p.input,
-    riskTier: p.riskTier,
-    summary: p.summary,
-    rationale: p.rationale,
-    diff: p.diff,
-    affectedCount: p.affectedCount,
-    status: p.status,
-    /**
-     * The audit row approval produced. Undo is `POST /api/actions/{actionId}/undo`
-     * with `{ invocationId }` — the receipt's Undo button needs both.
-     */
-    invocationId: p.invocationId,
-    /** The invocation that reversed it, once undone — the card then offers no second Undo. */
-    undoneByInvocationId: "undoneByInvocationId" in p ? p.undoneByInvocationId : null,
-    error: p.error,
-    decidedAt: p.decidedAt?.toISOString() ?? null,
-    createdAt: p.createdAt.toISOString(),
+/**
+ * What the amounts in each proposal are in. An action takes them as whole minor
+ * units, and only the product or the store says of what.
+ */
+async function currenciesOf(rows: AgentProposal[]): Promise<Map<string, string>> {
+  const field = (p: AgentProposal, key: string) => {
+    const value = (p.input as Record<string, unknown> | null)?.[key];
+    return typeof value === "number" ? value : null;
   };
+  const wanted = (key: string) => [...new Set(rows.map((p) => field(p, key)).filter((id): id is number => id !== null))];
+  const [productIds, variantIds, zoneIds] = [wanted("productId"), wanted("variantId"), wanted("zoneId")];
+  const [ofProduct, ofVariant, zones] = await Promise.all([
+    productIds.length ? db.select({ id: products.id, currency: products.currency }).from(products).where(inArray(products.id, productIds)) : [],
+    variantIds.length
+      ? db
+          .select({ id: variants.id, currency: products.currency })
+          .from(variants)
+          .innerJoin(products, eq(products.id, variants.productId))
+          .where(inArray(variants.id, variantIds))
+      : [],
+    zoneIds.length ? db.select({ id: shippingZones.id, siteId: shippingZones.siteId }).from(shippingZones).where(inArray(shippingZones.id, zoneIds)) : [],
+  ]);
+  const siteOf = (p: AgentProposal) => field(p, "siteId") ?? zones.find((z) => z.id === field(p, "zoneId"))?.siteId ?? null;
+  const ofSite = new Map(
+    await Promise.all(
+      [...new Set(rows.map(siteOf).filter((id): id is number => id !== null))].map(async (id) => [id, await mainCurrency(id)] as const),
+    ),
+  );
+  const found = new Map<string, string>();
+  for (const p of rows) {
+    const own = (p.input as { currency?: unknown } | null)?.currency;
+    const currency =
+      (typeof own === "string" ? own.toUpperCase() : null) ??
+      ofProduct.find((r) => r.id === field(p, "productId"))?.currency ??
+      ofVariant.find((r) => r.id === field(p, "variantId"))?.currency ??
+      ofSite.get(siteOf(p) ?? -1);
+    if (currency) found.set(p.id, currency);
+  }
+  return found;
 }
 
-export async function proposalsForSession(sessionId: string): Promise<ProposalWithUndo[]> {
-  const rows = await db
-    .select({
-      proposal: agentProposals,
-      undoneByInvocationId: actionInvocations.undoneByInvocationId,
-    })
-    .from(agentProposals)
-    .leftJoin(actionInvocations, eq(actionInvocations.id, agentProposals.invocationId))
-    .where(eq(agentProposals.sessionId, sessionId))
-    .orderBy(asc(agentProposals.createdAt));
-  return rows.map((row) => ({ ...row.proposal, undoneByInvocationId: row.undoneByInvocationId ?? null }));
+/**
+ * Proposals as a card draws them, with what is read rather than stored:
+ * whether the applied change was later undone, what it made, and what the
+ * numbers in it stand for. The undo lives on the invocation, not the proposal:
+ * `undoInvocation` is the ordinary registry undo and knows nothing about
+ * agents, so a copy here could drift.
+ */
+export async function serializeProposals(rows: AgentProposal[]) {
+  const invocationIds = rows.flatMap((p) => p.invocationId ?? []);
+  const productIds = [...new Set(rows.flatMap((p) => productIdsIn(p.input)))];
+  const [applied, named, currencies] = await Promise.all([
+    invocationIds.length
+      ? db
+          .select({ id: actionInvocations.id, diff: actionInvocations.diff, undoneBy: actionInvocations.undoneByInvocationId })
+          .from(actionInvocations)
+          .where(inArray(actionInvocations.id, invocationIds))
+      : [],
+    productIds.length ? db.select({ id: products.id, name: products.name }).from(products).where(inArray(products.id, productIds)) : [],
+    currenciesOf(rows),
+  ]);
+
+  return rows.map((p) => {
+    const invocation = applied.find((a) => a.id === p.invocationId);
+    const names = new Set(productIdsIn(p.input));
+    return {
+      id: p.id,
+      sessionId: p.sessionId,
+      agent: p.agent,
+      actionId: p.actionId,
+      input: p.input,
+      riskTier: p.riskTier,
+      summary: p.summary,
+      rationale: p.rationale,
+      diff: p.diff,
+      affectedCount: p.affectedCount,
+      status: p.status,
+      /**
+       * The audit row approval produced. Undo is `POST /api/actions/{actionId}/undo`
+       * with `{ invocationId }` — the receipt's Undo button needs both.
+       */
+      invocationId: p.invocationId,
+      /** The invocation that reversed it, once undone — the card then offers no second Undo. */
+      undoneByInvocationId: invocation?.undoneBy ?? null,
+      /** Whether an approval can be undone. A new product cannot: it may have been sold by then. */
+      undoable: getAction(p.actionId)?.undoable ?? false,
+      /** What approving it made, by the numbers it was saved under. */
+      created: createdItems((invocation?.diff ?? []) as DiffEntry[]),
+      /** What its amounts are in, or null when it has none to show. */
+      currency: currencies.get(p.id) ?? null,
+      /** The products its input names. */
+      products: named.filter((n) => names.has(n.id)),
+      error: p.error,
+      decidedAt: p.decidedAt?.toISOString() ?? null,
+      createdAt: p.createdAt.toISOString(),
+    };
+  });
+}
+export type SerializedProposal = Awaited<ReturnType<typeof serializeProposals>>[number];
+
+const serializeProposal = async (row: AgentProposal) => (await serializeProposals([row]))[0];
+
+export const proposalsForSession = async (sessionId: string): Promise<SerializedProposal[]> =>
+  serializeProposals(
+    await db.select().from(agentProposals).where(eq(agentProposals.sessionId, sessionId)).orderBy(asc(agentProposals.createdAt)),
+  );
+
+/** The newest cards are the ones a reply is about, and an old conversation can hold hundreds. */
+const OUTCOMES_TOLD = 60;
+
+/** `describeOutcomes` for a conversation, or "" when it has no cards. */
+export async function proposalOutcomes(sessionId: string): Promise<string> {
+  return describeOutcomes((await proposalsForSession(sessionId)).slice(-OUTCOMES_TOLD));
 }
 
 /**
@@ -201,7 +279,7 @@ export async function approveProposal(id: string, auth: AuthContext) {
       error: null,
     });
     return {
-      proposal: serializeProposal(row),
+      proposal: await serializeProposal(row),
       invocation: {
         id: outcome.invocationId,
         undoable: outcome.undoable,

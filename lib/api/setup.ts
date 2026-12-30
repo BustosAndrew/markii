@@ -49,8 +49,8 @@ export type SetupStep = {
   permission: string;
   /** False → the asker's role cannot do this. Say "ask an owner or administrator"; do not link as a CTA. */
   canAct: boolean;
-  /** An agent that can help — `"catalog"` → open the Catalog agent panel. */
-  agent: "catalog" | "assistant" | null;
+  /** An agent that can help: `"catalog"` opens the Catalog agent panel, `"brand"` is `/dashboard/websites/new/agent`. */
+  agent: "catalog" | "assistant" | "brand" | null;
 };
 
 export type StoreSetup = {

@@ -788,9 +788,7 @@ dashboard panel is built** (`components/dashboard/agent-panel.tsx`, `@ai-sdk/rea
 **The assistant and the setup checklist are built as of 2026-10-17** (D48, §27–28). The
 screens are the Overview setup card and both agent drawers, opened from **Agents** in the dashboard header. `assistant` is a dashboard-wide agent that answers questions, walks new merchants through
 setup and routes them to pages and agents — **read-only by construction**: its allowlist is empty
-and fed through the same `proposeTools`. **No agent can be given a create action yet**: a dry run
-advances a Postgres sequence its rollback does not return, so the approval's second dry run gets a
-different `entityId` and `sameDiff` refuses it as `stale` every time. Its product knowledge is
+and fed through the same `proposeTools`. Its product knowledge is
 `lib/ops-agents/assistant/help.ts` — **a contract with merchants like `lib/plans.ts`; change it in
 the same commit as the fact it states**. Prices are kept out of it (unit-tested) and come from
 `get_plans`. `GET /api/setup` (`lib/setup/`) derives the checklist per request from readiness's own
@@ -1050,6 +1048,12 @@ its stock, `isPendingPayment` / `pendingPayments()` ask for it, and only Stripe'
 photographs the preview in a browser that never reaches the network: every request is made by `loadForPage`, so a new kind of asset is let in there, never by
 opening the browser up. **What a look shows is never stored**, or the nightly cleanup would keep every unused photo. An agent's edit may only add a picture that is the store's own
 (`assertOwnPictures`), so any new field that holds one is checked there too.
+
+**Agents propose new items, and one conversation builds a store** (D172, D173, 2026-12-30, `docs/API.md` §27; no migration). An action that creates a
+row and may be proposed **marks that diff entry `isNew`**: a dry run uses up the id it drew, so `sameDiff` compares such a row without its id, and refuses every
+approval of one that is not marked. The brand agent proposes what is not in the draft (`BRAND_PROPOSABLE_ACTIONS`): products, posts, forms, delivery, tax. It can never
+publish, open the store or connect payments. `propose-tools.ts` binds the store and checks ids against it: **an action that takes a new kind of id is added to
+`assertOnSite`**. "Approve all" leaves out high-risk cards. A card draws a new item from its `input` (`components/dashboard/proposed-item.tsx`), never from the diff.
 
 **Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), and §15.
 

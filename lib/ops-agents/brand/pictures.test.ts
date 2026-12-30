@@ -86,7 +86,7 @@ describe("pictures attached to a message", () => {
       { id: "m2", role: "assistant", parts: [{ type: "text", text: "Done" }] } satisfies UIMessage,
       user("m3", [file(mine, 'shop" front.jpg'), { type: "text", text: "And this" }]),
     ];
-    const out = await withPicturesForModel(history, load);
+    const out = await withPicturesForModel(history, true, load);
     expect(load.mock.calls).toEqual([[mine, 768]]);
     expect(out[0].parts).toEqual([
       { type: "text", text: "Use this" },
@@ -104,7 +104,7 @@ describe("pictures attached to a message", () => {
   });
 
   it("say so when one could not be opened", async () => {
-    const [out] = await withPicturesForModel([user("m1", [file(mine)])], async () => null);
+    const [out] = await withPicturesForModel([user("m1", [file(mine)])], true, async () => null);
     expect(out.parts).toEqual([{ type: "text", text: expect.stringContaining("could not be opened") }]);
   });
 

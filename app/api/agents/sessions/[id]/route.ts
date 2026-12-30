@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { unauthorized } from "@/lib/api";
 import { orgHandler } from "@/lib/auth/handler";
-import { proposalsForSession, serializeProposal } from "@/lib/ops-agents/proposals";
+import { proposalsForSession } from "@/lib/ops-agents/proposals";
 import { ownedSession } from "@/lib/ops-agents/sessions";
 
 /**
@@ -21,7 +21,7 @@ export const GET = orgHandler(async (_req, { params, orgId, session }) => {
     siteId: row.siteId,
     title: row.title,
     messages: row.messages,
-    proposals: proposals.map((p) => serializeProposal(p)),
+    proposals,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   });

@@ -53,7 +53,12 @@ export default async function WebsitesPage({
         }
         actions={
           canCreate && data && data.items.length !== 0 ? (
-            <ButtonLink href="/dashboard/websites/new">New website</ButtonLink>
+            <>
+              <ButtonLink variant="secondary" href="/dashboard/websites/new/agent">
+                Build with AI
+              </ButtonLink>
+              <ButtonLink href="/dashboard/websites/new">New website</ButtonLink>
+            </>
           ) : undefined
         }
       />
@@ -87,11 +92,16 @@ export default async function WebsitesPage({
           description={
             openDesign
               ? "The brand agent chats in the design editor, beside a live preview of your store — not in a side panel like Catalog or Assistant."
-              : "Create a site to import a catalog and deploy for agents."
+              : "Describe your business and build the store with AI, or set it up yourself and import your products."
           }
           action={
             canCreate ? (
-              <ButtonLink href="/dashboard/websites/new">Create website</ButtonLink>
+              <div className="flex flex-wrap justify-center gap-2">
+                <ButtonLink href="/dashboard/websites/new/agent">Build with AI</ButtonLink>
+                <ButtonLink variant="secondary" href="/dashboard/websites/new">
+                  Set it up yourself
+                </ButtonLink>
+              </div>
             ) : undefined
           }
         />

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import "../actions/index";
 import { getAction } from "../actions/registry";
-import type { DiffEntry } from "../db";
+import type { AgentProposal, DiffEntry } from "../db";
 import { dashboardPageExists } from "../../tests/stubs/dashboard-routes";
 import { assistantTools } from "./assistant/agent";
 import { ASSISTANT_PROPOSABLE_ACTIONS } from "./assistant/allowlist";
@@ -17,7 +17,7 @@ import {
   usagePeriodStart,
 } from "./config";
 import { entitlementsFor, planCatalog } from "../plans";
-import { affectedCount, diffForModel, proposeToolName, sameDiff } from "./proposal-diff";
+import { affectedCount, createdItems, describeOutcomes, diffForModel, proposeToolName, sameDiff } from "./proposal-diff";
 import { withoutThinking } from "./transcript";
 
 /**
@@ -56,9 +56,18 @@ describe("the Catalog agent's write surface", () => {
     }
   });
 
-  /** Every proposal should be undoable once approved — the receipt's Undo is the safety net. */
-  it("proposes only undoable actions", () => {
-    for (const id of CATALOG_PROPOSABLE_ACTIONS) expect(getAction(id)!.undoable, id).toBe(true);
+  /**
+   * The receipt's Undo is the safety net, so a change to something that exists
+   * must have one. A new item may have been sold by the time anyone presses it:
+   * those are named here, and the card offers no Undo (D172).
+   */
+  it("proposes only undoable changes, apart from new items", () => {
+    const cannot = CATALOG_PROPOSABLE_ACTIONS.filter((id) => !getAction(id)!.undoable);
+    expect(cannot).toEqual(["catalog.createProduct", "catalog.setProductOptions", "catalog.createCollection"]);
+  });
+
+  it("deletes nothing", () => {
+    for (const id of CATALOG_PROPOSABLE_ACTIONS) expect(id).not.toMatch(/delete|remove|archive/i);
   });
 
   it("gives every propose tool a distinct name a model API accepts", () => {
@@ -93,7 +102,7 @@ describe("the assistant", () => {
   /**
    * The allowlist is the enforcement. A model talked into "connect my payout
    * wallet" or "just create the shipping zone" has no tool that could even
-   * propose it — see `assistant/allowlist.ts` for why creates cannot be added.
+   * propose it — see `assistant/allowlist.ts`.
    */
   it("can propose nothing", () => {
     expect(ASSISTANT_PROPOSABLE_ACTIONS).toEqual([]);
@@ -162,6 +171,64 @@ describe("sameDiff — whether an approval still means what the merchant read", 
 
   it("treats null and absent as the same value, as the action records them", () => {
     expect(sameDiff([d("sku", undefined, "X")], [d("sku", null, "X")])).toBe(true);
+  });
+});
+
+describe("sameDiff for something new (D172)", () => {
+  const made = (entityId: string, after: unknown, entity = "product"): DiffEntry => ({ entity, entityId, path: "created", before: null, after, isNew: true });
+
+  /** A dry run takes the next number and gives it back to nobody, so no two runs agree on it. */
+  it("accepts the same new item under another number and address", () => {
+    expect(sameDiff([made("41", { name: "Candle", slug: "candle", priceCents: 2400 })], [made("57", { name: "Candle", slug: "candle-2", priceCents: 2400 })])).toBe(true);
+  });
+
+  it("refuses when what would be made is different", () => {
+    expect(sameDiff([made("41", { name: "Candle", priceCents: 2400 })], [made("57", { name: "Candle", priceCents: 2600 })])).toBe(false);
+    expect(sameDiff([made("41", "S", "variant")], [made("57", "S", "variant"), made("58", "M", "variant")])).toBe(false);
+  });
+
+  it("still holds an existing item to its own number", () => {
+    expect(sameDiff([d("name", "A", "B", "7")], [{ ...d("name", "A", "B", "8"), isNew: true }])).toBe(false);
+  });
+
+  /** The proposal comes back from `jsonb`, which keeps neither key order nor dates. */
+  it("reads a stored change as the one just made", () => {
+    const stored = [made("41", { priceCents: 2400, name: "Candle" }), d("publishedAt", null, "2026-12-30T10:00:00.000Z")];
+    const fresh = [d("publishedAt", null, new Date("2026-12-30T10:05:00Z")), made("42", { name: "Candle", priceCents: 2400 })];
+    expect(sameDiff(stored, fresh)).toBe(true);
+    // Hiding it is not showing it.
+    expect(sameDiff([d("publishedAt", null, "2026-12-30T10:00:00.000Z")], [d("publishedAt", null, null)])).toBe(false);
+  });
+
+  it("never gives the model a number that will not exist", () => {
+    expect(diffForModel([made("41", { name: "Candle" })])[0].id).toBe("new");
+  });
+});
+
+describe("what the agent is told became of its cards (D172)", () => {
+  const card = (summary: string, status: AgentProposal["status"], more = {}) => ({
+    summary, status, error: null, undoneByInvocationId: null, created: [], ...more,
+  });
+
+  it("names what was made by its real number, and what was not", () => {
+    const told = describeOutcomes([
+      card("Add Cedar", "executed", { created: [{ entity: "product", id: "12" }] }),
+      card("Add Fig", "rejected"),
+      card("Add Moss", "executed", { created: [{ entity: "product", id: "13" }], undoneByInvocationId: "inv_1" }),
+      card("Add Rose", "failed", { error: "This store already has a product called \"Rose\"." }),
+    ]);
+    expect(told).toContain('- "Add Cedar": approved and applied (product #12)');
+    expect(told).toContain('- "Add Fig": rejected');
+    expect(told).toContain('- "Add Moss": approved, then undone by them');
+    expect(told).not.toContain("#13");
+    expect(told).toContain('could not be applied: This store already has a product called "Rose".');
+  });
+
+  it("says nothing when there were none", () => expect(describeOutcomes([])).toBe(""));
+
+  it("lists a product once, not each of its combinations", () => {
+    const made = (entity: string, entityId: string): DiffEntry => ({ entity, entityId, path: "created", before: null, after: null, isNew: true });
+    expect(createdItems([made("product", "12"), made("variant", "30"), made("inventoryLevel", "30@1"), d("name", "A", "B")])).toEqual([{ entity: "product", id: "12" }]);
   });
 });
 

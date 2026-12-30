@@ -2,14 +2,13 @@ import "server-only";
 
 import { tool } from "ai";
 import { z } from "zod";
-import { ApiError, notFound } from "../../api";
-import type { AuthContext } from "../../auth/session";
+import { notFound } from "../../api";
 import { formatMinor } from "@markii/renderer/money";
 import { planCatalog } from "../../plans";
 import { computeReadiness } from "../../readiness/compute";
-import { setupStatus, type SetupStep } from "../../setup";
 import { listStores, type ReadScope } from "../catalog/reads";
 import { usageAmounts } from "../config";
+import { asResult, helpTool, readSetup, topicList, type Asker } from "../guide-tools";
 import { proposeTools, type TurnContext } from "../propose-tools";
 import { ASSISTANT_PROPOSABLE_ACTIONS } from "./allowlist";
 import type { HelpTopic } from "./help";
@@ -23,9 +22,8 @@ import type { HelpTopic } from "./help";
  * the right page or the right specialist agent.
  *
  * **It has no write surface at all.** Its propose tools come from
- * `ASSISTANT_PROPOSABLE_ACTIONS`, which is empty — see `./allowlist` for why,
- * and for why the setup steps it points at (creating zones, rates, locations)
- * cannot simply be added. It explains and links; the Catalog agent proposes.
+ * `ASSISTANT_PROPOSABLE_ACTIONS`, which is empty; see `./allowlist` for why.
+ * It explains and links; the Catalog and Brand agents propose.
  */
 
 /** Other agents the assistant may send someone to, and where they open. */
@@ -34,13 +32,15 @@ const SPECIALISTS = [
     id: "catalog",
     name: "Catalog agent",
     where: "the Catalog page (/dashboard/catalog)",
-    when: "reviewing products and proposing edits — descriptions, prices, variants, collections, stock",
+    when: "adding products, categories and collections, and proposing edits to them — descriptions, prices, variants, stock",
   },
   {
     id: "brand",
     name: "Brand agent",
-    where: "the Agent tab of a store's design editor (Websites → choose a store → Edit design)",
-    when: "redesigning a storefront — layout, sections, copy, colours, fonts — in the draft, beside a live preview",
+    where:
+      "/dashboard/websites/new/agent for a new store, or the Agent tab of an existing store's design editor (Websites → choose a store → Edit design)",
+    when:
+      "building a store from start to finish in one conversation, or redesigning one: layout, copy, colours, fonts, pages, products, posts, forms, delivery and tax settings, beside a live preview",
   },
 ] as const;
 
@@ -54,7 +54,7 @@ export function assistantInstructions(context: {
     ? context.stores.map((s) => `- #${s.id} ${s.name} (${s.slug}, ${s.status})`).join("\n")
     : "- (none yet)";
   const firstRun = !context.stores.some((s) => s.status !== "draft");
-  const topics = context.topics.map((t) => `- ${t.id}: ${t.summary}`).join("\n");
+  const topics = topicList(context.topics);
   const specialists = SPECIALISTS.map((a) => `- ${a.name}, opened from ${a.where}: ${a.when}.`).join("\n");
 
   return `You are the Markii assistant — a helpful guide inside the Markii dashboard, where merchants run their online stores. You are in beta.
@@ -90,44 +90,16 @@ Rules:
 10. Be brief and concrete: one next step at a time is better than the whole list. Use short paragraphs or a short list.`;
 }
 
-/** A read that failed, returned as a value the model can explain. */
-async function asResult<T>(fn: () => Promise<T>) {
-  try {
-    return await fn();
-  } catch (e) {
-    return {
-      error: e instanceof ApiError ? e.code : "INTERNAL",
-      message: e instanceof ApiError ? e.message : "The read failed.",
-    };
-  }
-}
-
-/** A step as the model needs it — the fields a screen uses for layout are dropped. */
-function compactStep(s: SetupStep) {
-  return {
-    id: s.id,
-    title: s.title,
-    status: s.status,
-    required: s.required,
-    detail: s.detail,
-    href: s.href,
-    canAct: s.canAct,
-    ...(s.agent ? { agent: s.agent } : {}),
-  };
-}
-
 function percent(bps: number): string {
   return `${(bps / 100).toFixed(2).replace(/\.?0+$/, "")}%`;
 }
 
 export function assistantTools(
   turn: TurnContext,
-  auth: Pick<AuthContext, "org" | "role" | "storeIds">,
+  auth: Asker,
   scope: ReadScope,
   topics: HelpTopic[],
 ) {
-  const topicIds = topics.map((t) => t.id) as [string, ...string[]];
-
   return {
     list_stores: tool({
       description: "The stores this person can work on: id, name, slug, status (draft, live, paused).",
@@ -141,24 +113,7 @@ export function assistantTools(
         "what is true now, the dashboard page for each, and whether this person's role can do it. " +
         "`next` is the single most useful thing to do next.",
       inputSchema: z.object({}),
-      execute: () =>
-        asResult(async () => {
-          const c = await setupStatus(auth);
-          return {
-            firstRun: c.firstRun,
-            complete: c.complete,
-            next: c.next ? { siteId: c.next.siteId, step: compactStep(c.next.step) } : null,
-            account: c.account.map(compactStep),
-            stores: c.stores.map((s) => ({
-              siteId: s.siteId,
-              name: s.name,
-              status: s.status,
-              requiredRemaining: s.requiredRemaining,
-              readyToLaunch: s.readyToLaunch,
-              steps: s.steps.map(compactStep),
-            })),
-          };
-        }),
+      execute: () => asResult(() => readSetup(auth)),
     }),
     store_health: tool({
       description:
@@ -202,14 +157,7 @@ export function assistantTools(
           };
         }),
     }),
-    read_help: tool({
-      description: "Open a help topic about how Markii works. The topic list is in your instructions.",
-      inputSchema: z.object({ topic: z.enum(topicIds) }),
-      execute: async ({ topic }) => {
-        const t = topics.find((x) => x.id === topic)!;
-        return { title: t.title, body: t.body, links: t.links };
-      },
-    }),
+    read_help: helpTool(topics),
     get_plans: tool({
       description:
         "Markii's plans: price monthly and per month billed annually, storefronts, storage, how long abandoned carts can be kept, how much AI use is included, and the " +

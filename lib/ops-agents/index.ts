@@ -26,7 +26,9 @@ import { brandSite, editorContextSchema, liveContext, type EditorContext } from 
 import { previousTurnStart } from "./brand/format";
 import { catalogInstructions, catalogTools } from "./catalog/agent";
 import { listStores } from "./catalog/reads";
+import { setupLines } from "./guide-tools";
 import type { TurnContext } from "./propose-tools";
+import { proposalOutcomes } from "./proposals";
 import {
   AGENT_MAX_OUTPUT_TOKENS,
   AGENT_MAX_STEPS,
@@ -84,7 +86,7 @@ export const AGENT_DIRECTORY: Record<
   catalog: {
     name: "Catalog agent",
     description:
-      "Finds gaps in your catalog and proposes fixes — copy, prices, collections, stock — for you to approve.",
+      "Adds products, categories and collections, finds gaps and proposes fixes to copy, prices and stock. You approve each one.",
     beta: true,
     href: "/dashboard/catalog",
     surface: "drawer",
@@ -92,8 +94,8 @@ export const AGENT_DIRECTORY: Record<
   brand: {
     name: "Brand agent",
     description:
-      "Redesigns your storefront with you — layout, copy, colours, fonts — in the site editor, beside " +
-      "a live preview. It edits your draft; nothing goes live until you publish.",
+      "Builds or redesigns your store with you in the site editor, beside a live preview. It edits your " +
+      "draft design, and proposes products, posts, forms, delivery and tax for you to approve.",
     beta: true,
     // The Websites list in its "open the design editor" mode — every consumer of the directory gets it.
     href: "/dashboard/websites?open=design",
@@ -123,29 +125,46 @@ async function agentSetup(
   brand: BrandBinding | null,
 ): Promise<{ instructions: string; tools: ToolSet; close?: () => Promise<void> }> {
   const scope = { orgId: auth.org.id, storeIds: auth.storeIds };
+  const topics = helpTopics({ rootDomain: process.env.ROOT_DOMAIN?.trim() || "markii.shop" });
   switch (agent) {
     case "brand": {
       if (!brand) throw new Error("A brand turn needs its site binding");
-      const live = await liveContext({
-        orgId: auth.org.id,
-        userId: turn.userId,
-        sessionId: turn.sessionId,
-        site: brand.site,
-        editor: brand.editor,
-        since: brand.since,
-      });
+      const [live, outcomes, setup] = await Promise.all([
+        liveContext({
+          orgId: auth.org.id,
+          userId: turn.userId,
+          sessionId: turn.sessionId,
+          site: brand.site,
+          editor: brand.editor,
+          since: brand.since,
+        }),
+        proposalOutcomes(turn.sessionId),
+        // Only a store that has never opened is being built from the start.
+        brand.site.status === "draft" ? setupLines(auth, brand.site.id) : null,
+      ]);
       return {
-        instructions: brandInstructions({ siteName: brand.site.name, currency: auth.org.currency, live }),
-        ...brandTools(turn, scope, brand.site, brand.onWrite),
+        instructions: brandInstructions({
+          siteName: brand.site.name,
+          slug: brand.site.slug,
+          currency: auth.org.currency,
+          live,
+          outcomes,
+          setup,
+          topics,
+        }),
+        ...brandTools(turn, auth, scope, brand.site, topics, brand.onWrite),
       };
     }
     case "catalog":
       return {
-        instructions: catalogInstructions({ stores, currency: auth.org.currency }),
+        instructions: catalogInstructions({
+          stores,
+          currency: auth.org.currency,
+          outcomes: await proposalOutcomes(turn.sessionId),
+        }),
         tools: catalogTools(turn, scope),
       };
     case "assistant": {
-      const topics = helpTopics({ rootDomain: process.env.ROOT_DOMAIN?.trim() || "markii.shop" });
       return {
         instructions: assistantInstructions({
           stores,
@@ -160,7 +179,7 @@ async function agentSetup(
 }
 
 const textPart = z.object({ type: z.literal("text"), text: z.string().min(1).max(8_000) });
-/** A picture already uploaded, for the brand agent (D171). Its address is checked before anything reads it. */
+/** A picture already uploaded, for the brand or Catalog agent (D171, D172). Its address is checked before anything reads it. */
 const picturePart = z.object({
   type: z.literal("file"),
   mediaType: z.enum(Object.keys(PHOTO_EXTENSIONS) as [string, ...string[]]),
@@ -240,8 +259,8 @@ export async function runAgentTurn(
     site = await brandSite(scope, body.context.siteId);
   }
 
-  if (agent !== "brand" && body.message.parts.some((p) => p.type === "file")) {
-    throw badRequest("Only the brand agent takes pictures.");
+  if (agent === "assistant" && body.message.parts.some((p) => p.type === "file")) {
+    throw badRequest("The assistant does not take pictures. The Catalog and Brand agents do.");
   }
   assertOwnAttachments(body.message.parts, orgId);
 
@@ -359,7 +378,7 @@ export async function runAgentTurn(
       tools: tools as unknown as Parameters<typeof validateUIMessages>[0]["tools"],
     });
     // A stopped reply can end on a tool call that never got its result, which the API refuses.
-    modelMessages = await convertToModelMessages(await withPicturesForModel(withoutThinking(messages)), { tools, ignoreIncompleteToolCalls: true });
+    modelMessages = await convertToModelMessages(await withPicturesForModel(withoutThinking(messages), agent === "brand"), { tools, ignoreIncompleteToolCalls: true });
   } catch (e) {
     // The lease would otherwise be renewed for as long as this server ran.
     await finish();

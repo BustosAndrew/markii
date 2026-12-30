@@ -1,3 +1,22 @@
+import { CATALOG_PROPOSABLE_ACTIONS } from "../catalog/allowlist";
+
+/**
+ * What the brand agent may **propose** (D172), so one conversation can fill a
+ * store as well as design it (D173). None of these are part of the draft: on a
+ * live store shoppers see them at once, so each is a card the merchant approves.
+ * Publishing a post, going live, payments, orders, customers and deleting are
+ * absent, and `proposeTools` binds every one to the turn's store.
+ */
+export const BRAND_PROPOSABLE_ACTIONS = [
+  ...CATALOG_PROPOSABLE_ACTIONS,
+  "blog.createPost",
+  "blog.updatePost",
+  "forms.createForm",
+  "shipping.createZone",
+  "shipping.createRate",
+  "tax.updateSettings",
+] as const;
+
 /**
  * The brand agent's write surface (D51), kept apart from the agent so a unit
  * test can hold it to account without loading the model plumbing.

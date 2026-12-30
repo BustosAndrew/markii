@@ -325,7 +325,9 @@ time: older page views are deleted (D77, §25).
 > dry-run: `sites.create`, `sites.update`, `sites.publish` (`/deploy`), `sites.delete`;
 > `catalog.createProduct`, `updateProduct`, `duplicateProduct`, `deleteProduct`; and
 > `catalog.createCategory`, `updateCategory`, `duplicateCategory`, `deleteCategory`. Paths, bodies and
-> responses are unchanged. Two answers are new: `DELETE /api/sites/:idOrSlug` and
+> responses are unchanged. **`catalog.createProduct` also takes `options` and `initialValues`** (D172, 2026-12-30), as
+> `catalog.setProductOptions` does, so a product and its variants are made in one step; `stock` with `options` is
+> refused, as each variant has its own. Two answers are new: `DELETE /api/sites/:idOrSlug` and
 > `DELETE /api/products/:idOrSlug`, below. `sites.update`, `sites.publish`, `catalog.updateCategory` and
 > `catalog.createCategory` can be undone.
 
@@ -3226,7 +3228,8 @@ purchase, tracking sync (`docs/PLAN.md` §3).
 | `POST` | `/api/tax/calculate` | **Preview only** — writes nothing, never the source of a charged amount. Works during an account hold |
 
 Mutations are actions (§22): `shipping.createZone` · `updateZone` · `deleteZone` ·
-`createRate` · `updateRate` · `deleteRate` · `tax.updateSettings`.
+`createRate` · `updateRate` · `deleteRate` · `tax.updateSettings`. `createZone` takes up to 20 `rates`
+(2026-12-30, D172), made with it or not at all.
 
 **Zones resolve most-specific-first** — a zone naming provinces beats one naming only the country,
 which beats a zone with no countries at all (the merchant's catch-all). Two matching rules whose
@@ -5600,13 +5603,13 @@ service; `lib/api/server.ts` has the in-process wrappers.
 > Screens: both agents open from **Agents** in the dashboard header (`AgentsNavMenu`); drawers are `AgentPanel` via `AgentsHost`.
 
 One agent per area, sharing one chat surface, one proposal flow, one audit trail and one beta cap.
-**Catalog is the first.** It reads the catalog and **proposes** edits; it applies nothing.
+**Catalog is the first.** It reads the catalog and **proposes** edits and new items; it applies nothing.
 **The assistant** (`assistant`, D48) is the general-purpose one — see "The assistant" below.
 
 | Method | Route | Notes |
 |---|---|---|
 | `GET` | `/api/agents` | Directory (`id`, `name`, `description`, `beta`, **`href`** — the page an agent lives on, `null` for the dashboard-wide assistant), `configured` (Markii's deployment can call a model), and the org's `allowance`. Two facts, never merged. Since 2026-12-26 (D119) also `models` (`id`, `name`, `about`, `usage`) and `defaultModel` |
-| `POST` | `/api/agents/:agent/chat` | One turn. Body `{ sessionId?, model?, message }`; `model` is `"haiku"`, `"sonnet"` (when absent) or `"opus"`, anything else `400`, and may change at any message — the **new** message only, `role: "user"`, text parts only. Streams an AI SDK UI message stream; a new session's id is in `x-agent-session-id`. `catalog.read` |
+| `POST` | `/api/agents/:agent/chat` | One turn. Body `{ sessionId?, model?, message }`; `model` is `"haiku"`, `"sonnet"` (when absent) or `"opus"`, anything else `400`, and may change at any message — the **new** message only, `role: "user"`, text parts, and pictures for `catalog` and `brand` ("Pictures" below). Streams an AI SDK UI message stream; a new session's id is in `x-agent-session-id`. `catalog.read` |
 | `GET` | `/api/agents/sessions` | The caller's own sessions, newest first. `?agent=catalog` narrows to one agent (unknown → `404`) — a panel should pass it, since a session only continues with the agent that started it (`409` otherwise) |
 | `GET` | `/api/agents/sessions/:id` | `messages` (`UIMessage[]`) and `proposals`. Another person's session is `404` |
 | `POST` | `/api/agents/proposals/:id/approve` | Re-runs the dry run as the approver; `409` with `details.status: "stale"` if the store changed; otherwise invokes **as the approver**. Returns `{ proposal, invocation: { id, undoable, diff } }` |
@@ -5629,12 +5632,19 @@ merchant approves → dry run again as the merchant → same diff? → invokeAct
                                                   → different? → 409 stale, nothing applied
 ```
 
+**A new item can be proposed** (D172, 2026-12-30). A dry run uses up the id it drew, so the approval's own
+run gets another one, and until this a proposed create was always refused as `stale`. A diff entry for a row
+the action made now says **`isNew: true`** (§22), and the comparison leaves out its id, the address numbered
+from its name, and the moment something was published. Everything else must still match. **An action that
+creates a row and may be proposed has to set `isNew`**, or every approval of it is refused.
+
 - **The propose tools are generated from the registry** (`lib/ops-agents/propose-tools.ts`): each
   tool's input is the action's zod schema and its description the action's own. The Catalog agent's
-  allowlist — its whole write surface — is `catalog.updateProduct`, `catalog.updateVariant`,
-  `catalog.updateCollection`, `catalog.setCollectionProducts`, `inventory.adjust`
-  (`lib/ops-agents/catalog/allowlist.ts`). A unit test holds it to catalog-only, `catalog.write`,
-  undoable, no step-up.
+  allowlist — its whole write surface — is `catalog.createProduct`, `setProductOptions`, `createCategory`,
+  `createCollection`, `updateProduct`, `updateVariant`, `updateCollection`, `setCollectionProducts` and
+  `inventory.adjust` (`lib/ops-agents/catalog/allowlist.ts`). A unit test holds it to catalog-only,
+  `catalog.write`, no step-up, and names the ones that cannot be undone. The brand agent's is below.
+- **An agent can only add a picture that is the store's own**, in a product, a category, a post or a page.
 - **An agent cannot execute, at any tier** — `invokeAction` refuses a non-dry-run `agent` actor with
   `HUMAN_APPROVAL_REQUIRED` (§22 rule 3). So the guarantee is the registry's, not one argument in
   one file.
@@ -5646,12 +5656,16 @@ merchant approves → dry run again as the merchant → same diff? → invokeAct
 
 ```ts
 interface AgentProposal {
-  id: string; sessionId: string; agent: "catalog";
+  id: string; sessionId: string; agent: "catalog" | "brand";
   actionId: string; input: unknown;
   riskTier: "read" | "low" | "medium" | "high";
   summary: string; rationale: string | null;        // the model's words — label them so
-  diff: { entity: string; entityId: string; path: string; before: unknown; after: unknown }[];
+  diff: { entity: string; entityId: string; path: string; before: unknown; after: unknown; isNew?: true }[];
   affectedCount: number;
+  undoable: boolean;                                // whether this action can be undone at all
+  created: { entity: string; id: string }[];        // once applied: what it made, by its real id
+  currency: string;                                 // what the amounts in `input` and `diff` are in
+  products: { id: number; name: string }[];         // names for the product ids in `input`
   status: "pending" | "approving" | "executed" | "rejected" | "failed" | "stale";
   invocationId: string | null; error: string | null;
   undoneByInvocationId: string | null;              // the undo's own invocation, once undone
@@ -5662,7 +5676,11 @@ interface AgentProposal {
 `undoneByInvocationId` is read through a join to the approving invocation, not stored on the
 proposal, so an undo from anywhere — the card or the audit log — shows. It is populated on
 `GET /api/agents/sessions/:id`; the approve and reject responses always carry `null`, since nothing
-can have undone a change that was just made.
+can have undone a change that was just made. **Show `input` for a new item, not `diff`**: the ids in a pending
+proposal's diff belong to rows that were never kept.
+
+**The agent is told what became of its cards** at the start of each message (`proposalOutcomes`): approved, with
+the new item's number, undone, refused with the reason, rejected, or still waiting. It cannot use a new item before then.
 
 `MFA_REQUIRED`, `TRIAL_ENDED`, `PAYMENT_PAST_DUE` and `RATE_LIMITED` at approval leave the proposal
 `pending` — the merchant can fix those and approve again. Any other refusal marks it `failed` with
@@ -5721,12 +5739,8 @@ real dashboard page. It is told never to quote other platforms' pricing, never t
 and to say it is not sure when the topics do not cover a question. **When a product fact changes,
 `help.ts` changes in the same commit** — it is a contract with merchants, like `lib/plans.ts`.
 
-**Why it proposes nothing, rather than proposing the setup steps.** Most of what it points at is
-*creating* rows — a shipping zone, a rate, a location — and **a proposed create can never be
-approved**: the dry run advances a Postgres sequence its rollback does not return, so approval's
-second dry run records a different `entityId` and `sameDiff` refuses it as `stale` every time.
-That applies to *any* agent given a create action. Proposals need a way to express "a new row"
-before one can be allowlisted.
+**Why it proposes nothing.** Creating things is the work of the agents beside what they create: it sends
+people to the brand agent to build a store, and to the Catalog agent for products (D173).
 
 ### The brand agent — D51 (M3, 2026-11-02)
 
@@ -5734,7 +5748,7 @@ before one can be allowlisted.
 live preview (`/dashboard/websites/{slug}/design`). Directory entry `surface: "editor"` (the others are
 `"drawer"`), so the Agents menu navigates to `href` instead of opening a drawer.
 
-**It edits the draft for real** (owner, 2026-10-31) — no proposal cards. Its write tools are generated
+**It edits the draft for real** (owner, 2026-10-31) — no cards for the design. Its write tools are generated
 from the registry like propose tools but execute (`lib/ops-agents/draft-tools.ts`), and only for
 actions flagged `agentExecution: "draft"` (`lib/ops-agents/brand/allowlist.ts`, pinned by a unit test
 to exactly that set). Nothing a shopper sees: `builder.publish`, `discardDraft`, `restoreVersion`,
@@ -5742,6 +5756,19 @@ to exactly that set). Nothing a shopper sees: `builder.publish`, `discardDraft`,
 MCP names (`builder_setProps`). **`siteId` is removed from every tool's schema and supplied from the
 turn**, so a turn about one store cannot edit another. Results are `{ status: "applied",
 invocationId, result, changes }`, or `refused` / `stopped` / `limit_reached` (60 edits per turn).
+
+**It proposes what is not part of the draft** (D172, 2026-12-30), on the same cards as the Catalog agent:
+everything on that agent's list, plus `blog.createPost`, `blog.updatePost`, `forms.createForm`,
+`shipping.createZone`, `shipping.createRate` and `tax.updateSettings` (`BRAND_PROPOSABLE_ACTIONS`). `siteId` is
+supplied from the turn here too, and an id of another store's product, collection, zone or post is `404`.
+Its reads for this are `store_content`, `get_post`, `list_locations` and the Catalog agent's own.
+
+**It takes a new store from nothing to ready to open in one conversation** (D173, 2026-12-30). While the store
+has never opened, its instructions carry the order to work in (learn, design, products, pages, delivery and tax,
+check, hand over) and what §28 says is left, read at the start of each message. `setup_status` and `read_help`
+answer the rest. **It cannot publish, open the store or connect a payment account**: it ends by linking to them.
+`/dashboard/websites/new/agent` starts one: a name and a description create a draft store, and the description
+is sent as the first message in its editor.
 
 **Request body adds `context`** — `{ siteId, pageId?, selectedNodeId?, breakpoint?, path? }`, where
 the merchant is in the editor. `siteId` is **required** for `brand` (`400` without); a site outside the
@@ -5780,10 +5807,10 @@ block, on a computer (1280 px) or a phone (390 px); a tall page comes in parts. 
 draft with a key of its own that lasts 15 minutes, runs no scripts, and has every request made for it by
 Markii's server, which refuses private addresses. The cart and account pages have no preview.
 
-**Pictures** (D171, 2026-12-30). A message to `brand` may carry up to **6** `file` parts beside its text,
+**Pictures** (D171, 2026-12-30). A message to `brand` or `catalog` may carry up to **6** `file` parts beside its text,
 or instead of it: `{ type: "file", mediaType, url, filename? }`, PNG, JPG or WebP, uploaded first through
 §4. An address outside the organization's own uploads is `400` with `details.reason: "outside_picture"`;
-any other agent answers `400` to a picture. The model sees them with that message only, and afterwards
+the assistant answers `400` to any picture. The model sees them with that message only, and afterwards
 has their addresses. `list_pictures` shows what the store uses and the uploads it does not (those only
 to someone who can see every store), and `look_at_picture` opens one. **An agent's edit that adds a
 picture from anywhere else is refused** the same way; a person may still link to one. It cannot make or
@@ -5823,7 +5850,7 @@ interface SetupStep {
     | "polish_catalog" | "customer_email" | "custom_domain" | "choose_plan";
   title: string; status: "done" | "todo" | "not_needed"; required: boolean;
   detail: string; href: string; permission: string; canAct: boolean;
-  agent: "catalog" | "assistant" | null;
+  agent: "brand" | "catalog" | "assistant" | null;  // "brand" for create_store (D173)
 }
 ```
 

@@ -14,6 +14,7 @@ import {
   postVisible,
   publishProblems,
 } from "../../blog/rules";
+import { assertOwnPictures } from "../../builder/pictures";
 import { assertTiersOwnedBySite } from "../../commerce/memberships";
 import { movedPathDiffs, redirectMovedPath } from "../../storefront/redirect-moves";
 import { ownSites, siteScope } from "../../tenancy";
@@ -25,7 +26,8 @@ import type { ActionContext } from "../types";
 
 /**
  * Blog posts (`docs/BUILDER.md` §15 step 12, `docs/API.md` §19). Per store
- * (`ownSites` / `siteScope`, D52), `cms.write`. Not on any agent's allowlist.
+ * (`ownSites` / `siteScope`, D52), `cms.write`. The brand agent may propose a draft and
+ * changes to a post (D172), never its publishing.
  *
  * A post is not part of the draft design: edits to a live post are live when
  * saved, and publishing one post publishes nothing else. Going live and coming
@@ -51,6 +53,12 @@ const fields = {
   /** Members-only (§18.9): only holders of this tier read the body. Null: everyone. */
   requiresTierId: z.number().int().positive().nullable(),
 };
+
+/** Every picture in a post: its cover, and those in its Markdown. */
+const picturesOf = (post: { coverImage?: string | null; body?: string }) => [
+  ...(post.coverImage ? [post.coverImage] : []),
+  ...[...(post.body ?? "").matchAll(/!\[[^\]]*\]\(\s*<?(https?:[^)\s>]+)/gi)].map((m) => m[1]),
+];
 
 async function ownedSite(ctx: ActionContext, siteId: number) {
   if (!ctx.actor.orgId) throw notFound("Site");
@@ -123,6 +131,7 @@ export const createPost = defineAction({
       throw new ApiError("CONFLICT", 409, `A post already uses /blog/${input.handle}.`, { reason: "handle_taken" });
     }
     if (input.requiresTierId) await assertTiersOwnedBySite([input.requiresTierId], input.siteId, ctx.db);
+    await assertOwnPictures(ctx, input.siteId, [], picturesOf(input));
     const postHandle = input.handle ?? freeHandle(handleFromTitle(input.title), taken);
     const [row] = await ctx.db
       .insert(blogPosts)
@@ -140,7 +149,7 @@ export const createPost = defineAction({
         createdBy: `${ctx.actor.type}:${ctx.actor.id}`,
       })
       .returning();
-    ctx.recordDiff({ entity: "blogPost", entityId: String(row.id), path: "post", before: null, after: { handle: row.handle, title: row.title } });
+    ctx.recordDiff({ entity: "blogPost", entityId: String(row.id), path: "post", before: null, after: { handle: row.handle, title: row.title }, isNew: true });
     return view(row);
   },
 });
@@ -177,6 +186,7 @@ export const updatePost = defineAction({
   async run(input, ctx) {
     const post = await ownedPost(ctx, input.postId);
     if (input.requiresTierId) await assertTiersOwnedBySite([input.requiresTierId], post.siteId, ctx.db);
+    await assertOwnPictures(ctx, post.siteId, picturesOf(post), picturesOf(input));
     if (input.handle !== undefined && input.handle !== post.handle) {
       const [taken] = await ctx.db
         .select({ id: blogPosts.id })

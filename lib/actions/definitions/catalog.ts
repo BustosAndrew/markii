@@ -20,6 +20,7 @@ import {
 import { assertTiersOnSite, newAddress, uniqueCategorySlug, uniqueProductSlug } from "../../queries";
 import { ownSites, siteScope } from "../../tenancy";
 import { categoryCreateSchema, categoryUpdateSchema, productCreateSchema, productUpdateSchema } from "../../validation";
+import { assertOwnPictures } from "../../builder/pictures";
 import { stockNeverCounted } from "../../commerce/live-stock";
 import { ensureLocation } from "../../commerce/locations";
 import { assertChargeable } from "../../commerce/chargeable";
@@ -62,6 +63,32 @@ const optionSchema = z.object({
 /** What a stock count can hold. */
 const MAX_OPENING_STOCK = 2_000_000_000;
 
+/**
+ * Starting values for variants **created by this call**, matched on their
+ * option values. Kept variants are never changed by it, so re-running an
+ * option edit cannot overwrite prices a merchant has since set.
+ *
+ * Exists for imports (§5): a Shopify product with twelve variants arrives
+ * as one audited invocation rather than one plus twelve `updateVariant`s,
+ * which would bury the audit log under a 1,000-product migration.
+ */
+const initialValuesSchema = z
+  .array(
+    z.object({
+      optionValues: z.record(z.string(), z.string().min(1).max(120)),
+      priceMinor: z.number().int().nonnegative().optional(),
+      compareAtMinor: z.number().int().nonnegative().nullish(),
+      sku: z.string().max(120).nullish(),
+      barcode: z.string().max(120).nullish(),
+      requiresShipping: z.boolean().nullish(),
+      weightGrams: z.number().int().nonnegative().nullish(),
+      /** Units on hand to start with, at the store's default location. Left out: none. */
+      stock: z.number().int().nonnegative().max(MAX_OPENING_STOCK).nullish(),
+    }),
+  )
+  .max(250)
+  .optional();
+
 export const setProductOptions = defineAction({
   id: "catalog.setProductOptions",
   description:
@@ -77,31 +104,7 @@ export const setProductOptions = defineAction({
     options: z.array(optionSchema).max(3),
     /** Default price for newly created variants, in minor units (D31). */
     defaultPriceMinor: z.number().int().nonnegative().optional(),
-    /**
-     * Starting values for variants **created by this call**, matched on their
-     * option values. Kept variants are never changed by it, so re-running an
-     * option edit cannot overwrite prices a merchant has since set.
-     *
-     * Exists for imports (§5): a Shopify product with twelve variants arrives
-     * as one audited invocation rather than one plus twelve `updateVariant`s,
-     * which would bury the audit log under a 1,000-product migration.
-     */
-    initialValues: z
-      .array(
-        z.object({
-          optionValues: z.record(z.string(), z.string().min(1).max(120)),
-          priceMinor: z.number().int().nonnegative().optional(),
-          compareAtMinor: z.number().int().nonnegative().nullish(),
-          sku: z.string().max(120).nullish(),
-          barcode: z.string().max(120).nullish(),
-          requiresShipping: z.boolean().nullish(),
-          weightGrams: z.number().int().nonnegative().nullish(),
-          /** Units on hand to start with, at the store's default location. Left out: none. */
-          stock: z.number().int().nonnegative().max(MAX_OPENING_STOCK).nullish(),
-        }),
-      )
-      .max(250)
-      .optional(),
+    initialValues: initialValuesSchema,
   }),
   permission: "catalog.write",
   /** Bulk edit across a product's variants — a human should see the diff first. */
@@ -213,6 +216,7 @@ export const setProductOptions = defineAction({
         path: "optionValues",
         before: null,
         after: c.optionValues,
+        isNew: true,
       });
     }
 
@@ -232,7 +236,7 @@ export const setProductOptions = defineAction({
         })),
       );
       for (const o of opening) {
-        ctx.recordDiff({ entity: "inventoryLevel", entityId: `${o.variantId}@${locationId}`, path: "available", before: 0, after: o.stock });
+        ctx.recordDiff({ entity: "inventoryLevel", entityId: `${o.variantId}@${locationId}`, path: "available", before: 0, after: o.stock, isNew: true });
       }
     }
 
@@ -546,6 +550,7 @@ export const updateProduct = defineAction({
 
     const siteChanged = input.siteId != null && input.siteId !== product.siteId;
     const targetSiteId = input.siteId ?? product.siteId;
+    await assertOwnPictures(ctx, product.siteId, product.images, input.images ?? []);
     if (siteChanged) {
       // Org-scoped: without `ownSites` this reassigns a product into another
       // tenant's store — a cross-tenant *write*, not merely a read leak.
@@ -715,17 +720,26 @@ export const createProduct = defineAction({
   description:
     "Add a product to a store. priceCents is in minor units of its currency. Without a currency, it is the one " +
     "the store sells in. Without a slug, one is made from the name. Set requiresShipping: true for something delivered, false for a download, service or membership. " +
-    "Give it options and variants afterwards with catalog.setProductOptions.",
-  input: productCreateSchema,
+    "For sizes, colours and the like, give `options`, and `initialValues` for each combination's own price, SKU and " +
+    "stock; one left out has the product's price and none in stock. catalog.setProductOptions changes them later.",
+  input: productCreateSchema.extend({
+    options: z.array(optionSchema).max(3).optional(),
+    initialValues: initialValuesSchema,
+  }),
   permission: "catalog.write",
   riskTier: "low",
   /** It may have been sold by the time anyone presses undo. Delete it, or turn it off. */
   undoable: false,
   redactResult: rowForAudit,
-  async run(input, ctx) {
+  async run({ options, initialValues, ...input }, ctx) {
     const orgId = ctx.actor.orgId;
     if (!orgId) throw notFound("Site");
     await assertOwnSite(ctx, input.siteId, "Site");
+    if (options?.length && input.stock) {
+      throw badRequest("A product with options keeps stock for each combination. Give it in initialValues.");
+    }
+    if (!options?.length && initialValues?.length) throw badRequest("initialValues needs options.");
+    await assertOwnPictures(ctx, input.siteId, [], input.images ?? []);
     if (input.categoryId != null) {
       const category = await categoryInScope(ctx, input.categoryId);
       if (category.siteId !== input.siteId) throw conflict("category belongs to a different site");
@@ -764,8 +778,11 @@ export const createProduct = defineAction({
       path: "created",
       before: null,
       after: { siteId: row.siteId, name: row.name, slug: row.slug, priceCents: row.priceCents, currency: row.currency },
+      isNew: true,
     });
-    return row;
+    if (!options?.length) return row;
+    await setProductOptions.run({ productId: row.id, options, initialValues }, ctx);
+    return (await ctx.db.select().from(products).where(eq(products.id, row.id)))[0];
   },
 });
 
@@ -1107,6 +1124,7 @@ export const createCategory = defineAction({
     }
     const slug = input.slug ?? (await newAddress("category", input.siteId, input.name, ctx.db));
     if (input.slug) await assertCategorySlugFree(ctx, input.siteId, slug);
+    if (input.imageUrl) await assertOwnPictures(ctx, input.siteId, [], [input.imageUrl]);
 
     const [row] = await ctx.db.insert(categories).values({ ...input, slug }).returning();
     ctx.recordDiff({
@@ -1115,6 +1133,7 @@ export const createCategory = defineAction({
       path: "created",
       before: null,
       after: { siteId: row.siteId, name: row.name, slug: row.slug, parentId: row.parentId },
+      isNew: true,
     });
     return row;
   },
