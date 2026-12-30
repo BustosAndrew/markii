@@ -14,7 +14,7 @@ import { FieldError, Input, Label, Textarea } from "@/components/ui/field";
 import {
   draftValue,
   groupTranslationFields,
-  isChoiceListField,
+  hiddenWhenOutdated,
   payloadValue,
   valuesEqual,
 } from "./translation-fields";
@@ -231,7 +231,7 @@ export function TranslationEditor({
                     ))}
                   </div>
                 )}
-                {field.state === "outdated" && (isChoiceListField(field.key) || shape === "strings") ? (
+                {field.state === "outdated" && hiddenWhenOutdated(field.key, shape, keys) ? (
                   <p className="mt-1.5 text-xs leading-5 text-muted">
                     Update to show again — shoppers see the original until you do.
                   </p>

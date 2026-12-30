@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { AssistantChat } from "@/components/marketing/assistant-chat";
 import { BuilderExample } from "@/components/marketing/builder-example";
 import { DeliveryStory } from "@/components/marketing/delivery-story";
+import { LiveStore, LiveStoreButton } from "@/components/marketing/live-store";
 import { NextStep } from "@/components/marketing/next-step";
 import { feePercent, planNames, planPrice } from "@/components/marketing/price";
 import { CoffeePhoto, exampleCoffee, LampStory } from "@/components/marketing/store-example";
@@ -39,7 +40,7 @@ export default function Home() {
           </p>
           <div className="mt-6 flex flex-wrap gap-3 max-md:justify-center md:mt-7">
             <ButtonLink href="/sign-up" className="px-5 py-3">Start free <ArrowRight size={16} /></ButtonLink>
-            <ButtonLink href="/overview" variant="secondary" className="px-5 py-3">See how it works</ButtonLink>
+            <LiveStoreButton />
           </div>
           <p className="mt-3 text-sm text-foreground/70">One month free. No credit card required.</p>
         </div>
@@ -47,6 +48,8 @@ export default function Home() {
           <LampStory />
         </div>
       </section>
+
+      <LiveStore />
 
       <WaysToSell />
 

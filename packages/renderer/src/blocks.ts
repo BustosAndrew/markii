@@ -739,7 +739,8 @@ const DEFINITIONS: BlockDefinition[] = [
       "A menu of links. Add your own links, and optionally every top-level category and a link to " +
       "the collections index, kept current as the catalogue changes.",
     usageHints: [
-      "Give each menu a label (\"Main\", \"Footer\") — screen readers announce it.",
+      "Give each menu a label (\"Main\", \"Shop\") — screen readers announce it, and a menu that runs down shows it as a title above its links.",
+      "In a footer, group links into short column menus named for what they hold: \"Shop\", \"Help\", \"About\".",
       "Link only to places that exist: /collections, /search, /pages/{handle}, /c/{category}, /p/{product}.",
     ],
     schema: z
@@ -752,13 +753,14 @@ const DEFINITIONS: BlockDefinition[] = [
         categories: z.boolean().default(false),
         collections: z.boolean().default(false),
         direction: z.enum(["row", "column"]).default("row"),
+        showLabel: z.boolean().default(true),
       })
       .strict(),
-    defaults: { props: { label: "Main", items: [], categories: false, collections: false, direction: "row" } },
+    defaults: { props: { label: "Main", items: [], categories: false, collections: false, direction: "row", showLabel: true } },
     children: "none",
     insertable: true,
     editorPanel: [
-      { name: "label", label: "Menu name (for screen readers)", kind: "text", maxLength: 60 },
+      { name: "label", label: "Menu name", kind: "text", maxLength: 60 },
       {
         name: "items",
         label: "Links",
@@ -780,6 +782,7 @@ const DEFINITIONS: BlockDefinition[] = [
           { value: "column", label: "Down" },
         ],
       },
+      { name: "showLabel", label: "Show the name as a title (menus that run down)", kind: "boolean" },
     ],
     semantics: { element: "nav", landmark: "navigation" },
     requiresData: "catalog",
@@ -811,7 +814,7 @@ const DEFINITIONS: BlockDefinition[] = [
     type: "storeLinks",
     label: "Search, account and cart",
     category: "navigation",
-    description: "The search box and the Account and Cart links shoppers expect in a header.",
+    description: "The search box and the account and bag icons shoppers expect in a header.",
     usageHints: ["Keep Cart in the header: it is how shoppers reach checkout."],
     schema: z
       .object({

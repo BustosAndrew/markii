@@ -4308,7 +4308,8 @@ page-outline checks (no `h1` needed in a header).
 
 New blocks: `row`, `repeater`, `productBuy` (the Add to cart island, members-only notice and x402
 instructions — product template only), `productGallery` (product template only), `navMenu`
-(own links, plus optionally the top-level categories and a Collections link), `storeBrand`,
+(own links, plus optionally the top-level categories and a Collections link; one that runs down shows
+its name as a title unless `showLabel` is false), `storeBrand`,
 `storeLinks` (search, account, cart). Block descriptions now carry `bindable` (prop → value types)
 and `requiresScope`; `productGrid` gains source `"current"` (the collection being shown). The
 summary gains `templates[]` and `regions[]` — `{ handle, title, id, customized, deleted,
@@ -6049,7 +6050,8 @@ translation; a renamed option starts untranslated. Forms: `name`, `submitLabel`,
 and per field `field.{fieldName}.label`, `.placeholder`, `.options` (`string[]`). **A translated
 list of choices is shown only while it is `current`** — matched by position, a list translated
 before the merchant reordered the original would put one choice's label on another, so an outdated
-one shows the original until it is re-translated. Collections: `title`, `description`. Posts: `title`,
+one shows the original until it is re-translated. A menu's links (`navMenu` `items`, offered as
+`[{ label }]`, never the address) follow the same rule. Collections: `title`, `description`. Posts: `title`,
 `excerpt`, `body` (Markdown), `coverAlt`, `seo.title`, `seo.description`. Documents: `title`,
 `seo.title`, `seo.description`, and `node.{nodeId}.{prop}` for each text prop of each node —
 section label, heading text, text Markdown, image alt and caption, button label, video title, list

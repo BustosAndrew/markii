@@ -6,6 +6,7 @@ import { addressLines } from "@/lib/address";
 import { currentCustomer, getShopperUser } from "@/lib/auth/shopper";
 import { shopperTypedPasswordRecently } from "@/lib/auth/shopper-password";
 import { deliveryForOrder } from "@/lib/commerce/delivery";
+import { EXAMPLE_SHOPPER, exampleOrder, exampleSignedIn, isExampleStore } from "@/lib/example-store";
 import { db } from "@/lib/db";
 import { translateOrderLines } from "@/lib/i18n/cart";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
@@ -44,14 +45,15 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const a = data.labels.account;
   const c = data.labels.cart;
 
-  const customer = await currentCustomer(site.id);
+  const example = isExampleStore(site);
+  const customer = example ? ((await exampleSignedIn()) ? EXAMPLE_SHOPPER : null) : await currentCustomer(site.id);
   if (!customer) redirect(`${baseUrl}/account?order=${id}${error ? `&error=${encodeURIComponent(error)}` : ""}`);
-  const found = await shopperOrder(site.id, customer.id, Number(id));
+  const found = example ? exampleOrder(Number(id)) : await shopperOrder(site.id, customer.id, Number(id));
   if (!found) notFound();
 
   const { order, shipments } = found;
   const lines = await translateOrderLines(site.id, data.lang === data.defaultLanguage ? null : data.lang, found.lines);
-  const delivery = await deliveryForOrder(db, order.id, baseUrl);
+  const delivery = example ? { downloads: [], licenceKeys: [], licenceKeysOwed: 0 } : await deliveryForOrder(db, order.id, baseUrl);
   const hasGoods = delivery.downloads.length > 0 || delivery.licenceKeys.length > 0;
   const unlocked = hasGoods && (await shopperTypedPasswordRecently());
   const email = (await getShopperUser())?.email;
@@ -68,7 +70,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
   return (
     <ThemeRoot themeId={site.themeId ?? "studio"} theme={data.theme} preview={data.preview} lang={data.lang}>
       <StoreTop data={data} minimal />
-      <main className="sf-main">
+      <main className="sf-main sf-account">
         <p className="sf-crumb">
           <a href={`${baseUrl}/account`}>{a.backToAccount}</a>
         </p>

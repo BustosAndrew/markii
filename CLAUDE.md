@@ -25,6 +25,7 @@ pnpm test:integration # real HTTP + real DB; needs a dev server (see tests/READM
 pnpm db:push          # push Drizzle schema (dev only — see docs/DECISIONS.md D6)
 pnpm db:migrate       # apply generated migrations (needs session-mode DIRECT_URL)
 pnpm db:seed          # seed demo data (3 sites, ~30 products, orders, traffic)
+pnpm example:store    # rebuild Milo Studio, the example store home links to; writes to DATABASE_URL (`pnpm db:seed` deletes it)
 pnpm storage:check    # try both Vercel Blob stores for real, after connecting them or changing a key
 pnpm blob:local       # stands in for both on port 5560, in memory — for tests and working offline
 pnpm stripe:prices    # report the plan Prices on Stripe; --apply creates the missing ones

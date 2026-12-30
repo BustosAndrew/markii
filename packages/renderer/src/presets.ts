@@ -302,10 +302,25 @@ export function defaultFooterRegion(id: IdGenerator = randomNodeId): PageNode {
         styles: { base: { paddingY: "lg", paddingX: "md", width: "content" } },
         children: [
           {
-            type: "row",
+            type: "columns",
+            props: { stackBelow: "md" },
             children: [
-              { type: "text", props: { markdown: "© Your store" }, bindings: { markdown: "store.copyright" }, styles: { base: { color: "muted", fontSize: "sm" } } },
-              { type: "navMenu", props: { label: "Footer", items: [{ label: "Search", href: "/search" }], collections: true } },
+              {
+                type: "column",
+                children: [{ type: "text", props: { markdown: "© Your store" }, bindings: { markdown: "store.copyright" }, styles: { base: { color: "muted", fontSize: "sm" } } }],
+              },
+              {
+                type: "column",
+                children: [
+                  { type: "navMenu", props: { label: "Shop", direction: "column", items: [{ label: "Search", href: "/search" }], categories: true, collections: true } },
+                ],
+              },
+              {
+                type: "column",
+                children: [
+                  { type: "navMenu", props: { label: "Your account", direction: "column", items: [{ label: "Orders", href: "/account" }, { label: "Cart", href: "/cart" }] } },
+                ],
+              },
             ],
           },
         ],

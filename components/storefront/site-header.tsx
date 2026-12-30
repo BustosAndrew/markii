@@ -1,3 +1,4 @@
+import { AccountLink, CartLink } from "@markii/renderer/header-links";
 import { labelsFor, type StoreLabels } from "@markii/renderer/i18n";
 import { LanguageSwitcher, type LanguageLink } from "@markii/renderer/language-switcher";
 
@@ -67,16 +68,8 @@ export function SiteHeader({
                 <button type="submit">{labels.search}</button>
               </form>
             ) : null}
-            {accountHref ? (
-              <a className="sf-cart-link" href={accountHref}>
-                {labels.account}
-              </a>
-            ) : null}
-            {cartHref ? (
-              <a className="sf-cart-link" href={cartHref}>
-                {labels.cart}
-              </a>
-            ) : null}
+            {accountHref ? <AccountLink href={accountHref} label={labels.account} /> : null}
+            {cartHref ? <CartLink href={cartHref} label={labels.cart} /> : null}
             <LanguageSwitcher links={languageLinks} label={labels.languages} />
           </div>
         ) : null}

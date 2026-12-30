@@ -3,6 +3,7 @@ import { RequiredAddOns, type RequiredAddOn } from "./add-ons";
 import type { RenderForm } from "./forms";
 import { FormView } from "./forms-view";
 import { fill, fillNodes, labelsFor, type StoreLabels } from "./i18n";
+import { AccountLink, CartLink } from "./header-links";
 import { LanguageSwitcher, type LanguageLink } from "./language-switcher";
 import { PostList } from "./post-list";
 import type { MembersOf, PostsOf, ProductsOf, RenderCategory as Category, RenderCollection as Collection, RenderProduct as Product } from "./catalog";
@@ -391,8 +392,12 @@ function NavMenu({ node, ctx, p }: { node: PageNode; ctx: RenderContext; p: Reco
   }
   if (p.collections && ctx.collections.length > 0) links.push({ label: "Collections", href: `${base(ctx)}/collections` });
   if (links.length === 0) return <Empty node={node} ctx={ctx} what="menu links" />;
+  const label = String(p.label ?? "Menu");
+  const column = p.direction === "column";
   return (
-    <nav {...attrs(node, ctx, "sf-nav", p.direction === "column" && "mk-menu-column")} aria-label={String(p.label ?? "Menu")}>
+    <nav {...attrs(node, ctx, "sf-nav", column && "mk-menu-column")} aria-label={label}>
+      {/* A column of links needs a title; a line of them reads as a menu without one. */}
+      {column && p.showLabel !== false ? <h2 className="mk-menu-title">{label}</h2> : null}
       {links.map((l, i) => (
         <a key={`${l.href}-${i}`} href={l.href}>
           {l.label}
@@ -599,8 +604,8 @@ function Node({ node, ctx }: { node: PageNode; ctx: RenderContext }): ReactNode 
               <button type="submit">{labelsOf(ctx).nav.search}</button>
             </form>
           ) : null}
-          {p.account !== false ? <a className="sf-cart-link" href={`${base(ctx)}/account`}>{labelsOf(ctx).nav.account}</a> : null}
-          {p.cart !== false ? <a className="sf-cart-link" href={`${base(ctx)}/cart`}>{labelsOf(ctx).nav.cart}</a> : null}
+          {p.account !== false ? <AccountLink href={`${base(ctx)}/account`} label={labelsOf(ctx).nav.account} /> : null}
+          {p.cart !== false ? <CartLink href={`${base(ctx)}/cart`} label={labelsOf(ctx).nav.cart} /> : null}
           {p.languages !== false ? <LanguageSwitcher links={ctx.languageLinks ?? []} label={labelsOf(ctx).nav.languages} /> : null}
         </div>
       );
@@ -774,10 +779,12 @@ export function BuilderRegion({ region, tree, ctx }: { region: RegionHandle; tre
   const marker = { ...(ctx.preview ? { "data-mk-node": tree.id } : {}), ...docAttr(ctx) };
   const css = <style dangerouslySetInnerHTML={{ __html: compileStyles(tree) }} />;
   if (region === "header") {
+    // The theme's frame would otherwise hold a block set to full width to the page column.
+    const full = tree.children?.some((c) => c.styles?.base?.width === "full");
     return (
       <>
         {css}
-        <header className="sf-header mk-region-header" {...marker}>
+        <header className={`sf-header mk-region-header${full ? " mk-header-full" : ""}`} {...marker}>
           <div className="sf-header-inner">{body}</div>
         </header>
       </>

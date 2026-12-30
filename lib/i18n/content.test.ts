@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getBlock } from "@markii/renderer/blocks";
 import { emptyRoot, insertNodes, type IdGenerator, type NodeInput } from "@markii/renderer/tree";
 import type { PageNode } from "@markii/renderer/types";
 import {
@@ -11,6 +12,7 @@ import {
   fieldStatuses,
   formSource,
   isBlankTranslation,
+  NODE_TEXT_PROPS,
   productSource,
   renamedTitle,
   sourceHash,
@@ -128,6 +130,44 @@ describe("applying a translation", () => {
   it("ignores a stored key for a node no longer in the tree", () => {
     const out = applyTree(tree, { "node.n_9999999999.text": { value: "Fantôme", source: "x" } });
     expect(JSON.stringify(out)).not.toContain("Fantôme");
+  });
+});
+
+describe("a menu's links", () => {
+  const items = [
+    { label: "Lamps", href: "/collections/lamps" },
+    { label: "Bulbs", href: "/collections/bulbs" },
+  ];
+  const menuTree = page([{ type: "navMenu", props: { label: "Shop", items } }]);
+  const menu = find(menuTree, "navMenu");
+  const key = `node.${menu.id}.items`;
+  const menuSource = documentSource({ title: "Footer", seo: {}, tree: menuTree });
+  const french = stored({ [key]: [{ label: "Lampes" }, { label: "Ampoules" }] }, menuSource);
+
+  it("are offered by name, never by address", () => {
+    expect(menuSource[key]).toEqual([{ label: "Lamps" }, { label: "Bulbs" }]);
+  });
+
+  it("change their names and keep where they point", () => {
+    expect(checkField("document", key, [{ label: "Lampes", href: "/x" }, { label: "Ampoules" }], menuSource, menuTree)).toEqual([{ label: "Lampes" }, { label: "Ampoules" }]);
+    expect(find(applyTree(menuTree, french), "navMenu").props.items).toEqual([
+      { label: "Lampes", href: "/collections/lamps" },
+      { label: "Ampoules", href: "/collections/bulbs" },
+    ]);
+  });
+
+  it("show the original once reordered, rather than name one link after another", () => {
+    const reordered = { ...menuTree, children: menuTree.children!.map((n) => (n.id === menu.id ? { ...n, props: { ...n.props, items: [...items].reverse() } } : n)) };
+    expect(find(applyTree(reordered, french), "navMenu").props.items).toEqual([...items].reverse());
+  });
+});
+
+describe("NODE_TEXT_PROPS", () => {
+  it("names only props its blocks really have, or their text could never be translated", () => {
+    for (const [type, spec] of Object.entries(NODE_TEXT_PROPS)) {
+      const shape = (getBlock(type)?.schema as unknown as { shape: Record<string, unknown> }).shape;
+      for (const prop of Object.keys(spec)) expect(Object.keys(shape), `${type}.${prop}`).toContain(prop);
+    }
   });
 });
 

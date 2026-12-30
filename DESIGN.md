@@ -175,6 +175,10 @@ more space. Shared pieces live in `components/marketing/`.
 - **Hero:** the product leads, not the logo. Home pairs the headline with an animated example sale
   (`sale-story.tsx`) and overview with a product photo; features and pricing center the headline;
   contact sits beside its form. Where there is a CTA pair, it is one primary and one secondary.
+- **The live store:** home's second button and the section below its hero open Milo Studio (`live-store.tsx`), a real
+  storefront at its own address, in a new tab. Its lamps do not exist, so it says it is an example on every page, is
+  kept out of search engines and takes no payment. `scripts/example-store/` holds its words, stylesheet and 3D
+  pictures; `pnpm example:store` rebuilds it. Say what AI did there and nothing more: the pictures were made outside Markii.
 - **AI in plain words:** most merchants will never care what an agent reads. Show AI shopping as a
   conversation that ends at a card checkout (`assistant-chat.tsx`). Structured data, `llms.txt`, the
   API, MCP and x402 belong in the "For developers" section of features and nowhere else in the pitch.

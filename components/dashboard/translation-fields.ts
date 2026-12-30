@@ -59,7 +59,6 @@ const PROP_LABELS: Record<string, string> = {
   role: "Role",
   title: "Title",
   emptyText: "Empty text",
-  links: "Links",
   logoAlt: "Logo alt text",
 };
 
@@ -74,6 +73,11 @@ export type FieldGroup = {
 /** Option values and form choices — outdated until the list is re-translated. */
 export function isChoiceListField(key: string): boolean {
   return key.endsWith(".values") || key.endsWith(".options");
+}
+
+/** Lists shown only while they match the original: a menu's links (named by `label` alone), and the lists above. */
+export function hiddenWhenOutdated(key: string, shape: FieldShape, keys: string[]): boolean {
+  return isChoiceListField(key) || shape === "strings" || (shape === "objects" && keys.length === 1 && keys[0] === "label");
 }
 
 export function fieldShape(key: string, original: unknown): FieldShape {

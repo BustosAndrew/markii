@@ -5,6 +5,7 @@ import { consumeAuthLimit, shopperRateLimited } from "@/lib/auth/rate-limits";
 import { signSiteRef } from "@/lib/auth/site-ref";
 import { ensureCustomerForShopper, readCredentialBody } from "@/lib/auth/shopper";
 import { loadStore } from "@/lib/commerce/cart";
+import { refuseExampleSignIn } from "@/lib/example-store";
 import { shopperLanguage } from "@/lib/i18n/cart";
 import type { ShopperErrorId } from "@/lib/i18n/errors";
 import { shopperMessage, shopperWords } from "@/lib/i18n/error-language";
@@ -39,6 +40,7 @@ const SUPABASE_SIGN_UP_REFUSALS: Record<string, ShopperErrorId> = {
 export const POST = handler(async (req, { params }) => {
   const { site: slug } = await params;
   const site = await loadStore(slug);
+  refuseExampleSignIn(site);
 
   const { values, isFormPost } = await readCredentialBody(req);
   const language = await shopperLanguage(site);

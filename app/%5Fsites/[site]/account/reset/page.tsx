@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { StoreFooter, StoreTop } from "@/components/storefront/store-chrome";
 import { ThemeRoot } from "@/components/storefront/theme-root";
+import { isExampleStore } from "@/lib/example-store";
 import { loadSite, storefrontHalted } from "@/lib/storefront";
 
 type Props = {
@@ -36,6 +37,7 @@ export default async function ResetPasswordPage({ params, searchParams }: Props)
   if (!data || storefrontHalted(data)) notFound();
   const { token, error, notice } = await searchParams;
   const { site, baseUrl } = data;
+  if (isExampleStore(site)) redirect(`${baseUrl}/account`);
   const a = data.labels.account;
 
   return (

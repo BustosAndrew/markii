@@ -25,6 +25,7 @@
     "blob:local": "node --import=tsx scripts/blob-emulator.ts",
     "stripe:prices": "node --env-file-if-exists=.env.local --import=tsx scripts/stripe-prices.ts",
     "store:import": "node --env-file-if-exists=.env.local --import=tsx scripts/store-import.ts",
+    "example:store": "node --env-file-if-exists=.env.local --import=./scripts/example-store/server-only.mjs --import=tsx scripts/example-store/build.ts",
     "stripe:webhooks": "node --env-file-if-exists=.env.local --import=tsx scripts/stripe-webhooks.ts",
     "domains:sync": "node --env-file-if-exists=.env.local --import=tsx scripts/sync-domains.ts"
   },

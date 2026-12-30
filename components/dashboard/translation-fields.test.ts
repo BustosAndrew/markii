@@ -5,6 +5,7 @@ import {
   draftValue,
   fieldShape,
   groupTranslationFields,
+  hiddenWhenOutdated,
   isChoiceListField,
   languageStorefrontUrl,
   payloadValue,
@@ -57,5 +58,8 @@ describe("translation field shapes", () => {
     expect(isChoiceListField("field.email.options")).toBe(true);
     expect(isChoiceListField("option.Color")).toBe(false);
     expect(isChoiceListField("name")).toBe(false);
+    // A menu's links too; an FAQ's old answers still show.
+    expect(hiddenWhenOutdated("node.n_abcdefghij.items", "objects", ["label"])).toBe(true);
+    expect(hiddenWhenOutdated("node.n_abcdefghij.items", "objects", ["question", "answer"])).toBe(false);
   });
 });

@@ -137,6 +137,10 @@ semantic context that raw structure loses. Optional, never required, never shown
 **Global regions** (header, footer, announcement bar) are their own documents referenced by theme,
 so editing them once updates every page.
 
+**The cart and account pages leave the store's custom CSS out**, so style a header or footer with block
+settings, or it looks different there. A header block set to full width runs edge to edge instead of
+stopping at the page column.
+
 ## 5. Component registry ("stacks")
 
 Every block type is registered once and declares everything the system needs — including everything

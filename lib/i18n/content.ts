@@ -50,9 +50,17 @@ export const NODE_TEXT_PROPS: Record<string, Record<string, "text" | "texts" | r
   testimonial: { quote: "text", author: "text", role: "text" },
   video: { title: "text" },
   repeater: { emptyText: "text" },
-  navMenu: { label: "text", links: ["label"] },
+  navMenu: { label: "text", items: ["label"] },
   storeBrand: { logoAlt: "text" },
 };
+
+/** A list's items with only what may be translated: a menu link's name, never its address. */
+function textOnly(value: unknown, spec: "text" | "texts" | readonly string[]): unknown {
+  if (typeof spec === "string" || !Array.isArray(value)) return value;
+  return value.map((item) =>
+    item && typeof item === "object" ? Object.fromEntries(Object.entries(item).filter(([k]) => spec.includes(k))) : item,
+  );
+}
 
 const NODE_KEY = /^node\.(n_[a-z0-9]{10})\.([A-Za-z]+)$/;
 
@@ -150,7 +158,7 @@ export function documentSource(d: { title: string; seo: PageSeo | null; tree: Pa
       const spec = NODE_TEXT_PROPS[n.type];
       if (!spec) return;
       for (const prop of Object.keys(spec)) {
-        const v = n.props?.[prop];
+        const v = textOnly(n.props?.[prop], spec[prop]);
         if (v !== undefined && v !== null && v !== "") out[`node.${n.id}.${prop}`] = v;
       }
     });
@@ -427,12 +435,12 @@ export function applyPost<T extends { title: string; excerpt: string; body: stri
 /** Text replaced node by node; ids, structure, styles and links untouched. */
 export function applyTree(tree: PageNode, fields: StoredFields | undefined): PageNode {
   if (!fields) return tree;
-  const byNode = new Map<string, Record<string, unknown>>();
+  const byNode = new Map<string, Record<string, StoredField>>();
   for (const [key, f] of Object.entries(fields)) {
     const m = NODE_KEY.exec(key);
     if (!m) continue;
     const props = byNode.get(m[1]) ?? {};
-    props[m[2]] = f.value;
+    props[m[2]] = f;
     byNode.set(m[1], props);
   }
   if (byNode.size === 0) return tree;
@@ -441,9 +449,11 @@ export function applyTree(tree: PageNode, fields: StoredFields | undefined): Pag
     const spec = NODE_TEXT_PROPS[n.type];
     let props = n.props;
     if (t && spec) {
-      for (const [prop, value] of Object.entries(t)) {
+      for (const [prop, field] of Object.entries(t)) {
         const s = spec[prop];
-        if (s) props = applyNodeProp(props, prop, s, value);
+        // Matched by position: once a menu is reordered, an old name could sit on another link.
+        if (!s || (n.type === "navMenu" && prop === "items" && field.source !== sourceHash(textOnly(n.props[prop], s)))) continue;
+        props = applyNodeProp(props, prop, s, field.value);
       }
     }
     const children = n.children?.map(visit);

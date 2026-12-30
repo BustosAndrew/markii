@@ -1,0 +1,228 @@
+/* Milo Studio. No script: the sunset and the exploded lamp follow the scroll,
+   and the product photo follows the chosen finish. */
+.sf-shell{--night:#15161B;--glow:#FFCF8F;--gut:1.5rem;--ease:cubic-bezier(.2,.7,.2,1);font-size:1.0625rem;overflow-x:clip}
+.sf-shell .mk-b-heading,.sf-shell .sf-title{font-weight:500;letter-spacing:-.035em;line-height:1;text-wrap:balance}
+.sf-shell a:focus-visible,.sf-shell summary:focus-visible,.sf-shell button:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+.sf-shell .sf-btn{padding:1rem 1.6rem;font-size:1rem;font-weight:500;transition:background-color .2s,color .2s}
+.sf-shell a.sf-btn:hover,.sf-shell button.sf-btn:hover{background:#7E0E14}
+.sf-shell .mk-btn-link{color:inherit;font-weight:500;text-decoration-thickness:1px;text-underline-offset:.3em}
+.sf-shell .mk-btn-link:hover{text-decoration-thickness:2px}
+@keyframes m-in{from{opacity:0}to{opacity:1}}
+@keyframes m-out{to{opacity:0}}
+
+/* Announcement, header. Their own look is in their blocks, which the cart page keeps. */
+@media (min-width:1024px){.sf-shell{--gut:4rem}}
+.m-note a{white-space:nowrap}
+.sf-shell .sf-nav a{text-underline-offset:.35em}
+.sf-shell .sf-nav a:hover{color:inherit;text-decoration:underline}
+.sf-shell:has(.m-stage) .sf-header{position:absolute;left:0;right:0;z-index:5;border:0;background:none;color:#fff}
+.sf-shell:has(.m-stage) .sf-header :is(.sf-nav,.sf-cart-link){color:inherit}
+
+/* The opening scene. Without scroll timelines it is the lit lamp. */
+.m-pin{position:relative;display:block;height:calc(100svh - 2.4rem);min-height:36rem;overflow:hidden;background:var(--night);color:#fff}
+.m-pin>.mk-b-image{position:absolute;inset:0}
+.m-pin .mk-b-image img{width:100%;height:100%;object-fit:cover;object-position:80% 70%}
+.m-words{position:absolute;left:var(--gut);top:clamp(7rem,21svh,15rem);display:block;width:min(47vw,48rem)}
+.m-words .mk-b-heading,.m-rest{font-family:var(--sf-font-display);font-size:clamp(2.9rem,6.3vw,7rem);font-weight:500;letter-spacing:-.045em;line-height:.96;margin:0;max-width:none}
+.m-rest{color:var(--glow);margin-top:.12em}
+.m-go{gap:1.75rem;margin-top:clamp(1.75rem,4vh,3rem)}
+@supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){
+.m-stage{height:300svh;view-timeline-name:--day}
+.m-pin{position:sticky;top:0;height:100svh}
+.sf-shell:has(.m-stage) .sf-header{color:var(--sf-fg)}
+.m-dusk,.m-night{animation:m-in linear both;animation-timeline:--day}
+.m-dusk{animation-range:contain 6% contain 42%}
+.m-night{animation-range:contain 52% contain 74%}
+.m-words{animation:m-light linear both;animation-timeline:--day;animation-range:contain 21% contain 22%}
+.m-rest{animation:m-lit linear both;animation-timeline:--day;animation-range:contain 18% contain 74%}
+}}
+@keyframes m-light{from{color:#15161B}to{color:#fff}}
+/* The lamp's red by day, white with the rest at dusk, lamplight at night. Always solid, and
+   the change to white is quick: halfway between, it would match the wall. */
+@keyframes m-lit{from{color:#7E0E14}2%,61%{color:#fff}to{color:var(--glow)}}
+
+/* One sentence about the lamp */
+.m-say{padding:clamp(6rem,15vw,14rem) var(--gut)}
+.m-say .mk-b-text{font-family:var(--sf-font-display);font-size:clamp(1.9rem,4.4vw,4.5rem);line-height:1.08;letter-spacing:-.035em;max-width:21em;text-wrap:balance}
+
+/* Three finishes, side by side; the one you point at opens */
+.m-tones>.mk-b-heading{font-size:clamp(2.4rem,5vw,5rem);padding:0 var(--gut);margin:0 0 .6em}
+.m-fan{display:flex;gap:0;height:min(86svh,58rem)}
+.m-tone{position:relative;flex:1 1 0;min-width:0;overflow:hidden;color:#fff;transition:flex-grow .7s var(--ease)}
+.m-tone:hover,.m-tone:focus-within{flex-grow:1.65}
+.m-tone .mk-b-image,.m-tone .mk-b-image img{height:100%}
+.m-tone .mk-b-image img{object-fit:cover;object-position:48% 50%;transition:transform .9s var(--ease)}
+.m-tone:hover .mk-b-image img{transform:scale(1.03)}
+.m-tone>.mk-b-heading,.m-tone>.mk-b-text{position:absolute;top:var(--gut);margin:0;font-family:var(--sf-font-display);font-size:clamp(1.75rem,2.8vw,2.75rem);line-height:1;letter-spacing:-.03em}
+.m-tone>.mk-b-heading{left:clamp(1.25rem,2.5vw,2.5rem)}
+.m-tone>.mk-b-text{right:clamp(1.25rem,2.5vw,2.5rem)}
+.m-tone>.mk-btn-link{position:absolute;left:clamp(1.25rem,2.5vw,2.5rem);bottom:clamp(1.25rem,2.5vw,2.5rem)}
+.m-tone>.mk-btn-link::after{content:"";position:absolute;inset:-100vh -100vw}
+
+/* The lamp, taken apart */
+.m-parts{background:var(--night);color:#fff}
+.m-bench{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--gut);align-items:center;min-height:100svh;padding:clamp(4rem,8vw,8rem) var(--gut)}
+.m-lamp{position:relative;display:block;aspect-ratio:11/14;max-height:86svh;margin:0 auto;width:100%}
+.m-lamp>.mk-b-image{position:absolute;inset:0;translate:var(--x) var(--y)}
+.m-lamp img{width:100%;height:100%;object-fit:contain}
+.m-shade{--x:-3%;--y:-12%}
+.m-bulb{--x:-17%;--y:12%}
+.m-joint{--x:9%;--y:-9%}
+.m-arm{--x:7%;--y:2%}
+.m-base{--x:4%;--y:11%}
+.m-cord{--x:11%;--y:19%}
+.m-cord img{filter:brightness(2.6)}
+.m-notes{display:block;max-width:34rem}
+.m-notes .mk-b-heading{font-size:clamp(2.2rem,4vw,4rem);margin-bottom:.5em}
+.m-notes>.mk-b-text{color:#C9CAD2;font-size:1.125rem}
+.m-notes>.m-spec{margin:2rem 0}
+.m-spec ul{list-style:none;padding:0;margin:0}
+.m-spec li{display:grid;grid-template-columns:6rem 1fr;padding:.8rem 0;border-top:1px solid #34363F}
+.m-spec strong{color:#fff;font-weight:500}
+@supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference) and (min-width:820px){
+.m-parts{height:240svh;view-timeline-name:--apart}
+.m-bench{position:sticky;top:0;height:100svh;padding-block:2rem}
+.m-lamp>.mk-b-image{animation:m-apart linear both;animation-timeline:--apart;animation-range:contain 0% contain 70%}
+}}
+@keyframes m-apart{from{translate:0 0}to{translate:var(--x) var(--y)}}
+
+/* Products */
+.m-family{padding:clamp(5rem,10vw,10rem) var(--gut)}
+.m-flush{padding-top:0}
+.m-bar{align-items:baseline;margin-bottom:clamp(1.75rem,3.5vw,3.5rem)}
+.m-bar .mk-b-heading,.m-also>.mk-b-heading,.m-rooms>.mk-b-heading{font-size:clamp(2.2rem,4.4vw,4.25rem);margin:0}
+.sf-shell .m-shelf{grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(1.5rem,2.5vw,2.5rem) clamp(.75rem,1.4vw,1.5rem)}
+.sf-shell .sf-card{display:grid;grid-template-columns:1fr auto;grid-template-rows:1fr auto;gap:0 1rem;align-items:baseline;border:0;padding:0;background:none;overflow:hidden}
+.sf-shell .sf-card img{grid-column:1/-1;aspect-ratio:4/5;margin:0 0 .9rem}
+.sf-shell .sf-card h2,.sf-shell .sf-card .sf-price{font-family:var(--sf-font-body);font-size:1.0625rem;font-weight:500;letter-spacing:-.01em;margin:0}
+.sf-shell .sf-card:hover h2{text-decoration:underline;text-underline-offset:.3em}
+@media (min-width:900px){
+.sf-shell .m-shelf>li:nth-child(5n+1){grid-column:span 2;grid-row:span 2}
+.sf-shell .m-shelf>li:nth-child(5n+1) img{aspect-ratio:auto;height:0;min-height:calc(100% - .9rem)}
+.sf-shell .m-shelf>li:first-child:nth-last-child(-n+4){grid-column:auto;grid-row:auto}
+.sf-shell .m-shelf>li:first-child:nth-last-child(-n+4) img{aspect-ratio:4/5;height:auto;min-height:0}
+.sf-shell .m-shelf:has(>li:first-child:nth-last-child(-n+4)){grid-template-columns:repeat(2,minmax(0,1fr));max-width:64rem}
+.sf-shell .m-shelf:has(>li:first-child:nth-last-child(2)){max-width:none}
+.sf-shell .m-shelf>li:first-child:nth-last-child(2) img,.sf-shell .m-shelf>li:first-child:nth-last-child(2)+li img{aspect-ratio:5/4;height:auto;min-height:0}
+}
+
+/* Rooms */
+.m-rooms{padding:0 0 clamp(5rem,10vw,10rem)}
+.m-rooms>.mk-b-heading{padding:0 var(--gut);margin-bottom:.8em}
+.m-reel{align-items:flex-start;gap:clamp(.75rem,1.4vw,1.5rem);overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-left:var(--gut);padding:0 var(--gut) 1.25rem;scrollbar-width:thin;scrollbar-color:var(--sf-fg) transparent}
+.m-reel>.mk-b-image{flex:0 0 min(76vw,86rem);scroll-snap-align:start}
+.m-reel img{aspect-ratio:8/5;object-fit:cover}
+.m-reel figcaption{color:var(--sf-fg);font-size:1.0625rem;margin-top:.9rem}
+
+/* Journal, questions */
+.m-journal{padding:0 var(--gut) clamp(5rem,10vw,10rem)}
+.sf-shell .sf-posts{gap:clamp(1.5rem,2.5vw,2.5rem)}
+.sf-shell .sf-post-card img{aspect-ratio:4/3}
+.sf-shell .sf-post-card :is(h2,h3){font-size:clamp(1.4rem,1.9vw,1.85rem);font-weight:500;line-height:1.1;margin-top:.5rem}
+.sf-shell .sf-post-card a:hover :is(h2,h3){text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+@media (min-width:900px){.sf-shell .m-journal .sf-posts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.m-ask{padding:0 var(--gut) clamp(6rem,11vw,11rem)}
+.m-ask .mk-b-heading{font-size:clamp(2.2rem,4.4vw,4.25rem)}
+.sf-shell .mk-b-details{padding:1.25rem 0;border-color:var(--sf-border)}
+.sf-shell .mk-b-details:last-child{border-bottom:1px solid var(--sf-border)}
+.sf-shell .mk-b-details summary{display:flex;justify-content:space-between;gap:1.5rem;font-size:1.25rem;font-weight:500;list-style:none}
+.sf-shell .mk-b-details summary::-webkit-details-marker{display:none}
+.sf-shell .mk-b-details summary::after{content:"+";font-weight:400;font-size:1.6rem;line-height:1}
+.sf-shell .mk-b-details[open] summary::after{content:"\2212"}
+.sf-shell .mk-b-details .mk-b-text{max-width:38rem;margin-top:.9rem}
+
+/* Product page: the photo is the finish you picked */
+.m-buygrid{gap:0;grid-template-columns:minmax(0,1fr)}
+.sf-shell .m-pics .mk-b-productGallery{gap:clamp(.5rem,1vw,1rem)}
+.m-pics img{animation:m-in .5s var(--ease)}
+.sf-shell .m-pics img:first-child,.sf-shell .m-pics img:nth-child(-n+3),.sf-shell .m-pics img:nth-child(n+4){grid-column:1/-1}
+.m-buy:has(option[value="Cherry"]) .m-pics img:nth-child(-n+3){aspect-ratio:4/5;object-fit:cover}
+.m-buy:has(option[value="Cherry"]) .m-pics img:nth-child(-n+3){display:none}
+.m-buy:has(option[value="Cherry"]:checked) .m-pics img:nth-child(1),.m-buy:has(option[value="Olive"]:checked) .m-pics img:nth-child(2),.m-buy:has(option[value="Ink"]:checked) .m-pics img:nth-child(3){display:block}
+.m-panel{padding:2rem var(--gut) 4rem}
+.m-panel>.mk-b-heading{font-size:clamp(2.75rem,4.8vw,5rem);max-width:none;margin:0 0 .4em}
+.m-desc{font-size:1.1875rem;max-width:32rem}
+.m-panel .sf-cart-island{gap:1.25rem;margin:2rem 0 3rem;max-width:32rem}
+.m-panel .sf-cart-island>.sf-price{order:-1;font-size:1.75rem;font-weight:500;margin:0}
+.m-panel .sf-field{font-size:1rem}
+.m-panel .sf-field :is(input,select){padding:.95rem 1rem;border-color:var(--sf-fg);background:transparent}
+.m-panel .sf-actions{gap:1.5rem}
+.m-panel .sf-actions .sf-btn{flex:1;padding:1.15rem}
+.m-also{padding-top:0}
+.m-also>.mk-b-heading{margin-bottom:.8em}
+.m-four{grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.75rem,1.4vw,1.5rem)}
+.m-four img{aspect-ratio:4/5;object-fit:cover}
+.m-four .mk-b-heading{font-family:var(--sf-font-body);font-size:1.0625rem;letter-spacing:-.01em;margin:.9rem 0 .15rem}
+@media (min-width:900px){
+.m-buygrid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.m-panel{position:sticky;top:0;align-self:start;padding-top:1.5rem}
+.m-buy{padding-bottom:clamp(5rem,9vw,9rem)}
+}
+
+/* Inner pages */
+.m-head{padding:clamp(3rem,7vw,7rem) var(--gut) clamp(2.5rem,5vw,5rem)}
+.m-head .mk-b-heading{font-size:clamp(3rem,8.4vw,9rem);letter-spacing:-.05em;line-height:.93;max-width:none;margin:0 0 .3em}
+.m-head .mk-b-text{font-size:clamp(1.2rem,1.7vw,1.6rem);line-height:1.4;max-width:34em}
+.m-wide .mk-b-image img{width:100%;height:min(82svh,60rem);object-fit:cover;object-position:50% 45%}
+.m-prose{padding:clamp(4rem,8vw,8rem) var(--gut)}
+.m-two{padding:clamp(1.75rem,3vw,3rem) 0;border-top:1px solid var(--sf-border)}
+.m-two .mk-b-heading{font-size:clamp(1.75rem,2.8vw,2.75rem)}
+.m-two .mk-b-text{font-size:1.1875rem;max-width:36rem}
+.sf-shell:not(:has(.mk-page)) .sf-main{max-width:none;padding:clamp(2rem,4vw,4rem) var(--gut) clamp(5rem,9vw,9rem)}
+.sf-shell .sf-main .sf-hero{border:0;padding:0;text-align:left;margin-bottom:clamp(2rem,4vw,4rem)}
+.sf-shell .sf-main .sf-title{font-size:clamp(2.75rem,6.5vw,6.5rem);letter-spacing:-.045em;line-height:.96;max-width:14em;margin-inline:0}
+.sf-shell .sf-main .sf-lede{margin-inline:0}
+.m-prose>.mk-b-faq{max-width:60rem}
+.sf-shell .sf-article{max-width:none}
+.sf-shell .sf-article>:is(.mk-article-body,.sf-pager,.sf-lede){max-width:42rem;margin-inline:auto}
+.sf-shell .sf-article-cover img{max-height:78svh;object-fit:cover}
+.sf-shell .mk-article-body{font-size:1.1875rem}
+.sf-shell .mk-article-body h2{font-size:1.85rem;font-weight:500;letter-spacing:-.03em}
+.sf-shell .sf-main .sf-posts{grid-template-columns:repeat(auto-fill,minmax(min(20rem,100%),1fr))}
+
+/* Care: the joint close up, then one row for each repair */
+.m-split{gap:0}
+.m-split>:first-child{padding:clamp(2.5rem,6vw,6rem) var(--gut) clamp(2rem,4vw,4rem)}
+.m-split .mk-b-heading{font-size:clamp(3rem,6.6vw,7rem);letter-spacing:-.05em;line-height:.93;margin:0 0 .35em}
+.m-split .mk-b-text{font-size:clamp(1.2rem,1.5vw,1.45rem);line-height:1.4;max-width:26em}
+.m-split img{aspect-ratio:1/1;object-fit:cover}
+.m-fixes{padding:clamp(1.5rem,4vw,4rem) var(--gut) clamp(4rem,8vw,8rem)}
+.sf-shell .m-fix{grid-template-columns:6rem minmax(0,1fr);gap:.4rem 1.25rem;padding:1.25rem 0;border-bottom:1px solid var(--sf-border)}
+.m-fix>:first-child{grid-row:1/3;background:#E3E0D9;align-self:start}
+.m-fix .mk-b-heading{font-size:clamp(1.5rem,2.4vw,2.35rem);margin:0}
+.m-fix .mk-b-text{font-size:1.0625rem;max-width:36rem}
+@media (min-width:900px){
+.sf-shell .m-split{grid-template-columns:repeat(2,minmax(0,1fr))}
+.m-split>:first-child{align-self:end}
+.m-split img{aspect-ratio:auto;height:min(78svh,46rem)}
+.m-split .mk-b-image{height:100%}
+.sf-shell .m-fix{grid-template-columns:11rem minmax(0,1fr) minmax(0,1.35fr);gap:clamp(1.5rem,3vw,3rem);align-items:center;padding:1.5rem 0}
+.m-fix>:first-child{grid-row:auto}
+.m-fix .mk-b-text{font-size:1.1875rem}
+}
+
+/* Footer */
+.sf-shell .mk-region-footer{margin:0;border:0}
+
+@media (max-width:899px){
+.sf-shell .m-shelf,.m-four{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sf-shell .m-shelf>li:first-child:nth-last-child(odd){grid-column:1/-1}
+.sf-shell .sf-card{grid-template-columns:1fr}
+.m-reel>.mk-b-image{flex-basis:84vw}
+.sf-shell .m-pics .mk-b-productGallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.sf-shell .m-pics img{flex:0 0 100%;min-width:0;scroll-snap-align:start}
+.sf-shell .m-pics:has(img:nth-child(2)) img{flex-basis:90%}
+}
+@media (max-width:819px){
+.m-rest{animation-range:contain 8% contain 74%}
+.m-pin .mk-b-image img{object-position:79% 100%}
+.m-sun img{filter:brightness(1.22)}
+.m-go .mk-btn-link{display:none}
+.m-go{margin-top:1.4rem}
+.m-words{top:7.4rem;width:auto;right:var(--gut)}
+.m-words .mk-b-heading,.m-rest{font-size:clamp(2.5rem,11.6vw,4.5rem)}
+.m-fan{flex-direction:column;height:auto}
+.m-tone{flex:none;aspect-ratio:1/1}
+.m-bench{grid-template-columns:minmax(0,1fr);min-height:0;gap:3rem}
+.m-lamp{max-height:none}
+}

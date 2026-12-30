@@ -28,6 +28,7 @@ export function WaysToSell() {
             </div>
           ))}
         </div>
+        <Link href="/overview" className={`mt-10 ${link}`}>See how Markii works <ArrowRight size={17} /></Link>
       </div>
     </section>
   );

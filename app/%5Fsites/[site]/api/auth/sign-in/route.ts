@@ -7,6 +7,7 @@ import {
   readCredentialBody,
 } from "@/lib/auth/shopper";
 import { loadStore } from "@/lib/commerce/cart";
+import { refuseExampleSignIn } from "@/lib/example-store";
 import { shopperLanguage } from "@/lib/i18n/cart";
 import { shopperMessage, shopperWords } from "@/lib/i18n/error-language";
 import { storefrontUrl } from "@/lib/queries";
@@ -26,6 +27,7 @@ import { credentialsSchema } from "@/lib/validation";
 export const POST = handler(async (req, { params }) => {
   const { site: slug } = await params;
   const site = await loadStore(slug);
+  refuseExampleSignIn(site);
 
   const { values, isFormPost } = await readCredentialBody(req);
   const language = await shopperLanguage(site);

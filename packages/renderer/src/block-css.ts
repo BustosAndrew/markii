@@ -47,8 +47,10 @@ export const BLOCK_CSS = [
   ".mk-space-lg{height:1.5rem}.mk-space-xl{height:2.5rem}.mk-space-2xl{height:4rem}.mk-space-3xl{height:6rem}",
   ".mk-b-productGallery{display:grid;gap:.5rem;margin:0}.mk-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}",
   ".mk-b-productGallery img{display:block;width:100%;height:auto;border-radius:var(--sf-radius);background:var(--sf-border)}",
-  ".mk-menu-column{flex-direction:column;align-items:flex-start}",
+  ".mk-menu-column{flex-direction:column;align-items:flex-start;gap:.6rem}",
+  ".mk-menu-title{margin:0 0 .25rem;font:inherit;font-weight:700;color:inherit}",
   ".mk-b-storeBrand{display:inline-flex;align-items:center;gap:.5rem}.mk-b-storeBrand img{height:2rem;width:auto;display:block}",
+  ".sf-header.mk-header-full{padding-left:0;padding-right:0}.mk-header-full .sf-header-inner{display:block;max-width:none}",
   ".mk-region-footer{border-top:1px solid var(--sf-border);margin-top:3rem}",
   ".mk-region-announcement p{margin:0}",
 ].join("");

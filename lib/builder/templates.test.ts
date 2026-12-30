@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Category, Product } from "@/lib/db";
 import {
@@ -33,6 +35,8 @@ import {
   type IdGenerator,
 } from "@markii/renderer/tree";
 import type { PageNode } from "@markii/renderer/types";
+import { labelsFor } from "@markii/renderer/i18n";
+import { BuilderRegion, type RenderContext } from "@markii/renderer/render";
 import { plainText, productView, storeView } from "@markii/renderer/views";
 
 /**
@@ -289,5 +293,30 @@ describe("templates and regions", () => {
     expect([...scopesFor("template", "product")].sort()).toEqual(["product", "store"]);
     expect([...scopesFor("template", "collection")].sort()).toEqual(["collection", "store"]);
     expect([...scopesFor("region", "header")]).toEqual(["store"]);
+  });
+});
+
+describe("a menu's title", () => {
+  const ctx = { baseUrl: "", categories: [], collections: [], values: { store }, labels: labelsFor("en"), locale: "en" } as unknown as RenderContext;
+  const draw = (tree: PageNode) => renderToStaticMarkup(createElement(BuilderRegion, { region: "footer", tree, ctx }));
+  const menu = (props: Record<string, unknown>) =>
+    draw(withNode({ type: "navMenu", props: { label: "Help", items: [{ label: "Returns", href: "/pages/returns" }], ...props } }));
+  const title = '<h2 class="mk-menu-title">Help</h2>';
+
+  it("shows above links that run down, unless turned off", () => {
+    expect(menu({ direction: "column" })).toContain(title);
+    expect(menu({ direction: "column", showLabel: false })).not.toContain(title);
+  });
+
+  it("stays for screen readers only when the links run across", () => {
+    const html = menu({ direction: "row" });
+    expect(html).not.toContain(title);
+    expect(html).toContain('aria-label="Help"');
+  });
+
+  it("is on every column of the starter footer", () => {
+    const html = draw(DEFAULT_REGION_TREES.footer(ids()));
+    expect(html.match(/<nav/g)).toHaveLength(2);
+    expect(html.match(/<h2 class="mk-menu-title">/g)).toHaveLength(2);
   });
 });

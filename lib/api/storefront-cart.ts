@@ -2,7 +2,8 @@
  * Storefront cart + checkout client (§18.4 / §23).
  *
  * Paths are relative to the storefront host. On `{slug}.localhost` / custom
- * domains, `proxy.ts` rewrites `/api/cart` → `/_sites/{slug}/api/cart`.
+ * domains, `proxy.ts` rewrites `/api/cart` → `/_sites/{slug}/api/cart`. A store
+ * open at `/_sites/{slug}` itself (localhost, `*.vercel.app`) keeps that prefix.
  * Do not call platform `/api/*` from these helpers.
  */
 
@@ -212,8 +213,14 @@ export function setCartLanguage(code: string | null | undefined) {
   languagePrefix = code && /^[a-z]{2}$/.test(code) ? `/${code}` : "";
 }
 
+/** `/_sites/{slug}` when the store is open by path (`tenantBaseUrl`), where `/api` is Markii's own. */
+function storePath(): string {
+  if (typeof window === "undefined") return "";
+  return /^\/_sites\/[^/]+/.exec(window.location.pathname)?.[0] ?? "";
+}
+
 async function sfFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path.startsWith("/api/") ? `${languagePrefix}${path}` : path, {
+  const res = await fetch(path.startsWith("/api/") ? `${storePath()}${languagePrefix}${path}` : path, {
     ...init,
     headers: {
       Accept: "application/json",

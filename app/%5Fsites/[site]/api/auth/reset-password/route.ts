@@ -4,6 +4,7 @@ import { consumeAuthLimit, shopperRateLimited } from "@/lib/auth/rate-limits";
 import { readCredentialBody } from "@/lib/auth/shopper";
 import { sendShopperReset } from "@/lib/auth/shopper-password";
 import { loadStore } from "@/lib/commerce/cart";
+import { refuseExampleSignIn } from "@/lib/example-store";
 import { shopperLanguage } from "@/lib/i18n/cart";
 import { shopperMessage, shopperWords } from "@/lib/i18n/error-language";
 import { storefrontUrl } from "@/lib/queries";
@@ -20,6 +21,7 @@ import { emailOnlySchema } from "@/lib/validation";
 export const POST = handler(async (req, { params }) => {
   const { site: slug } = await params;
   const site = await loadStore(slug);
+  refuseExampleSignIn(site);
   const { values, isFormPost } = await readCredentialBody(req);
   const language = await shopperLanguage(site);
   const back = (kind: "error" | "notice", message: string) =>

@@ -102,3 +102,12 @@ describe("themeStylesheet", () => {
     }
   });
 });
+
+describe("the store's name and menus in a header", () => {
+  it("leaves a size set on the block itself in charge", () => {
+    // `[data-theme] .sf-nav` outranks a node's single class, so the editor's setting did nothing.
+    for (const theme of ALL) {
+      expect(themeStylesheet(theme)).not.toMatch(/^\[data-theme="\w+"\] \.sf-(brand|nav)\{/m);
+    }
+  });
+});
