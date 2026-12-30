@@ -9,6 +9,12 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
 
 /** The block library and presets (`docs/BUILDER.md` §11). Inserts go into or after the selection. */
+/** What the Add tab can put on the page. */
+export type GrabbedBlock =
+  | { kind: "block"; type: string; label: string }
+  | { kind: "preset"; preset: string; label: string }
+  | { kind: "saved"; block: SavedBlock; label: string };
+
 export function AddPanel({
   registry,
   disabled,
@@ -19,6 +25,7 @@ export function AddPanel({
   saved,
   onInsertSaved,
   onDeleteSaved,
+  onGrab,
 }: {
   registry: BlockRegistry;
   disabled: boolean;
@@ -31,6 +38,8 @@ export function AddPanel({
   saved: SavedBlock[] | null;
   onInsertSaved: (block: SavedBlock) => void;
   onDeleteSaved: (block: SavedBlock) => void;
+  /** D175: something here was pressed, and may be dragged onto the page. */
+  onGrab?: (e: React.PointerEvent<HTMLElement>, item: GrabbedBlock) => void;
 }) {
   const groups = ["layout", "content", "media", "commerce", "navigation", "advanced"] as const;
   const [confirming, setConfirming] = useState<number | null>(null);
@@ -63,6 +72,7 @@ export function AddPanel({
                   type="button"
                   disabled={disabled}
                   onClick={() => onInsertSaved(b)}
+                  onPointerDown={(e) => onGrab?.(e, { kind: "saved", block: b, label: b.name })}
                   className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-border px-3 py-2 text-left text-sm hover:border-brand disabled:opacity-50"
                 >
                   <span className="block truncate font-medium text-foreground">{b.name}</span>
@@ -99,6 +109,7 @@ export function AddPanel({
               type="button"
               disabled={disabled}
               onClick={() => onAddPreset(p.id)}
+              onPointerDown={(e) => onGrab?.(e, { kind: "preset", preset: p.id, label: p.label })}
               className="rounded-[var(--radius-control)] border border-border px-3 py-2 text-left text-sm hover:border-brand disabled:opacity-50"
             >
               <span className="block font-medium text-foreground">{p.label}</span>
@@ -120,6 +131,7 @@ export function AddPanel({
                   disabled={disabled}
                   title={b.description}
                   onClick={() => onAddBlock(b.type)}
+                  onPointerDown={(e) => onGrab?.(e, { kind: "block", type: b.type, label: b.label })}
                   className="rounded-[var(--radius-control)] border border-border px-2 py-1.5 text-left text-sm text-foreground hover:border-brand disabled:opacity-50"
                 >
                   {b.label}
@@ -128,7 +140,7 @@ export function AddPanel({
           </div>
         </section>
       ))}
-      <p className="text-xs text-muted">New blocks go inside the selected block when it can hold them, otherwise right after it.</p>
+      <p className="text-xs text-muted">Drag a block onto the page, or click it: it then goes inside the selected block when that can hold it, otherwise right after it.</p>
     </div>
   );
 }

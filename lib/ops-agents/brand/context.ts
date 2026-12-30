@@ -33,6 +33,11 @@ export const editorContextSchema = z.object({
   siteId: z.number().int().positive(),
   pageId: z.number().int().positive().optional(),
   selectedNodeId: z.string().regex(/^n_[a-z0-9]{10}$/).nullable().optional(),
+  selectedNodeIds: z.array(z.string().regex(/^n_[a-z0-9]{10}$/)).max(50).optional(),
+  /** The selection as the editor words it. Kept on the message for the chat to show, never told to the model. */
+  about: z.string().max(120).optional(),
+  /** The inspector property the message was asked from (D175). */
+  property: z.string().max(80).optional(),
   breakpoint: z.enum(BREAKPOINTS).optional(),
   path: z.string().max(300).optional(),
 });
@@ -158,14 +163,24 @@ export async function liveContext(input: {
     out.push(`They had page #${editor.pageId} open, which is no longer in the draft; showing #${open?.id ?? "?"} instead.`);
   }
   out.push(`Open in the editor: ${open ? `#${open.id} ${JSON.stringify(open.title)} (${open.path})` : "none"}`);
-  if (editor.breakpoint) out.push(`Previewing at: ${editor.breakpoint === "base" ? "desktop" : editor.breakpoint} breakpoint`);
+  if (editor.breakpoint) out.push(`Previewing at: the ${editor.breakpoint} breakpoint${editor.breakpoint === "base" ? " (a phone; base styles apply to every size)" : ""}`);
   if (editor.path) out.push(`Preview path: ${editor.path}`);
   if (editor.selectedNodeId) {
     out.push(
       selected
-        ? `Selected block: ${selected.node.id} (${selected.node.type}). "This", "it" or "here" most likely means this block.`
+        ? `Selected block: ${selected.node.id} (${selected.node.type}). They clicked it in the preview and the chat shows it over their message, ` +
+          `so the message is about this block and what is inside it. Leave the rest of the page as it is unless the message plainly asks for more.`
         : `They had block ${editor.selectedNodeId} selected, which is not on this page any more.`,
     );
+    const also = tree ? (editor.selectedNodeIds ?? []).filter((id) => id !== selected?.node.id && locate(tree, id)) : [];
+    if (selected && also.length) out.push(`Selected with it, and part of the same request: ${also.join(", ")}.`);
+    if (selected && editor.property) {
+      out.push(
+        `They asked from its ${JSON.stringify(editor.property)} property in the inspector. Change that property of this block` +
+          `${editor.breakpoint && editor.breakpoint !== "base" ? `, at the ${editor.breakpoint} breakpoint when it is a style` : ""}, ` +
+          "and nothing else unless the request cannot be met that way; then say what else you changed.",
+      );
+    }
   } else {
     out.push("No block is selected.");
   }

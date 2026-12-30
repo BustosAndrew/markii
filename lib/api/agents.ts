@@ -37,6 +37,12 @@ export type AgentEditorContext = {
   siteId: number;
   pageId?: number;
   selectedNodeId?: string | null;
+  /** Every selected block, when there are several (D175). */
+  selectedNodeIds?: string[];
+  /** The selected element in words, kept with the message so the chat can show it. The agent is never told it. */
+  about?: string;
+  /** Asked from this property in the inspector, by the name the inspector gives it. */
+  property?: string;
   breakpoint?: "base" | "sm" | "md" | "lg";
   path?: string;
 };

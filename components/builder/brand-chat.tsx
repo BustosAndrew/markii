@@ -45,6 +45,11 @@ export function BrandChat({
   onBusyChange,
   stopSignal,
   onApplied,
+  about = null,
+  onClearAbout,
+  request = null,
+  onRequestTaken,
+  focusSignal,
 }: {
   siteId: number;
   canEdit: boolean;
@@ -56,6 +61,13 @@ export function BrandChat({
   stopSignal: number;
   /** An approved card changed what the store sells or says. */
   onApplied: () => void;
+  /** The element selected in the editor, in words: what the next message is about (D175). */
+  about?: string | null;
+  onClearAbout?: () => void;
+  /** Asked from a property in the inspector. Sent once, then `onRequestTaken`. */
+  request?: { text: string; property: string } | null;
+  onRequestTaken?: () => void;
+  focusSignal?: number;
 }) {
   const [directory, setDirectory] = useState<AgentDirectory | null>(null);
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
@@ -164,6 +176,11 @@ export function BrandChat({
         onStop={onStop}
         onBusyChange={onBusyChange}
         stopSignal={stopSignal}
+        about={about}
+        onClearAbout={onClearAbout}
+        request={request}
+        onRequestTaken={onRequestTaken}
+        focusSignal={focusSignal}
       />
     </div>
   );

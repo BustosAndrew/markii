@@ -1056,6 +1056,11 @@ and **publishing and opening the store, which only the merchant's approval does*
 It never touches tax, only reminds, and cannot connect payments. `propose-tools.ts` binds the store and checks ids against it: **an action that takes a new kind of id is added to
 `assertOnSite`**. "Approve all" leaves out whatever is `decidedAlone`. A card draws a new item from its `input` (`components/dashboard/proposed-item.tsx`), never from the diff.
 
+**The page is edited in the preview itself** (D175, 2026-12-30, `docs/BUILDER.md` §11; no migration). The script in the preview
+(`components/storefront/preview-bridge-script.ts`) reports clicks, drags and typing and **decides nothing**: which containers take a block and where a drop lands
+are `dropParents` and `dropPoint` (`components/builder/tree.ts`), and every edit is an ordinary `builder.*` action. A drop is a container and a neighbour, never a position. The script
+never sets an attribute on the page's elements, which React owns. What a chat message is about (`selectedNodeIds`, `property`) travels in the brand agent's `context`; `about` is only for the chat to show.
+
 **Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), and §15.
 
 **Authorization on the v1 REST surface was closed 2026-08-11.** `orgHandler` authorizes **every

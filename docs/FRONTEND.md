@@ -1367,7 +1367,7 @@ menu): *Copy from another store…*, *Export theme*, *Import theme…*.
 **Owner decision 2026-11-14: M7 is built now**, reversing the same day's "deferred past launch" entry
 above. What changed in the editor (`components/builder/`):
 
-- **One breakpoint control.** The top bar's switcher (All · 640+ · 768+ · 1024+) sets both which styles
+- **One breakpoint control** (named and scaled 2026-12-30, above). The top bar's switcher sets both which styles
   the inspector edits and the preview width — each size at its *narrowest* width, so an edit is never
   hidden by an override from a larger size. The old Desktop/Tablet/Phone buttons are gone. The inspector
   says what an unset field inherits ("Inherit: lg (All screens)") and marks fields set at this size.
@@ -1478,8 +1478,7 @@ change; it is yours to restyle and reshape. What it relies on, and what not to b
   reloads the preview. It polls `getDesignRevision` every 2s, so edits from elsewhere (another tab,
   MCP, the brand agent in M3) appear the same way.
 - **The preview is an iframe on another origin** (`createPreviewSession` → `url`). It talks back
-  only by `postMessage`: `markii:select { nodeId }` and `markii:location { path }`; the editor sends
-  `markii:highlight { nodeId, scroll }`. Check `event.origin` against the preview URL's origin.
+  only by `postMessage` (the messages are listed in `components/storefront/preview-bridge-script.ts`). Check `event.origin` against the preview URL's origin.
   Re-mint before the two hours are up (the editor does at 90 minutes).
 - **Read-only when `agentLock.active`**, the role lacks `cms.write`, or the account is on hold
   (`canEditSites` in `lib/api/org.ts`). On hold the server refuses the preview session and both
@@ -1579,6 +1578,27 @@ made two small changes to your components so nothing regressed — review them.
 - **Draft list and allocate table (2026-10-23):** each imported row shows its own currency
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
+
+### 🟢 Changed 2026-12-30 — the editor's preview shows a phone, a tablet and a computer; screen only
+
+- `components/builder/preview-frame.tsx`: the switcher says Phone, Large phone, Tablet, Desktop. **The page always gets its
+  device's full width and the frame is scaled to fit** (`fitFrame`), so nothing is cut off beside the panels. Its border sits outside
+  the page: inside, a tablet's 768 px was 766 and drew the phone layout. **Larger preview** hides both panels without unmounting them.
+
+### 🟢 New 2026-12-30 — edit on the page itself, and Ask AI about an element or a property (D175, §19, §27); screens built
+
+- **In the preview**: click selects (Ctrl/⌘ or Shift adds), drag moves, double-click types over a heading or button, and the
+  selection has a small toolbar (drag, select what it is inside, Ask AI, duplicate, delete). Blocks drag in from the Add tab. **Browse** turns all of that off.
+- **The preview decides nothing.** It asks what takes a block (`dropParents`) and reports "in this container, beside that block"
+  (`dropPoint`). Put a new rule in `components/builder/tree.ts`, not in the script. **Never set an attribute on the page's elements
+  from the script**: React owns them. The page draws with style rules and a shadow root.
+- **A drag that crosses the frame's edge** needs care: browsers hand the pointer to the frame it enters. From the editor, the frame gets
+  `pointer-events: none` for the length of the drag (`followDrag`); from the page, the editor ends one let go outside.
+- **`onFrame` in `design-editor.tsx`** handles every message, and `shortcut` every shortcut, whichever side the keyboard is on.
+- **Ask AI**: wrap a property in `<Askable property="…">` (`components/builder/ask-ai.tsx`); every generated field and style already is.
+  `AgentChat` gained `about`, `onClearAbout`, `request`, `onRequestTaken` and `focusSignal`; `AgentEditorContext` gained
+  `selectedNodeIds`, `about` and `property`.
+- In **Larger preview** the inspector comes back while something is selected.
 
 ### 🟢 New 2026-12-30 — agents propose new items, and one conversation builds a store (D172, D173, §22, §27, §28); screens built
 

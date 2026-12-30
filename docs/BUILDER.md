@@ -287,6 +287,11 @@ announcements. A mouse-only builder excludes disabled merchants from running the
 (Pleasant side effect: the keyboard command path and the agent action path are the same underlying
 actions, so building one hardens the other.)
 
+**The canvas is edited directly** (D175, built 2026-12-30): click to select, drag to move, double-click a heading or button to
+change its words, drag new blocks in from the library. A drag lands only where the block registry allows, before or after a
+neighbour or inside an empty container; there is no free positioning, which is what keeps §1 true. The keyboard does the same
+from the layer tree, and Alt+↑/↓, Delete, undo and the clipboard shortcuts work from the canvas too.
+
 Also required: undo/redo across every mutation (command stack over the action registry, not state
 snapshots), autosave to draft with explicit save state, multi-select and bulk move, copy/paste
 blocks within and across pages, reusable saved blocks, and per-region reset to theme default.

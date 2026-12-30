@@ -251,3 +251,75 @@ export function inheritedStyle(
   }
   return { value: undefined, from: null };
 }
+
+// ---------- D175: editing on the page itself ----------
+
+/**
+ * The blocks a drag may be dropped into: every container that takes all of
+ * `types` and has room for them, never one of the dragged blocks or anything
+ * inside one. The preview is sent this list and offers nothing else.
+ */
+export function dropParents(root: PageNode, types: string[], registry: Map<string, BlockDescription>, moving: string[] = []): string[] {
+  const out: string[] = [];
+  const walk = (n: PageNode) => {
+    if (moving.includes(n.id)) return;
+    const staying = (n.children ?? []).filter((c) => !moving.includes(c.id)).length;
+    const max = registry.get(n.type)?.maxChildren ?? Infinity;
+    if (types.every((t) => accepts(registry, n.type, t)) && staying + types.length <= max) out.push(n.id);
+    (n.children ?? []).forEach(walk);
+  };
+  if (types.length) walk(root);
+  return out;
+}
+
+/** Where the preview says a drag ended: in this container, before or after the block `refId`. */
+export type DropPlace = { parentId: string; refId: string | null; after: boolean };
+
+/**
+ * That place as a parent and an index. The preview names a neighbour rather
+ * than counting, because it cannot see a block that draws nothing (one hidden
+ * by a condition, or a list with nothing in it). Null when it is not on this
+ * document any more.
+ */
+export function dropPoint(root: PageNode, place: DropPlace): { parentId: string; index: number } | null {
+  const parent = find(root, place.parentId)?.node;
+  if (!parent) return null;
+  const kids = parent.children ?? [];
+  if (place.refId === null) return { parentId: parent.id, index: kids.length };
+  const at = kids.findIndex((c) => c.id === place.refId);
+  return at < 0 ? null : { parentId: parent.id, index: place.after ? at + 1 : at };
+}
+
+/** Whether a plan leaves every block where it is, so there is nothing to save. */
+export function staysPut(root: PageNode, moves: Move[]): boolean {
+  return moves.every((m) => {
+    const at = find(root, m.nodeId);
+    return at?.parent?.id === m.parentId && at.index === m.index;
+  });
+}
+
+/** Containers with nothing in them, which would otherwise have no height to click or drop on. */
+export function emptyContainers(root: PageNode, registry: Map<string, BlockDescription>): string[] {
+  const out: string[] = [];
+  const walk = (n: PageNode) => {
+    const holds = n.type === "root" || (registry.get(n.type)?.children ?? "none") !== "none";
+    if (holds && !n.children?.length) out.push(n.id);
+    (n.children ?? []).forEach(walk);
+  };
+  walk(root);
+  return out;
+}
+
+/**
+ * The one line of text a block shows, when it can be typed over on the page: a
+ * heading's words or a button's. Not formatted text, which has more in it than
+ * can be seen, and not a field filled from the store's data.
+ */
+export function typeableText(node: PageNode, registry: Map<string, BlockDescription>): { prop: string; text: string; max: number } | null {
+  const prop = node.type === "heading" ? "text" : node.type === "button" ? "label" : null;
+  if (!prop || node.bindings?.[prop]) return null;
+  const text = (node.props as Record<string, unknown>)[prop];
+  const field = registry.get(node.type)?.editorPanel.find((f) => f.name === prop);
+  if (typeof text !== "string" || !text.trim() || field?.kind !== "text") return null;
+  return { prop, text, max: field.maxLength };
+}

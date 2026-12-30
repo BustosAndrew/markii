@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Laptop, Monitor, Redo2, Smartphone, Tablet, Undo2 } from "lucide-react";
+import { Maximize2, Minimize2, Redo2, Undo2 } from "lucide-react";
 import { undoInvocation, type ActionOutcome } from "@/lib/api/actions";
 import {
   addBlock,
@@ -65,10 +65,31 @@ import { ErrorState } from "@/components/ui/error-state";
 import { BrandChat } from "./brand-chat";
 import { HistoryDialog, PublishDialog } from "./dialogs";
 import { ThemePackagePanel } from "./theme-package";
-import { BREAKPOINT_LABEL, Inspector, MultiInspector, type PickerData } from "./inspector";
+import { AskAiContext } from "./ask-ai";
+import { DeviceSwitcher, followDrag, PreviewFrame, PreviewModeSwitcher, toFramePoint, type PreviewMode } from "./preview-frame";
+import { Inspector, MultiInspector, type PickerData } from "./inspector";
 import { LayerTree, type SelectMode } from "./layer-tree";
-import { AddPanel, PagesPanel, SharedLayoutsPanel, ThemePanel } from "./panels";
-import { BREAKPOINT_ORDER, docOrder, find, insertionPoint, nodeLabel, nodeScopes, outermost, planDuplicate, planPaste, toInput, type Move } from "./tree";
+import { AddPanel, PagesPanel, SharedLayoutsPanel, ThemePanel, type GrabbedBlock } from "./panels";
+import {
+  docOrder,
+  dropParents,
+  dropPoint,
+  emptyContainers,
+  find,
+  insertionPoint,
+  nodeLabel,
+  nodeScopes,
+  outermost,
+  planBulkMove,
+  planDuplicate,
+  planGroupStep,
+  planPaste,
+  staysPut,
+  toInput,
+  typeableText,
+  type DropPlace,
+  type Move,
+} from "./tree";
 
 /**
  * The site editor (`docs/BUILDER.md` §11, D51 M2): the page's layers and
@@ -119,21 +140,34 @@ const POLL_MS = 2_000;
 /** Re-mint the preview well before its two hours run out. */
 const PREVIEW_REFRESH_MS = 90 * 60 * 1000;
 
+/** What the preview tells the editor (`components/storefront/preview-bridge-script.ts`). */
+type FrameMessage = {
+  type?: string;
+  path?: string;
+  nodeId?: string;
+  docId?: string | null;
+  add?: boolean;
+  parentId?: string;
+  refId?: string | null;
+  after?: boolean;
+  text?: string;
+  what?: string;
+  key?: string;
+  mod?: boolean;
+  shift?: boolean;
+  alt?: boolean;
+};
+
+const inspectorPart = (selector: string) => document.querySelector<HTMLElement>(`[data-editor-inspector] ${selector}`);
+
+/** A half-typed property is saved when its field is left, and a click in another frame does not always leave it. */
+function leaveInspector() {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement && el.closest("[data-editor-inspector]")) el.blur();
+}
+
 type Tab = "agent" | "layers" | "add" | "pages" | "theme";
 const TABS: Tab[] = ["agent", "layers", "add", "pages", "theme"];
-
-/**
- * The preview follows the breakpoint being edited (M7), at that breakpoint's
- * **narrowest** width: styles are mobile-first, so a size shows every rule
- * from the sizes below it and none from above — an edit at "All screens" is
- * never hidden by a desktop override the merchant cannot see.
- */
-const FRAME: Record<Breakpoint, { width: string; minWidth?: string; icon: typeof Monitor; short: string }> = {
-  base: { width: "390px", icon: Smartphone, short: "All" },
-  sm: { width: "640px", icon: Tablet, short: "640+" },
-  md: { width: "768px", icon: Laptop, short: "768+" },
-  lg: { width: "100%", minWidth: "1024px", icon: Monitor, short: "1024+" },
-};
 
 /** The clipboard survives a reload and reaches other tabs and stores (per browser, never the server). */
 const CLIPBOARD_KEY = "markii.builder.clipboard.v1";
@@ -188,6 +222,10 @@ export function DesignEditor({
   const selectedId = selection[selection.length - 1] ?? null;
   const setSelectedId = useCallback((id: string | null) => setSelection(id ? [id] : []), []);
   const [breakpoint, setBreakpoint] = useState<Breakpoint>("base");
+  /** The preview alone, without the panels either side. */
+  const [wide, setWide] = useState(false);
+  const [mode, setMode] = useState<PreviewMode>(canEdit ? "edit" : "browse");
+  const [frameScale, setFrameScale] = useState(1);
   // Read once, lazily: nothing renders the clipboard before the editor has loaded, so the server's null cannot mismatch.
   const [clip, setClip] = useState<Clip | null>(() => (typeof window === "undefined" ? null : readClip()));
   const [saved, setSaved] = useState<SavedBlock[] | null>(null);
@@ -213,6 +251,9 @@ export function DesignEditor({
   /** This tab's chat is mid-turn. The lease says the same a poll later; this closes that gap. */
   const [agentBusy, setAgentBusy] = useState(false);
   const [stopSignal, setStopSignal] = useState(0);
+  /** Something asked from a property, on its way to the chat (D175). */
+  const [chatRequest, setChatRequest] = useState<{ text: string; property: string } | null>(null);
+  const [focusChat, setFocusChat] = useState(0);
 
   const frameRef = useRef<HTMLIFrameElement>(null);
   const revisionRef = useRef<number>(-1);
@@ -224,14 +265,27 @@ export function DesignEditor({
    */
   const pageRef = useRef<number | null>(null);
   // Current values for callbacks that outlive a render: the agent's context getter and the preview's messages.
-  const selectedRef = useRef(selectedId);
+  const selectedRef = useRef<string | null>(null);
+  const selectionRef = useRef<string[]>([]);
   const breakpointRef = useRef(breakpoint);
   const pathRef = useRef<string>("/");
   const nonceRef = useRef(0);
+  /** What is being dragged: blocks already on the page, or something from the Add tab. */
+  const moving = useRef<string[]>([]);
+  const grabbed = useRef<GrabbedBlock | null>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  /** The selection came from a click on the page, so the page need not scroll to it. */
+  const fromFrame = useRef(false);
 
   const blocks = useMemo(() => new Map<string, BlockDescription>((registry?.blocks ?? []).map((b) => [b.type, b])), [registry]);
   const readOnly = !canEdit || lock.active || agentBusy;
   const started = design?.started === true ? design : null;
+  const tree = page?.tree ?? null;
+  const selected = useMemo(() => (tree ? find(tree, selectedId)?.node ?? null : null), [tree, selectedId]);
+  const multi = useMemo(() => (tree ? outermost(tree, selection) : []), [tree, selection]);
+  /** The selection in words, for the page's own toolbar and the chat. The page itself is not an element. */
+  const selectedLabel =
+    multi.length > 1 ? `${multi.length} elements` : selected && selected.type !== "root" ? nodeLabel(selected, blocks) : null;
 
   // ---------- loading ----------
 
@@ -279,6 +333,7 @@ export function DesignEditor({
       const doc = await getDesignPage(site.id, id);
       if (pageRef.current === id) setPage(doc);
       if (path !== null) reloadFrame(path);
+      return doc;
     },
     [site.id, reloadFrame, setSelectedId],
   );
@@ -403,45 +458,64 @@ export function DesignEditor({
 
   // ---------- the preview frame ----------
 
-  // The preview reports clicks with the document they landed in: a header block while the home page is open.
-  const openRef = useRef(openDocument);
   useEffect(() => {
-    selectedRef.current = selectedId;
+    // Never a block that has gone since: the agent would be told about something it cannot find.
+    selectedRef.current = selected?.id ?? null;
+    selectionRef.current = multi;
     breakpointRef.current = breakpoint;
-    openRef.current = openDocument;
   });
 
+  const tellFrame = useCallback(
+    (message: Record<string, unknown>) => {
+      if (preview) frameRef.current?.contentWindow?.postMessage(message, preview.origin);
+    },
+    [preview],
+  );
+
+  const empties = useMemo(() => (tree ? emptyContainers(tree, blocks) : []), [tree, blocks]);
+  const showSelection = useCallback(
+    (scroll: boolean) =>
+      tellFrame({
+        type: "markii:state",
+        edit: mode === "edit",
+        canEdit: !readOnly && selected?.type !== "root",
+        canMove: !readOnly && !busy,
+        canAsk: !readOnly,
+        selected: selection,
+        primary: selectedId,
+        label: selectedLabel ?? page?.title ?? "",
+        scale: frameScale,
+        empties: readOnly ? [] : empties,
+        scroll,
+      }),
+    [tellFrame, mode, readOnly, busy, selection, selectedId, selected, selectedLabel, page?.title, frameScale, empties],
+  );
+  const shownRef = useRef(selectedId);
+  useEffect(() => {
+    const scroll = shownRef.current !== selectedId && !fromFrame.current;
+    shownRef.current = selectedId;
+    fromFrame.current = false;
+    showSelection(scroll);
+  }, [showSelection, selectedId]);
+
+  /** Everything the preview reports, handled by the latest render (`onFrame`, below). */
+  const onFrameRef = useRef<(d: FrameMessage) => void>(() => {});
   useEffect(() => {
     if (!preview) return;
     const onMessage = (e: MessageEvent) => {
-      if (e.origin !== preview.origin) return;
-      const d = e.data as { type?: string; nodeId?: string; docId?: string; path?: string };
-      if (d?.type === "markii:select" && typeof d.nodeId === "string") {
-        const docId = d.docId && /^\d+$/.test(d.docId) ? Number(d.docId) : null;
-        if (docId !== null && docId !== pageRef.current) void openRef.current(docId, null, d.nodeId).catch(() => {});
-        else setSelectedId(d.nodeId);
-        // Selecting in the preview while chatting tells the agent what "this" is; stay on the chat.
-        setTab((t) => (t === "agent" ? t : "layers"));
-      }
-      if (d?.type === "markii:location" && typeof d.path === "string" && d.path.startsWith(preview.basePath)) {
+      if (e.origin !== preview.origin || !e.data || typeof e.data !== "object") return;
+      const d = e.data as FrameMessage;
+      if (d.type === "markii:location" && typeof d.path === "string" && d.path.startsWith(preview.basePath)) {
         const raw = d.path.slice(preview.basePath.length).replace(/[?&]__r=\d+/, "").replace(/\?$/, "") || "/";
         const { lang, rest } = splitLanguagePrefix(raw);
         if (lang) setPreviewLang(lang);
         pathRef.current = lang ? rest || "/" : raw;
       }
+      onFrameRef.current(d);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [preview, setSelectedId]);
-
-  const highlight = useCallback(
-    (scroll: boolean) => {
-      if (!preview) return;
-      frameRef.current?.contentWindow?.postMessage({ type: "markii:highlight", nodeId: selectedId, scroll }, preview.origin);
-    },
-    [preview, selectedId],
-  );
-  useEffect(() => highlight(true), [highlight]);
+  }, [preview]);
 
   // ---------- writing ----------
 
@@ -531,6 +605,7 @@ export function DesignEditor({
       siteId: site.id,
       ...(pageRef.current ? { pageId: pageRef.current } : {}),
       selectedNodeId: selectedRef.current,
+      ...(selectionRef.current.length > 1 ? { selectedNodeIds: selectionRef.current.slice(0, 50) } : {}),
       breakpoint: breakpointRef.current,
       path: pathRef.current,
     }),
@@ -602,10 +677,9 @@ export function DesignEditor({
 
   // ---------- selections, clipboard, bulk edits (M7) ----------
 
-  const tree = page?.tree ?? null;
   const sid = site.id;
   const pid = page?.id ?? 0;
-  const label = useCallback((n: PageNode) => (registry ? nodeLabel(n, new Map(registry.blocks.map((b) => [b.type, b]))) : n.type), [registry]);
+  const label = useCallback((n: PageNode) => nodeLabel(n, blocks), [blocks]);
 
   const select = useCallback(
     (id: string, mode: SelectMode) => {
@@ -645,10 +719,11 @@ export function DesignEditor({
   );
 
   const pasteNodes = useCallback(
-    async (nodes: NodeInput[], what: string) => {
-      if (!tree || !registry) return;
-      const blocks = new Map(registry.blocks.map((b) => [b.type, b]));
-      const placements = planPaste(tree, selectedId, nodes, blocks);
+    async (nodes: NodeInput[], what: string, at?: { parentId: string; index: number }) => {
+      if (!tree) return;
+      const placements = at
+        ? nodes.map((node, i) => ({ parentId: at.parentId, index: at.index + i, node }))
+        : planPaste(tree, selectedId, nodes, blocks);
       if (!placements) return setError(`${what} cannot go there. Select a section first.`);
       const out = await run(() => insertNodes({ siteId: sid, pageId: pid, placements }), "builder.insertNodes");
       const ids = out?.result?.inserted.map((i) => i.nodeId) ?? [];
@@ -656,7 +731,7 @@ export function DesignEditor({
       setSelection(ids);
       announce(`${what} added.`);
     },
-    [tree, registry, selectedId, run, sid, pid, announce],
+    [tree, blocks, selectedId, run, sid, pid, announce],
   );
 
   const paste = useCallback(() => {
@@ -713,50 +788,229 @@ export function DesignEditor({
     [tree, selectedId, run, sid, loadSaved, announce],
   );
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
+  /** Alt+↑/↓: the selection steps one place among its siblings. */
+  const step = useCallback(
+    async (dir: -1 | 1) => {
+      const plan = tree && planGroupStep(tree, selection, dir);
+      if (!plan) return announce(`That cannot move further ${dir === -1 ? "up" : "down"}.`);
+      if (await moveMany(plan)) announce(`Moved ${dir === -1 ? "up" : "down"}.`);
+    },
+    [tree, selection, moveMany, announce],
+  );
+
+  /** One set of shortcuts, whether the keyboard is in the editor or in the preview. True when the key was used. */
+  const shortcut = useCallback(
+    ({ key, mod, shift, alt }: { key: string; mod: boolean; shift: boolean; alt: boolean }): boolean => {
       // Copying a block is not an edit, so it works while read-only — but never steal a copy of selected text.
-      if (mod && key === "c" && !e.shiftKey) {
-        if (window.getSelection()?.toString()) return;
-        if (!selection.length) return;
-        e.preventDefault();
+      if (mod && key === "c" && !shift) {
+        if (window.getSelection()?.toString() || !selection.length) return false;
         copySelection(false);
-        return;
+        return true;
       }
       if (key === "escape" && selection.length && !document.querySelector("[role=dialog]")) {
         setSelectedId(null);
         announce("Selection cleared.");
-        return;
+        return false;
       }
-      if (readOnly || busy) return;
-      if (mod && key === "z") {
-        e.preventDefault();
-        void (e.shiftKey ? redo() : undo());
-      } else if (mod && key === "y") {
-        e.preventDefault();
-        void redo();
-      } else if (mod && key === "x" && selection.length) {
-        if (window.getSelection()?.toString()) return;
-        e.preventDefault();
+      if (readOnly || busy) return false;
+      if (alt && !mod && (key === "arrowup" || key === "arrowdown") && selection.length) {
+        void step(key === "arrowup" ? -1 : 1);
+      } else if (mod && key === "z") void (shift ? redo() : undo());
+      else if (mod && key === "y") void redo();
+      else if (mod && key === "x" && selection.length) {
+        if (window.getSelection()?.toString()) return false;
         copySelection(true);
-      } else if (mod && key === "v") {
-        e.preventDefault();
-        paste();
-      } else if (mod && key === "d" && selection.length) {
-        e.preventDefault();
-        void duplicateSelection();
-      } else if ((key === "delete" || key === "backspace") && selection.length && !mod) {
-        e.preventDefault();
-        void removeSelection();
-      }
+      } else if (mod && key === "v") paste();
+      else if (mod && key === "d" && selection.length) void duplicateSelection();
+      else if ((key === "delete" || key === "backspace") && selection.length && !mod) void removeSelection();
+      else return false;
+      return true;
+    },
+    [undo, redo, step, readOnly, busy, selection, copySelection, paste, duplicateSelection, removeSelection, setSelectedId, announce],
+  );
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // The layers list has used it already.
+      if (e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+      if (shortcut({ key: e.key.toLowerCase(), mod: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey })) e.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [undo, redo, readOnly, busy, selection, copySelection, paste, duplicateSelection, removeSelection, setSelectedId, announce]);
+  }, [shortcut]);
+
+  // ---------- editing on the page itself (D175) ----------
+
+  const add = async (type: string, preset?: string, place?: { parentId: string; index: number }) => {
+    if (!tree || !registry) return;
+    const at = place ?? insertionPoint(tree, selectedId, preset ? "section" : type, blocks);
+    if (!at) return setError(`A ${blocks.get(type)?.label ?? type} cannot go there. Select a section first.`);
+    const out = preset
+      ? await run(() => insertPreset({ siteId: sid, pageId: pid, ...at, preset }), "builder.insertPreset")
+      : await run(() => addBlock({ siteId: sid, pageId: pid, ...at, type }), "builder.addBlock");
+    const nodeId = (out?.result as { nodeId?: string } | undefined)?.nodeId;
+    if (nodeId) {
+      setSelectedId(nodeId);
+      announce(`${preset ? registry.presets.find((x) => x.id === preset)?.label ?? "Section" : blocks.get(type)?.label ?? type} added.`);
+    }
+  };
+
+  const askAgent = () => {
+    setWide(false);
+    setTab("agent");
+    setFocusChat((n) => n + 1);
+  };
+
+  /** Drag from the Add tab: followed here, and drawn on the page by the preview. */
+  const grab = (e: React.PointerEvent<HTMLElement>, item: GrabbedBlock) => {
+    const ghost = (x: number, y: number) => {
+      if (ghostRef.current) ghostRef.current.style.transform = `translate(${x + 12}px, ${y + 12}px)`;
+    };
+    // A frame takes the pointer as it crosses in, and the drag would stop at its edge.
+    const overFrame = (passes: boolean) => {
+      if (frameRef.current) frameRef.current.style.pointerEvents = passes ? "none" : "";
+    };
+    const done = () => {
+      overFrame(false);
+      if (ghostRef.current) ghostRef.current.style.display = "none";
+    };
+    const at = (x: number, y: number) => (frameRef.current ? toFramePoint(frameRef.current, x, y) : { x: -1, y: -1 });
+    followDrag(e, {
+      start: () => {
+        if (!tree || readOnly || busy || mode !== "edit") return false;
+        const type = item.kind === "block" ? item.type : item.kind === "preset" ? "section" : item.block.type;
+        grabbed.current = item;
+        overFrame(true);
+        if (ghostRef.current) {
+          ghostRef.current.textContent = item.label;
+          ghostRef.current.style.display = "block";
+        }
+        tellFrame({ type: "markii:slots", outside: true, parents: dropParents(tree, [type], blocks) });
+        return true;
+      },
+      move: (x, y) => {
+        ghost(x, y);
+        tellFrame({ type: "markii:over", ...at(x, y) });
+      },
+      drop: (x, y) => {
+        done();
+        tellFrame({ type: "markii:release", ...at(x, y) });
+      },
+      cancel: () => {
+        done();
+        grabbed.current = null;
+        tellFrame({ type: "markii:cancel" });
+      },
+    });
+  };
+
+  const onFrame = (d: FrameMessage) => {
+    const nodeId = typeof d.nodeId === "string" ? d.nodeId : null;
+    /** Another document, when the click landed in one: a header block while the home page is open. */
+    const elsewhere = d.docId && /^\d+$/.test(d.docId) && Number(d.docId) !== pageRef.current ? Number(d.docId) : null;
+    const idle = !readOnly && !busy;
+    switch (d.type) {
+      case "markii:location":
+        return showSelection(false);
+      case "markii:select":
+        if (!nodeId) return;
+        leaveInspector();
+        fromFrame.current = true;
+        if (elsewhere !== null) void openDocument(elsewhere, null, nodeId).catch(() => {});
+        else if (d.add) select(nodeId, "toggle");
+        else setSelectedId(nodeId);
+        return;
+      case "markii:drag-start": {
+        const offer = (root: PageNode, ids: string[]) => {
+          const types = ids.flatMap((id) => find(root, id)?.node.type ?? []);
+          moving.current = ids;
+          tellFrame({ type: "markii:slots", ids, parents: types.length === ids.length ? dropParents(root, types, blocks, ids) : [] });
+        };
+        if (!nodeId || !tree || !idle) return tellFrame({ type: "markii:cancel" });
+        leaveInspector();
+        grabbed.current = null;
+        moving.current = [];
+        // Dragging one of several selected blocks drags them all.
+        if (elsewhere === null && multi.length > 1 && multi.includes(nodeId)) return offer(tree, multi);
+        fromFrame.current = true;
+        if (elsewhere !== null) return void openDocument(elsewhere, null, nodeId).then((doc) => offer(doc.tree, [nodeId]), () => {});
+        setSelectedId(nodeId);
+        return offer(tree, [nodeId]);
+      }
+      case "markii:drag-end":
+        moving.current = [];
+        grabbed.current = null;
+        return;
+      case "markii:drop": {
+        const item = grabbed.current;
+        const ids = moving.current;
+        moving.current = [];
+        grabbed.current = null;
+        if (!tree || !idle || typeof d.parentId !== "string") return;
+        const place: DropPlace = { parentId: d.parentId, refId: typeof d.refId === "string" ? d.refId : null, after: d.after === true };
+        const at = dropPoint(tree, place);
+        if (!at) return;
+        if (item) {
+          if (item.kind === "saved") void pasteNodes([item.block.node], `Saved block "${item.label}"`, at);
+          else void add(item.kind === "block" ? item.type : "section", item.kind === "preset" ? item.preset : undefined, at);
+          return;
+        }
+        const moves = ids.length ? planBulkMove(tree, ids, at.parentId, at.index) : null;
+        if (!moves || staysPut(tree, moves)) return;
+        const what = ids.length === 1 ? label(find(tree, ids[0])!.node) : `${ids.length} elements`;
+        void moveMany(moves).then((ok) => ok && announce(`${what} moved. Undo with Ctrl+Z.`));
+        return;
+      }
+      case "markii:open-text": {
+        const node = tree && nodeId ? find(tree, nodeId)?.node : null;
+        if (!node) return;
+        const words = idle && previewLang === defaultLanguage ? typeableText(node, blocks) : null;
+        if (words) return tellFrame({ type: "markii:edit-text", nodeId, text: words.text, max: words.max });
+        inspectorPart(":is(textarea, input, select)")?.focus();
+        return;
+      }
+      case "markii:text": {
+        const node = tree && nodeId ? find(tree, nodeId)?.node : null;
+        const words = node && typeableText(node, blocks);
+        if (!node || !words || readOnly || typeof d.text !== "string" || !d.text.trim() || d.text === words.text) return;
+        const text = d.text.trim().slice(0, words.max);
+        void run(() => setNodeProps({ siteId: sid, pageId: pid, nodeId: node.id, props: { [words.prop]: text } }), "builder.setProps");
+        return;
+      }
+      case "markii:key":
+        if (typeof d.key === "string") shortcut({ key: d.key, mod: d.mod === true, shift: d.shift === true, alt: d.alt === true });
+        return;
+      case "markii:do": {
+        if (d.what === "parent") {
+          const parent = tree && find(tree, selectedId)?.parent;
+          if (!parent) return;
+          fromFrame.current = true;
+          setSelectedId(parent.id);
+        } else if (d.what === "ask") askAgent();
+        else if (d.what === "fields") inspectorPart(":is(textarea, input, select)")?.focus();
+        else if (d.what === "duplicate" && idle) void duplicateSelection();
+        else if (d.what === "remove" && idle) void removeSelection();
+      }
+    }
+  };
+  useEffect(() => {
+    onFrameRef.current = onFrame;
+  });
+  // A drag that began on the page and was let go out here: the page may never hear of it.
+  useEffect(() => {
+    const letGo = (e: PointerEvent) => {
+      if (!moving.current.length || grabbed.current || (e.type === "pointermove" && e.buttons !== 0)) return;
+      moving.current = [];
+      tellFrame({ type: "markii:cancel" });
+    };
+    window.addEventListener("pointerup", letGo);
+    window.addEventListener("pointermove", letGo);
+    return () => {
+      window.removeEventListener("pointerup", letGo);
+      window.removeEventListener("pointermove", letGo);
+    };
+  }, [tellFrame]);
 
   // ---------- render ----------
 
@@ -772,22 +1026,8 @@ export function DesignEditor({
     );
   }
 
-  const selected = tree ? find(tree, selectedId)?.node ?? null : null;
-  const multi = tree ? outermost(tree, selection) : [];
-
-  const add = async (type: string, preset?: string) => {
-    if (!tree) return;
-    const at = insertionPoint(tree, selectedId, preset ? "section" : type, blocks);
-    if (!at) return setError(`A ${blocks.get(type)?.label ?? type} cannot go there. Select a section first.`);
-    const out = preset
-      ? await run(() => insertPreset({ siteId: sid, pageId: pid, ...at, preset }), "builder.insertPreset")
-      : await run(() => addBlock({ siteId: sid, pageId: pid, ...at, type }), "builder.addBlock");
-    const nodeId = (out?.result as { nodeId?: string } | undefined)?.nodeId;
-    if (nodeId) {
-      setSelectedId(nodeId);
-      announce(`${preset ? registry.presets.find((x) => x.id === preset)?.label ?? "Section" : blocks.get(type)?.label ?? type} added.`);
-    }
-  };
+  /** With the preview widened, the properties come back for as long as something is selected. */
+  const inspecting = !wide || multi.length > 1 || (selected !== null && selected.type !== "root");
 
   const saveText =
     saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved to draft" : saveState === "error" ? "Last change not saved" : null;
@@ -803,25 +1043,17 @@ export function DesignEditor({
             {started.hasUnpublishedChanges ? "Unpublished changes" : started.publishedVersion ? `Live: version ${started.publishedVersion}` : "Not published yet"}
           </p>
         </div>
-        <div className="flex items-center gap-0.5 rounded-[var(--radius-control)] border border-border p-0.5" role="group" aria-label="Screen size: what the preview shows and which styles you edit">
-          {BREAKPOINT_ORDER.map((bp) => {
-            const Icon = FRAME[bp].icon;
-            return (
-              <button
-                key={bp}
-                type="button"
-                aria-label={`${BREAKPOINT_LABEL[bp]} — preview at ${FRAME[bp].minWidth ?? FRAME[bp].width} wide`}
-                title={BREAKPOINT_LABEL[bp]}
-                aria-pressed={breakpoint === bp}
-                onClick={() => setBreakpoint(bp)}
-                className={`flex items-center gap-1 rounded px-1.5 py-1 text-xs ${breakpoint === bp ? "bg-brand/10 text-foreground" : "text-muted hover:bg-hover"}`}
-              >
-                <Icon aria-hidden className="h-4 w-4" />
-                <span aria-hidden>{FRAME[bp].short}</span>
-              </button>
-            );
-          })}
-        </div>
+        <DeviceSwitcher value={breakpoint} onChange={setBreakpoint} />
+        <Button
+          variant="ghost"
+          className="gap-1 px-2 py-1 text-xs"
+          aria-pressed={wide}
+          title={wide ? "Show the tools beside the preview again" : "Hide the tools, so the preview has the whole width"}
+          onClick={() => setWide((w) => !w)}
+        >
+          {wide ? <Minimize2 aria-hidden className="h-4 w-4" /> : <Maximize2 aria-hidden className="h-4 w-4" />}
+          {wide ? "Show tools" : "Larger preview"}
+        </Button>
         {extraLanguages.length > 0 ? (
           <select
             aria-label="Preview language"
@@ -890,10 +1122,11 @@ export function DesignEditor({
       ) : null}
 
       <div
-        className={`grid min-h-0 flex-1 ${tab === "agent" ? "grid-cols-[360px_minmax(0,1fr)_300px]" : "grid-cols-[280px_minmax(0,1fr)_320px]"}`}
+        className={`grid min-h-0 flex-1 ${wide ? (inspecting ? "grid-cols-[minmax(0,1fr)_300px]" : "grid-cols-1") : tab === "agent" ? "grid-cols-[360px_minmax(0,1fr)_300px]" : "grid-cols-[280px_minmax(0,1fr)_320px]"}`}
       >
         {/* Left */}
-        <aside className="flex min-h-0 flex-col border-r border-border" aria-label="Editor tools">
+        {/* Hidden, never unmounted: a reply keeps streaming and a draft message is kept. */}
+        <aside className={`${wide ? "hidden" : "flex"} min-h-0 flex-col border-r border-border`} aria-label="Editor tools">
           <div
             className="flex border-b border-border"
             role="tablist"
@@ -940,6 +1173,11 @@ export function DesignEditor({
                 onStop={stopAgent}
                 onBusyChange={onAgentBusy}
                 stopSignal={stopSignal}
+                about={selectedLabel}
+                onClearAbout={() => setSelectedId(null)}
+                request={chatRequest}
+                onRequestTaken={() => setChatRequest(null)}
+                focusSignal={focusChat}
                 onApplied={onStoreChanged}
               />
             </div>
@@ -965,6 +1203,7 @@ export function DesignEditor({
                 onAddPreset={(p) => void add("section", p)}
                 clipboard={clip ? { count: clip.nodes.length, label: clip.label } : null}
                 onPaste={paste}
+                onGrab={grab}
                 saved={saved}
                 onInsertSaved={(b) => void pasteNodes([b.node], `Saved block "${b.name}"`)}
                 onDeleteSaved={async (b) => {
@@ -1078,17 +1317,16 @@ export function DesignEditor({
         </aside>
 
         {/* Preview */}
-        <section className="flex min-h-0 overflow-auto bg-hover p-3" aria-label="Live preview">
+        <section className="flex min-h-0 min-w-0 justify-center bg-hover p-3" aria-label="Live preview">
           {frameSrc ? (
-            <iframe
+            <PreviewFrame
               ref={frameRef}
               title={`Preview of ${site.name}`}
               src={frameSrc}
-              onLoad={() => highlight(false)}
-              // Its own origin; allow-same-origin gives it *that* origin, never the dashboard's.
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-              className="mx-auto h-full shrink-0 rounded border border-border bg-white shadow-[var(--shadow-sm)]"
-              style={{ width: FRAME[breakpoint].width, minWidth: FRAME[breakpoint].minWidth }}
+              breakpoint={breakpoint}
+              onLoad={() => showSelection(false)}
+              onScale={setFrameScale}
+              tools={<PreviewModeSwitcher value={mode} canEdit={canEdit} onChange={setMode} />}
             />
           ) : (
             <p className="self-center text-sm text-muted">
@@ -1098,7 +1336,24 @@ export function DesignEditor({
         </section>
 
         {/* Inspector */}
-        <aside className="min-h-0 overflow-y-auto border-l border-border" aria-label="Inspector">
+        <aside data-editor-inspector className={`${inspecting ? "" : "hidden "}min-h-0 overflow-y-auto border-l border-border`} aria-label="Inspector">
+          <AskAiContext
+            value={
+              readOnly
+                ? null
+                : (property, text) => {
+                    setChatRequest({ property, text });
+                    askAgent();
+                  }
+            }
+          >
+          {wide ? (
+            <div className="flex justify-end border-b border-border px-2 py-1">
+              <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => setSelectedId(null)}>
+                Close
+              </Button>
+            </div>
+          ) : null}
           {multi.length > 1 && tree ? (
             <MultiInspector
               labels={multi.map((id) => label(find(tree, id)!.node))}
@@ -1150,8 +1405,17 @@ export function DesignEditor({
             onSaveBlock={saveSelectedBlock}
           />
           )}
+          </AskAiContext>
         </aside>
       </div>
+
+      {/* What is being dragged from the Add tab, beside the pointer. Moved by hand: a render per pixel would be the whole editor. */}
+      <div
+        ref={ghostRef}
+        aria-hidden
+        style={{ display: "none" }}
+        className="pointer-events-none fixed left-0 top-0 z-50 max-w-56 truncate rounded-[var(--radius-control)] bg-brand px-2 py-1 text-xs font-medium text-on-brand shadow-lg"
+      />
 
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement.text}

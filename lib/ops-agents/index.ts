@@ -307,7 +307,13 @@ export async function runAgentTurn(
    */
   const userMessage = {
     ...body.message,
-    metadata: { sentAt: turnStartedAt.toISOString(), model: body.model },
+    metadata: {
+      sentAt: turnStartedAt.toISOString(),
+      model: body.model,
+      // What it was about, for the chat to show when it is opened again (D175).
+      ...(site && body.context?.selectedNodeId && body.context.about ? { about: body.context.about } : {}),
+      ...(site && body.context?.selectedNodeId && body.context.property ? { property: body.context.property } : {}),
+    },
   } as UIMessage;
 
   /**

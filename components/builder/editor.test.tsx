@@ -110,7 +110,7 @@ describe("the inspector at a breakpoint (M7)", () => {
     expect(padding.value).toBe("");
     expect(padding.selectedOptions[0].textContent).toBe("Inherit: lg (All screens)");
     const color = document.getElementById("s-color") as HTMLSelectElement;
-    expect(color.selectedOptions[0].textContent).toBe("Inherit: accent (768px and up)");
+    expect(color.selectedOptions[0].textContent).toBe("Inherit: accent (Tablet and up (768px))");
     expect((document.getElementById("s-gap") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Inherit: default");
   });
 

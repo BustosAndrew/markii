@@ -5,14 +5,15 @@ import type { BlockDescription, BlockRegistry, Breakpoint, Condition, FieldSpec,
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
+import { Askable } from "./ask-ai";
 import { inheritedStyle } from "./tree";
 
 /** How each breakpoint is named in the editor — the same words as the top bar's switcher. */
 export const BREAKPOINT_LABEL: Record<Breakpoint, string> = {
   base: "All screens",
-  sm: "640px and up",
-  md: "768px and up",
-  lg: "1024px and up",
+  sm: "Large phone and up (640px)",
+  md: "Tablet and up (768px)",
+  lg: "Desktop (1024px and up)",
 };
 
 /**
@@ -474,7 +475,7 @@ export function Inspector({
   onSaveBlock: (name: string) => Promise<true | string>;
 }) {
   if (!node) {
-    return <p className="p-4 text-sm text-muted">Select a block on the page or in the layers list to edit it.</p>;
+    return <p className="p-4 text-sm text-muted">Click anything in the preview, or a layer in the list, to edit it here.</p>;
   }
   if (node.type === "root") {
     return <p className="p-4 text-sm text-muted">This is the page itself. Add sections from the Add tab.</p>;
@@ -516,7 +517,9 @@ export function Inspector({
       {block?.editorPanel.length ? (
         <section className="space-y-4" aria-label="Content">
           {block.editorPanel.map((spec) => (
-            <Field key={spec.name} spec={spec} props={props} commit={onProps} disabled={disabled} data={data} />
+            <Askable key={spec.name} property={spec.label}>
+              <Field spec={spec} props={props} commit={onProps} disabled={disabled} data={data} />
+            </Askable>
           ))}
         </section>
       ) : null}
@@ -551,7 +554,7 @@ export function Inspector({
         </p>
         <div className="grid grid-cols-2 gap-3">
           {STYLE_FIELDS.map((f) => (
-            <div key={f.key}>
+            <Askable key={f.key} property={f.label}>
               <Label htmlFor={`s-${f.key}`} className="text-xs">
                 {f.label}
                 {breakpoint !== "base" && current[f.key] !== undefined ? (
@@ -577,7 +580,7 @@ export function Inspector({
                   </option>
                 ))}
               </Select>
-            </div>
+            </Askable>
           ))}
         </div>
         <div className="flex flex-wrap gap-4">
@@ -692,7 +695,7 @@ export function MultiInspector({
           <li key={`${l}-${i}`}>{l}</li>
         ))}
       </ul>
-      <p className="text-xs text-muted">Move them together with Alt+↑ ↓ in the layers list, or drag any one of them.</p>
+      <p className="text-xs text-muted">Move them together with Alt+↑ ↓ in the layers list, or drag any one of them, there or in the preview.</p>
       <div className="flex flex-wrap gap-2 border-t border-border pt-4">
         <Button variant="secondary" disabled={disabled} onClick={onDuplicate}>
           Duplicate all

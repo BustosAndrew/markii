@@ -3967,7 +3967,7 @@ through `POST /api/actions/:id/undo` except publish, discard, restore, copy and 
 - `400 VALIDATION_ERROR` — an edit the registry refuses (nesting, schema, limits: 500 blocks, depth
   12); `404` — a stale node id.
 
-**Live preview (M2).** The URL is the real storefront renderer showing the **draft**: `https://preview.{ROOT_DOMAIN}/t/{token}/{slug}/…` — its own origin, so dashboard cookies never reach it — or `{app}/preview/t/{token}/{slug}/…` where storefront subdomains do not load (`localhost`, `*.vercel.app`), a path form refused when they do. The token is in the path, not a cookie, so links stay inside the preview without third-party cookies. Every storefront API under it answers `403` (no cart, checkout or sign-in against a draft); responses are `no-referrer`, `noindex`, `no-store`; nothing is logged as traffic; an expired, foreign or unknown token is `404`. The page carries a preview-only bridge that `postMessage`s the clicked node id (`markii:select`) and the path (`markii:location`) to the dashboard origin, and outlines the node named in a `markii:highlight` message. Slugs `preview`, `app` and `www` are reserved for sites.
+**Live preview (M2).** The URL is the real storefront renderer showing the **draft**: `https://preview.{ROOT_DOMAIN}/t/{token}/{slug}/…` — its own origin, so dashboard cookies never reach it — or `{app}/preview/t/{token}/{slug}/…` where storefront subdomains do not load (`localhost`, `*.vercel.app`), a path form refused when they do. The token is in the path, not a cookie, so links stay inside the preview without third-party cookies. Every storefront API under it answers `403` (no cart, checkout or sign-in against a draft); responses are `no-referrer`, `noindex`, `no-store`; nothing is logged as traffic; an expired, foreign or unknown token is `404`. The page carries a preview-only script (`components/storefront/preview-bridge-script.ts`) that exchanges `postMessage`s with the dashboard origin only. It reports the path, clicks, drags, typed-over text and shortcuts; the editor sends the selection and which containers a drag may land in, and turns every report into an ordinary `builder.*` action (D175). A drop names a container and a neighbour, never a position. Slugs `preview`, `app` and `www` are reserved for sites.
 
 **Storefront.** `/` renders the published home design when there is one; `/pages/{handle}` serves
 published pages; the published theme tokens reach every storefront page through `ThemeRoot`.
@@ -5803,6 +5803,12 @@ turn began, attributed ("the merchant", another staff member by name, an API tok
 undos marked); and, if that turn was stopped, when and which of its edits landed first. The window
 starts at the `sentAt` the server stamps on each user message's `metadata` — no migration, and
 nobody else can write while a turn holds the lease, so everything after it is news.
+
+**What a message is about** (D175, 2026-12-30). `context` may also carry `selectedNodeIds` (up to 50, when several are
+selected), `property` (the inspector property it was asked from, up to 80 characters) and `about` (the selection in the
+editor's words, up to 120). The agent is told the message is about the selected blocks, and to change only that property when
+there is one. `about` is never shown to the model: with `property` it is kept in the user message's `metadata`, so a reopened
+chat can still say what each message was about.
 
 **Audit.** An agent's `action_invocations` row has `actor_type: "agent"` and `actor_id` = the person
 it acted for (all agents, as of this change — they had been `agent:{kind}`, which the audit view

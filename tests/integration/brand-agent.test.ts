@@ -157,7 +157,7 @@ describe("brand agent", () => {
     expect(told).toContain('"text":"Merchant headline"');
     expect(told).toMatch(new RegExp(`${headingId} heading .*← SELECTED`));
     expect(told).toContain(`Selected block: ${headingId} (heading)`);
-    expect(told).toContain("Previewing at: sm breakpoint");
+    expect(told).toContain("Previewing at: the sm breakpoint");
 
     // And the change itself, attributed — the merchant's edit and their undo, not the agent's own edit.
     const changes = told.slice(told.indexOf("## Changed since your last reply"));
@@ -165,6 +165,24 @@ describe("brand agent", () => {
     expect(changes).toContain('"Merchant headline"');
     expect(changes).toContain("(an undo)");
     expect(changes.match(/setProps/g)?.length).toBe(2);
+    expect(await leaseReleased()).toBe(true);
+  });
+
+  it("is told the message is about the element clicked, and the property it was asked from", async () => {
+    const res = await turn(mock({ text: "{{instructions}}" }), {
+      session: sessionId,
+      context: { selectedNodeId: headingId, breakpoint: "md", about: "Heading \u00b7 Merchant headline", property: "Text size" },
+    });
+    expect(res.status, res.text.slice(0, 300)).toBe(200);
+    const told = streamedText(res.text);
+    expect(told).toContain("so the message is about this block and what is inside it");
+    expect(told).toContain('They asked from its "Text size" property in the inspector.');
+    expect(told).toContain("at the md breakpoint when it is a style");
+
+    // Kept on the message, so the chat still says what it was about when it is opened again.
+    const { messages } = (await merchant.get(`/api/agents/sessions/${sessionId}`)).json;
+    const asked = messages.filter((m: any) => m.role === "user").at(-1);
+    expect(asked.metadata).toMatchObject({ about: "Heading \u00b7 Merchant headline", property: "Text size" });
     expect(await leaseReleased()).toBe(true);
   });
 

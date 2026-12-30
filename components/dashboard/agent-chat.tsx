@@ -26,6 +26,7 @@ import { publicErrorMessage, PUBLIC_CONFIGURATION_RESOLUTION } from "@/lib/api/p
 import { isPaymentPastDue, isTrialEnded } from "@/lib/api/trial-errors";
 import { ApiClientError, type ApiErrorBody } from "@/lib/api/types";
 import type { StartMessage } from "@/lib/start-message";
+import { MousePointer2, X } from "lucide-react";
 import { AgentModelPicker, saveModel, startingModel } from "@/components/dashboard/agent-model-picker";
 import { AttachButton, AttachedPictures, PictureLimits, Thumbnail, pastedPictures, useChatPictures } from "@/components/dashboard/chat-pictures";
 import { AgentProposalCard, decidedAlone } from "@/components/dashboard/agent-proposal-card";
@@ -243,6 +244,21 @@ type ChatSlot = {
   model: { current: string };
 };
 
+/** What a message to the brand agent is about: the element, and one property of it when asked from there (D175). */
+type Subject = { about?: string; property?: string };
+
+function subjectOf(message: UIMessage | undefined): Subject {
+  const m = message?.metadata as Record<string, unknown> | undefined;
+  return {
+    ...(typeof m?.about === "string" ? { about: m.about } : {}),
+    ...(typeof m?.property === "string" ? { property: m.property } : {}),
+  };
+}
+
+function withSubject(context: AgentEditorContext | undefined, subject: Subject) {
+  return context && { ...context, ...subject };
+}
+
 function agentChatTransport(agent: AgentKind, slot: ChatSlot) {
   return new DefaultChatTransport<UIMessage>({
     api: agentChatEndpoint(agent),
@@ -252,7 +268,7 @@ function agentChatTransport(agent: AgentKind, slot: ChatSlot) {
       return {
         body: {
           ...(slot.sessionId ? { sessionId: slot.sessionId } : {}),
-          ...(slot.context.current ? { context: slot.context.current() } : {}),
+          ...(slot.context.current ? { context: withSubject(slot.context.current(), subjectOf(last)) } : {}),
           model: slot.model.current,
           message: {
             id: last?.id ?? crypto.randomUUID(),
@@ -321,6 +337,11 @@ export function AgentChat({
   stopSignal = 0,
   onApplied,
   firstMessage,
+  about = null,
+  onClearAbout,
+  request = null,
+  onRequestTaken,
+  focusSignal = 0,
 }: {
   agent: AgentKind;
   directory: Pick<AgentDirectory, "models" | "defaultModel" | "allowance">;
@@ -348,6 +369,14 @@ export function AgentChat({
   onApplied?: () => void;
   /** Sent once, by itself, when the chat opens (D173). */
   firstMessage?: StartMessage;
+  /** The element the next message is about, in words: shown over the box, and kept with the message. */
+  about?: string | null;
+  onClearAbout?: () => void;
+  /** Something asked from outside the box. Sent once; it waits in the box when it cannot be sent now. */
+  request?: { text: string; property: string } | null;
+  onRequestTaken?: () => void;
+  /** Incremented by a host to put the keyboard in the box. */
+  focusSignal?: number;
 }) {
   const fieldId = useId();
   const [model, setModel] = useState(() =>
@@ -445,13 +474,14 @@ export function AgentChat({
    * agent, two whole turns of edits.
    */
   const sending = useRef(false);
-  async function send({ text, files }: StartMessage) {
+  async function send({ text, files }: StartMessage, property?: string) {
     if ((!text && files.length === 0) || busy || !canSend || sending.current) return;
     sending.current = true;
     clearError();
     setProblem(null);
     try {
-      await sendMessage(text ? { text, files } : { files });
+      const metadata = about ? { about: about.slice(0, 120), ...(property ? { property } : {}) } : undefined;
+      await sendMessage(text ? { text, files, metadata } : { files, metadata });
     } finally {
       sending.current = false;
     }
@@ -474,6 +504,26 @@ export function AgentChat({
     // Once, when the chat opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const [seen, setSeen] = useState<typeof request>(null);
+  if (request !== seen) {
+    setSeen(request);
+    // Not lost when it cannot go now: it waits in the box, saying which property it was about.
+    if (request && (!canSend || busy)) setDraft(`${request.property}: ${request.text}`);
+  }
+  const taken = useRef<typeof request>(null);
+  useEffect(() => {
+    if (!request || taken.current === request) return;
+    taken.current = request;
+    onRequestTaken?.();
+    if (canSend && !busy) void send({ text: request.text, files: [] }, request.property);
+    // Only a new request sends.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
+
+  useEffect(() => {
+    if (focusSignal > 0) document.getElementById(fieldId)?.focus();
+  }, [focusSignal, fieldId]);
 
   // ---------- deciding on cards ----------
 
@@ -517,9 +567,16 @@ export function AgentChat({
           if (message.role === "user") {
             const text = textOf(message);
             const attached = message.parts.filter(isFileUIPart);
+            const subject = subjectOf(message);
             if (!text && attached.length === 0) return null;
             return (
               <div key={message.id} className="flex flex-col items-end gap-2">
+                {subject.about ? (
+                  <p className="max-w-[90%] truncate text-xs text-muted">
+                    {subject.about}
+                    {subject.property ? ` → ${subject.property}` : ""}
+                  </p>
+                ) : null}
                 {attached.length > 0 ? (
                   <div className="flex max-w-[90%] flex-wrap justify-end gap-2">
                     {attached.map((part) => (
@@ -724,6 +781,20 @@ export function AgentChat({
           disabled={!canSend || busy}
           allowance={directory.allowance}
         />
+        {about ? (
+          <div className="mb-2 flex max-w-full items-center gap-1.5 rounded-[var(--radius-control)] border border-brand/40 bg-brand/10 py-1 pl-2 pr-1 text-xs text-foreground">
+            <MousePointer2 aria-hidden className="h-3.5 w-3.5 shrink-0 text-brand" />
+            <span className="min-w-0 flex-1 truncate" title={about}>
+              <span className="sr-only">This message is about: </span>
+              {about}
+            </span>
+            {onClearAbout ? (
+              <button type="button" onClick={onClearAbout} aria-label="Ask about the whole page instead" title="Ask about the whole page instead" className="shrink-0 rounded p-0.5 text-muted hover:bg-hover hover:text-foreground">
+                <X aria-hidden className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <label htmlFor={fieldId} className="sr-only">
           {MESSAGE_LABEL[agent]}
         </label>
@@ -732,7 +803,7 @@ export function AgentChat({
           rows={3}
           value={draft}
           disabled={!canSend || busy}
-          placeholder={disabledReason ?? PLACEHOLDER[agent]}
+          placeholder={disabledReason ?? (about ? "Describe the change to this element…" : PLACEHOLDER[agent])}
           onChange={(event) => setDraft(event.target.value)}
           onPaste={(event) => {
             const files = takesPictures ? pastedPictures(event.clipboardData) : [];
