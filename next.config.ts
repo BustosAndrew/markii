@@ -21,6 +21,11 @@ const nextConfig: NextConfig = {
    */
   outputFileTracingIncludes: {
     "/api/builder/sites/*/next-export": ["./packages/renderer/**/*"],
+    /**
+     * The browser the brand agent looks at its draft with (D170). It opens files by path,
+     * which tracing cannot see: without all of these `view_page` fails, and only once deployed.
+     */
+    "/api/agents/*/chat": ["./node_modules/@sparticuz/chromium/bin/**/*", "./node_modules/playwright-core/**/*"],
   },
 };
 

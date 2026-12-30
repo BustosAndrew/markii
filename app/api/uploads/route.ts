@@ -47,5 +47,6 @@ export const POST = orgHandler(
     }
     return NextResponse.json({ url: result.url, path: result.path }, { status: 201 });
   },
-  { permission: "catalog.write" },
+  // Products, and the pages, posts and design chat a developer writes.
+  { permission: ["catalog.write", "cms.write"] },
 );

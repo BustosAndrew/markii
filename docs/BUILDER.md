@@ -354,7 +354,8 @@ cannot diverge. Drag-and-drop lives in the layer tree, with Alt+arrow keyboard e
 **M3 is built (2026-11-02)** — the brand agent, docked in the editor (`docs/API.md` §27). It edits the
 draft directly through the `agentExecution: "draft"` actions, holds the edit lease while it works,
 and is told at the start of every turn what the draft looks like now and what the merchant changed
-since it last spoke.
+since it last spoke. Since 2026-12-30 it also photographs the draft to check its work, and takes pictures
+from the merchant (D170, D171).
 **M4 is built (2026-11-03)** — step 9 and the menus of step 12: product and collection templates,
 the announcement bar, header and footer as global regions (§4), data bindings, repeaters and
 conditional visibility (§9). Two decisions §9 left open: conditions are **structured** (`{ path, op,

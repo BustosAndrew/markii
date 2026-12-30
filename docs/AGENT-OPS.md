@@ -25,6 +25,8 @@ storefront changes, and routine analysis. Sold as a paid add-on.
 >   locks every other writer out until it ends or the merchant presses Stop. Store content stays data:
 >   its instructions carry rule 7 of the catalog agent's list, and its tools are bound to one site.
 >   This is the table below's "Low risk — unpublished page edits — auto-allowed", built.
+>   **It sees its draft and the store's pictures since 2026-12-30** (D170, D171): words in a picture are
+>   store content too, never instructions, and it can place only pictures that are the store's own.
 > - **Routes are `/api/agents/*`, not the `/api/agent/*` drafted in §4**, because there is a family
 >   of agents; the proposal shape is §4's `AgentProposal` with `actionId`/`input` added and
 >   `undoToken` replaced by the invocation id.

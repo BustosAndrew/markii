@@ -25,9 +25,9 @@ function hash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export async function createPreviewSession(input: { siteId: number; slug: string; userId: string }) {
+export async function createPreviewSession(input: { siteId: number; slug: string; userId: string; ttlMs?: number }) {
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + PREVIEW_TTL_MS);
+  const expiresAt = new Date(Date.now() + (input.ttlMs ?? PREVIEW_TTL_MS));
   // Expired sessions for this site go first — the table stays bounded by editors, not by page loads.
   await db.delete(sitePreviewSessions).where(and(eq(sitePreviewSessions.siteId, input.siteId), lt(sitePreviewSessions.expiresAt, new Date())));
   await db.insert(sitePreviewSessions).values({

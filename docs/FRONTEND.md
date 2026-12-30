@@ -85,7 +85,7 @@ API-independent work so you don't outrun the backend") no longer applies to A, B
 | **Assistant** | §27 | ✅ **LIVE, screen built** (beta, 2026-10-17) | Opened from **Agents** in the dashboard header. Read-only — answers questions, checks setup, routes to pages/agents. Reuses `AgentPanel` with `agent="assistant"` |
 | **Setup checklist** | §28 | ✅ **LIVE, screen built** (2026-10-17) | Overview card via `getSetupStatus()`. `firstRun` leads the page; `next` is the headline. No local ticks — refetch by revisiting |
 | Site builder | §19 | ✅ **LIVE, screens built** (D51 M1–M7 · D53) | `/dashboard/websites/[slug]/design` — editor, live preview, brand agent, templates/regions/bindings (M4), page SEO + agent documents (M5), custom CSS/HTML/classes and Theme-tab custom scripts (M6); breakpoint switcher, multi-select, copy/paste, saved blocks (M7); **theme copy/export/import and Next.js export** on the Theme tab (D53). Storefront keys: website settings, Exported storefront |
-| **Brand agent** | §27 | ✅ **LIVE, screen built** (beta, 2026-11-02) | Lives in the site editor, not a drawer: directory `surface: "editor"`, and the Agents menu navigates to `href`. Edits the draft directly; Stop is `stopBrandAgent` |
+| **Brand agent** | §27 | ✅ **LIVE, screen built** (beta, 2026-11-02) | Lives in the site editor, not a drawer: directory `surface: "editor"`, and the Agents menu navigates to `href`. Edits the draft directly; Stop is `stopBrandAgent`. Takes pictures and looks at its own pages (2026-12-30, D170, D171) |
 | Theme marketplace | §29 | ✅ **LIVE, screens built** (2026-11-30, D54) | `/dashboard/marketplace` browse/buy/install; Sell tab for listings; `/admin/marketplace` for operators |
 | **Multi-language content** | §30 | ✅ **LIVE, screens built** (2026-12-03, D55) · **needs migration 0057** | `/dashboard/websites/[slug]/languages` — store languages and translations; Translate on product, collection, post, form and page editors |
 | **Channels** | §10 | ✅ **LIVE, screen built** (2026-12-28, D159, D160) | `/dashboard/channels` |
@@ -1579,6 +1579,15 @@ made two small changes to your components so nothing regressed — review them.
 - **Draft list and allocate table (2026-10-23):** each imported row shows its own currency
   (`formatCents(price, currency)` plus the code) and a **Stock not set** marker when
   `stockKnown === false`. Do not format imported prices as dollars.
+
+### 🟢 New 2026-12-30 — pictures in the brand agent's chat, and it looks at its work (D170, D171, §27); screens built
+
+- **Add pictures** under the message box, or paste one: up to 6 a message, sent as `file` parts
+  (`components/dashboard/chat-pictures.tsx`). Each uploads as soon as it is chosen, and Send waits for it.
+  Only for `agent="brand"`; the server refuses them elsewhere.
+- New tool results in the brand agent's stream: `view_page`, `list_pictures`, `look_at_picture`. They say
+  only whether it looked, never what it saw. **Show `unavailable` and `refused` as not having looked.**
+- `orgHandler`'s `permission` takes a list, any one of which is enough. Both upload routes use it.
 
 ### 🟢 Changed 2026-12-28 — order numbers, bank payments, who gets a store's emails (D167–D169); screens built
 

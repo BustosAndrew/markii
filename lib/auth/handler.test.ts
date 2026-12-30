@@ -34,6 +34,19 @@ describe("an account hold on a route", () => {
     expect(await call("GET", {})).toEqual({ status: 200, ran: 1 });
   });
 
+  it("takes any one of several permissions, and none of them is a refusal", async () => {
+    guard.assertAccountStanding.mockResolvedValue(undefined);
+    const either = { permission: ["catalog.write", "cms.write"] };
+    // A developer edits the design and not the catalogue, and both use photos.
+    auth.role = "developer";
+    expect(await call("POST", { permission: "catalog.write" })).toEqual({ status: 403, ran: 0 });
+    expect(await call("POST", either)).toEqual({ status: 200, ran: 1 });
+    auth.role = "viewer";
+    expect(await call("POST", either)).toEqual({ status: 403, ran: 0 });
+    auth.role = "owner";
+    expect(await call("POST", { permission: [] })).toEqual({ status: 403, ran: 0 });
+  });
+
   it("lets a preview run, still behind its permission", async () => {
     expect(await call("POST", { permission: "commerce.read", previewOnly: true })).toEqual({ status: 200, ran: 1 });
     auth.role = "viewer";

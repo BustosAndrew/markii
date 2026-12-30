@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError, conflict, notFound } from "../../api";
 import { blockingErrors, checkCssBudget, checkHeadCode, checkPage, checkTheme, type CheckResult } from "../../builder/checks";
 import { cleanHeadCode } from "../../builder/head-code";
+import { assertOwnPictures, picturesInTree } from "../../builder/pictures";
 import { conditionSchema } from "@markii/renderer/bindings";
 import { cssProblems } from "@markii/renderer/sanitize";
 import { DEFAULT_REGION_TREES, DEFAULT_TEMPLATE_TREES, PRESETS, blankPageTree, defaultHomeTree } from "@markii/renderer/presets";
@@ -108,6 +109,7 @@ async function editPage<T extends { root: PageNode }>(
   const out = treeOp(() => op(doc.draftTree));
   if (!changed(out)) return { out, revision: null };
   assertCustomCodeAuthor(ctx, doc.draftTree, out.root);
+  await assertOwnPictures(ctx, site, picturesInTree(doc.draftTree), picturesInTree(out.root));
   await saveTree(ctx, doc.id, out.root);
   return { out, revision: await bumpRevision(ctx, site) };
 }
@@ -896,6 +898,8 @@ export const updatePage = defineAction({
     }
     if (input.seo !== undefined && JSON.stringify(input.seo) !== JSON.stringify(doc.seo ?? {})) next.seo = input.seo;
     if (Object.keys(next).length === 0) return { pageId: doc.id, revision: null };
+    const shareImage = (seo?: PageSeo | null) => (seo?.ogImage ? [seo.ogImage] : []);
+    await assertOwnPictures(ctx, input.siteId, shareImage(doc.seo), shareImage(next.seo));
 
     await ctx.db.update(siteDocuments).set({ ...next, updatedAt: new Date() }).where(eq(siteDocuments.id, doc.id));
     for (const [k, v] of Object.entries(next)) {

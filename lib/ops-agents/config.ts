@@ -112,6 +112,12 @@ export const BRAND_MAX_OUTPUT_TOKENS = 16_000;
 export const AGENT_MAX_DRAFT_WRITES_PER_TURN = 60;
 
 /**
+ * Pictures one brand-agent turn may look at: its own pages, the store's photos. Each
+ * stays in front of the model for the rest of the turn and is paid for at every step.
+ */
+export const AGENT_MAX_LOOKS_PER_TURN = 12;
+
+/**
  * Proposals one turn may create. `docs/AGENT-OPS.md` §3 caps bulk work per
  * action; this caps it per turn, so "rewrite all 400 descriptions" becomes a
  * reviewable batch the merchant asks to continue, not 400 cards at once.

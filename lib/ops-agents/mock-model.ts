@@ -71,7 +71,8 @@ export async function mockModel(): Promise<LanguageModel> {
       let script: Script = {};
       if (raw.startsWith("MOCK:")) {
         try {
-          script = JSON.parse(raw.slice(5)) as Script;
+          // One line: a message with pictures has their descriptions after it.
+          script = JSON.parse(raw.slice(5).split("\n", 1)[0]) as Script;
         } catch {
           script = { text: "The mock script was not valid JSON." };
         }

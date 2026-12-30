@@ -16,7 +16,7 @@
  * Pure, so a unit test can check every link names a real dashboard page.
  */
 
-import { MAX_CSV_BYTES, MAX_FILE_BYTES, MAX_PHOTO_BYTES, MAX_THEME_FILE_BYTES, limitLabel } from "../../upload-limits";
+import { MAX_CHAT_PICTURES, MAX_CSV_BYTES, MAX_FILE_BYTES, MAX_PHOTO_BYTES, MAX_THEME_FILE_BYTES, limitLabel } from "../../upload-limits";
 
 export type HelpTopic = {
   id: string;
@@ -395,7 +395,7 @@ Markii cannot tell you how often an AI assistant showed or recommended your prod
 - Everything you change is a draft. Shoppers see nothing until you press Publish, which publishes every page and the theme together. Problems that would break the page — an image with no picture chosen, a product that no longer exists — stop publishing until fixed; accessibility issues such as missing alt text are shown as warnings.
 - Every change can be undone. History lists each published version, and any of them can be copied back into your draft.
 - New pages live at /pages/your-page once published. Until a store's home page is first published from the editor, it keeps its original layout.
-- The editor's Agent tab is the brand agent: describe the look or change you want and it edits your draft while you watch the preview. While it works you can't edit — press Stop to take over. It sees any changes you make between messages, its edits can be undone like yours, and it cannot publish.
+- The editor's Agent tab is the brand agent: describe the look or change you want and it edits your draft while you watch the preview. While it works you can't edit — press Stop to take over. It sees any changes you make between messages, its edits can be undone like yours, and it cannot publish. It looks at the page on a computer and a phone to check its work. Add up to ${MAX_CHAT_PICTURES} pictures to a message (PNG, JPG or WebP, up to ${limitLabel(MAX_PHOTO_BYTES)} each) and it can use them in the design; it can also find pictures the store already has. It cannot make or edit pictures.
 - The Pages tab also lists templates and the parts on every page. Customize the product page or collection page template to change how every product or collection looks; customize the header, footer or an announcement bar to change them on every page at once. A menu that runs down, as in a footer, shows its name as a title above its links; its settings can hide the title. Blocks in a template can show each product's own name, price, images and description (the Data section of a selected block), and any block can be set to show only when, say, a product is in stock. Reset puts the built-in layout back at the next publish.
 - Each page has search settings in the Pages tab: a title and description for search results (the description is also how AI agents see the page summarised in llms.txt), a share image for link previews, and "Hide from search engines and AI agents", which keeps the page out of search results, the sitemap and the documents agents read. Published pages appear in llms.txt and their full text in llms-full.txt, so agents can answer questions about your shipping or returns from your own words.
 - For things the blocks cannot do, the Theme tab has Custom CSS for the whole store, any block can be given your own class names (Custom classes in the inspector), and the Add tab's Advanced section has a Custom HTML block. HTML is cleaned when saved — scripts, iframes, forms and similar are removed. Only a person can write custom CSS or HTML; the brand agent can use your classes but cannot write code. Custom code is never shown on the cart or account pages. Custom scripts — analytics tags, ad pixels, site-verification tags — go in the Theme tab's Custom scripts field: only an owner, administrator or developer can save them, saving asks for their authenticator code, and they run on every storefront page once published, except the cart and account. They never run in the design preview. A script cannot go inside a Custom HTML block.
@@ -447,7 +447,7 @@ In every agent you choose which Claude model answers, above the message box, and
 
 - The assistant (this chat) answers questions, checks your setup, and points you to the right page or agent. It changes nothing.
 - The Catalog agent, opened from the Catalog page, reviews products and proposes edits. Nothing changes until you approve each proposal, every approved change is in the audit log, and it can be undone.
-- The brand agent, in each store's design editor (Websites → choose a store → Edit design → Agent), redesigns your storefront with you. It edits your unpublished draft directly while you watch the preview; shoppers see nothing until you publish, which only a person can do. Press Stop at any time to take over.
+- The brand agent, in each store's design editor (Websites → choose a store → Edit design → Agent), redesigns your storefront with you. It edits your unpublished draft directly while you watch the preview; shoppers see nothing until you publish, which only a person can do. You can give it pictures to use, and it looks at the page to check its work; each picture it looks at uses some of the allowance. Press Stop at any time to take over.
 
 Agents never change what shoppers see on their own: the Catalog agent proposes and you approve, and the brand agent works only on your draft. Every change is in the audit log, can be undone, and is limited to what your role allows.
 

@@ -764,7 +764,8 @@ what the original has and the copy does not: `licence_keys` always (a key is sol
 hand-picked collections do not carry over.
 
 ### `POST /api/uploads`
-Image upload for the product form. `multipart/form-data` with field `file` (png/jpg/webp,
+Image upload for the product form, the blog and the brand agent's chat. Needs `catalog.write` **or**
+`cms.write` (both upload routes, since 2026-12-30: a developer edits the design and has only the second). `multipart/form-data` with field `file` (png/jpg/webp,
 max **4 MB** here, because Vercel refuses a request body over 4.5 MB before this code runs).
 → `201` `{ "url": "https://…" }` — put that URL into `images`.
 Stored in the **public Vercel Blob store** (D62; Supabase Storage until 2026-12-24). An unconfigured
@@ -5774,8 +5775,26 @@ it acted for (all agents, as of this change — they had been `agent:{kind}`, wh
 could not name). Undo is the ordinary `POST /api/actions/:id/undo`; the editor puts the agent's edits
 on its own undo stack.
 
-**Limits:** 30 steps and 16,000 output tokens per step (the others: 12 / 8,000); same allowance,
-choice of model and turn rate limit.
+**It looks at what it made** (D170, 2026-12-30). `view_page` photographs any page of the draft, or one
+block, on a computer (1280 px) or a phone (390 px); a tall page comes in parts. The browser opens the
+draft with a key of its own that lasts 15 minutes, runs no scripts, and has every request made for it by
+Markii's server, which refuses private addresses. The cart and account pages have no preview.
+
+**Pictures** (D171, 2026-12-30). A message to `brand` may carry up to **6** `file` parts beside its text,
+or instead of it: `{ type: "file", mediaType, url, filename? }`, PNG, JPG or WebP, uploaded first through
+§4. An address outside the organization's own uploads is `400` with `details.reason: "outside_picture"`;
+any other agent answers `400` to a picture. The model sees them with that message only, and afterwards
+has their addresses. `list_pictures` shows what the store uses and the uploads it does not (those only
+to someone who can see every store), and `look_at_picture` opens one. **An agent's edit that adds a
+picture from anywhere else is refused** the same way; a person may still link to one. It cannot make or
+edit pictures.
+
+The three tools answer `{ status: "shown" }`, or `refused` / `unavailable` / `limit_reached` with a
+`message`: **the picture and the addresses are never in the stream or the saved conversation**.
+`unavailable` means this deployment has no browser (`BROWSER_PATH` in `.env.example`).
+
+**Limits:** 30 steps and 16,000 output tokens per step (the others: 12 / 8,000); 12 looks a turn, over
+those three tools together; same allowance, choice of model and turn rate limit.
 
 ---
 

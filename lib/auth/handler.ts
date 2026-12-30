@@ -53,7 +53,8 @@ export type OrgRouteCtx = RouteCtx & {
 export function orgHandler(
   fn: (req: Request, ctx: OrgRouteCtx) => Promise<Response>,
   options: {
-    permission?: string;
+    /** What the caller's role must hold: one permission, or any one of several. */
+    permission?: string | readonly string[];
     /**
      * The route changes the whole organization rather than one store — the
      * org profile, creating a store (D52). Refused (`403 STORE_SCOPED`) for a
@@ -93,8 +94,9 @@ export function orgHandler(
        */
       budget = await consumeTokenBudget(session);
 
-      if (options.permission && !roleHasPermission(session.role, options.permission)) {
-        throw forbidden(`Your role (${session.role}) cannot ${options.permission}`);
+      const needed = typeof options.permission === "string" ? [options.permission] : options.permission;
+      if (needed && !needed.some((p) => roleHasPermission(session.role, p))) {
+        throw forbidden(`Your role (${session.role}) cannot ${needed.join(" or ")}`);
       }
       if (options.orgWide) assertOrgWideReach(session.storeIds, "This change");
 

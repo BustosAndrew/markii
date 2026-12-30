@@ -7,11 +7,13 @@ import {
   streamText,
   toUIMessageStream,
   validateUIMessages,
+  type ModelMessage,
   type ToolSet,
   type UIMessage,
 } from "ai";
 import { z } from "zod";
-import { ApiError } from "../api";
+import { ApiError, badRequest } from "../api";
+import { MAX_CHAT_PICTURES, PHOTO_EXTENSIONS } from "../upload-limits";
 import type { AuthContext } from "../auth/session";
 import { roleHasPermission } from "../auth/permissions";
 import { acquireAgentLease, AGENT_LEASE_RENEW_MS, releaseAgentLease, renewAgentLease } from "../builder/lease";
@@ -19,6 +21,7 @@ import { AGENT_KINDS, type AgentKind } from "../db";
 import { assistantInstructions, assistantTools } from "./assistant/agent";
 import { helpTopics } from "./assistant/help";
 import { brandInstructions, brandTools } from "./brand/agent";
+import { assertOwnAttachments, withPicturesForModel } from "./brand/attachments";
 import { brandSite, editorContextSchema, liveContext, type EditorContext } from "./brand/context";
 import { previousTurnStart } from "./brand/format";
 import { catalogInstructions, catalogTools } from "./catalog/agent";
@@ -118,7 +121,7 @@ async function agentSetup(
   auth: AuthContext,
   stores: Awaited<ReturnType<typeof listStores>>,
   brand: BrandBinding | null,
-): Promise<{ instructions: string; tools: ToolSet }> {
+): Promise<{ instructions: string; tools: ToolSet; close?: () => Promise<void> }> {
   const scope = { orgId: auth.org.id, storeIds: auth.storeIds };
   switch (agent) {
     case "brand": {
@@ -133,7 +136,7 @@ async function agentSetup(
       });
       return {
         instructions: brandInstructions({ siteName: brand.site.name, currency: auth.org.currency, live }),
-        tools: brandTools(turn, scope, brand.site.id, brand.onWrite),
+        ...brandTools(turn, scope, brand.site, brand.onWrite),
       };
     }
     case "catalog":
@@ -156,10 +159,19 @@ async function agentSetup(
   }
 }
 
+const textPart = z.object({ type: z.literal("text"), text: z.string().min(1).max(8_000) });
+/** A picture already uploaded, for the brand agent (D171). Its address is checked before anything reads it. */
+const picturePart = z.object({
+  type: z.literal("file"),
+  mediaType: z.enum(Object.keys(PHOTO_EXTENSIONS) as [string, ...string[]]),
+  url: z.string().url().max(2_000),
+  filename: z.string().max(200).optional(),
+});
+
 /**
  * The merchant's new message — and only that.
  *
- * Text parts only, role `user` only. The history comes from the database, so
+ * Text and picture parts only, role `user` only. The history comes from the database, so
  * a client cannot submit an assistant turn, a tool call, or a tool result: the
  * model only ever sees what this server recorded.
  */
@@ -178,9 +190,10 @@ export const chatTurnSchema = z.object({
     id: z.string().min(1).max(100),
     role: z.literal("user"),
     parts: z
-      .array(z.object({ type: z.literal("text"), text: z.string().min(1).max(8_000) }))
+      .array(z.discriminatedUnion("type", [textPart, picturePart]))
       .min(1)
-      .max(10),
+      .max(10 + MAX_CHAT_PICTURES)
+      .refine((parts) => parts.filter((p) => p.type === "file").length <= MAX_CHAT_PICTURES, `Attach at most ${MAX_CHAT_PICTURES} pictures to a message.`),
   }),
 });
 
@@ -227,7 +240,12 @@ export async function runAgentTurn(
     site = await brandSite(scope, body.context.siteId);
   }
 
-  const firstText = body.message.parts.map((p) => p.text).join("\n");
+  if (agent !== "brand" && body.message.parts.some((p) => p.type === "file")) {
+    throw badRequest("Only the brand agent takes pictures.");
+  }
+  assertOwnAttachments(body.message.parts, orgId);
+
+  const firstText = body.message.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n").trim() || "Pictures";
   const session = body.sessionId
     ? await ownedSession(body.sessionId, { orgId, userId })
     : await createSession({ orgId, userId, agent, siteId: site?.id ?? null, title: titleFrom(firstText) });
@@ -281,6 +299,7 @@ export async function runAgentTurn(
   const controller = new AbortController();
   signal?.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
 
+  let closeTools: (() => Promise<void>) | undefined;
   let finish = async () => {};
   if (site) {
     const boundSite = site;
@@ -298,6 +317,7 @@ export async function runAgentTurn(
       if (finished) return;
       finished = true;
       clearInterval(heartbeat);
+      void closeTools?.();
       await releaseAgentLease(boundSite.id, session.id);
     };
     controller.signal.addEventListener("abort", () => void finish(), { once: true });
@@ -305,9 +325,11 @@ export async function runAgentTurn(
 
   let instructions: string;
   let tools: ToolSet;
+  let messages: UIMessage[];
+  let modelMessages: ModelMessage[];
   try {
     const bound = site;
-    ({ instructions, tools } = await agentSetup(
+    ({ instructions, tools, close: closeTools } = await agentSetup(
       agent,
       turn,
       auth,
@@ -324,28 +346,30 @@ export async function runAgentTurn(
     ));
     // Recorded before the model runs, so a turn that dies mid-stream still marks where it began.
     if (bound) await saveMessages(session.id, [...history, userMessage]);
+
+    /**
+     * The stored history is re-validated against **today's** tools. A tool
+     * whose schema changed since the session began would otherwise hand the
+     * model a call it can no longer make sense of.
+     */
+    messages = await validateUIMessages({
+      messages: [...history, userMessage],
+      // Widened only for validation, whose parameter is an index-signature
+      // record; `streamText` below keeps the precise types.
+      tools: tools as unknown as Parameters<typeof validateUIMessages>[0]["tools"],
+    });
+    // A stopped reply can end on a tool call that never got its result, which the API refuses.
+    modelMessages = await convertToModelMessages(await withPicturesForModel(withoutThinking(messages)), { tools, ignoreIncompleteToolCalls: true });
   } catch (e) {
+    // The lease would otherwise be renewed for as long as this server ran.
     await finish();
     throw e;
   }
 
-  /**
-   * The stored history is re-validated against **today's** tools. A tool
-   * whose schema changed since the session began would otherwise hand the
-   * model a call it can no longer make sense of.
-   */
-  const messages = await validateUIMessages({
-    messages: [...history, userMessage],
-    // Widened only for validation, whose parameter is an index-signature
-    // record; `streamText` below keeps the precise types.
-    tools: tools as unknown as Parameters<typeof validateUIMessages>[0]["tools"],
-  });
-
   const result = streamText({
     model,
     instructions,
-    // A stopped reply can end on a tool call that never got its result, which the API refuses.
-    messages: await convertToModelMessages(withoutThinking(messages), { tools, ignoreIncompleteToolCalls: true }),
+    messages: modelMessages,
     tools,
     stopWhen: isStepCount(agent === "brand" ? BRAND_MAX_STEPS : AGENT_MAX_STEPS),
     maxOutputTokens: agent === "brand" ? BRAND_MAX_OUTPUT_TOKENS : AGENT_MAX_OUTPUT_TOKENS,

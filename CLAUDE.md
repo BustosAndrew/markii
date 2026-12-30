@@ -1046,6 +1046,11 @@ what happened, never a chance. Listing and replying stay free.
 its stock, `isPendingPayment` / `pendingPayments()` ask for it, and only Stripe's own answer ends it (`endPendingPayment`). The hourly payments job does all of it.
 **A store's own emails go to `storeRecipients(siteId)`** (D168), never `billingEmail` directly. Disputes, refunds, renewals, tax and Markii's bills stay with the billing email.
 
+**The brand agent sees its draft and takes pictures** (D170, D171, 2026-12-30, `docs/API.md` §27; no migration). `DraftCamera` (`lib/builder/screenshot.ts`)
+photographs the preview in a browser that never reaches the network: every request is made by `loadForPage`, so a new kind of asset is let in there, never by
+opening the browser up. **What a look shows is never stored**, or the nightly cleanup would keep every unused photo. An agent's edit may only add a picture that is the store's own
+(`assertOwnPictures`), so any new field that holds one is checked there too.
+
 **Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), and §15.
 
 **Authorization on the v1 REST surface was closed 2026-08-11.** `orgHandler` authorizes **every

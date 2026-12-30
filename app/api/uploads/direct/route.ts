@@ -33,5 +33,6 @@ export const POST = orgHandler(
       { status: 201, headers: { "cache-control": "no-store" } },
     );
   },
-  { permission: "catalog.write" },
+  // Products, and the pages, posts and design chat a developer writes.
+  { permission: ["catalog.write", "cms.write"] },
 );

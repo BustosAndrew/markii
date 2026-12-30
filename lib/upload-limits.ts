@@ -19,6 +19,9 @@ export const PHOTO_EXTENSIONS: Record<string, string> = {
   "image/webp": "webp",
 };
 
+/** Pictures one message to the brand agent may carry. Each is a photo as above. */
+export const MAX_CHAT_PICTURES = 6;
+
 /**
  * One file a merchant sells. Storage itself takes far more; this bounds what
  * one shared download link can cost, since Markii pays for every download (G5).
@@ -43,3 +46,6 @@ export function limitLabel(bytes: number): string {
 
 /** Said beside every photo upload. */
 export const PHOTO_LIMIT_TEXT = `PNG, JPG or WebP, up to ${limitLabel(MAX_PHOTO_BYTES)} each.`;
+
+/** Said beside the brand agent's attach button. */
+export const CHAT_PICTURES_TEXT = `Up to ${MAX_CHAT_PICTURES} pictures a message. ${PHOTO_LIMIT_TEXT}`;

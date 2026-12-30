@@ -303,4 +303,47 @@ describe("brand agent", () => {
     // And there is no custom-CSS tool to call at all.
     expect(res.text).not.toContain("builder_setCustomCss");
   });
+
+  /** D170: the camera opens the real draft address with a real key, which nothing smaller can check. */
+  it("looks at its own draft, and keeps no picture in the conversation", async () => {
+    const res = await turn(
+      mock({
+        toolCalls: [
+          { toolName: "view_page", input: { path: "/", device: "phone" } },
+          { toolName: "view_page", input: { path: "/pages/not-a-page", device: "desktop" } },
+        ],
+        text: "I looked.",
+      }),
+    );
+    expect(res.status, res.text.slice(0, 300)).toBe(200);
+    // CI has a browser. A computer without one says so instead of claiming to have looked.
+    expect(res.text).toMatch(process.env.CI ? /"status":"shown"/ : /"status":"(shown|unavailable)"/);
+    if (res.text.includes('"status":"shown"')) expect(res.text).toContain("The draft has no page at /pages/not-a-page");
+    expect(await leaseReleased()).toBe(true);
+    const [row] = await sql`select messages::text as messages from agent_sessions where id = ${res.headers.get("x-agent-session-id")}`;
+    expect(row.messages).toContain("view_page");
+    expect(row.messages).not.toContain("base64");
+    expect(row.messages).not.toContain("/preview/t/");
+  }, 90_000);
+
+  /** D171 */
+  it("is refused a picture from another site, in an edit and in a message", async () => {
+    const section = (await homeTree()).children[0];
+    const outside = "https://images.example.com/not-ours.jpg";
+    const res = await turn(
+      mock({ toolCalls: [{ toolName: "builder_addBlock", input: { pageId: homeId, parentId: section.id, type: "image", props: { src: outside, alt: "A" } } }], text: "Done." }),
+    );
+    expect(res.status, res.text.slice(0, 300)).toBe(200);
+    expect(res.text).toContain("That picture is not this store's");
+    expect(await leaseReleased()).toBe(true);
+    expect(JSON.stringify(await homeTree())).not.toContain(outside);
+
+    const attached = await merchant.postRaw("/api/agents/brand/chat", {
+      context: { siteId, pageId: homeId },
+      message: { ...userMessage("Use this"), parts: [{ type: "file", mediaType: "image/jpeg", url: outside }] },
+    });
+    expect(attached.status).toBe(400);
+    expect(JSON.parse(attached.text).error.details).toMatchObject({ reason: "outside_picture" });
+    expect(await leaseReleased()).toBe(true);
+  });
 });
