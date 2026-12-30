@@ -24,8 +24,8 @@ const MAX_CHARS = 8_000;
 
 const STEPS = [
   "You see the design take shape beside the conversation, and can change anything yourself.",
-  "Products, pages, delivery and tax are worked through with you. You approve each product and setting before it is added.",
-  "You choose how to be paid, publish, and put the store live. Until then nobody else can see it.",
+  "Products, pages and delivery are worked through with you. You approve each one before it is added.",
+  "You choose how to be paid, and you have the final say on publishing and opening the store. Until then nobody else can see it.",
 ];
 
 export function AgentStart() {

@@ -1174,7 +1174,7 @@ export const publish = defineAction({
   description:
     "Publish the site's draft design — every page, the theme and its tokens — to the live " +
     "storefront in one step. Runs the pre-publish checks first: errors block, warnings are " +
-    "returned. A person must do this; agents and API tokens are refused.",
+    "returned. A person must do this or approve it; agents and API tokens can only propose it.",
   input: z.object({ siteId, note: z.string().max(200).optional() }).strict(),
   permission: "cms.write",
   /** High: what shoppers see changes, so a human presses it (`docs/BUILDER.md` §12). */
@@ -1249,6 +1249,8 @@ export const publish = defineAction({
     });
 
     ctx.recordDiff({ entity: "siteDesign", entityId: String(input.siteId), path: "publishedVersion", before: design.publishedVersion, after: version });
+    // Which draft: an agent's card to publish (D174) must not publish edits made after it was read.
+    ctx.recordDiff({ entity: "siteDesign", entityId: String(input.siteId), path: "publishedRevision", before: design.publishedRevision, after: design.draftRevision });
     return { version, pages: live.length, removedPages: docs.length - live.length, warnings: results };
   },
 });

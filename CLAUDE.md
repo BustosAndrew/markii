@@ -1049,11 +1049,12 @@ photographs the preview in a browser that never reaches the network: every reque
 opening the browser up. **What a look shows is never stored**, or the nightly cleanup would keep every unused photo. An agent's edit may only add a picture that is the store's own
 (`assertOwnPictures`), so any new field that holds one is checked there too.
 
-**Agents propose new items, and one conversation builds a store** (D172, D173, 2026-12-30, `docs/API.md` §27; no migration). An action that creates a
+**Agents propose new items, and one conversation builds a store** (D172–D174, 2026-12-30, `docs/API.md` §27; no migration). An action that creates a
 row and may be proposed **marks that diff entry `isNew`**: a dry run uses up the id it drew, so `sameDiff` compares such a row without its id, and refuses every
-approval of one that is not marked. The brand agent proposes what is not in the draft (`BRAND_PROPOSABLE_ACTIONS`): products, posts, forms, delivery, tax. It can never
-publish, open the store or connect payments. `propose-tools.ts` binds the store and checks ids against it: **an action that takes a new kind of id is added to
-`assertOnSite`**. "Approve all" leaves out high-risk cards. A card draws a new item from its `input` (`components/dashboard/proposed-item.tsx`), never from the diff.
+approval of one that is not marked. The brand agent proposes what is not in the draft (`BRAND_PROPOSABLE_ACTIONS`): products, posts, forms, delivery,
+and **publishing and opening the store, which only the merchant's approval does**; `builder.publish` records the draft revision so a card cannot publish later edits.
+It never touches tax, only reminds, and cannot connect payments. `propose-tools.ts` binds the store and checks ids against it: **an action that takes a new kind of id is added to
+`assertOnSite`**. "Approve all" leaves out whatever is `decidedAlone`. A card draws a new item from its `input` (`components/dashboard/proposed-item.tsx`), never from the diff.
 
 **Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), and §15.
 

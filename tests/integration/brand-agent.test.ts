@@ -216,7 +216,7 @@ describe("brand agent", () => {
     await sql`update site_designs set agent_lock_session_id = null, agent_lock_expires_at = null where site_id = ${siteId}`;
   });
 
-  it("cannot publish: the tool does not exist, and the registry refuses an agent anyway", async () => {
+  it("cannot publish by itself: the tool does not exist, and the registry refuses an agent anyway", async () => {
     const res = await turn(
       mock({ toolCalls: [{ toolName: "builder_publish", input: { note: "ship it" } }], text: "Done." }),
       { session: sessionId },
@@ -405,6 +405,42 @@ describe("brand agent", () => {
     const told = streamedText(next.text);
     expect(told).toContain(`"Add the tee": approved and applied (product #${tee.id})`);
     expect(await leaseReleased()).toBe(true);
+  }, 90_000);
+
+  /** D174: it prepares both, and only the merchant's press does either. */
+  it("publishes and opens the store only when the merchant approves, and only the draft they saw", async () => {
+    const live = async () => (await sql`select s.status, d.published_version from sites s join site_designs d on d.site_id = s.id where s.id = ${siteId}`)[0];
+    await sql`update sites set status = 'draft' where id = ${siteId}`;
+    const before = await live();
+    const propose = async (tool: string) => {
+      const res = await turn(mock({ toolCalls: [{ toolName: tool, input: { summary: tool, input: {} } }], text: "Ready when you are." }));
+      expect(res.text, res.text.slice(0, 600)).toContain('"status":"proposed"');
+      expect(await leaseReleased()).toBe(true);
+      const [p] = (await merchant.get(`/api/agents/sessions/${res.headers.get("x-agent-session-id")}`)).json.proposals;
+      return p.id as string;
+    };
+
+    const early = await propose("propose_builder_publish");
+    expect(await live()).toEqual(before);
+    // An edit after the card was made: approving must not publish what nobody was shown.
+    expect((await act("builder.setProps", { siteId, pageId: homeId, nodeId: headingId, props: { text: "Edited since" } })).status).toBe(200);
+    const stale = await merchant.post(`/api/agents/proposals/${early}/approve`);
+    expect(stale.status).toBe(409);
+    expect(stale.json.error.details.status).toBe("stale");
+    expect(await live()).toEqual(before);
+
+    const publish = await merchant.post(`/api/agents/proposals/${await propose("propose_builder_publish")}/approve`);
+    expect(publish.status, JSON.stringify(publish.json)).toBe(200);
+    expect(await live()).toEqual({ status: "draft", published_version: before.published_version + 1 });
+
+    const open = await merchant.post(`/api/agents/proposals/${await propose("propose_sites_publish")}/approve`);
+    expect(open.status, JSON.stringify(open.json)).toBe(200);
+    expect(open.json.opened.url).toContain(slug);
+    expect((await live()).status).toBe("live");
+    expect((await shopper.getRaw(`/_sites/${slug}`)).text).toContain("Edited since");
+
+    const [audit] = await sql`select actor_type, actor_id from action_invocations where org_id = ${orgId} and action_id = 'builder.publish' and ok order by occurred_at desc limit 1`;
+    expect(audit).toEqual({ actor_type: "user", actor_id: userId });
   }, 90_000);
 
   it("cannot propose a change to another store's product", async () => {

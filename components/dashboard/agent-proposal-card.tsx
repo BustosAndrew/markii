@@ -6,6 +6,7 @@ import { undoInvocation } from "@/lib/api/actions";
 import {
   approveAgentProposal,
   rejectAgentProposal,
+  type AgentApproval,
   type AgentProposal,
 } from "@/lib/api/agents";
 import { publicErrorMessage } from "@/lib/api/public-copy";
@@ -48,6 +49,12 @@ const ITEM_PAGE: Record<string, { label: string; path: string }> = {
   collection: { label: "Open the collection", path: "/dashboard/collections/" },
 };
 
+/** What these two do is the merchant's final say, so the button names it (D174). */
+const APPROVE_LABEL: Record<string, string> = { "builder.publish": "Publish now", "sites.publish": "Open the store" };
+
+/** Decided on its own, never as one of several: a high-risk change, or opening the store. */
+export const decidedAlone = (p: Pick<AgentProposal, "actionId" | "riskTier">) => p.riskTier === "high" || p.actionId in APPROVE_LABEL;
+
 export function AgentProposalCard({
   proposal,
   onChange,
@@ -63,6 +70,7 @@ export function AgentProposalCard({
   // `already_undone` names no invocation, so that one case is held locally.
   const [alreadyUndone, setAlreadyUndone] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
+  const [opened, setOpened] = useState<AgentApproval["opened"]>(null);
 
   const undone = proposal.undoneByInvocationId !== null || alreadyUndone;
   const status = STATUS_BADGE[proposal.status];
@@ -76,6 +84,7 @@ export function AgentProposalCard({
     setError(null);
     try {
       const result = await approveAgentProposal(proposal.id);
+      setOpened(result.opened);
       onChange(result.proposal);
     } catch (err) {
       if (isStaleRefusal(err)) {
@@ -179,6 +188,18 @@ export function AgentProposalCard({
 
       {error ? <p className="mt-3 text-sm text-error-text">{error}</p> : null}
 
+      {opened && !undone ? (
+        <p className="mt-3 text-sm leading-6 text-foreground">
+          {opened.problem ? (
+            `The store is open, but its address does not answer yet. ${opened.problem}`
+          ) : (
+            <a href={opened.url} target="_blank" rel="noreferrer" className="font-medium text-brand underline underline-offset-2">
+              See your open store
+            </a>
+          )}
+        </p>
+      ) : null}
+
       {pending ? (
         <div className="mt-4 flex flex-wrap gap-2">
           <Button
@@ -187,7 +208,7 @@ export function AgentProposalCard({
             disabled={deciding}
             onClick={() => void approve()}
           >
-            {busy === "approve" ? "Applying…" : "Approve"}
+            {busy === "approve" ? "Applying…" : (APPROVE_LABEL[proposal.actionId] ?? "Approve")}
           </Button>
           <Button
             type="button"
@@ -196,7 +217,7 @@ export function AgentProposalCard({
             disabled={deciding}
             onClick={() => void reject()}
           >
-            Reject
+            {proposal.actionId in APPROVE_LABEL ? "Not yet" : "Reject"}
           </Button>
         </div>
       ) : null}

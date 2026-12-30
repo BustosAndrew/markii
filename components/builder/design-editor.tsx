@@ -594,8 +594,11 @@ export function DesignEditor({
     [refresh, reloadFrame],
   );
 
-  /** A product or a post is not in the draft, so the revision does not move and the poll would miss it. */
-  const onStoreChanged = useCallback(() => reloadFrame(), [reloadFrame]);
+  /** Publishing, a product or a post does not move the draft's revision, so the poll would miss it. */
+  const onStoreChanged = useCallback(() => {
+    reloadFrame();
+    refresh().catch(() => {});
+  }, [refresh, reloadFrame]);
 
   // ---------- selections, clipboard, bulk edits (M7) ----------
 

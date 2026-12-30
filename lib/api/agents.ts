@@ -154,6 +154,8 @@ export type AgentSessionDetail = AgentSessionSummary & {
 export type AgentApproval = {
   proposal: AgentProposal;
   invocation: { id: string; undoable: boolean; diff: DiffEntry[] };
+  /** For the card that opens a store: its address, and why it does not answer yet, if it does not. */
+  opened: { url: string; problem: string | null } | null;
 };
 
 /**

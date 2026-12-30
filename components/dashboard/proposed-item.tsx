@@ -1,4 +1,5 @@
-import { formatMinor, percentText } from "@markii/renderer/money";
+import { formatMinor } from "@markii/renderer/money";
+import Link from "next/link";
 import type { AgentProposal } from "@/lib/api/agents";
 import { countryName } from "@/lib/address";
 import { Thumbnail } from "@/components/dashboard/chat-pictures";
@@ -14,7 +15,7 @@ import { Thumbnail } from "@/components/dashboard/chat-pictures";
 
 type Input = Record<string, unknown>;
 type Row = { label: string; value: string };
-type Shown = { title: string | null; rows: Row[]; text: string | null; pictures: string[]; list: string[]; note: string | null };
+type Shown = { title: string | null; rows: Row[]; text: string | null; pictures: string[]; list: string[]; note: string | null; link: { label: string; href: string } | null };
 
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
 const list = (v: unknown): Input[] => (Array.isArray(v) ? v.filter((x): x is Input => !!x && typeof x === "object") : []);
@@ -123,6 +124,7 @@ export function describeItem(proposal: Pick<AgentProposal, "actionId" | "input" 
     pictures: [],
     list: [],
     note: null,
+    link: null,
     ...part,
     rows: [...(part.rows ?? []), ...rest(input, said, currency)],
   });
@@ -218,22 +220,17 @@ export function describeItem(proposal: Pick<AgentProposal, "actionId" | "input" 
     }
     case "shipping.createRate":
       return shown({ list: [rateLine(input, currency)] }, ["zoneId", "name", "description", "type", "currency", "priceMinor", "enabled", "position", ...RATE_FIELDS]);
-    case "tax.updateSettings": {
-      const how: Record<string, string> = { none: "No tax is added", manual: "Your own rates", stripe: "Worked out by Stripe Tax" };
+    case "builder.publish":
+      return shown({ text: "Puts everything in your draft design in front of shoppers: every page, the header and footer, colours and fonts. Every published version is kept in History." }, []);
+    case "sites.publish":
       return shown(
         {
-          rows: [
-            ...(text(input.provider) ? [{ label: "Tax", value: how[String(input.provider)] ?? String(input.provider) }] : []),
-            ...(typeof input.pricesIncludeTax === "boolean"
-              ? [{ label: "Prices already include tax", value: input.pricesIncludeTax ? "Yes" : "No, it is added at checkout" }]
-              : []),
-          ],
-          list: list(input.manualRates).map((r) => `${r.name}: ${percentText(Number(r.rateBps))}% in ${place(r.country, r.province)}`),
-          note: "Check this yourself. Markii does not decide what tax you owe.",
+          text: "Opens this store to everyone at its own address.",
+          note: "Check your tax settings first. Markii cannot tell you what you owe, and charges no tax until you choose how.",
+          link: { label: "Tax settings", href: "/dashboard/settings/tax" },
         },
-        ["provider", "pricesIncludeTax", "manualRates"],
+        [],
       );
-    }
     default:
       return null;
   }
@@ -272,7 +269,16 @@ export function ProposedItem({ item }: { item: Shown }) {
           ))}
         </ul>
       ) : null}
-      {item.note ? <p className="leading-6 text-muted">{item.note}</p> : null}
+      {item.note || item.link ? (
+        <p className="leading-6 text-muted">
+          {item.note}{" "}
+          {item.link ? (
+            <Link href={item.link.href} target="_blank" className="font-medium text-foreground underline underline-offset-2">
+              {item.link.label}
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   );
 }

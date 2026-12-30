@@ -355,8 +355,8 @@ cannot diverge. Drag-and-drop lives in the layer tree, with Alt+arrow keyboard e
 draft directly through the `agentExecution: "draft"` actions, holds the edit lease while it works,
 and is told at the start of every turn what the draft looks like now and what the merchant changed
 since it last spoke. Since 2026-12-30 it also photographs the draft to check its work, and takes pictures
-from the merchant (D170, D171), and proposes products, posts, forms, delivery and tax as cards beside the
-design, so a store can be built in one conversation (D172, D173).
+from the merchant (D170, D171), and proposes products, posts, forms, delivery and publishing as cards beside
+the design, so a store can be built in one conversation (D172–D174).
 **M4 is built (2026-11-03)** — step 9 and the menus of step 12: product and collection templates,
 the announcement bar, header and footer as global regions (§4), data bindings, repeaters and
 conditional visibility (§9). Two decisions §9 left open: conditions are **structured** (`{ path, op,

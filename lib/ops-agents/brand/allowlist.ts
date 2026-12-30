@@ -1,11 +1,12 @@
 import { CATALOG_PROPOSABLE_ACTIONS } from "../catalog/allowlist";
 
 /**
- * What the brand agent may **propose** (D172), so one conversation can fill a
- * store as well as design it (D173). None of these are part of the draft: on a
- * live store shoppers see them at once, so each is a card the merchant approves.
- * Publishing a post, going live, payments, orders, customers and deleting are
- * absent, and `proposeTools` binds every one to the turn's store.
+ * What the brand agent may **propose** (D172), so one conversation can take a
+ * store from nothing to open (D173, D174). Shoppers see each of these at once on
+ * a live store, so each is a card, and the merchant's approval is what does it:
+ * that includes publishing the design and opening the store. Tax, payments,
+ * orders, customers and deleting are absent, and `proposeTools` binds every one
+ * to the turn's store.
  */
 export const BRAND_PROPOSABLE_ACTIONS = [
   ...CATALOG_PROPOSABLE_ACTIONS,
@@ -14,7 +15,8 @@ export const BRAND_PROPOSABLE_ACTIONS = [
   "forms.createForm",
   "shipping.createZone",
   "shipping.createRate",
-  "tax.updateSettings",
+  "builder.publish",
+  "sites.publish",
 ] as const;
 
 /**

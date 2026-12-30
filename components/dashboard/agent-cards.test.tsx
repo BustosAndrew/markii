@@ -109,14 +109,10 @@ describe("a card for something new", () => {
     expect(screen.getByText("Free: free, orders from $75.00")).toBeTruthy();
   });
 
-  it("warns that a zone without rates refuses orders, and shows tax exactly as stated", () => {
+  it("warns that a zone without rates refuses orders", () => {
     card({ actionId: "shipping.createZone", input: { name: "Rest", countries: [] } });
     expect(said("Delivers to")).toBe("Everywhere no other zone covers");
     expect(screen.getByText(/orders to these places are refused/)).toBeTruthy();
-    cleanup();
-    card({ actionId: "tax.updateSettings", input: { provider: "manual", pricesIncludeTax: false, manualRates: [{ country: "US", province: "NY", rateBps: 887.5, name: "Sales tax" }] } });
-    expect(screen.getByText("Sales tax: 8.875% in NY, United States")).toBeTruthy();
-    expect(said("Prices already include tax")).toBe("No, it is added at checkout");
   });
 
   it("names a collection's products rather than numbering them", () => {
@@ -140,6 +136,35 @@ describe("a card for something new", () => {
   });
 });
 
+/** D174: the merchant's final say, so the buttons say what they do. */
+describe("publishing and opening the store", () => {
+  it("names what each press does, and reminds them of tax before the store opens", () => {
+    card({ actionId: "builder.publish", riskTier: "high" });
+    expect(screen.getByRole("button", { name: "Publish now" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Not yet" })).toBeTruthy();
+    cleanup();
+    card({ actionId: "sites.publish", riskTier: "medium" });
+    expect(screen.getByRole("button", { name: "Open the store" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Tax settings" }).getAttribute("href")).toBe("/dashboard/settings/tax");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("links to the open store, or says why its address does not answer yet", async () => {
+    const opens = proposal({ actionId: "sites.publish", riskTier: "medium" });
+    const approval = (problem: string | null) => ({ proposal: { ...opens, status: "executed" }, opened: { url: "https://cedar.test", problem } });
+    api.approveAgentProposal.mockResolvedValueOnce(approval(null));
+    render(<AgentProposalCard proposal={opens} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open the store" }));
+    expect((await screen.findByRole("link", { name: "See your open store" })).getAttribute("href")).toBe("https://cedar.test");
+    cleanup();
+    api.approveAgentProposal.mockResolvedValueOnce(approval("Try again later."));
+    render(<AgentProposalCard proposal={opens} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open the store" }));
+    expect(await screen.findByText(/address does not answer yet. Try again later./)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "See your open store" })).toBeNull();
+  });
+});
+
 describe("deciding on several cards", () => {
   const directory = {
     models: [{ id: "sonnet", name: "Sonnet", about: "", usage: "" }],
@@ -149,7 +174,8 @@ describe("deciding on several cards", () => {
   const three = [
     proposal({ id: "ap_1", summary: "Add Cedar" }),
     proposal({ id: "ap_2", summary: "Add Fig" }),
-    proposal({ id: "ap_3", summary: "Set tax", actionId: "tax.updateSettings", riskTier: "high" }),
+    proposal({ id: "ap_3", summary: "Publish", actionId: "builder.publish", riskTier: "high" }),
+    proposal({ id: "ap_4", summary: "Open it", actionId: "sites.publish", riskTier: "medium" }),
   ];
   const chat = (proposals: AgentProposal[], onApplied = vi.fn()) => {
     render(
@@ -172,16 +198,16 @@ describe("deciding on several cards", () => {
   };
   const done = (id: string) => ({ proposal: { ...three.find((p) => p.id === id)!, status: "executed", invocationId: `inv_${id}` } });
 
-  /** A wrong tax rate is charged to every shopper, so it is never approved in a batch. */
-  it("approves all but the high-risk one, in order, and tells the preview", async () => {
+  it("approves all but publishing and opening, in order, and tells the preview", async () => {
     api.approveAgentProposal.mockImplementation(async (id: string) => done(id));
     const onApplied = chat(three);
     fireEvent.click(screen.getByRole("button", { name: "Approve all 2" }));
     await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
     expect(api.approveAgentProposal.mock.calls.map(([id]) => id)).toEqual(["ap_1", "ap_2"]);
     expect(screen.getAllByText("Applied")).toHaveLength(2);
-    // Tax still waits, so the conversation does not offer to go on.
-    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    // Both still wait, so the conversation does not offer to go on.
+    expect(screen.getByRole("button", { name: "Publish now" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open the store" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   });
 

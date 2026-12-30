@@ -85,7 +85,7 @@ API-independent work so you don't outrun the backend") no longer applies to A, B
 | **Assistant** | §27 | ✅ **LIVE, screen built** (beta, 2026-10-17) | Opened from **Agents** in the dashboard header. Read-only — answers questions, checks setup, routes to pages/agents. Reuses `AgentPanel` with `agent="assistant"` |
 | **Setup checklist** | §28 | ✅ **LIVE, screen built** (2026-10-17) | Overview card via `getSetupStatus()`. `firstRun` leads the page; `next` is the headline. No local ticks — refetch by revisiting |
 | Site builder | §19 | ✅ **LIVE, screens built** (D51 M1–M7 · D53) | `/dashboard/websites/[slug]/design` — editor, live preview, brand agent, templates/regions/bindings (M4), page SEO + agent documents (M5), custom CSS/HTML/classes and Theme-tab custom scripts (M6); breakpoint switcher, multi-select, copy/paste, saved blocks (M7); **theme copy/export/import and Next.js export** on the Theme tab (D53). Storefront keys: website settings, Exported storefront |
-| **Brand agent** | §27 | ✅ **LIVE, screen built** (beta, 2026-11-02) | Lives in the site editor, not a drawer: directory `surface: "editor"`, and the Agents menu navigates to `href`. Edits the draft directly; Stop is `stopBrandAgent`. Takes pictures and looks at its own pages (2026-12-30, D170, D171), and proposes products, posts, forms, delivery and tax as cards (D172) |
+| **Brand agent** | §27 | ✅ **LIVE, screen built** (beta, 2026-11-02) | Lives in the site editor, not a drawer: directory `surface: "editor"`, and the Agents menu navigates to `href`. Edits the draft directly; Stop is `stopBrandAgent`. Takes pictures and looks at its own pages (2026-12-30, D170, D171), and proposes products, posts, forms, delivery, publishing and opening the store as cards (D172, D174) |
 | Theme marketplace | §29 | ✅ **LIVE, screens built** (2026-11-30, D54) | `/dashboard/marketplace` browse/buy/install; Sell tab for listings; `/admin/marketplace` for operators |
 | **Multi-language content** | §30 | ✅ **LIVE, screens built** (2026-12-03, D55) · **needs migration 0057** | `/dashboard/websites/[slug]/languages` — store languages and translations; Translate on product, collection, post, form and page editors |
 | **Channels** | §10 | ✅ **LIVE, screen built** (2026-12-28, D159, D160) | `/dashboard/channels` |
@@ -1588,7 +1588,9 @@ made two small changes to your components so nothing regressed — review them.
 - **`AgentProposal`** gained `undoable`, `created`, `currency` and `products`; `DiffEntry` gained `isNew`.
   Show Undo only when `undoable`. For a new item draw `input` (`components/dashboard/proposed-item.tsx`): its
   diff ids belong to rows that were never kept. **A field without wording is still shown**, so give a new action's fields theirs.
-- **Approve all** leaves out `high` risk cards and stops at a refusal every other card would meet. **Continue**
+- **Publishing and opening the store are cards** (D174): `decidedAlone`, buttons "Publish now" and "Open the store". The approval
+  of `sites.publish` answers `opened`: show its `problem` when it has one, never an address that does not answer.
+- **Approve all** leaves out those two and any `high` risk card, and stops at a refusal every other card would meet. **Continue**
   appears once all are decided.
 - The brand chat has cards now. `onApplied` reloads the preview, since a product is not a draft edit.
 - `SetupStep.agent` may be `"brand"`: link to that agent's `href`, as it has no drawer.

@@ -77,14 +77,15 @@ describe("the brand agent's write surface", () => {
   });
 
   /** What it may ask for beside the draft (D172). A list, so adding to it is a decision someone reads. */
-  it("proposes content, delivery and tax, and nothing that opens the store, takes money or deletes", () => {
+  it("proposes content, delivery, publishing and opening, and nothing about tax, money or deleting", () => {
     expect(BRAND_PROPOSABLE_ACTIONS.filter((id) => !(CATALOG_PROPOSABLE_ACTIONS as readonly string[]).includes(id))).toEqual([
-      "blog.createPost", "blog.updatePost", "forms.createForm", "shipping.createZone", "shipping.createRate", "tax.updateSettings",
+      "blog.createPost", "blog.updatePost", "forms.createForm", "shipping.createZone", "shipping.createRate", "builder.publish", "sites.publish",
     ]);
     for (const id of BRAND_PROPOSABLE_ACTIONS) {
       const def = getAction(id)!;
       expect(def, id).toBeDefined();
       expect(def.requiresStepUp ?? false, id).toBe(false);
+      // Including publishing: the merchant's approval does it, never the agent (D174).
       expect(def.agentExecution, id).toBeUndefined();
       expect(["catalog.write", "cms.write", "commerce.write"], id).toContain(def.permission);
     }
@@ -96,7 +97,8 @@ describe("the brand agent's write surface", () => {
     for (const [name, t] of Object.entries(tools)) {
       const schema = z.toJSONSchema(t.inputSchema as z.ZodType, { io: "input" }) as unknown as { properties: { input: { properties: object } } };
       expect(Object.keys(schema.properties.input.properties), name).not.toContain("siteId");
-      expect(Object.keys(schema.properties.input.properties).length, name).toBeGreaterThan(0);
+      // Opening the store has nothing to say beyond which store, and that is the turn's.
+      if (name !== "propose_sites_publish") expect(Object.keys(schema.properties.input.properties).length, name).toBeGreaterThan(0);
     }
   });
 

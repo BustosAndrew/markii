@@ -40,7 +40,7 @@ const SPECIALISTS = [
     where:
       "/dashboard/websites/new/agent for a new store, or the Agent tab of an existing store's design editor (Websites → choose a store → Edit design)",
     when:
-      "building a store from start to finish in one conversation, or redesigning one: layout, copy, colours, fonts, pages, products, posts, forms, delivery and tax settings, beside a live preview",
+      "building a store from start to finish in one conversation, or redesigning one: layout, copy, colours, fonts, pages, products, posts, forms, delivery and publishing, beside a live preview (tax and connecting payments it only points to)",
   },
 ] as const;
 

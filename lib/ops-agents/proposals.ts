@@ -4,6 +4,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { getAction, invokeAction } from "../actions";
 import { ApiError, conflict, notFound } from "../api";
 import type { AuthContext } from "../auth/session";
+import type { HostOutcome } from "../actions/definitions/sites";
 import { mainCurrency } from "../commerce/store-currency";
 import {
   actionInvocations,
@@ -16,7 +17,9 @@ import {
   type AgentKind,
   type AgentProposal,
   type DiffEntry,
+  type Site,
 } from "../db";
+import { storefrontUrl } from "../queries";
 import { affectedCount, createdItems, describeOutcomes, sameDiff } from "./proposal-diff";
 
 /**
@@ -207,10 +210,11 @@ async function ownedProposal(id: string, owner: { orgId: string; userId: string 
 
 /**
  * Refusals that leave the proposal **pending**, because the merchant can fix
- * them and approve again: a second factor, a plan, a card. Anything else is a
- * real failure of this change and is recorded as one.
+ * them and approve again: a second factor, a plan, a card, or an agent still
+ * editing the draft it would publish. Anything else is a real failure of this
+ * change and is recorded as one.
  */
-const RETRYABLE = new Set(["MFA_REQUIRED", "TRIAL_ENDED", "PAYMENT_PAST_DUE", "ACCOUNT_CLOSED", "RATE_LIMITED"]);
+const RETRYABLE = new Set(["AGENT_EDITING", "MFA_REQUIRED", "TRIAL_ENDED", "PAYMENT_PAST_DUE", "ACCOUNT_CLOSED", "RATE_LIMITED"]);
 
 function ownerOf(auth: AuthContext) {
   if (!auth.user) {
@@ -220,6 +224,12 @@ function ownerOf(auth: AuthContext) {
   }
   return { orgId: auth.org.id, userId: auth.user.id };
 }
+
+/** Where a store that was just opened answers, or why it does not yet: opening it and reaching it are two facts. */
+const openedStore = ({ site, host }: { site: Site; host: HostOutcome }) => ({
+  url: storefrontUrl(site),
+  problem: host.hostAttached ? null : host.hostProblem,
+});
 
 export async function approveProposal(id: string, auth: AuthContext) {
   const owner = ownerOf(auth);
@@ -285,6 +295,7 @@ export async function approveProposal(id: string, auth: AuthContext) {
         undoable: outcome.undoable,
         diff: outcome.diff,
       },
+      opened: proposal.actionId === "sites.publish" ? openedStore(outcome.result as { site: Site; host: HostOutcome }) : null,
     };
   } catch (e) {
     await settleRefusal(e);

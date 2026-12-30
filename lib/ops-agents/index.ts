@@ -95,7 +95,7 @@ export const AGENT_DIRECTORY: Record<
     name: "Brand agent",
     description:
       "Builds or redesigns your store with you in the site editor, beside a live preview. It edits your " +
-      "draft design, and proposes products, posts, forms, delivery and tax for you to approve.",
+      "draft design, and proposes products, posts, forms, delivery and publishing for you to approve.",
     beta: true,
     // The Websites list in its "open the design editor" mode — every consumer of the directory gets it.
     href: "/dashboard/websites?open=design",

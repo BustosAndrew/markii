@@ -28,7 +28,7 @@ import { ApiClientError, type ApiErrorBody } from "@/lib/api/types";
 import type { StartMessage } from "@/lib/start-message";
 import { AgentModelPicker, saveModel, startingModel } from "@/components/dashboard/agent-model-picker";
 import { AttachButton, AttachedPictures, PictureLimits, Thumbnail, pastedPictures, useChatPictures } from "@/components/dashboard/chat-pictures";
-import { AgentProposalCard } from "@/components/dashboard/agent-proposal-card";
+import { AgentProposalCard, decidedAlone } from "@/components/dashboard/agent-proposal-card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
 
@@ -289,7 +289,7 @@ const EMPTY_COPY: Record<AgentKind, string> = {
   assistant:
     "Ask how Markii works, what to set up next, or where to go. The assistant can check your store and point you to a page — it cannot change anything.",
   brand:
-    "Tell it about your store and it will build it with you, or ask for a change to the selected block. Add photos for it to use. It edits your draft design while you watch, and nothing in it goes live until you publish. Products, posts, forms, delivery and tax come as cards for you to approve. You can't edit while it works — press Stop to take over.",
+    "Tell it about your store and it will build it with you, or ask for a change to the selected block. Add photos for it to use. It edits your draft design while you watch, and nothing in it goes live until you publish. Products, posts, forms and delivery come as cards for you to approve, and so do publishing and opening the store. You can't edit while it works — press Stop to take over.",
 };
 
 const PLACEHOLDER: Record<AgentKind, string> = {
@@ -477,8 +477,8 @@ export function AgentChat({
 
   // ---------- deciding on cards ----------
 
-  /** Tax and the like are read one at a time: a wrong one is charged to every shopper. */
-  const together = proposals.filter((p) => p.status === "pending" && p.riskTier !== "high");
+  /** Publishing and opening the store are the merchant's final say, never swept up with the rest. */
+  const together = proposals.filter((p) => p.status === "pending" && !decidedAlone(p));
   const lastCards = proposalIds(last).flatMap((id) => proposalById.get(id) ?? []);
   const allDecided = lastCards.length > 0 && !lastCards.some(waiting);
 

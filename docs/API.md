@@ -5682,7 +5682,7 @@ proposal's diff belong to rows that were never kept.
 **The agent is told what became of its cards** at the start of each message (`proposalOutcomes`): approved, with
 the new item's number, undone, refused with the reason, rejected, or still waiting. It cannot use a new item before then.
 
-`MFA_REQUIRED`, `TRIAL_ENDED`, `PAYMENT_PAST_DUE` and `RATE_LIMITED` at approval leave the proposal
+`MFA_REQUIRED`, `TRIAL_ENDED`, `PAYMENT_PAST_DUE`, `ACCOUNT_CLOSED`, `AGENT_EDITING` and `RATE_LIMITED` at approval leave the proposal
 `pending` — the merchant can fix those and approve again. Any other refusal marks it `failed` with
 the error verbatim.
 
@@ -5759,14 +5759,21 @@ invocationId, result, changes }`, or `refused` / `stopped` / `limit_reached` (60
 
 **It proposes what is not part of the draft** (D172, 2026-12-30), on the same cards as the Catalog agent:
 everything on that agent's list, plus `blog.createPost`, `blog.updatePost`, `forms.createForm`,
-`shipping.createZone`, `shipping.createRate` and `tax.updateSettings` (`BRAND_PROPOSABLE_ACTIONS`). `siteId` is
+`shipping.createZone`, `shipping.createRate`, `builder.publish` and `sites.publish` (`BRAND_PROPOSABLE_ACTIONS`). `siteId` is
 supplied from the turn here too, and an id of another store's product, collection, zone or post is `404`.
 Its reads for this are `store_content`, `get_post`, `list_locations` and the Catalog agent's own.
 
 **It takes a new store from nothing to ready to open in one conversation** (D173, 2026-12-30). While the store
-has never opened, its instructions carry the order to work in (learn, design, products, pages, delivery and tax,
-check, hand over) and what §28 says is left, read at the start of each message. `setup_status` and `read_help`
-answer the rest. **It cannot publish, open the store or connect a payment account**: it ends by linking to them.
+has never opened, its instructions carry the order to work in (learn, design, products, pages, delivery,
+check, payments, publish, open) and what §28 says is left, read at the start of each message. `setup_status` and `read_help`
+answer the rest. It works the same way on a store that is already open.
+
+**The merchant has the final say on publishing** (D174, 2026-12-30). The agent proposes `builder.publish` and
+`sites.publish` as cards, and the approval is what does it, as that person. `builder.publish` records the draft's
+revision in its diff, so a card is `stale` once the draft changes. Approving `sites.publish` also answers
+`opened: { url, problem }` (`null` for every other action): `problem` says why the address does not answer yet.
+`AGENT_EDITING` leaves a proposal `pending`. **It does not touch tax**: it reminds the merchant when what they are
+doing makes it matter and links to the settings. **It cannot connect a payment account**, and links to that page.
 `/dashboard/websites/new/agent` starts one: a name and a description create a draft store, and the description
 is sent as the first message in its editor.
 
