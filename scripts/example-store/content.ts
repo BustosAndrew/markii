@@ -228,6 +228,12 @@ const tone = (finish: (typeof FINISHES)[number], price: string) => ({
   ],
 });
 
+/** A room, its lamp and the way to it. The scenes stack as the page scrolls. */
+const scene = (room: string, alt: string, title: string, line: string, link: string, href: string) => ({
+  cls: `m-scene m-${room}`,
+  children: [image(`room-${room}`, alt), group("m-about", [heading(title, 3), text(line), button(link, href, "link")])],
+});
+
 export const HOME: NodeInput[] = [
   section("m-stage", "hero", [
     group("m-pin", [
@@ -278,11 +284,11 @@ export const HOME: NodeInput[] = [
   ], "Lamps"),
   section("m-rooms", "rooms", [
     heading("Where they end up", 2),
-    row("m-reel", [
-      image("room-reading", "A leather lounge chair at night, lit by a cherry red floor lamp", null, { caption: "The good chair. Floor lamp in cherry, $240", href: "/p/milo-floor" }),
-      image("room-dining", "Two pendants in ink and olive over a round oak table and a red wall", null, { caption: "Dinner. Pendants in ink and olive, $140 each", href: "/p/milo-pendant" }),
-      image("room-bedside", "An olive wall lamp over a wooden shelf with books and a white vase", null, { caption: "One more chapter. Wall lamp in olive, $120", href: "/p/milo-wall" }),
-    ], { justify: "start", wrap: false }),
+    columns("m-scenes", [
+      scene("reading", "A leather lounge chair at night, lit by a cherry red floor lamp", "The good chair", "The shade tips over your shoulder, so the light lands on the page.", "Floor lamp in cherry, $240", "/p/milo-floor"),
+      scene("dining", "Two pendants in ink and olive over a round oak table and a red wall", "Dinner", "Hang them low. Everyone looks better, and so does the food.", "Pendants in ink and olive, $140 each", "/p/milo-pendant"),
+      scene("bedside", "An olive wall lamp over a wooden shelf with books and a white vase", "One more chapter", "Pull the cord when you mean it this time.", "Wall lamp in olive, $120", "/p/milo-wall"),
+    ]),
   ]),
   section("m-journal", "journal", [
     row("m-bar", [heading("Notes on light", 2), button("Read the journal", "/blog", "link")], { justify: "between" }),
@@ -290,15 +296,17 @@ export const HOME: NodeInput[] = [
   ], "Journal"),
   section("m-ask", "questions", [
     columns("m-askgrid", [
-      { children: [heading("Before you ask", 2)] },
+      { children: [image("care-joint", "The brass joint between the shade and the arm of a cherry red Milo lamp, close up")] },
       {
         children: [
+          heading("Before you ask", 2),
           block("faq", null, {
             items: [
               { question: "Can I buy one?", answer: "Not this one. Milo Studio is an example store that shows what Markii can build. Everything works up to payment, and nobody can be charged. [See how it was made](/pages/how-it-was-made)." },
               { question: "Which bulb does it take?", answer: "Any standard E26 bulb up to 60 watts. We like a dimmable LED at 2700 K and about 800 lumens. [More on bulbs](/blog/which-bulb)." },
               { question: "Will the joint loosen?", answer: "A little, after a few years of being moved. A quarter turn with the key that comes in the box tightens it again." },
               { question: "How do I clean the enamel?", answer: "A damp cloth, with the lamp switched off and cool. A drop of dish soap if it lives near the stove." },
+              { question: "How long does delivery take?", answer: "Three to five days, in the United States. It costs $12, or nothing on orders over $150." },
             ],
           }),
         ],

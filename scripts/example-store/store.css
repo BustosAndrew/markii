@@ -107,22 +107,35 @@
 }
 
 /* Rooms */
-.m-rooms{padding:0 0 clamp(5rem,10vw,10rem)}
+.m-rooms{padding:0 0 clamp(4rem,8vw,8rem)}
 .m-rooms>.mk-b-heading{padding:0 var(--gut);margin-bottom:.8em}
-.m-reel{align-items:flex-start;gap:clamp(.75rem,1.4vw,1.5rem);overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-left:var(--gut);padding:0 var(--gut) 1.25rem;scrollbar-width:thin;scrollbar-color:var(--sf-fg) transparent}
-.m-reel>.mk-b-image{flex:0 0 min(76vw,86rem);scroll-snap-align:start}
-.m-reel img{aspect-ratio:8/5;object-fit:cover}
-.m-reel figcaption{color:var(--sf-fg);font-size:1.0625rem;margin-top:.9rem}
+.sf-shell .m-scenes{display:block}
+.m-scene{display:block;background:var(--wall);color:#fff}
+.m-reading{--wall:#10130c}.m-dining{--wall:#6e0201}.m-bedside{--wall:#0f172a}
+.sf-shell .m-about{display:block;padding:1.75rem var(--gut) 3rem}
+.m-about .mk-b-heading{font-size:clamp(2.2rem,4.4vw,4.25rem);margin:0}
+.m-about .mk-b-text{font-size:1.1875rem;max-width:24rem;margin:1.1rem 0 1.5rem}
+.m-scene .mk-b-image img{width:100%;aspect-ratio:8/5;object-fit:cover}
+/* Each scene holds while the next slides over it, and the next always shows below. A focused link brings its scene back on top. */
+@media (min-width:1024px){
+.m-scene{position:sticky;top:0;height:min(88svh,62.5vw);overflow:hidden}
+.m-scene:has(:focus-visible){z-index:1}
+.m-scene>.mk-b-image{position:absolute;right:0;top:0;height:100%;aspect-ratio:8/5;-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%);mask-image:linear-gradient(90deg,transparent,#000 22%)}
+.m-scene .mk-b-image img{height:100%}
+.sf-shell .m-about{position:absolute;left:var(--gut);top:50%;translate:0 -50%;width:26vw;padding:0}
+}
 
 /* Journal, questions */
-.m-journal{padding:0 var(--gut) clamp(5rem,10vw,10rem)}
+.m-journal{padding:0 var(--gut) clamp(4rem,8vw,8rem)}
 .sf-shell .sf-posts{gap:clamp(1.5rem,2.5vw,2.5rem)}
 .sf-shell .sf-post-card img{aspect-ratio:4/3}
 .sf-shell .sf-post-card :is(h2,h3){font-size:clamp(1.4rem,1.9vw,1.85rem);font-weight:500;line-height:1.1;margin-top:.5rem}
 .sf-shell .sf-post-card a:hover :is(h2,h3){text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 @media (min-width:900px){.sf-shell .m-journal .sf-posts{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.m-ask{padding:0 var(--gut) clamp(6rem,11vw,11rem)}
-.m-ask .mk-b-heading{font-size:clamp(2.2rem,4.4vw,4.25rem)}
+.m-ask{padding:0 var(--gut) clamp(4rem,7vw,7rem)}
+.m-ask .mk-b-heading{font-size:clamp(2.2rem,4.4vw,4.25rem);margin:0 0 .6em}
+.sf-shell .m-askgrid{gap:clamp(2rem,4vw,4rem);align-items:center}
+.m-ask .mk-b-image img{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:50% 35%}
 .sf-shell .mk-b-details{padding:1.25rem 0;border-color:var(--sf-border)}
 .sf-shell .mk-b-details:last-child{border-bottom:1px solid var(--sf-border)}
 .sf-shell .mk-b-details summary{display:flex;justify-content:space-between;gap:1.5rem;font-size:1.25rem;font-weight:500;list-style:none}
@@ -208,7 +221,6 @@
 .sf-shell .m-shelf,.m-four{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sf-shell .m-shelf>li:first-child:nth-last-child(odd){grid-column:1/-1}
 .sf-shell .sf-card{grid-template-columns:1fr}
-.m-reel>.mk-b-image{flex-basis:84vw}
 .sf-shell .m-pics .mk-b-productGallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .sf-shell .m-pics img{flex:0 0 100%;min-width:0;scroll-snap-align:start}
 .sf-shell .m-pics:has(img:nth-child(2)) img{flex-basis:90%}
