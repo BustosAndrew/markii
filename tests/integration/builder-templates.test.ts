@@ -201,7 +201,8 @@ describe("site builder — templates and regions (M4)", () => {
     expect(page.status).toBe(200);
     expect(page.text).toContain(`data-mk-doc="${headerId}"`);
     expect(page.text).toContain(`data-mk-doc="${productTemplateId}"`);
-    expect(page.text).toContain("docId:doc?doc.getAttribute");
+    // What the script does with them is tested by running it: `components/storefront/preview-bridge.test.tsx`.
+    expect(page.text).toContain("markii:select");
     // The live storefront carries none of it.
     expect((await storefront("/p/test-product-one")).text).not.toContain("data-mk-doc");
   });
