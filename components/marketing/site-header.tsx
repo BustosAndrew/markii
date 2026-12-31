@@ -23,7 +23,6 @@ const menus = [
     id: "store-types",
     label: "Store types",
     links: storeTypes.map(({ href, title, icon }) => ({ href, title, icon })),
-    all: { href: "/overview", label: "See how a store opens" },
   },
   {
     id: "features",
@@ -165,9 +164,11 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
                     </li>
                   ))}
                 </ul>
-                <Link href={all.href} onClick={close} className="mt-2 flex items-center justify-between border-t border-border px-2 pt-3 pb-1 font-medium text-brand hover:text-brand-hover">
-                  {all.label} <ArrowRight size={16} />
-                </Link>
+                {all && (
+                  <Link href={all.href} onClick={close} className="mt-2 flex items-center justify-between border-t border-border px-2 pt-3 pb-1 font-medium text-brand hover:text-brand-hover">
+                    {all.label} <ArrowRight size={16} />
+                  </Link>
+                )}
               </div>
             </li>
           );
