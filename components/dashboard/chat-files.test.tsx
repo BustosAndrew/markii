@@ -166,4 +166,13 @@ describe("pictures in the brand agent's chat", () => {
     expect(screen.getByText("Could not open that part of your document.")).toBeTruthy();
     expect(screen.getByText("Could not copy those pictures.")).toBeTruthy();
   });
+
+  it("says when a reply ran out of steps, and not when it ended in words", () => {
+    const read = { type: "tool-read_document", toolCallId: "t1", state: "output-available", input: {}, output: { status: "shown" } };
+    const { unmount } = chat("catalog", [{ id: "m1", role: "assistant", parts: [{ type: "text", text: "Reading it." }, read] }]);
+    expect(screen.getByText(/It stopped before it was done/)).toBeTruthy();
+    unmount();
+    chat("catalog", [{ id: "m1", role: "assistant", parts: [read, { type: "text", text: "Here is what it says." }] }]);
+    expect(screen.queryByText(/It stopped before it was done/)).toBeNull();
+  });
 });

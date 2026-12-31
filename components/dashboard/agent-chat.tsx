@@ -454,6 +454,9 @@ export function AgentChat({
     !stopped &&
     last?.role === "assistant" &&
     !last.parts.some((part) => isToolUIPart(part) || (isTextUIPart(part) && part.text.trim()));
+  /** A reply always ends in words, unless it used up the steps one message may take. */
+  const ending = last?.parts.findLast((part) => isToolUIPart(part) || (isTextUIPart(part) && part.text.trim()));
+  const cutShort = status === "ready" && !stopped && last?.role === "assistant" && ending !== undefined && isToolUIPart(ending);
 
   const busyRef = useRef(onBusyChange);
   const toolResultRef = useRef(onToolResult);
@@ -762,6 +765,9 @@ export function AgentChat({
         <p className="mt-3 text-sm leading-6 text-muted">
           That message got no reply. Try rewording it, or pick another model.
         </p>
+      ) : null}
+      {cutShort ? (
+        <p className="mt-3 text-sm leading-6 text-muted">It stopped before it was done. Send “continue” to have it go on.</p>
       ) : null}
       {error ? (
         <p className="mt-3 text-sm leading-6 text-error-text">{chatErrorCopy(agent, error)}</p>

@@ -117,6 +117,15 @@ export async function runTest(input: {
       inStock,
     });
 
+  /**
+   * The step before the last says to answer. The other tools stay on offer until the
+   * end: Claude's thinking is tied to the tools it was given, so taking some away
+   * would leave it to decide without what it had worked out so far.
+   */
+  let step = 0;
+  const looked = <T extends object>(result: T) =>
+    step >= MAX_STEPS - 2 ? { ...result, next: "That was your last look. Call submit_result now, with what you have." } : result;
+
   const tools = {
     search_store: tool({
       description:
@@ -125,13 +134,13 @@ export async function runTest(input: {
       inputSchema: z.object({ query: z.string().min(1).max(200) }),
       execute: async ({ query }) => {
         const q = normalizeQuery(query);
-        if (!q) return { error: "Search for one or more words." };
+        if (!q) return looked({ error: "Search for one or more words." });
         const slice = { limit: clampLimit("10"), offset: 0 };
         const found = await searchProducts(data.site.id, q, { ...slice, language: contentLanguage(data) });
         searches.push({ query: q, found: found.total });
         for (const r of found.results) if (!read.has(r.product.id)) see(r.product);
         const { total, results } = searchResultsJson(data, q, slice, found);
-        return { total, results: results.map((r, i) => ({ id: found.results[i].product.id, ...r })) };
+        return looked({ total, results: results.map((r, i) => ({ id: found.results[i].product.id, ...r })) });
       },
     }),
     read_product: tool({
@@ -139,13 +148,13 @@ export async function runTest(input: {
       inputSchema: z.object({ slug: z.string().min(1).max(200) }),
       execute: async ({ slug }) => {
         const product = await productBySlug(data, slug);
-        if (!product) return { error: "The store has no product at that address." };
+        if (!product) return looked({ error: "The store has no product at that address." });
         const detail = await productDetailJson(data, product);
         read.add(product.id);
         see(product, detail.inStock);
         // A photo's address says nothing to something that cannot open it.
         const { images, description, ...rest } = detail;
-        return { ...rest, description: cut(description, DESCRIPTION_MAX_CHARS), photos: images.length };
+        return looked({ ...rest, description: cut(description, DESCRIPTION_MAX_CHARS), photos: images.length });
       },
     }),
     ...(data.site.agentDiscovery
@@ -155,7 +164,7 @@ export async function runTest(input: {
             inputSchema: z.object({}),
             execute: async () => {
               readPages = true;
-              return { text: cut(await renderLlmsFullTxt(data), PAGES_MAX_CHARS) ?? "The store has published no pages." };
+              return looked({ text: cut(await renderLlmsFullTxt(data), PAGES_MAX_CHARS) ?? "The store has published no pages." });
             },
           }),
         }
@@ -172,8 +181,10 @@ export async function runTest(input: {
     messages: [{ role: "user", content: input.query }],
     tools,
     stopWhen: [isStepCount(MAX_STEPS), hasToolCall("submit_result")],
-    // The last step can only be the answer, or a run that kept looking would end with nothing.
-    prepareStep: ({ stepNumber }) => (stepNumber === MAX_STEPS - 1 ? { activeTools: ["submit_result"] } : {}),
+    prepareStep: ({ stepNumber }) => {
+      step = stepNumber;
+      return {};
+    },
     maxOutputTokens: 6_000,
     providerOptions: MODEL_OPTIONS,
     abortSignal: input.signal ? AbortSignal.any([timeout, input.signal]) : timeout,

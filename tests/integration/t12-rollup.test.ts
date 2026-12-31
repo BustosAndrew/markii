@@ -37,13 +37,13 @@ describe("t12 rollup", () => {
   /** Inside this calendar year, whatever the date (D120). */
   const inWindow = new Date(Math.max(Date.now() - 30 * 24 * 60 * 60 * 1000, Date.UTC(new Date().getUTCFullYear(), 0, 1)));
 
-  async function seedUsage(amountMinor: number, productClass: "physical" | "digital") {
+  async function seedUsage(amountMinor: number, productClass: "physical" | "digital", occurredAt = inWindow) {
     const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     await sql`insert into usage_records
       (id, org_id, site_id, order_id, type, product_class, amount_minor, currency,
        converted_minor, occurred_at, environment, dedupe_key)
       values (${`ur_t12_${stamp}`}, ${orgId}, ${site.id}, null, 'sale',
-       ${productClass}, ${amountMinor}, 'USD', ${amountMinor}, ${inWindow}, 'production',
+       ${productClass}, ${amountMinor}, 'USD', ${amountMinor}, ${occurredAt}, 'production',
        ${`sale:t12:${stamp}`})`;
   }
 
@@ -142,6 +142,9 @@ describe("t12 rollup", () => {
   });
 
   it("a rollup that disagrees with the ledger is reported, not trusted", async () => {
+    // The sweep looks at sellers of the month that ended. `inWindow` is in this one on the 31st and all of January.
+    const today = new Date();
+    await seedUsage(0, "physical", new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 15)));
     await runRollupJob();
     await sql`update t12_net_sales set net_sales_minor = net_sales_minor + 500
       where org_id = ${orgId} and product_class = 'physical'`;
