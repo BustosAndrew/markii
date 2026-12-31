@@ -160,6 +160,8 @@ export const changePlan = defineAction({
     if (org.closedAt) {
       throw conflict("This account is closed. Its owner can reopen it in Settings → Account, and then choose a plan.");
     }
+    /** Paying for what is free would be a mistake, and Stripe's answer would not move the plan (D178). */
+    if (org.planGivenAt) throw conflict(GIVEN_PLAN);
     if (input.planId === "enterprise" && !org.enterpriseTerms) {
       throw conflict("Enterprise terms are agreed with Markii first. Contact us to set them up.");
     }
@@ -490,6 +492,10 @@ export const changePlan = defineAction({
   },
 });
 
+/** What a merchant whose plan Markii gave is told when they try to pay for one (D178). */
+const GIVEN_PLAN =
+  "Markii gives you your plan at no charge, so there is nothing to pay for here. Contact us if you need a different plan.";
+
 const ADD_ON_NAMES = { chargebackAssist: "Chargeback Assist" } as const;
 const addOnSchema = z.enum(SOLD_ADD_ONS);
 
@@ -524,6 +530,7 @@ export const buyAddOn = defineAction({
     const { org, orgId, live } = await loadForAddOn(ctx.db, ctx.actor.orgId, { persist: !ctx.dryRun });
     const name = ADD_ON_NAMES[addOn];
     if (planIncludes(org.planId, addOn)) throw conflict(`${name} is already part of your plan.`, { reason: "included" });
+    if (org.planGivenAt) throw conflict(GIVEN_PLAN, { reason: "plan_given" });
     if (!live || !org.stripeCustomerId || !live.interval) {
       throw conflict(`${name} is added to a paid plan. Choose a plan first.`, { reason: "plan_needed" });
     }
@@ -857,6 +864,7 @@ export const setCancellation = defineAction({
     if (org.closedAt && !input.cancelAtPeriodEnd) {
       throw conflict("This account is closed. Its owner can reopen it in Settings → Account, and then keep the plan.");
     }
+    if (org.planGivenAt && !input.cancelAtPeriodEnd) throw conflict(GIVEN_PLAN);
     if (ctx.dryRun) {
       return {
         cancelAtPeriodEnd: input.cancelAtPeriodEnd,
@@ -1430,6 +1438,7 @@ export const setFeeCollection = defineAction({
           "out of each card sale above your threshold.",
       );
     }
+    if (input.collection === "invoice" && org.planGivenAt) throw conflict(GIVEN_PLAN);
     if (org.feeCollection !== input.collection) {
       if (!ctx.dryRun) {
         await ctx.db

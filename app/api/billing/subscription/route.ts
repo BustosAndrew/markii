@@ -71,6 +71,8 @@ export const GET = orgHandler(
 
     return NextResponse.json({
       planId: org.planId,
+      /** Set while Markii gives this account its plan at no charge (D178). Nothing can be bought until it stops. */
+      planGivenAt: org.planGivenAt?.toISOString() ?? null,
       billingAddress: org.billingAddress ?? null,
       tax: {
         applied: platformTax.application.applies,
@@ -127,7 +129,17 @@ export const GET = orgHandler(
         paymentMethod && !paymentMethod.ok
           ? { code: "unavailable" as const, message: paymentMethod.message }
           : null,
-      subscriptionState: subscriptionState(org.subscriptionStatus, subscribed),
+      subscriptionState: org.planGivenAt
+        ? {
+            code: "given" as const,
+            message:
+              "Markii gives you this plan at no charge. You pay nothing for it, and no sales fee is taken." +
+              (subscribed && statusGrantsPlan(org.subscriptionStatus ?? "")
+                ? " The plan you paid for before is not renewed."
+                : ""),
+            charging: false,
+          }
+        : subscriptionState(org.subscriptionStatus, subscribed),
       /**
        * **Render this above the plan picker, not beside it.** A merchant whose
        * free month is ending needs to see that before they see prices, and a

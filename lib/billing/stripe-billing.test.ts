@@ -346,6 +346,8 @@ describe("billing action registration", () => {
       "platform.resetMfa",
       // The price a merchant will be asked to pay (D59).
       "platform.setEnterpriseTerms",
+      // Any plan at no charge, which also stops one the merchant pays for (D178).
+      "platform.setPlan",
       "platform.suspendOrg",
       "platform.unsuspendOrg",
       // Everything a store holds, gone with no way back (D65).

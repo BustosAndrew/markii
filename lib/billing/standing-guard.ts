@@ -29,6 +29,7 @@ export async function siteHalted(siteId: number): Promise<{ halted: boolean; cau
   const [row] = await db
     .select({
       status: sites.status,
+      planGivenAt: organizations.planGivenAt,
       stripeSubscriptionId: organizations.stripeSubscriptionId,
       subscriptionStatus: organizations.subscriptionStatus,
       freeTrialEndsAt: organizations.freeTrialEndsAt,
@@ -107,6 +108,7 @@ export async function siteForCustomer(customerId: number): Promise<number | null
 export async function standingFor(orgId: string): Promise<AccountStanding | null> {
   const [org] = await db
     .select({
+      planGivenAt: organizations.planGivenAt,
       stripeSubscriptionId: organizations.stripeSubscriptionId,
       subscriptionStatus: organizations.subscriptionStatus,
       freeTrialEndsAt: organizations.freeTrialEndsAt,

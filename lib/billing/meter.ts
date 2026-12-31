@@ -321,7 +321,7 @@ export async function usageMeterFor(
       yearAsOf,
       unconvertedRecordCount: 0,
       unclassifiedRecordCount: 0,
-      billingStatus: billingStatus(org.subscriptionStatus, perSale, false),
+      billingStatus: billingStatus(org, perSale, false),
     };
   }
 
@@ -386,7 +386,7 @@ export async function usageMeterFor(
     yearAsOf,
     unconvertedRecordCount: soldThisYear.unconvertedCount,
     unclassifiedRecordCount: soldThisYear.unclassifiedCount,
-    billingStatus: billingStatus(org.subscriptionStatus, perSale, inPeriod.unsettledSales > 0),
+    billingStatus: billingStatus(org, perSale, inPeriod.unsettledSales > 0),
   };
 }
 
@@ -424,11 +424,19 @@ export async function usageMeterFor(
  * trial framing, which requires the same honesty for a different reason.
  */
 function billingStatus(
-  subscriptionStatus: string | null,
+  org: { subscriptionStatus: string | null; planGivenAt: Date | null },
   perSale: boolean,
   /** Sales this month from before the fee was settled per sale: the monthly invoice still carries theirs. */
   someOnInvoice: boolean,
 ): UsageMeter["billingStatus"] {
+  if (org.planGivenAt) {
+    return {
+      charging: false,
+      reason:
+        "Markii gives you your plan at no charge, and takes no sales fee while it does." +
+        (someOnInvoice ? " Earlier sales this month are not charged for either." : ""),
+    };
+  }
   if (!process.env.STRIPE_SECRET_KEY) {
     return {
       charging: false,
@@ -449,7 +457,7 @@ function billingStatus(
           : " Nothing is added to your Markii invoice for sales."),
     };
   }
-  if (!statusGrantsPlan(subscriptionStatus ?? "")) {
+  if (!statusGrantsPlan(org.subscriptionStatus ?? "")) {
     return {
       charging: false,
       reason:

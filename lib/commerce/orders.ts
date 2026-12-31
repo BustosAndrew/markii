@@ -95,7 +95,11 @@ async function settledFee(
   }
   if (session.provider !== "x402") return null;
   const [org] = await tx
-    .select({ planId: organizations.planId, feeCollection: organizations.feeCollection })
+    .select({
+      planId: organizations.planId,
+      planGivenAt: organizations.planGivenAt,
+      feeCollection: organizations.feeCollection,
+    })
     .from(organizations)
     .where(eq(organizations.id, orgId))
     .limit(1);

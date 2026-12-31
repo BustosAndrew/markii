@@ -3,6 +3,7 @@ import "server-only";
 import { and, count, desc, eq, gte, ilike, isNotNull, or, sql } from "drizzle-orm";
 import { notFound } from "@/lib/api";
 import { db, organizations, sites, sql as rawSql, staff } from "@/lib/db";
+import { statusGrantsPlan } from "@/lib/billing/mirror";
 import { accountStanding, serializeStanding } from "@/lib/billing/standing";
 import {
   SIGNUP_REVIEW_THRESHOLD,
@@ -66,6 +67,13 @@ export async function platformOrgView(idOrSlug: string) {
     billingEmail: org.billingEmail,
     createdAt: org.createdAt.toISOString(),
     planId: org.planId,
+    planGivenAt: org.planGivenAt?.toISOString() ?? null,
+    /** A plan they pay Markii for, running now. */
+    paidPlan:
+      org.stripeSubscriptionId && statusGrantsPlan(org.subscriptionStatus ?? "")
+        ? { endsAt: org.cancelAtPeriodEnd ? (org.currentPeriodEnd?.toISOString() ?? null) : null }
+        : null,
+    freeTrialEndsAt: org.freeTrialEndsAt?.toISOString() ?? null,
     standing: serializeStanding(standing),
     /**
      * The reason, as recorded. `standing.message` above is the merchant's
@@ -147,6 +155,7 @@ export async function listPlatformOrgs(filters: PlatformOrgListFilters) {
       billingEmail: org.billingEmail,
       createdAt: org.createdAt.toISOString(),
       planId: org.planId,
+      planGiven: org.planGivenAt !== null,
       standing: serializeStanding(accountStanding(org)),
       suspendedAt: org.suspendedAt?.toISOString() ?? null,
       storeCount,

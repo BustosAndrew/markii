@@ -21,6 +21,7 @@ const NOW = new Date("2026-09-04T12:00:00.000Z");
 
 function org(over: Partial<StandingOrg> = {}): StandingOrg {
   return {
+    planGivenAt: null,
     stripeSubscriptionId: null,
     subscriptionStatus: null,
     freeTrialEndsAt: null,
@@ -47,6 +48,15 @@ describe("accountStanding", () => {
       NOW,
     );
     expect(s.state).toBe("subscribed");
+  });
+
+  it("keeps an account Markii gave a plan open, whatever its trial or old subscription says (D178)", () => {
+    const given = { planGivenAt: NOW, freeTrialEndsAt: new Date("2020-01-01T00:00:00.000Z") };
+    expect(accountStanding(org(given), NOW).state).toBe("subscribed");
+    const failing = { ...given, stripeSubscriptionId: "sub_1", subscriptionStatus: "unpaid" as const, pastDueSince: new Date("2020-01-01") };
+    expect(accountStanding(org(failing), NOW).state).toBe("subscribed");
+    /** Markii's own hold still comes first. */
+    expect(accountStanding(org({ ...given, suspendedAt: NOW }), NOW).state).toBe("suspended");
   });
 
   it("keeps a past_due merchant online while Stripe retries", () => {

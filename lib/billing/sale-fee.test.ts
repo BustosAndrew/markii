@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EnterpriseTerms } from "../db";
 import { feeDueBack } from "../payments/sales-fee-return";
-import { entitlementsFor, planCatalog, pricingFor } from "../plans";
+import { GIVEN_ENTERPRISE, entitlementsFor, planCatalog, pricingFor } from "../plans";
 import { computeThresholdFee } from "./fees";
 import { collectsPerSale, describeSaleFee, feeForSale, feePercent, totalFee, withoutFee } from "./sale-fee";
 
@@ -122,10 +122,12 @@ describe("feeDueBack", () => {
 
 describe("collectsPerSale", () => {
   it("bills monthly only on Enterprise, and only when chosen", () => {
-    expect(collectsPerSale({ planId: "enterprise", feeCollection: "invoice" })).toBe(false);
-    expect(collectsPerSale({ planId: "enterprise", feeCollection: "per_sale" })).toBe(true);
+    expect(collectsPerSale({ planGivenAt: null, planId: "enterprise", feeCollection: "invoice" })).toBe(false);
+    expect(collectsPerSale({ planGivenAt: null, planId: "enterprise", feeCollection: "per_sale" })).toBe(true);
     /** Left Enterprise with the old choice still stored. */
-    expect(collectsPerSale({ planId: "scale", feeCollection: "invoice" })).toBe(true);
+    expect(collectsPerSale({ planGivenAt: null, planId: "scale", feeCollection: "invoice" })).toBe(true);
+    /** Given by Markii: settled at nothing as each sale happens, so no later invoice carries it (D178). */
+    expect(collectsPerSale({ planGivenAt: new Date(), planId: "enterprise", feeCollection: "invoice" })).toBe(true);
   });
 });
 
@@ -148,7 +150,7 @@ describe("Enterprise terms", () => {
     storeLimit: 40,
     media: { storageGb: 1000, monthlyEgressGb: 5000 },
   };
-  const org = { addOnAgentOps: false, addOnChargebackAssist: false, extraStorefronts: 0 };
+  const org = { planGivenAt: null, addOnAgentOps: false, addOnChargebackAssist: false, extraStorefronts: 0 };
 
   it("grants exactly what was agreed", () => {
     const e = entitlementsFor({ ...org, planId: "enterprise", enterpriseTerms: terms });
@@ -157,7 +159,7 @@ describe("Enterprise terms", () => {
       gmvThresholdMinor: 50_000_000,
       overageRateBps: terms.overageRateBps,
     });
-    expect(pricingFor({ planId: "enterprise", enterpriseTerms: terms }).monthlyPriceMinor).toBe(49_900);
+    expect(pricingFor({ planGivenAt: null, planId: "enterprise", enterpriseTerms: terms }).monthlyPriceMinor).toBe(49_900);
   });
 
   it("changes nothing for a merchant who has only been offered them", () => {
@@ -169,6 +171,23 @@ describe("Enterprise terms", () => {
       entitlementsFor({ ...org, planId: "enterprise", enterpriseTerms: t }).abandonedCartMaxDays;
     expect(max({ ...terms, abandonedCartMaxDays: 730 })).toBe(730);
     expect(max(terms)).toBe(planCatalog().at(-1)!.abandonedCartMaxDays);
+  });
+
+  it("costs nothing when Markii gives it, and works before any terms are set (D178)", () => {
+    const given = { ...org, planGivenAt: new Date(), planId: "enterprise" as const };
+    expect(entitlementsFor({ ...given, enterpriseTerms: null })).toMatchObject({
+      storeLimit: GIVEN_ENTERPRISE.storeLimit,
+      overageRateBps: { physical: 0, digital: 0 },
+      addOns: { chargebackAssist: true },
+    });
+    expect(entitlementsFor({ ...given, enterpriseTerms: terms })).toMatchObject({
+      storeLimit: 40,
+      overageRateBps: { physical: 0, digital: 0 },
+    });
+    expect(pricingFor({ ...given, enterpriseTerms: terms })).toEqual({ monthlyPriceMinor: 0, annualPerMonthMinor: 0 });
+    /** Every published plan too: the same limits as the paid one, and no fee. */
+    const growth = entitlementsFor({ ...given, planId: "growth", enterpriseTerms: null });
+    expect(growth).toMatchObject({ storeLimit: 3, overageRateBps: { physical: 0, digital: 0 } });
   });
 
   it("is never published with a price", () => {

@@ -307,6 +307,119 @@ describe.skipIf(!OPERATOR_DOMAIN)("Enterprise terms", () => {
   });
 });
 
+describe.skipIf(!OPERATOR_DOMAIN)("a plan Markii gives (D178)", () => {
+  const operator = new Client();
+  let operatorOrg: string;
+  const give = (planId: string | null, org = orgId, query = "") =>
+    operator.put(`/api/admin/orgs/${org}/plan${query}`, { planId, note: "For the integration test." });
+  const rowOf = async (org = orgId) => (await sql`select * from organizations where id = ${org}`)[0];
+
+  beforeAll(async () => {
+    const op = await signUpMerchant(operator, "plan-operator", { domain: OPERATOR_DOMAIN });
+    cleanup.merchantEmails.push(op.email);
+    operatorOrg = (await operator.get("/api/me")).json.org.id;
+    await setPlan("starter");
+  }, 120_000);
+
+  afterAll(async () => {
+    await sql`update organizations set plan_given_at = null, plan_id = 'starter',
+      free_trial_ends_at = now() + interval '20 days' where id = ${orgId}`;
+  });
+
+  it("is Markii's to give, and never the merchant's own", async () => {
+    expect((await merchant.get("/api/me")).status).toBe(200);
+    expect((await merchant.put(`/api/admin/orgs/${orgId}/plan`, { planId: "scale" })).status).toBe(403);
+    expect((await merchant.invoke("platform.setPlan", { planId: "scale" })).status).toBe(403);
+    expect((await give("scale", orgId, "?dryRun=1")).json).toMatchObject({ ok: true, result: { given: true, planId: "scale" } });
+    expect(await rowOf()).toMatchObject({ plan_id: "starter", plan_given_at: null });
+  });
+
+  it("opens an account whose free month is over, on any plan, and charges nothing", async () => {
+    await sql`update organizations set free_trial_ends_at = now() - interval '1 day' where id = ${orgId}`;
+    expect((await merchant.get("/api/me")).json.standing.state).toBe("expired");
+
+    for (const planId of ["enterprise", "growth", "starter", "scale"]) {
+      const res = await give(planId);
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      expect(res.json.result).toMatchObject({ planId, given: true, storesOffline: false });
+      expect((await merchant.get("/api/me")).json.standing.state).toBe("subscribed");
+      const sub = (await merchant.get("/api/billing/subscription")).json;
+      expect(sub).toMatchObject({
+        planId,
+        subscriptionState: { code: "given", charging: false },
+        pricing: { monthlyPriceMinor: 0 },
+        entitlements: { overageRateBps: { physical: 0, digital: 0 } },
+      });
+      expect(sub.planGivenAt).not.toBeNull();
+    }
+    expect((await give("scale")).status).toBe(409);
+    expect((await operator.get(`/api/admin/orgs/${orgId}`)).json).toMatchObject({ planId: "scale", paidPlan: null });
+  });
+
+  it("lets nobody pay for it by mistake", async () => {
+    const buy = await merchant.post("/api/billing/subscription", { planId: "growth", interval: "month", confirm: true });
+    expect(buy.status, JSON.stringify(buy.json)).toBe(409);
+    expect((await merchant.invoke("billing.setFeeCollection", { collection: "invoice" })).status).toBe(409);
+  });
+
+  it("takes no sales fee, however much was sold", async () => {
+    await resetLedger();
+    await seedSale(900_000, null);
+    expect(await closeLastMonth()).toMatchObject({ fee_minor: 0, overage_rate_bps: 0 });
+    expect((await merchant.get("/api/billing/usage")).json.billingStatus.charging).toBe(false);
+    await resetLedger();
+  });
+
+  it("goes back to what they pay for when Markii stops, which here is nothing", async () => {
+    const res = await give(null);
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    expect(res.json.result).toMatchObject({ planId: "starter", given: false, storesOffline: true });
+    expect((await merchant.get("/api/me")).json.standing.state).toBe("expired");
+    expect((await give(null)).status).toBe(409);
+  });
+
+  it("works on the operator's own account", async () => {
+    expect((await give("enterprise", operatorOrg)).status).toBe(200);
+    expect(await rowOf(operatorOrg)).toMatchObject({ plan_id: "enterprise" });
+    expect((await operator.get("/api/billing/subscription")).json.entitlements.storeLimit).toBe(50);
+  });
+
+  it.skipIf(!STRIPE_ENABLED)("stops the plan they pay for from renewing, and Stripe's events do not take the given one away", async () => {
+    await setPlan("starter");
+    const bought = await merchant.post("/api/billing/subscription", { planId: "growth", interval: "month", confirm: true });
+    expect(bought.status, JSON.stringify(bought.json)).toBe(200);
+    const { subscriptionId, clientSecret } = bought.json.result;
+    const sub = `/subscriptions/${subscriptionId}`;
+    try {
+      await stripe(`/payment_intents/${clientSecret.split("_secret_")[0]}/confirm`,
+        { payment_method: "pm_card_visa", return_url: "https://example.com" }, null);
+      await stripeEvent("customer.subscription.updated", sub, null);
+      expect((await rowOf()).plan_id).toBe("growth");
+
+      const res = await give("enterprise");
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      expect(res.json.result.paidPlanEndsAt).toBeTruthy();
+      expect((await stripe(sub, undefined, null)).cancel_at_period_end).toBe(true);
+      await stripeEvent("customer.subscription.updated", sub, null);
+      expect((await rowOf()).plan_id).toBe("enterprise");
+
+      /** Stopped while the paid month still runs: they are back on what they paid for. */
+      expect((await give(null)).json.result).toMatchObject({ planId: "growth", given: false, storesOffline: false });
+      await give("enterprise");
+      await stripeEvent("customer.subscription.deleted", sub, null);
+      expect(await rowOf()).toMatchObject({ plan_id: "enterprise", stripe_subscription_id: null });
+    } finally {
+      const { customer } = await stripe(sub, undefined, null);
+      await fetch(`https://api.stripe.com/v1/customers/${customer}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${KEY}` },
+      });
+      await sql`update organizations set stripe_customer_id = null, stripe_subscription_id = null,
+        subscription_status = null, plan_given_at = null where id = ${orgId}`;
+    }
+  }, 60_000);
+});
+
 describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
   /** Buys through the real checkout with a Stripe test card, and returns the order and its PaymentIntent. */
   async function buy(quantity: number, card = "pm_card_visa") {

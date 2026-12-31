@@ -41,6 +41,7 @@ export async function loadSendingCap(orgId: string, now: Date = new Date()): Pro
     const [org] = await db
       .select({
         createdAt: organizations.createdAt,
+        planGivenAt: organizations.planGivenAt,
         stripeSubscriptionId: organizations.stripeSubscriptionId,
         subscriptionStatus: organizations.subscriptionStatus,
       })
@@ -69,7 +70,9 @@ export async function loadSendingCap(orgId: string, now: Date = new Date()): Pro
       );
 
     return sendingCapFor({
-      paying: Boolean(org.stripeSubscriptionId) && statusGrantsPlan(org.subscriptionStatus ?? ""),
+      paying:
+        Boolean(org.planGivenAt) ||
+        (Boolean(org.stripeSubscriptionId) && statusGrantsPlan(org.subscriptionStatus ?? "")),
       accountCreatedAt: org.createdAt,
       sentLast24h: Number(counts?.sentLast24h ?? 0),
       history: {

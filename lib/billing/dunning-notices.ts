@@ -49,6 +49,7 @@ export async function sweepDunningNotices(now: Date = new Date()): Promise<Dunni
         inArray(organizations.subscriptionStatus, [...DUNNING_STATUSES]),
         isNotNull(organizations.pastDueSince),
         isNull(organizations.closedAt),
+        isNull(organizations.planGivenAt),
       ),
     )
     .limit(BATCH);

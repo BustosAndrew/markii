@@ -25,9 +25,16 @@ const CLASSES = ["physical", "digital"] as const;
  * Whether this merchant's fee comes out of each sale. Monthly billing is an
  * Enterprise option, so a merchant who leaves Enterprise is back to per-sale
  * without anything having to reset their stored choice.
+ *
+ * Always so on a plan Markii gave (D178): each sale is then settled at nothing as it
+ * happens, and no later invoice can charge for it once the merchant pays again.
  */
-export function collectsPerSale(org: { planId: PlanId; feeCollection: FeeCollection }): boolean {
-  return !(org.planId === "enterprise" && org.feeCollection === "invoice");
+export function collectsPerSale(org: {
+  planId: PlanId;
+  planGivenAt: Date | null;
+  feeCollection: FeeCollection;
+}): boolean {
+  return org.planGivenAt !== null || !(org.planId === "enterprise" && org.feeCollection === "invoice");
 }
 
 /**

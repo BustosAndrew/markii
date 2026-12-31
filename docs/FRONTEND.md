@@ -554,6 +554,12 @@ permissions problem, so neither should show the step-up modal or "your role cann
   shell can hide org-wide writes without a second call. `lib/api/org.ts`: `reachesAllStores()`,
   `grantableRoles()`, `storesWithinReach()`.
 
+### 🟢 New 2026-12-31 — a plan at no charge (D178, §26) — screens built
+
+`/admin/orgs/{id}` has a Plan form (`components/admin/plan-form.tsx`, `setPlatformPlan`). `SubscriptionResponse.planGivenAt` is set
+while Markii gives the account its plan: show no price, plan picker, cancel button or fee choice, as every purchase answers `409`.
+`subscriptionState.code` can be `given`.
+
 ### 🟢 New 2026-12-26 — collection sorting, and customers' saved addresses (D111, D112, §18.2, §18.3) — screens built
 
 - `CollectionForm` has **Show products by**, sent as `sortOrder` on create and save. It applies to hand-picked collections too.

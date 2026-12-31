@@ -94,6 +94,7 @@ export async function mirrorSubscription(
   const [org] = await db
     .select({
       planId: organizations.planId,
+      planGivenAt: organizations.planGivenAt,
       subscriptionId: organizations.stripeSubscriptionId,
       pastDueSince: organizations.pastDueSince,
     })
@@ -148,7 +149,8 @@ export async function mirrorSubscription(
    * response to Markii's own configuration error.
    */
   const grants = statusGrantsPlan(status);
-  const nextPlan: PlanId = grants ? (snapshot.planId ?? org.planId) : FLOOR_PLAN;
+  /** A plan Markii gave (D178) is not Stripe's to move: the old subscription may still be running out. */
+  const nextPlan: PlanId = org.planGivenAt ? org.planId : grants ? (snapshot.planId ?? org.planId) : FLOOR_PLAN;
 
   /**
    * The dunning clock (D10). Starts on the way **into** `past_due`, keeps its
@@ -195,7 +197,11 @@ export async function mirrorCancellation(
   subscriptionId: string,
 ): Promise<MirrorResult | { stale: true; reason: string }> {
   const [org] = await db
-    .select({ planId: organizations.planId, subscriptionId: organizations.stripeSubscriptionId })
+    .select({
+      planId: organizations.planId,
+      planGivenAt: organizations.planGivenAt,
+      subscriptionId: organizations.stripeSubscriptionId,
+    })
     .from(organizations)
     .where(eq(organizations.id, orgId))
     .limit(1);
@@ -210,10 +216,11 @@ export async function mirrorCancellation(
     };
   }
 
+  const nextPlan = org.planGivenAt ? org.planId : FLOOR_PLAN;
   await db
     .update(organizations)
     .set({
-      planId: FLOOR_PLAN,
+      planId: nextPlan,
       pastDueSince: null,
       stripeSubscriptionId: null,
       subscriptionStatus: "canceled",
@@ -227,5 +234,5 @@ export async function mirrorCancellation(
     })
     .where(eq(organizations.id, orgId));
 
-  return { planId: FLOOR_PLAN, status: "canceled", planChanged: org.planId !== FLOOR_PLAN };
+  return { planId: nextPlan, status: "canceled", planChanged: org.planId !== nextPlan };
 }

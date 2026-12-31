@@ -265,7 +265,7 @@ describe("choosing a model (D119)", () => {
 
   /** Owner, 2026-12-26: 1, 3 and 10 million. What is published is what is enforced. */
   it("gives each plan its own amount, and Enterprise Scale's", () => {
-    const org = { enterpriseTerms: null, addOnAgentOps: false, addOnChargebackAssist: false, extraStorefronts: 0 };
+    const org = { planGivenAt: null, enterpriseTerms: null, addOnAgentOps: false, addOnChargebackAssist: false, extraStorefronts: 0 };
     const terms = {
       monthlyPriceMinor: 49_900,
       gmvThresholdMinor: 50_000_000,

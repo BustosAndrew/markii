@@ -22,6 +22,7 @@ const at = (day: number, plus = 0) => new Date(since.getTime() + day * DAY + plu
 
 function org(over: Partial<StandingOrg> = {}): StandingOrg {
   return {
+    planGivenAt: null,
     stripeSubscriptionId: "sub_1",
     subscriptionStatus: "past_due",
     freeTrialEndsAt: new Date("2026-01-01T00:00:00.000Z"),

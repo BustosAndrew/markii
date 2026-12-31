@@ -31,7 +31,7 @@ export type AccountStanding =
   | { state: "suspended"; reason: string; since: Date }
   /** Closed by its owner (D70). Everything is held until they reopen it, and deleted at `eraseAt`. */
   | { state: "closed"; reason: string; since: Date; eraseAt: Date }
-  /** A paid (or Stripe-trialing) subscription. Nothing is gated. */
+  /** A paid (or Stripe-trialing) subscription, or a plan Markii gave (D178). Nothing is gated. */
   | { state: "subscribed"; reason: string }
   /** Inside the free month. Full access, no card taken. */
   | {
@@ -60,6 +60,7 @@ export type AccountStanding =
 
 export type StandingOrg = Pick<
   Organization,
+  | "planGivenAt"
   | "stripeSubscriptionId"
   | "subscriptionStatus"
   | "freeTrialEndsAt"
@@ -97,6 +98,9 @@ export function accountStanding(org: StandingOrg, now: Date = new Date()): Accou
   if (org.closedAt) {
     return { state: "closed", reason: "Closed by its owner.", since: org.closedAt, eraseAt: eraseDate(org.closedAt) };
   }
+
+  /** Nothing is owed on a plan Markii gave, whatever an old subscription or trial says (D178). */
+  if (org.planGivenAt) return { state: "subscribed", reason: "Markii gives this account its plan at no charge." };
 
   /**
    * The subscription is checked **first and on its own terms**. A merchant who

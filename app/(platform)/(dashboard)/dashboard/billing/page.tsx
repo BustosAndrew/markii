@@ -71,7 +71,7 @@ export default async function BillingPage() {
                 }
                 subscription={subscription.data}
               />
-              {subscription.data.tax.reason === "no_billing_address" ? (
+              {subscription.data.tax.reason === "no_billing_address" && !subscription.data.planGivenAt ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-surface px-5 py-4 text-sm leading-6 sm:px-6">
                   <p className="text-muted">{subscription.data.tax.message}</p>
                   <a href="#billing-address" className="shrink-0 font-medium text-brand hover:text-brand-hover">
@@ -91,7 +91,7 @@ export default async function BillingPage() {
   }
 
   const enterprise = subscription.data?.planId === "enterprise";
-  const showFeeCollection = enterprise && canEditBilling;
+  const showFeeCollection = enterprise && canEditBilling && !subscription.data?.planGivenAt;
   const feeHistory = !enterprise && invoices.data?.assessments.length ? invoices.data : null;
   if (!usage.configurationRequired || showFeeCollection || feeHistory) {
     tabs.push({
@@ -102,7 +102,7 @@ export default async function BillingPage() {
           {usage.configurationRequired ? null : (
             <ThresholdMeter usage={usage.data} planned={false} error={usage.error} />
           )}
-          {subscription.data?.planId === "enterprise" && canEditBilling ? (
+          {subscription.data && showFeeCollection ? (
             <FeeCollectionForm collection={subscription.data.feeCollection} />
           ) : null}
           {feeHistory ? <SalesFeeHistory data={feeHistory} /> : null}
@@ -114,7 +114,7 @@ export default async function BillingPage() {
   const showEmail = Boolean(me.data && canEditBilling);
   const showAddress = Boolean(subscription.data && canEditBilling);
   const showPayment = granted && canEditBilling;
-  const showAddressWarning = !showAddress && subscription.data?.tax.reason === "no_billing_address";
+  const showAddressWarning = !showAddress && !subscription.data?.planGivenAt && subscription.data?.tax.reason === "no_billing_address";
   if (showEmail || showAddress || showPayment || showAddressWarning) {
     tabs.push({
       id: "details",

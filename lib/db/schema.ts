@@ -807,6 +807,13 @@ export const organizations = pgTable(
     billingAddress: jsonb("billing_address").$type<BillingAddress | null>(),
     planId: text("plan_id", { enum: PLAN_IDS }).notNull().default("starter"),
     /**
+     * When Markii gave this account its plan at no charge (D178), through
+     * `platform.setPlan`. While it is set, `planId` is Markii's to move and Stripe's
+     * answers do not change it, the account is in good standing, and the sales fee is
+     * nothing. Null for everyone who pays, or is on their free month.
+     */
+    planGivenAt: timestamp("plan_given_at", { withTimezone: true }),
+    /**
      * Add-ons and purchased extras. Entitlements are otherwise **derived** from
      * `planId` in `lib/plans.ts` rather than stored — a denormalized copy drifts
      * from the plan table the moment pricing changes, and then gates disagree.

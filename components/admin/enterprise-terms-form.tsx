@@ -112,7 +112,9 @@ export function EnterpriseTermsForm({ org }: { org: PlatformOrgView }) {
     <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5">
       <h2 className="text-base font-medium text-foreground">Enterprise</h2>
       <p className="mt-1 text-sm text-muted">
-        {onPlan
+        {onPlan && org.planGivenAt
+          ? "On Enterprise at no charge. New limits apply at once. The price is only for if they pay for it later."
+          : onPlan
           ? "On Enterprise. New limits apply at once; a new price starts at their next renewal."
           : org.enterpriseTerms
             ? "Offered. It starts once they confirm and pay in Billing."

@@ -210,6 +210,7 @@ async function eraseRows(orgId: string, now: Date): Promise<boolean> {
         billingAddress: null,
         enterpriseTerms: null,
         planId: "starter",
+        planGivenAt: null,
         stripeSubscriptionId: null,
         subscriptionStatus: org.subscriptionStatus ? "canceled" : null,
         subscriptionInterval: null,

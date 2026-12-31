@@ -32,6 +32,11 @@ export type PlatformOrgView = {
   /** ISO. */
   createdAt: string;
   planId: PlanId;
+  /** ISO while Markii gives them the plan at no charge (D178). Change it with `setPlatformPlan`. */
+  planGivenAt: string | null;
+  /** A plan they pay for that is running now; `endsAt` once it is set to end. Null when they pay for none. */
+  paidPlan: { endsAt: string | null } | null;
+  freeTrialEndsAt: string | null;
   /** What the merchant themselves would see — the operator's reason is in `suspension`, not here. */
   standing: AccountStanding;
   suspension: {
@@ -62,6 +67,8 @@ export type PlatformOrgListItem = {
   billingEmail: string;
   createdAt: string;
   planId: PlanId;
+  /** Markii gives them the plan at no charge. */
+  planGiven: boolean;
   standing: AccountStanding;
   suspendedAt: string | null;
   storeCount: number;
@@ -170,6 +177,29 @@ export function setPlatformEnterpriseTerms(
     `/api/admin/orgs/${encodeURIComponent(idOrSlug)}/enterprise`,
     { terms, note },
   );
+}
+
+export type SetPlanResult = {
+  orgId: string;
+  slug: string;
+  planId: PlanId;
+  /** False once Markii stopped giving it: they are on what they pay for, or on none. */
+  given: boolean;
+  /** When a plan they had paid for ends. It is not renewed. */
+  paidPlanEndsAt: string | null;
+  storesOffline: boolean;
+};
+
+/**
+ * Put any account on any plan at no charge, the operator's own included, or stop with
+ * `null` (D178). A plan they were paying for is not renewed. `note` is readable in their
+ * audit log.
+ */
+export function setPlatformPlan(idOrSlug: string, planId: PlanId | null, note?: string) {
+  return apiPut<ActionOutcome<SetPlanResult>>(`/api/admin/orgs/${encodeURIComponent(idOrSlug)}/plan`, {
+    planId,
+    ...(note ? { note } : {}),
+  });
 }
 
 export type ResetMfaResult = {

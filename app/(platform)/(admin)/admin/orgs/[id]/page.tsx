@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { EnterpriseTermsForm } from "@/components/admin/enterprise-terms-form";
+import { PlanForm } from "@/components/admin/plan-form";
 import { StaffMfa } from "@/components/admin/staff-mfa";
 import { SuspendControls } from "@/components/admin/suspend-controls";
 import { FetchError } from "@/components/dashboard/fetch-error";
@@ -63,7 +64,10 @@ export default async function AdminOrgPage({ params }: { params: Promise<{ id: s
               <dt className="text-muted">What they see</dt>
               <dd className="text-foreground">{o.standing.message}</dd>
               <dt className="text-muted">Plan</dt>
-              <dd className="capitalize text-foreground">{o.planId}</dd>
+              <dd className="capitalize text-foreground">
+                {o.planId}
+                {o.planGivenAt ? <span className="normal-case text-muted"> · no charge</span> : null}
+              </dd>
               <dt className="text-muted">Signed up</dt>
               <dd className="text-foreground">
                 <LocalDateTime value={o.createdAt} />
@@ -99,6 +103,7 @@ export default async function AdminOrgPage({ params }: { params: Promise<{ id: s
         </div>
 
         <div className="space-y-6">
+          <PlanForm key={`${o.planId}:${o.planGivenAt}`} org={o} />
           <EnterpriseTermsForm key={JSON.stringify(o.enterpriseTerms)} org={o} />
           <SuspendControls org={o} />
         </div>

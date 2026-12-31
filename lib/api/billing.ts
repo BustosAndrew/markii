@@ -210,6 +210,8 @@ export type PlatformTax = {
 
 export type SubscriptionResponse = {
   planId: PlanId;
+  /** ISO while Markii gives this account its plan at no charge (D178). Offer nothing to buy: every purchase answers `409`. */
+  planGivenAt: string | null;
   /** Null until the merchant sets one. Edit with `updateBillingAddress`. */
   billingAddress: BillingAddress | null;
   tax: PlatformTax;
@@ -232,7 +234,7 @@ export type SubscriptionResponse = {
   /** Present only when the card lookup itself failed — distinct from "no card". */
   paymentMethodState: { code: "unavailable"; message: string } | null;
   subscriptionState: {
-    code: "active" | "not_subscribed" | "inactive" | "configuration_required";
+    code: "active" | "given" | "not_subscribed" | "inactive" | "configuration_required";
     message: string;
     resolution?: string;
     /** Whether the *subscription* is charging. Threshold fees are reported separately. */

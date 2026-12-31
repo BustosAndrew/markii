@@ -5533,6 +5533,7 @@ client. Built to give the sign-up review digest (§25) an action behind it.
 | `POST` | `/api/admin/orgs/:idOrSlug/suspend` | `{ reason }` (3–1000 chars, required) → `ActionOutcome` of **`platform.suspendOrg`**. `?dryRun=1` for the diff without the write. `409` if already suspended |
 | `DELETE` | `/api/admin/orgs/:idOrSlug/suspend` | `ActionOutcome` of **`platform.unsuspendOrg`**. `409` if not suspended |
 | `PUT` | `/api/admin/orgs/:idOrSlug/enterprise` | `{ terms: { monthlyPriceMinor, gmvThresholdMinor, overageRateBps: { physical, digital }, storeLimit, media: { storageGb, monthlyEgressGb }, abandonedCartMaxDays } \| null, note }` (note 10–1000 chars, readable by the merchant) → `ActionOutcome` of **`platform.setEnterpriseTerms`** (added 2026-12-22, D59). **Offers** the plan; nothing is charged and the plan does not move until the merchant confirms and pays. For a merchant already on Enterprise the limits apply at once and a new price starts at their next renewal. `null` withdraws the offer, `409` while they are on the plan. The org view carries `enterpriseTerms` |
+| `PUT` | `/api/admin/orgs/:idOrSlug/plan` | `{ planId: "starter" \| "growth" \| "scale" \| "enterprise" \| null, note? }` → `ActionOutcome` of **`platform.setPlan`**: `{ planId, given, paidPlanEndsAt, storesOffline }` (added 2026-12-31, D178; migration 0092, applied). Any plan at no charge, on any account, the operator's own included; `null` stops it. Starts at once, unlike `/enterprise`. `409` if it is already so, or the account is closed. `?dryRun=1` |
 | `POST` | `/api/admin/orgs/:idOrSlug/staff/:userId/reset-mfa` | `{ verification }` (10–1000 chars, required) → `ActionOutcome` of **`platform.resetMfa`**: `{ userId, email, factorsRemoved, sessionsEnded, noticeTo }`. `?dryRun=1` → `factorsToRemove`. `404` if the user is not a member of that org; `403` for an operator's own account (added 2026-09-25) |
 
 **Who is an operator.** A **signed-in staff session** (so MFA and step-up apply — both actions are
@@ -5553,6 +5554,13 @@ whose `orgId` is the *target* org: that is what scopes the write and what makes 
 edit a catalog through this door. `platform.*` is exempt from the standing gate in `invokeAction`
 for the mirror-image reason `billing.*` is — otherwise unsuspending a suspended org would refuse
 itself. Falsified: removing the exemption fails the reinstatement test with the gate's own 403.
+
+**A plan at no charge (D178).** `organizations.plan_given_at` says `plan_id` is Markii's to move. While it is set the
+account's standing is `subscribed`, Stripe's events do not change the plan, the sales fee is 0 and settled on each sale, no trial
+or late-payment email is sent, and `billing.changePlan`, `billing.buyAddOn` and keeping an ending plan answer `409`. A plan they
+paid for is set not to renew first, or ended at once if its payment is failing. `GET /api/billing/subscription` carries
+`planGivenAt` and `subscriptionState.code: "given"`; the org view carries `planGivenAt`, `paidPlan` and `freeTrialEndsAt`, and the
+list `planGiven`.
 
 **What a suspension does — derived, never swept.** `organizations.suspended_at` is a timestamp
 (migration `0042`); `accountStanding` answers **`suspended` ahead of every billing state**, because

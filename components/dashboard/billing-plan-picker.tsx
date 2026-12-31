@@ -198,6 +198,40 @@ export function BillingPlanPicker({
 
   const focused = preview?.planId ?? pay?.planId ?? null;
 
+  /** Markii gives them the plan (D178): there is nothing to buy, change or cancel, so none of it is offered. */
+  if (subscription.planGivenAt) {
+    const e = subscription.entitlements;
+    const limits = [
+      ["Stores", String(e.storeLimit)],
+      ["Team seats", e.staffSeatLimit === null ? "Unlimited" : String(e.staffSeatLimit)],
+      ["Storage", `${e.media.storageGb.toLocaleString("en-US")} GB`],
+      ["Sales fee", "None"],
+    ];
+    return (
+      <section className="rounded-[var(--radius-card)] border border-border bg-surface px-5 py-5 sm:px-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">{planName(subscription.planId)}</h2>
+          <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-xs font-medium text-brand">No charge</span>
+        </div>
+        <p className="mt-1 text-sm leading-6 text-muted">
+          {subscription.subscriptionState.message}{" "}
+          <Link href="/contact" className="font-medium text-brand hover:text-brand-hover">
+            Contact us
+          </Link>{" "}
+          to change it.
+        </p>
+        <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-5 text-sm sm:grid-cols-4">
+          {limits.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-muted">{label}</dt>
+              <dd className="mt-0.5 font-medium tabular-nums text-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    );
+  }
+
   return (
     <section className="@container space-y-6">
       <div className="rounded-[var(--radius-card)] border border-border bg-surface px-5 py-4 sm:px-6">

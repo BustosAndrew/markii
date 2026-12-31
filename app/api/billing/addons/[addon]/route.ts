@@ -27,6 +27,9 @@ function parseAddon(raw: string): Addon {
 async function availability(org: Organization) {
   if (org.addOnChargebackAssist) return { code: "bought" as const, message: "You have this add-on." };
   if (entitlementsFor(org).addOns.chargebackAssist) return { code: "included" as const, message: "Part of your plan." };
+  if (org.planGivenAt) {
+    return { code: "not_on_sale" as const, message: "Not part of the plan Markii gives you. Contact us if you need it." };
+  }
   if (!org.stripeSubscriptionId || !statusGrantsPlan(org.subscriptionStatus ?? "")) {
     return { code: "plan_needed" as const, message: "Choose a plan first. This is added to it." };
   }

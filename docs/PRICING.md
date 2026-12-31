@@ -109,6 +109,9 @@ storage and how long abandoned carts may be kept are agreed with one merchant an
 plan that may pay the sales fee on a monthly invoice instead of from each sale (§4.6). The pricing
 page says "Contact us"; never quote a figure for it.
 
+**At no charge (D178, owner 2026-12-31).** A Markii operator can put any account on any plan for nothing. No plan price and no sales
+fee while it lasts; a plan they paid for is not renewed.
+
 **AI use (D119, owner 2026-12-26).** 1, 3 and 10 million Sonnet tokens a month. The free month has Starter's amount, Enterprise has Scale's.
 Each model counts by its price, so the same allowance is 20 times as many Haiku tokens or half as many Opus. **What it can cost Markii** for a
 merchant who uses all of it, at Anthropic's list prices: $2 to $10 a month on Starter, $6 to $30 on Growth, $20 to $100 on Scale (all input to all

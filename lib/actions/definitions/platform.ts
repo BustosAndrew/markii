@@ -4,18 +4,23 @@ import { ApiError, conflict, forbidden, notFound } from "../../api";
 import { removeAllMfaFactors } from "../../auth/admin";
 import { resolvePlatformTax } from "../../billing/platform-tax";
 import {
+  cancelSubscriptionNow,
   changeSubscriptionPrice,
   resolveEnterprisePrice,
   retrieveSubscription,
 } from "../../billing/stripe-billing";
-import { statusGrantsPlan } from "../../billing/mirror";
+import { inDunningStatus } from "../../billing/dunning";
+import { FLOOR_PLAN, mirrorCancellation, mirrorSubscription, statusGrantsPlan } from "../../billing/mirror";
+import { accountStanding, storefrontHeld } from "../../billing/standing";
+import { syncMembershipCollection } from "../../commerce/membership-holds";
 import { revokeAllUserSessions } from "../../auth/sessions";
-import { mfaRecoveryCodes, organizations, sql, staff, themeListings } from "../../db";
+import { mfaRecoveryCodes, organizations, PLAN_IDS, sql, staff, themeListings, type Organization } from "../../db";
 import { sendPlatformMail } from "../../email";
 import { mfaReset } from "../../email/templates/mfa-reset";
 import { MAX_CART_DAYS, MIN_CART_DAYS } from "../../retention";
 import { defineAction } from "../registry";
 import type { ActionContext } from "../types";
+import { setCancellation } from "./billing";
 
 /**
  * Platform actions (G12) — what a Markii operator may do to a merchant's org.
@@ -475,7 +480,9 @@ export const setEnterpriseTerms = defineAction({
       );
     }
 
+    /** A plan Markii gave is not paid for: a subscription still running out is for the plan before it (D178). */
     const paying =
+      org.planGivenAt === null &&
       org.planId === "enterprise" &&
       org.stripeSubscriptionId !== null &&
       statusGrantsPlan(org.subscriptionStatus ?? "");
@@ -527,7 +534,127 @@ export const setEnterpriseTerms = defineAction({
             ? "Limits apply now. The new price starts at their next renewal."
             : paying
               ? "Limits apply now. The price is unchanged."
-              : "Enterprise now appears in their Billing page. It starts once they confirm and pay.",
+              : org.planGivenAt && org.planId === "enterprise"
+                ? "Limits apply now. They are not charged for the plan."
+                : "Enterprise now appears in their Billing page. It starts once they confirm and pay.",
+    };
+  },
+});
+
+/** Locked, so two operators at once cannot leave a plan one of them did not choose. */
+async function lockedOrg(ctx: ActionContext, orgId: string): Promise<Organization> {
+  const [org] = await ctx.db.select().from(organizations).where(eq(organizations.id, orgId)).limit(1).for("update");
+  if (!org) throw notFound("Organization");
+  return org;
+}
+
+/**
+ * Makes sure Stripe never charges this merchant for a plan again, and says when what they
+ * already paid for runs out. A subscription whose payment is failing ends at once, since
+ * Stripe would otherwise keep trying the card.
+ */
+async function stopPlanCharges(org: Organization, ctx: ActionContext): Promise<string | null> {
+  if (!org.stripeSubscriptionId) return null;
+  let endsAt = org.currentPeriodEnd?.toISOString() ?? null;
+  if (!org.cancelAtPeriodEnd) endsAt = (await setCancellation.run({ cancelAtPeriodEnd: true }, ctx)).endsAt;
+  if (ctx.dryRun) return endsAt;
+
+  const now = await lockedOrg(ctx, org.id);
+  if (!now.stripeSubscriptionId || !inDunningStatus(now.subscriptionStatus)) return endsAt;
+  const ended = await cancelSubscriptionNow(now.stripeSubscriptionId);
+  if (!ended.ok) throw conflict(`Stripe could not end the subscription, so nothing changed: ${ended.message}`);
+  await mirrorCancellation(ctx.db, org.id, now.stripeSubscriptionId);
+  return null;
+}
+
+/**
+ * Puts an account on any plan at no charge, or stops doing so (D178). Any account, the
+ * operator's own included.
+ *
+ * **Nothing is charged, and nothing goes on being charged**: a subscription they pay for
+ * is stopped at Stripe before the plan is written, so a refusal there changes nothing here.
+ * `planGivenAt` is what then keeps Stripe's later events from moving the plan.
+ */
+export const setPlan = defineAction({
+  id: "platform.setPlan",
+  description:
+    "Put this account on any plan at no charge, or stop giving it one with null. Nothing is charged for the plan or for " +
+    "sales while it is given, and a plan they were paying for is not renewed. Markii-only; recorded in the merchant's audit log.",
+  input: z
+    .object({
+      planId: z.enum(PLAN_IDS).nullable(),
+      /** Why, for whoever asks later. The merchant can read it (`org.audit`). */
+      note: z.string().trim().max(1000).optional(),
+    })
+    .strict(),
+  permission: "platform.operate",
+  riskTier: "high",
+  requiresStepUp: true,
+  /** The subscription it stopped cannot be brought back by writing the old plan here. */
+  undoable: false,
+  async run(input, ctx) {
+    const org = await lockedOrg(ctx, (await targetOrg(ctx)).id);
+    if (org.closedAt) throw conflict("This account is closed. Its owner has to reopen it first.");
+    if (input.planId === null && !org.planGivenAt) throw conflict("Markii is not giving this account a plan.");
+    if (org.planGivenAt && input.planId === org.planId) throw conflict("This account already has that plan at no charge.");
+
+    let paidPlanEndsAt: string | null = null;
+    const givenAt = input.planId ? (org.planGivenAt ?? new Date()) : null;
+    let planId = input.planId ?? FLOOR_PLAN;
+
+    if (input.planId) {
+      paidPlanEndsAt = await stopPlanCharges(org, ctx);
+      if (!ctx.dryRun) {
+        await ctx.db
+          .update(organizations)
+          .set({ planId, planGivenAt: givenAt, updatedAt: new Date() })
+          .where(eq(organizations.id, org.id));
+      }
+    } else {
+      /** Asked before anything is written. They are back on what they paid for, for as long as it still runs. */
+      const paid =
+        org.stripeSubscriptionId && statusGrantsPlan(org.subscriptionStatus ?? "")
+          ? await retrieveSubscription(org.stripeSubscriptionId)
+          : null;
+      /** 404 is Stripe saying it is gone, which is an answer: they pay for nothing. */
+      if (paid && !paid.ok && paid.status !== 404) throw conflict(`Stripe could not read their subscription, so nothing changed: ${paid.message}`);
+      if (paid?.ok && statusGrantsPlan(paid.snapshot.status)) planId = paid.snapshot.planId ?? FLOOR_PLAN;
+      if (!ctx.dryRun) {
+        await ctx.db
+          .update(organizations)
+          .set({ planId, planGivenAt: null, updatedAt: new Date() })
+          .where(eq(organizations.id, org.id));
+        if (paid?.ok) await mirrorSubscription(ctx.db, org.id, paid.snapshot);
+        else if (paid) await mirrorCancellation(ctx.db, org.id, org.stripeSubscriptionId!);
+      }
+    }
+
+    ctx.recordDiff({ entity: "organization", entityId: org.id, path: "planId", before: org.planId, after: planId });
+    ctx.recordDiff({
+      entity: "organization",
+      entityId: org.id,
+      path: "planGivenAt",
+      before: org.planGivenAt?.toISOString() ?? null,
+      after: givenAt?.toISOString() ?? null,
+    });
+
+    if (!ctx.dryRun) {
+      ctx.effect("match the memberships shoppers pay for to whether the stores are open", async () => {
+        const sync = await syncMembershipCollection(org.id);
+        // Any missed here is put right when Stripe next bills it (`invoice.created`).
+        if (sync.failed) console.error(`[platform.setPlan] ${org.id}: ${sync.failed} memberships not matched: ${sync.problems[0]}`);
+      });
+    }
+
+    const after = ctx.dryRun ? { ...org, planId, planGivenAt: givenAt } : await lockedOrg(ctx, org.id);
+    return {
+      orgId: org.id,
+      slug: org.slug,
+      planId,
+      given: givenAt !== null,
+      /** When a plan they had paid for ends. It is not renewed. */
+      paidPlanEndsAt,
+      storesOffline: storefrontHeld(accountStanding(after)),
     };
   },
 });

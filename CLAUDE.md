@@ -1056,6 +1056,11 @@ and **publishing and opening the store, which only the merchant's approval does*
 It never touches tax, only reminds, and cannot connect payments. `propose-tools.ts` binds the store and checks ids against it: **an action that takes a new kind of id is added to
 `assertOnSite`**. "Approve all" leaves out whatever is `decidedAlone`. A card draws a new item from its `input` (`components/dashboard/proposed-item.tsx`), never from the diff.
 
+**Markii can give any account any plan at no charge** (D178, 2026-12-31, `platform.setPlan`; migration 0092, applied).
+`organizations.planGivenAt` marks it: `planId` is then Markii's to move and never Stripe's, standing is `subscribed`, and the sales fee is 0. So
+**anything that asks whether an account pays, or charges it, reads `planGivenAt` too**, and a query that picks columns for `accountStanding`,
+`entitlementsFor`, `pricingFor` or `collectsPerSale` selects it.
+
 **The page is edited in the preview itself** (D175, 2026-12-30, `docs/BUILDER.md` §11; no migration). The script in the preview
 (`components/storefront/preview-bridge-script.ts`) reports clicks, drags and typing and **decides nothing**: which containers take a block and where a drop lands
 are `dropParents` and `dropPoint` (`components/builder/tree.ts`), and every edit is an ordinary `builder.*` action. A drop is a container and a neighbour, never a position. The script

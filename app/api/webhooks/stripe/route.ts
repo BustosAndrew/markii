@@ -765,7 +765,11 @@ async function renewalFeeTaken(
   const taken = account ? await invoiceSalesFee(account, invoiceId) : null;
   if (taken) return taken;
   const [org] = await db
-    .select({ planId: organizations.planId, feeCollection: organizations.feeCollection })
+    .select({
+      planId: organizations.planId,
+      planGivenAt: organizations.planGivenAt,
+      feeCollection: organizations.feeCollection,
+    })
     .from(organizations)
     .where(eq(organizations.id, orgId))
     .limit(1);

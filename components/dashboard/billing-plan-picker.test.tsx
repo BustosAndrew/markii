@@ -64,6 +64,31 @@ it("shows the agreed terms, and always asks for them monthly", async () => {
   );
 });
 
+it("offers nothing to buy or cancel on a plan Markii gives", () => {
+  render(
+    <BillingPlanPicker
+      plans={planCatalog() as unknown as PlanCatalogItem[]}
+      currency="USD"
+      pricingNote=""
+      subscription={
+        {
+          planId: "enterprise",
+          planGivenAt: "2026-12-31T00:00:00.000Z",
+          enterpriseTerms: null,
+          entitlements: { storeLimit: 50, staffSeatLimit: null, media: { storageGb: 1000 } },
+          /** The plan they paid for before, still running out. */
+          subscription: { planId: "enterprise", entitlesPlan: true, cancelAtPeriodEnd: true },
+          subscriptionState: { code: "given", message: "You pay nothing for it.", charging: false },
+        } as unknown as SubscriptionResponse
+      }
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "Enterprise" })).toBeTruthy();
+  expect(screen.getByText("No charge")).toBeTruthy();
+  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(document.body.textContent).not.toMatch(/\$/);
+});
+
 it("saves the choice of a monthly invoice", async () => {
   collect.mockResolvedValue({ ok: true, result: { note: "On your invoice from now on." } });
   render(<FeeCollectionForm collection="per_sale" />);

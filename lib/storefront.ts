@@ -136,6 +136,7 @@ export const loadSite = cache(async (siteSlug: string): Promise<SiteData | null>
 
   const [org] = await db
     .select({
+      planGivenAt: organizations.planGivenAt,
       stripeSubscriptionId: organizations.stripeSubscriptionId,
       subscriptionStatus: organizations.subscriptionStatus,
       freeTrialEndsAt: organizations.freeTrialEndsAt,

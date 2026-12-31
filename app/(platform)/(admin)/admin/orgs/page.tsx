@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import type { AccountStanding } from "@/lib/api/billing";
 import { firstParam, loadOrError, parseLimit, parsePage } from "@/lib/api/load";
-import { listPlatformOrgs } from "@/lib/api/server";
+import { getMe, listPlatformOrgs } from "@/lib/api/server";
 
 function StandingBadge({ standing }: { standing: AccountStanding }) {
   switch (standing.state) {
@@ -42,13 +42,23 @@ export default async function AdminOrgsPage({
     page: parsePage(sp.page),
     limit: parseLimit(sp.limit),
   };
-  const list = await loadOrError(() => listPlatformOrgs(query));
+  const [list, me] = await Promise.all([
+    loadOrError(() => listPlatformOrgs(query)),
+    loadOrError(() => getMe()),
+  ]);
 
   return (
     <div>
       <PageHeader
         title="Organizations"
         description="Every merchant organization, newest first. Search by name, slug or sign-up email."
+        actions={
+          me.data ? (
+            <Link href={`/admin/orgs/${me.data.org.id}`} className="text-sm text-muted underline-offset-2 hover:underline">
+              Your own account
+            </Link>
+          ) : null
+        }
       />
       <ListFilters
         searchPlaceholder="Name, slug or email…"
@@ -93,7 +103,10 @@ export default async function AdminOrgsPage({
                       <div className="text-xs text-muted">{o.slug}</div>
                     </td>
                     <td className="px-4 py-3 text-muted">{o.billingEmail}</td>
-                    <td className="px-4 py-3 capitalize text-muted">{o.planId}</td>
+                    <td className="px-4 py-3 text-muted">
+                      <span className="capitalize">{o.planId}</span>
+                      {o.planGiven ? <div className="text-xs">No charge</div> : null}
+                    </td>
                     <td className="px-4 py-3">
                       <StandingBadge standing={o.standing} />
                     </td>

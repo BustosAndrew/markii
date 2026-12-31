@@ -183,19 +183,34 @@ function enterpriseSpec(terms: EnterpriseTerms): PlanSpec {
 }
 
 /**
+ * What Enterprise gives when Markii gives it at no charge and no terms were set (D178).
+ * An operator who wants other limits records terms, and those are used instead.
+ */
+export const GIVEN_ENTERPRISE: EnterpriseTerms = {
+  monthlyPriceMinor: 0,
+  gmvThresholdMinor: 1_000_000_00,
+  overageRateBps: { physical: 0, digital: 0 },
+  storeLimit: 50,
+  media: { storageGb: 1000, monthlyEgressGb: 5000 },
+  abandonedCartMaxDays: 1_095,
+};
+
+/**
  * The plan an org is on, whichever kind. Enterprise with no terms should not
  * exist — withdrawing them from a merchant on the plan is refused — so it reads as
  * Scale, the most any published plan grants, rather than taking a store down.
  */
-function planOf(org: Pick<Organization, "planId" | "enterpriseTerms">): PlanSpec {
+function planOf(org: Pick<Organization, "planId" | "planGivenAt" | "enterpriseTerms">): PlanSpec {
   if (org.planId !== "enterprise") return PLANS[org.planId];
-  return org.enterpriseTerms ? enterpriseSpec(org.enterpriseTerms) : PLANS.scale;
+  const terms = org.enterpriseTerms ?? (org.planGivenAt ? GIVEN_ENTERPRISE : null);
+  return terms ? enterpriseSpec(terms) : PLANS.scale;
 }
 
-/** What this org's plan costs — its own agreed price on Enterprise. */
+/** What this org's plan costs — its own agreed price on Enterprise, and nothing when Markii gave it (D178). */
 export function pricingFor(
-  org: Pick<Organization, "planId" | "enterpriseTerms">,
+  org: Pick<Organization, "planId" | "planGivenAt" | "enterpriseTerms">,
 ): { monthlyPriceMinor: number; annualPerMonthMinor: number } {
+  if (org.planGivenAt) return { monthlyPriceMinor: 0, annualPerMonthMinor: 0 };
   const { monthlyPriceMinor, annualPerMonthMinor } = planOf(org);
   return { monthlyPriceMinor, annualPerMonthMinor };
 }
@@ -207,7 +222,7 @@ export function pricingFor(
 export function entitlementsFor(
   org: Pick<
     Organization,
-    "planId" | "enterpriseTerms" | "addOnAgentOps" | "addOnChargebackAssist" | "extraStorefronts"
+    "planId" | "planGivenAt" | "enterpriseTerms" | "addOnAgentOps" | "addOnChargebackAssist" | "extraStorefronts"
   >,
 ): Entitlements {
   const plan = planOf(org);
@@ -215,7 +230,8 @@ export function entitlementsFor(
     storeLimit: plan.storeLimit + org.extraStorefronts,
     staffSeatLimit: plan.staffSeatLimit,
     gmvThresholdMinor: plan.gmvThresholdMinor,
-    overageRateBps: plan.overageRateBps,
+    /** No sales fee either on a plan Markii gave: every fee is worked out from this rate (D178). */
+    overageRateBps: org.planGivenAt ? { physical: 0, digital: 0 } : plan.overageRateBps,
     media: plan.media,
     abandonedCartMaxDays: plan.abandonedCartMaxDays,
     aiSonnetTokensPerMonth: plan.aiSonnetTokensPerMonth,

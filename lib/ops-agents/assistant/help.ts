@@ -96,6 +96,8 @@ Markii's own fee applies only to sales above your plan's threshold:
 
 Enterprise is a plan by agreement: price, threshold, rates and number of stores are set for one merchant, and it is billed monthly. Enterprise merchants can choose to pay the sales fee on their monthly Markii invoice instead of from each sale. There is no published price — contact Markii to arrange it. Once terms are agreed it appears on the Billing page to confirm.
 
+Markii can give an account a plan at no charge. The Billing page then says "No charge", nothing can be bought or cancelled there, and no sales fee is taken. To change it, contact Markii.
+
 The Billing page has a Receipts tab with a receipt for each payment for your plan; on Enterprise it is an Invoices tab. If a plan payment fails, the page shows a Pay now link, which is also where you approve the payment if your bank asks you to.
 
 The fee is the same whether you use your own Stripe account or Markii Payments, and nothing is added for bringing your own. Processor fees (Stripe's) are separate and never marked up.`,
