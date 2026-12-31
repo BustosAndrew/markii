@@ -1072,6 +1072,10 @@ and read in `extract.ts`, which must bound what a small file can unpack to. **Wh
 that shows any of it answers only a `status`. **Pictures in Office files** (D177, `documents/pictures.ts`) are marked in the text where they are and
 stay private until `use_document_pictures` copies one to the public store: always through `storeReady`, which leaves out what was cropped away and what the camera wrote.
 
+**Markii's own policies are `/terms`, `/privacy` and `/refunds`** (D180, 2026-12-31, `components/marketing/legal-page.tsx`), and they are promises. A change to what is
+collected, how long it is kept, who handles it (a new outside company included), refunds, cancelling or what an unpaid plan holds updates them in the
+same change, with the date in that file. Periods come from `lib/retention.ts`, never typed in.
+
 **Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), and §15.
 
 **Authorization on the v1 REST surface was closed 2026-08-11.** `orgHandler` authorizes **every

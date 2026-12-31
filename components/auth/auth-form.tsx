@@ -182,6 +182,15 @@ export function AuthForm({
               </div>
             ) : null}
 
+            {mode === "sign-up" ? (
+              <p className="text-sm leading-6 text-muted">
+                By creating an account you agree to Markii’s{" "}
+                <Link href="/terms" target="_blank" className="font-medium text-brand hover:text-brand-hover">Terms of Service</Link> and{" "}
+                <Link href="/refunds" target="_blank" className="font-medium text-brand hover:text-brand-hover">Refund Policy</Link>. The{" "}
+                <Link href="/privacy" target="_blank" className="font-medium text-brand hover:text-brand-hover">Privacy Policy</Link> says how we use your information.
+              </p>
+            ) : null}
+
             <Button type="submit" className="w-full">
               {pending ? "Working..." : content.submitLabel}
             </Button>

@@ -1,6 +1,7 @@
 import { inArray, sql } from "drizzle-orm";
 import { actionInvocations, db, digitalAssets, fileUploads, organizations, themeListingVersions, type DbHandle } from "../db";
 import { mapLimit } from "../importer";
+import { DOCUMENT_KEEP_DAYS } from "../retention";
 import { PRIVATE_BUCKET, PUBLIC_BUCKET, deleteFiles, fileInfo, isStorageConfigured, listFiles, type Bucket, type StoredFile } from "./blob";
 
 /**
@@ -24,8 +25,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const PHOTO_KEEP_DAYS = 30;
 /** Exports and uploads on their way in. No link to one outlives a day (`STORE_EXPORT_FILE_TTL_SECONDS`). */
 export const TEMPORARY_KEEP_DAYS = 2;
-/** Documents given to an agent (D176), counted from when they were attached. The chat that mentions one does not keep it. */
-export const DOCUMENT_KEEP_DAYS = 30;
+export { DOCUMENT_KEEP_DAYS };
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const SHA256 = "[0-9a-f]{64}";

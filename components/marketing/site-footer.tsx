@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { ThemeSwitch } from "@/components/theme-switch";
+import { legalPages } from "./legal-page";
 import { storeTypes } from "./store-types";
 
 const groups = [
@@ -30,6 +31,10 @@ const groups = [
       { href: "mailto:support@markii.shop", label: <>support@<wbr />markii.shop</> },
     ],
   },
+  {
+    title: "Legal",
+    links: legalPages.map(({ href, label }) => ({ href, label })),
+  },
 ];
 
 export function MarketingFooter() {
@@ -49,11 +54,11 @@ export function MarketingFooter() {
           <ThemeSwitch labels />
         </div>
 
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-8 text-sm sm:grid-cols-[repeat(4,auto)] sm:justify-between">
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-8 text-sm sm:grid-cols-[repeat(5,auto)] sm:justify-between">
           {groups.map(({ title, links }) => (
-            <div key={title} className="min-w-0">
+            <div key={title} className="group/links min-w-0 max-sm:last:col-span-2">
               <h2 className="font-medium text-foreground">{title}</h2>
-              <ul className="mt-2">
+              <ul className="mt-2 max-sm:group-last/links:flex max-sm:group-last/links:gap-7">
                 {links.map(({ href, label }) => (
                   <li key={href}>
                     <Link

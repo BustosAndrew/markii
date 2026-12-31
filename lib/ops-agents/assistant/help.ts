@@ -113,7 +113,9 @@ If a renewal payment fails, nothing stops at once. Creating storefronts and API 
 
 With Markii Payments, the account screens for payouts, disputes and bank details stay open during either hold. You can also still export a store.
 
-A store that is halted also stops membership renewals (paused, never cancelled) and digital downloads.`,
+A store that is halted also stops membership renewals (paused, never cancelled) and digital downloads.
+
+Payments to Markii are not refunded, except when someone was charged by mistake, charged twice or the wrong amount, or the law says they are owed it. To ask, email support@markii.shop. Markii's Terms of Service, Privacy Policy and Refund Policy are linked at the bottom of markii.shop, at /terms, /privacy and /refunds.`,
       links: [{ label: "Billing", href: "/dashboard/billing" }],
     },
     {

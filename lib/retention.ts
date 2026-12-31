@@ -10,6 +10,9 @@ export const PAGE_VIEW_MONTHS = 13;
 /** What Stripe sent with an event. The event's id is kept for good: it stops a replay being acted on twice. */
 export const STRIPE_CONTENT_DAYS = 90;
 
+/** Documents given to an agent (D176), counted from when they were attached. The chat that mentions one does not keep it. */
+export const DOCUMENT_KEEP_DAYS = 30;
+
 /** How long a shopper can come back to a cart, from when it was started. */
 export const CART_LIFE_DAYS = 14;
 /** For how long Stripe is asked whether an unfinished card checkout was paid after all (D75). */
