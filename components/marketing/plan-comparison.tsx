@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowRight, Check } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import { expectedUnitAmountMinor, type BillingInterval } from "@/lib/billing/price-catalog";
 import { tokenAmount } from "@/lib/ops-agents/config";
@@ -49,6 +49,18 @@ function PhonePlans({ yearly }: { yearly: boolean }) {
   );
 }
 
+function Included({ children, more }: { children: ReactNode; more?: ReactNode }) {
+  return (
+    <li className="flex gap-2.5">
+      <Check size={17} aria-hidden="true" className="mt-1 shrink-0 text-brand" />
+      <div className="min-w-0">
+        <p className="font-medium text-pretty">{children}</p>
+        {more}
+      </div>
+    </li>
+  );
+}
+
 export function PlanComparison() {
   const [interval, setInterval] = useState<BillingInterval>("year");
   const yearly = interval === "year";
@@ -86,22 +98,30 @@ export function PlanComparison() {
                   {yearly ? `${planPrice(annual)} billed yearly` : "Billed monthly"}
                 </p>
               </div>
-              <div className="my-6 flex-1 border-t border-border pt-5 text-sm leading-6">
-                <p className="font-medium">{storeLimit} {storeLimit === 1 ? "store" : "stores"}</p>
-                <p className="font-medium">{plan.media.storageGb} GB for the files you sell</p>
-                <p className="font-medium">Abandoned carts kept for up to {plan.abandonedCartMaxDays} days</p>
-                <p className="font-medium">AI agents: {tokenAmount(plan.aiTokensPerMonth.sonnet)} Sonnet tokens a month</p>
-                <p className="mt-5 font-medium">No sales fee on your first {planPrice(plan.gmvThresholdMinor)} each year</p>
-                <p className="text-foreground/75">Physical and digital sales together. After that:</p>
-                <dl className="mt-2 space-y-3">
-                  {([["Physical goods", overageRateBps.physical], ["Downloads and memberships", overageRateBps.digital]] as const).map(([kind, rate]) => (
-                    <div key={kind}>
-                      <dt className="font-medium">{kind}</dt>
-                      <dd className="text-foreground/75">{feePercent(rate)} of sales above it</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
+              <ul className="my-6 flex-1 space-y-2.5 border-t border-border pt-5 text-sm leading-6">
+                <Included>{storeLimit} {storeLimit === 1 ? "store" : "stores"}</Included>
+                <Included>{plan.media.storageGb} GB for the files you sell</Included>
+                <Included>Abandoned carts kept for up to {plan.abandonedCartMaxDays} days</Included>
+                <Included>AI agents: {tokenAmount(plan.aiTokensPerMonth.sonnet)} Sonnet tokens a month</Included>
+                <Included
+                  more={
+                    <>
+                      <p className="mt-1 text-foreground/75">Fee on total sales above that:</p>
+                      {/* A dot, not a tick: a fee is not something the plan gives you. */}
+                      <dl className="mt-1.5 space-y-1.5">
+                        {([["Physical goods", overageRateBps.physical], ["Downloads and memberships", overageRateBps.digital]] as const).map(([kind, rate]) => (
+                          <div key={kind} className="relative flex justify-between gap-3 pl-4 before:absolute before:top-2.5 before:left-0 before:size-1.5 before:rounded-full before:bg-foreground/40">
+                            <dt className="text-foreground/75">{kind}</dt>
+                            <dd className="font-medium tabular-nums">{feePercent(rate)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </>
+                  }
+                >
+                  No sales fee on your first {planPrice(plan.gmvThresholdMinor)} each year
+                </Included>
+              </ul>
               <ButtonLink href="/sign-up" variant="secondary" className="py-3">
                 Start free <ArrowRight size={16} />
               </ButtonLink>

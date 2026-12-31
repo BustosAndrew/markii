@@ -137,7 +137,7 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
           const open = openMenu === id;
           const here = links.some(({ href }) => href.split("#")[0] === pathname);
           return (
-            <li key={id}>
+            <li key={id} className="lg:relative">
               <button
                 type="button"
                 ref={(node) => { menuTriggers.current[id] = node; }}
@@ -152,8 +152,8 @@ function Navigation({ pathname, signedIn }: { pathname: string; signedIn: boolea
                 id={`${id}-links`}
                 hidden={!open}
                 className={cn(
-                  "rounded-[var(--radius-card)] border border-border bg-surface p-3 lg:absolute lg:top-[calc(100%+8px)] lg:left-1/2 lg:max-h-[calc(100dvh-7rem)] lg:-translate-x-1/2 lg:overflow-y-auto lg:shadow-md",
-                  links.length > 4 ? "lg:w-[min(38rem,95%)]" : "lg:w-72",
+                  "rounded-[var(--radius-card)] border border-border bg-surface p-3 lg:absolute lg:top-[calc(100%+20px)] lg:left-1/2 lg:max-h-[calc(100dvh-7rem)] lg:-translate-x-1/2 lg:overflow-y-auto lg:shadow-md",
+                  links.length > 4 ? "lg:w-[38rem]" : "lg:w-72",
                 )}
               >
                 <ul className={cn("grid", links.length > 4 && "lg:grid-cols-2 lg:gap-x-3")}>

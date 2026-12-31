@@ -163,7 +163,7 @@ it("distinguishes the monthly equivalent from the actual annual charge on every 
     const card = within(articles[index]);
     expect(card.getByText(planPrice(plan.monthlyPriceMinor))).toBeTruthy();
     for (const [kind, rate] of [["Physical goods", plan.overageRateBps.physical], ["Downloads and memberships", plan.overageRateBps.digital]] as const) {
-      expect(card.getByText(kind).nextElementSibling?.textContent).toBe(`${feePercent(rate)} of sales above it`);
+      expect(card.getByText(kind).nextElementSibling?.textContent).toBe(feePercent(rate));
     }
     expect(card.getByText(`No sales fee on your first ${planPrice(plan.gmvThresholdMinor)} each year`)).toBeTruthy();
   }
