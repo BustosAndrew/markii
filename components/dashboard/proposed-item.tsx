@@ -2,7 +2,7 @@ import { formatMinor } from "@markii/renderer/money";
 import Link from "next/link";
 import type { AgentProposal } from "@/lib/api/agents";
 import { countryName } from "@/lib/address";
-import { Thumbnail } from "@/components/dashboard/chat-pictures";
+import { Thumbnail } from "@/components/dashboard/chat-files";
 
 /**
  * What a proposal would make or set, in the merchant's words (D172).

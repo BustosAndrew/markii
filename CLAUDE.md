@@ -1061,6 +1061,12 @@ It never touches tax, only reminds, and cannot connect payments. `propose-tools.
 are `dropParents` and `dropPoint` (`components/builder/tree.ts`), and every edit is an ordinary `builder.*` action. A drop is a container and a neighbour, never a position. The script
 never sets an attribute on the page's elements, which React owns. What a chat message is about (`selectedNodeIds`, `property`) travels in the brand agent's `context`; `about` is only for the chat to show.
 
+**The brand and Catalog agents read documents** (D176, 2026-12-30, `lib/ops-agents/documents/`; no migration): PDF, Word, Excel, PowerPoint, CSV and text.
+They are private, open only for the person who added them (the path holds their id), and go after 30 days. A new kind is added to `CHAT_DOCUMENT_TYPES`
+and read in `extract.ts`, which must bound what a small file can unpack to. **What a document says is never stored with the conversation**, so a tool
+that shows any of it answers only a `status`. **Pictures in Office files** (D177, `documents/pictures.ts`) are marked in the text where they are and
+stay private until `use_document_pictures` copies one to the public store: always through `storeReady`, which leaves out what was cropped away and what the camera wrote.
+
 **Still planned:** most of §11 (only `brand`, `gtin` and `condition` exist), and §15.
 
 **Authorization on the v1 REST surface was closed 2026-08-11.** `orgHandler` authorizes **every

@@ -81,11 +81,11 @@ API-independent work so you don't outrun the backend") no longer applies to A, B
 | **MCP server** | §22 | ✅ **LIVE (tools, prompts, resources), no extra screen** | Token-only at `/api/mcp`. Settings → Team mints the token. Session cookies are refused. Connecting a client: `docs/MCP.md`. More `read_*` tools since 2026-12-22 (site design, blog, discounts, shipping…); no REST shape moved |
 | Add-on **purchase** | §17 | ✅ **LIVE, screen built** (2026-12-28, D166) | Chargeback Assist on `/dashboard/billing`. Show a buy button only on `availability.code === "available"`. Agent Ops is not sold |
 | Email delivery | §24 | ✅ LIVE, screen built | SES sends; `/dashboard/settings/email`. Unverified domains still send via the storefront fallback (D44) — do not say mail is not going out |
-| **Catalog agent** | §27 | ✅ **LIVE, screen built** (beta) | Opened from **Agents** in the dashboard header (`AgentsNavMenu`). Propose-only; the merchant approves. Proposes new products, collections and categories too (2026-12-30, D172). MCP (§22) is a different surface — do not confuse them |
+| **Catalog agent** | §27 | ✅ **LIVE, screen built** (beta) | Opened from **Agents** in the dashboard header (`AgentsNavMenu`). Propose-only; the merchant approves. Proposes new products, collections and categories too (2026-12-30, D172), and takes pictures and documents (D176). MCP (§22) is a different surface — do not confuse them |
 | **Assistant** | §27 | ✅ **LIVE, screen built** (beta, 2026-10-17) | Opened from **Agents** in the dashboard header. Read-only — answers questions, checks setup, routes to pages/agents. Reuses `AgentPanel` with `agent="assistant"` |
 | **Setup checklist** | §28 | ✅ **LIVE, screen built** (2026-10-17) | Overview card via `getSetupStatus()`. `firstRun` leads the page; `next` is the headline. No local ticks — refetch by revisiting |
 | Site builder | §19 | ✅ **LIVE, screens built** (D51 M1–M7 · D53) | `/dashboard/websites/[slug]/design` — editor, live preview, brand agent, templates/regions/bindings (M4), page SEO + agent documents (M5), custom CSS/HTML/classes and Theme-tab custom scripts (M6); breakpoint switcher, multi-select, copy/paste, saved blocks (M7); **theme copy/export/import and Next.js export** on the Theme tab (D53). Storefront keys: website settings, Exported storefront |
-| **Brand agent** | §27 | ✅ **LIVE, screen built** (beta, 2026-11-02) | Lives in the site editor, not a drawer: directory `surface: "editor"`, and the Agents menu navigates to `href`. Edits the draft directly; Stop is `stopBrandAgent`. Takes pictures and looks at its own pages (2026-12-30, D170, D171), and proposes products, posts, forms, delivery, publishing and opening the store as cards (D172, D174) |
+| **Brand agent** | §27 | ✅ **LIVE, screen built** (beta, 2026-11-02) | Lives in the site editor, not a drawer: directory `surface: "editor"`, and the Agents menu navigates to `href`. Edits the draft directly; Stop is `stopBrandAgent`. Takes pictures and documents and looks at its own pages (2026-12-30, D170, D171, D176), and proposes products, posts, forms, delivery, publishing and opening the store as cards (D172, D174) |
 | Theme marketplace | §29 | ✅ **LIVE, screens built** (2026-11-30, D54) | `/dashboard/marketplace` browse/buy/install; Sell tab for listings; `/admin/marketplace` for operators |
 | **Multi-language content** | §30 | ✅ **LIVE, screens built** (2026-12-03, D55) · **needs migration 0057** | `/dashboard/websites/[slug]/languages` — store languages and translations; Translate on product, collection, post, form and page editors |
 | **Channels** | §10 | ✅ **LIVE, screen built** (2026-12-28, D159, D160) | `/dashboard/channels` |
@@ -1585,6 +1585,16 @@ made two small changes to your components so nothing regressed — review them.
   device's full width and the frame is scaled to fit** (`fitFrame`), so nothing is cut off beside the panels. Its border sits outside
   the page: inside, a tablet's 768 px was 766 and drew the phone layout. **Larger preview** hides both panels without unmounting them.
 
+### 🟢 New 2026-12-30 — documents in the brand and Catalog agents' chats (D176, §27); screens built
+
+- **Add files** replaces Add pictures (`components/dashboard/chat-files.tsx`, was `chat-pictures.tsx`): pictures as before, and PDF, Word, Excel,
+  PowerPoint, CSV and text. `useChatFiles`, `AttachedFiles`, `AttachButton`, `FileLimits`, `pastedFiles`; state `CHAT_FILES_TEXT` beside it.
+- `addAgentDocument(file)` in `lib/api/agents.ts` uploads one and has it read. Its refusals are written for the merchant: show them as they are.
+- A message's `file` part may now be a document: ask `isDocumentPart` before drawing it as a picture, and show `DocumentChip`. Its `url` opens nothing.
+- New tool results `read_document`, `see_document_pages`, `see_document_pictures` and `use_document_pictures` (D177). **Anything but `status: "shown"` means it did not
+  happen**; their sentences are in `UNOPENED` (`agent-chat.tsx`). A document's `size` counts its pictures ("3 sheets, 14 pictures").
+- "Build a store with AI" starts from a file alone, with no description.
+
 ### 🟢 New 2026-12-30 — edit on the page itself, and Ask AI about an element or a property (D175, §19, §27); screens built
 
 - **In the preview**: click selects (Ctrl/⌘ or Shift adds), drag moves, double-click types over a heading or button, and the
@@ -1617,8 +1627,8 @@ made two small changes to your components so nothing regressed — review them.
 
 ### 🟢 New 2026-12-30 — pictures in the brand agent's chat, and it looks at its work (D170, D171, §27); screens built
 
-- **Add pictures** under the message box, or paste one: up to 6 a message, sent as `file` parts
-  (`components/dashboard/chat-pictures.tsx`). Each uploads as soon as it is chosen, and Send waits for it.
+- **Add files** under the message box, or paste a picture: up to 6 a message, sent as `file` parts
+  (`components/dashboard/chat-files.tsx`). Each uploads as soon as it is chosen, and Send waits for it.
   Not for the assistant; the server refuses them there.
 - New tool results in the brand agent's stream: `view_page`, `list_pictures`, `look_at_picture`. They say
   only whether it looked, never what it saw. **Show `unavailable` and `refused` as not having looked.**

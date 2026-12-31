@@ -17,7 +17,7 @@ vi.mock("../../builder/theme-assets", async (importOriginal) => ({
 }));
 
 const { smallPicture, contactSheet } = await import("./picture-files");
-const { assertOwnAttachments, withPicturesForModel } = await import("./attachments");
+const { assertOwnAttachments, withAttachmentsForModel } = await import("./attachments");
 const { chatTurnSchema } = await import("../index");
 const { MAX_CHAT_PICTURES } = await import("../../upload-limits");
 
@@ -56,8 +56,8 @@ describe("the contact sheet", () => {
   it("puts each picture in its own place and names the ones that would not open", async () => {
     files.set("https://a.test/1.png", { status: 200, body: await plain(300, 300, "#ff0000").png().toBuffer() });
     files.set("https://a.test/5.png", { status: 200, body: await plain(300, 300, "#0000ff").png().toBuffer() });
-    const { jpeg, unopened } = await contactSheet([1, 2, 3, 4, 5].map((n) => `https://a.test/${n}.png`), 13);
-    expect(unopened).toEqual([14, 15, 16]);
+    const { jpeg, pictures } = await contactSheet([1, 2, 3, 4, 5].map((n) => ({ n: n + 12, open: (edge) => smallPicture(`https://a.test/${n}.png`, edge) })));
+    expect(pictures.map((p) => p && [p.width, p.height])).toEqual([[300, 300], null, null, null, [300, 300]]);
     const { data, info } = await sharp(jpeg).raw().toBuffer({ resolveWithObject: true });
     expect([info.width, info.height]).toEqual([984, 488]);
     const at = (x: number, y: number) => [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)].map((v) => (v > 128 ? 1 : 0));
@@ -68,6 +68,7 @@ describe("the contact sheet", () => {
 });
 
 describe("pictures attached to a message", () => {
+  const owner = { orgId: "org_1", userId: "user_1" };
   const mine = "https://files.test/org_1/a.jpg";
   const file = (url: string, filename?: string) => ({ type: "file" as const, mediaType: "image/jpeg", url, filename });
   const user = (id: string, parts: UIMessage["parts"]): UIMessage => ({ id, role: "user", parts });
@@ -86,7 +87,7 @@ describe("pictures attached to a message", () => {
       { id: "m2", role: "assistant", parts: [{ type: "text", text: "Done" }] } satisfies UIMessage,
       user("m3", [file(mine, 'shop" front.jpg'), { type: "text", text: "And this" }]),
     ];
-    const out = await withPicturesForModel(history, true, load);
+    const out = await withAttachmentsForModel(history, owner, true, load);
     expect(load.mock.calls).toEqual([[mine, 768]]);
     expect(out[0].parts).toEqual([
       { type: "text", text: "Use this" },
@@ -104,7 +105,7 @@ describe("pictures attached to a message", () => {
   });
 
   it("say so when one could not be opened", async () => {
-    const [out] = await withPicturesForModel([user("m1", [file(mine)])], true, async () => null);
+    const [out] = await withAttachmentsForModel([user("m1", [file(mine)])], owner, true, async () => null);
     expect(out.parts).toEqual([{ type: "text", text: expect.stringContaining("could not be opened") }]);
   });
 
@@ -113,6 +114,7 @@ describe("pictures attached to a message", () => {
     expect(send([file(mine)])).toBe(true);
     expect(send(Array.from({ length: MAX_CHAT_PICTURES }, () => file(mine)))).toBe(true);
     expect(send(Array.from({ length: MAX_CHAT_PICTURES + 1 }, () => file(mine)))).toBe(false);
+    // A document goes by the id it was given here, never by an address.
     expect(send([{ ...file(mine), mediaType: "application/pdf" }])).toBe(false);
     expect(send([{ type: "tool-view_page", state: "output-available" }])).toBe(false);
   });

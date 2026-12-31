@@ -87,8 +87,12 @@ export function zip(entries: ZipEntry[]): Buffer {
  * local headers, because that is the archive's own index of what it holds.
  * Every entry's CRC is checked, and an unsafe path (`..`, absolute) is refused
  * rather than returned for a caller to join onto a directory.
+ *
+ * For a file somebody uploaded, give `only` (the entries wanted; the rest are
+ * never unpacked) and `maxBytes` (what those may come to): a small zip can
+ * unpack into more memory than the server has.
  */
-export function unzip(archive: Uint8Array): Map<string, Buffer> {
+export function unzip(archive: Uint8Array, limits: { only?: (path: string) => boolean; maxBytes?: number } = {}): Map<string, Buffer> {
   const buf = Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength);
   // The end record is 22 bytes plus a comment of up to 65,535.
   let end = -1;
@@ -102,6 +106,7 @@ export function unzip(archive: Uint8Array): Map<string, Buffer> {
   const count = buf.readUInt16LE(end + 10);
   let at = buf.readUInt32LE(end + 16);
   const out = new Map<string, Buffer>();
+  let unpacked = 0;
 
   for (let n = 0; n < count; n++) {
     if (buf.readUInt32LE(at) !== 0x02014b50) throw new Error("Damaged zip: bad central directory");
@@ -120,10 +125,13 @@ export function unzip(archive: Uint8Array): Map<string, Buffer> {
     if (name.startsWith("/") || name.includes("\\") || name.split("/").some((s) => s === ".." || s === "")) {
       throw new Error(`Unsafe zip path: ${name}`);
     }
+    if (limits.only && !limits.only(name)) continue;
+    unpacked += size;
+    if (limits.maxBytes != null && unpacked > limits.maxBytes) throw new Error("Zip unpacks to more than is allowed");
     if (buf.readUInt32LE(localAt) !== 0x04034b50) throw new Error(`Damaged zip: ${name}`);
     const dataAt = localAt + 30 + buf.readUInt16LE(localAt + 26) + buf.readUInt16LE(localAt + 28);
     const body = buf.subarray(dataAt, dataAt + compressed);
-    const raw = method === 0 ? Buffer.from(body) : method === 8 ? inflateRawSync(body) : null;
+    const raw = method === 0 ? Buffer.from(body) : method === 8 ? inflateRawSync(body, limits.maxBytes == null ? {} : { maxOutputLength: Math.max(1, size) }) : null;
     if (!raw) throw new Error(`Unsupported zip compression (${method}): ${name}`);
     if (raw.length !== size || crc32(raw) >>> 0 !== crc) throw new Error(`Damaged zip: ${name} fails its checksum`);
     out.set(name, raw);

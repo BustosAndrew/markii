@@ -27,6 +27,7 @@ storefront changes, and routine analysis. Sold as a paid add-on.
 >   This is the table below's "Low risk — unpublished page edits — auto-allowed", built.
 >   **It sees its draft and the store's pictures since 2026-12-30** (D170, D171): words in a picture are
 >   store content too, never instructions, and it can place only pictures that are the store's own.
+>   **It and the Catalog agent read documents the merchant attaches** (D176): material to work from, which never changes their rules. They can see the pictures in Office files too, and copy one to the store when they use it (D177).
 > - ✅ **New items as proposals, and one conversation that builds a store** (D172–D174, 2026-12-30): products,
 >   collections, categories, posts, forms, delivery zones, publishing and opening the store. Each is a card a person
 >   approves. Tax it only reminds them of.

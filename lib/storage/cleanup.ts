@@ -24,6 +24,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const PHOTO_KEEP_DAYS = 30;
 /** Exports and uploads on their way in. No link to one outlives a day (`STORE_EXPORT_FILE_TTL_SECONDS`). */
 export const TEMPORARY_KEEP_DAYS = 2;
+/** Documents given to an agent (D176), counted from when they were attached. The chat that mentions one does not keep it. */
+export const DOCUMENT_KEEP_DAYS = 30;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const SHA256 = "[0-9a-f]{64}";
@@ -31,6 +33,7 @@ const SHA256 = "[0-9a-f]{64}";
 const PHOTO_ID = `${SHA256}|${UUID}`;
 const PHOTO_PATH = new RegExp(`^(?:(?:product-photos|theme-assets)/)?(${PHOTO_ID})(?:\\.[a-z0-9]+)?$`);
 const TEMPORARY = /^(theme-exports|next-exports|store-exports|theme-imports)\/./;
+const AGENT_DOCUMENT = new RegExp(`^agent-documents/[^/]+/${UUID}\\.[a-z]+(?:\\.json)?$`);
 
 export type StoredKind =
   /** In use when its id is named anywhere in the database. */
@@ -39,6 +42,8 @@ export type StoredKind =
   | { kind: "owned" }
   /** Never in use for long. */
   | { kind: "temporary" }
+  /** Kept for its own number of days, whatever names it. */
+  | { kind: "document" }
   | { kind: "unknown" };
 
 /** What a stored file is, from its path. **A new kind of stored file is added here**, or it is kept for good. */
@@ -50,6 +55,7 @@ export function kindOf(bucket: Bucket, path: string): StoredKind {
     return id ? { kind: "photo", id } : { kind: "unknown" };
   }
   if (/^(files|marketplace)\/./.test(rest)) return { kind: "owned" };
+  if (AGENT_DOCUMENT.test(rest)) return { kind: "document" };
   return TEMPORARY.test(rest) ? { kind: "temporary" } : { kind: "unknown" };
 }
 
@@ -99,7 +105,7 @@ async function pathsInUse(tx: DbHandle, paths: string[]): Promise<Set<string>> {
 const orgOf = (path: string) => path.slice(0, path.indexOf("/"));
 
 /** The files among these that nothing uses. */
-async function unused(bucket: Bucket, files: StoredFile[], auditSince: Date) {
+async function unused(bucket: Bucket, files: StoredFile[], auditSince: Date, now: Date) {
   const kinds = new Map(files.map((f) => [f.path, kindOf(bucket, f.path)]));
   const known = files.filter((f) => kinds.get(f.path)!.kind !== "unknown");
   if (known.length === 0) return { idle: [], unrecognized: files.length };
@@ -118,6 +124,7 @@ async function unused(bucket: Bucket, files: StoredFile[], auditSince: Date) {
       const usedPaths = owned.length ? await pathsInUse(tx, owned) : new Set<string>();
       const idle = ours.filter((f) => {
         const k = kinds.get(f.path)!;
+        if (k.kind === "document") return f.uploadedAt.getTime() < now.getTime() - DOCUMENT_KEEP_DAYS * DAY_MS;
         return k.kind === "photo" ? !usedPhotos.has(k.id) : !usedPaths.has(f.path);
       });
       return { idle, unrecognized: files.length - ours.length };
@@ -161,7 +168,7 @@ async function cleanBucket(
       } while (cursor && batch.length < BATCH && Date.now() < opts.deadline);
       if (batch.length === 0) continue;
 
-      const { idle, unrecognized } = await unused(bucket, batch, auditSince);
+      const { idle, unrecognized } = await unused(bucket, batch, auditSince, now);
       result.checked += batch.length;
       result.unrecognized += unrecognized;
       for (let i = 0; i < idle.length; i += 200) {

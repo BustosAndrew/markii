@@ -28,7 +28,7 @@ import { ApiClientError, type ApiErrorBody } from "@/lib/api/types";
 import type { StartMessage } from "@/lib/start-message";
 import { MousePointer2, X } from "lucide-react";
 import { AgentModelPicker, saveModel, startingModel } from "@/components/dashboard/agent-model-picker";
-import { AttachButton, AttachedPictures, PictureLimits, Thumbnail, pastedPictures, useChatPictures } from "@/components/dashboard/chat-pictures";
+import { AttachButton, AttachedFiles, DocumentChip, FileLimits, Thumbnail, isDocumentPart, pastedFiles, useChatFiles } from "@/components/dashboard/chat-files";
 import { AgentProposalCard, decidedAlone } from "@/components/dashboard/agent-proposal-card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
@@ -92,6 +92,10 @@ const READ_TOOL_LABEL: Record<string, string> = {
   list_collections: "Read your collections",
   list_pictures: "Looked through your pictures",
   look_at_picture: "Looked at a picture",
+  read_document: "Read your document",
+  see_document_pages: "Looked at your document",
+  see_document_pictures: "Looked at the pictures in your document",
+  use_document_pictures: "Copied pictures from your document to your store",
   list_locations: "Read your stock locations",
   store_content: "Read your forms, posts, delivery and tax",
   get_post: "Read a blog post",
@@ -105,6 +109,21 @@ const proposalIds = (message: UIMessage | undefined): string[] =>
     : [];
 
 const waiting = (p: AgentProposal) => p.status === "pending" || p.status === "approving";
+
+/** Said instead when it did not happen: a document that did not open was not read (D176), and a picture was not copied (D177). */
+const UNOPENED: Record<string, string> = {
+  read_document: "Could not open that part of your document.",
+  see_document_pages: "Could not open that part of your document.",
+  see_document_pictures: "Could not open those pictures.",
+  use_document_pictures: "Could not copy those pictures.",
+};
+
+/** What a finished reading is said to have done. */
+function readNote(name: string, label: string, input: unknown, output: unknown): string {
+  if (name === "view_page") return viewPageNote(input, output);
+  const shown = (output as { status?: unknown } | null)?.status === "shown";
+  return shown ? label : (UNOPENED[name] ?? label);
+}
 
 /** `view_page` says which size it looked at, or that it could not (D170). */
 function viewPageNote(input: unknown, output: unknown): string {
@@ -301,11 +320,11 @@ function agentChatTransport(agent: AgentKind, slot: ChatSlot) {
 
 const EMPTY_COPY: Record<AgentKind, string> = {
   catalog:
-    "Ask it to add products, or about your products, collections, or stock. Add photos for it to use. It proposes; nothing changes until you approve a card.",
+    "Ask it to add products, or about your products, collections, or stock. Add photos, or a document such as a price list, for it to use. It proposes; nothing changes until you approve a card.",
   assistant:
     "Ask how Markii works, what to set up next, or where to go. The assistant can check your store and point you to a page — it cannot change anything.",
   brand:
-    "Tell it about your store and it will build it with you, or ask for a change to the selected block. Add photos for it to use. It edits your draft design while you watch, and nothing in it goes live until you publish. Products, posts, forms and delivery come as cards for you to approve, and so do publishing and opening the store. You can't edit while it works — press Stop to take over.",
+    "Tell it about your store and it will build it with you, or ask for a change to the selected block. Add photos and documents, such as a brand guide or a price list, for it to use. It edits your draft design while you watch, and nothing in it goes live until you publish. Products, posts, forms and delivery come as cards for you to approve, and so do publishing and opening the store. You can't edit while it works — press Stop to take over.",
 };
 
 const PLACEHOLDER: Record<AgentKind, string> = {
@@ -402,9 +421,9 @@ export function AgentChat({
   const [approvingAll, setApprovingAll] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [stopped, setStopped] = useState(false);
-  const pictures = useChatPictures();
-  /** The assistant has nowhere to put one, and the server refuses it. */
-  const takesPictures = agent !== "assistant";
+  const attached = useChatFiles();
+  /** The assistant has nothing to do with one, and the server refuses it. */
+  const takesFiles = agent !== "assistant";
   const transport = useMemo(() => agentChatTransport(agent, slot), [agent, slot]);
 
   const { messages, sendMessage, stop, status, error, clearError } = useChat({
@@ -489,10 +508,10 @@ export function AgentChat({
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const message = { text: draft.trim(), files: pictures.ready };
-    if ((!message.text && message.files.length === 0) || pictures.uploading || busy || !canSend || sending.current) return;
+    const message = { text: draft.trim(), files: attached.ready };
+    if ((!message.text && message.files.length === 0) || attached.uploading || busy || !canSend || sending.current) return;
     setDraft("");
-    pictures.clear();
+    attached.clear();
     void send(message);
   }
 
@@ -566,9 +585,9 @@ export function AgentChat({
         {messages.map((message) => {
           if (message.role === "user") {
             const text = textOf(message);
-            const attached = message.parts.filter(isFileUIPart);
+            const files = message.parts.filter(isFileUIPart);
             const subject = subjectOf(message);
-            if (!text && attached.length === 0) return null;
+            if (!text && files.length === 0) return null;
             return (
               <div key={message.id} className="flex flex-col items-end gap-2">
                 {subject.about ? (
@@ -577,11 +596,15 @@ export function AgentChat({
                     {subject.property ? ` → ${subject.property}` : ""}
                   </p>
                 ) : null}
-                {attached.length > 0 ? (
+                {files.length > 0 ? (
                   <div className="flex max-w-[90%] flex-wrap justify-end gap-2">
-                    {attached.map((part) => (
-                      <Thumbnail key={part.url} url={part.url} name={part.filename ?? "Attached picture"} />
-                    ))}
+                    {files.map((part) =>
+                      isDocumentPart(part) ? (
+                        <DocumentChip key={part.url} name={part.filename ?? "Attached document"} />
+                      ) : (
+                        <Thumbnail key={part.url} url={part.url} name={part.filename ?? "Attached picture"} />
+                      ),
+                    )}
                   </div>
                 ) : null}
                 {text ? (
@@ -721,7 +744,7 @@ export function AgentChat({
                 if (part.state !== "output-available") return null;
                 return (
                   <p key={`${message.id}-${name}-${index}`} className="text-xs leading-5 text-muted">
-                    {name === "view_page" ? viewPageNote(part.input, part.output) : readLabel}
+                    {readNote(name, readLabel, part.input, part.output)}
                   </p>
                 );
               })}
@@ -806,10 +829,10 @@ export function AgentChat({
           placeholder={disabledReason ?? (about ? "Describe the change to this element…" : PLACEHOLDER[agent])}
           onChange={(event) => setDraft(event.target.value)}
           onPaste={(event) => {
-            const files = takesPictures ? pastedPictures(event.clipboardData) : [];
+            const files = takesFiles ? pastedFiles(event.clipboardData) : [];
             if (files.length === 0) return;
             event.preventDefault();
-            void pictures.add(files);
+            void attached.add(files);
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -818,11 +841,11 @@ export function AgentChat({
             }
           }}
         />
-        {takesPictures ? <AttachedPictures pictures={pictures} disabled={busy} /> : null}
+        {takesFiles ? <AttachedFiles files={attached} disabled={busy} /> : null}
         <div className="mt-2 flex items-center justify-end gap-2">
-          {takesPictures ? (
+          {takesFiles ? (
             <div className="mr-auto">
-              <AttachButton pictures={pictures} disabled={!canSend || busy} />
+              <AttachButton files={attached} disabled={!canSend || busy} />
             </div>
           ) : null}
           {busy ? (
@@ -833,11 +856,11 @@ export function AgentChat({
               Stop
             </Button>
           ) : null}
-          <Button type="submit" className="px-3 py-1.5 text-sm" disabled={!canSend || busy || pictures.uploading || (!draft.trim() && pictures.ready.length === 0)}>
+          <Button type="submit" className="px-3 py-1.5 text-sm" disabled={!canSend || busy || attached.uploading || (!draft.trim() && attached.ready.length === 0)}>
             Send
           </Button>
         </div>
-        {takesPictures ? <PictureLimits /> : null}
+        {takesFiles ? <FileLimits /> : null}
       </form>
     </div>
   );

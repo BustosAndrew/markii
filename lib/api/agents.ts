@@ -1,5 +1,6 @@
 import { apiGet, apiPost } from "./client";
 import { callWhenLive } from "./planned";
+import { ApiClientError } from "./types";
 import type { DiffEntry } from "./actions";
 
 const AGENTS_SECTION = "API §27";
@@ -215,4 +216,36 @@ export function rejectAgentProposal(id: string, init?: RequestInit) {
       init,
     ),
   );
+}
+
+/** A document an agent can be given (D176). Send `url`, `mediaType` and `name` as a `file` part; `url` is opaque and opens nothing. */
+export type AgentDocument = {
+  url: string;
+  mediaType: string;
+  name: string;
+  /** "PDF", "Word document". */
+  label: string;
+  /** "12 pages", "3 sheets", or null. */
+  size: string | null;
+  /** False for a PDF that is pictures of pages: the agent has to look at each one. */
+  hasText: boolean;
+};
+
+/**
+ * Uploads a document and has it read. State `CHAT_FILES_TEXT` (`lib/upload-limits.ts`)
+ * beside every control that calls this. A file that cannot be read is refused with
+ * the reason in the message, which is written for the merchant.
+ */
+export async function addAgentDocument(file: File, init?: RequestInit): Promise<AgentDocument> {
+  const name = file.name.slice(-200);
+  const slot = await callWhenLive(AGENTS_API_LIVE, AGENTS_SECTION, () =>
+    apiPost<{ id: string; uploadUrl: string; method: string; headers: Record<string, string> }>(
+      "/api/agents/documents",
+      { name, sizeBytes: file.size },
+      init,
+    ),
+  );
+  const put = await fetch(slot.uploadUrl, { method: slot.method, headers: slot.headers, body: file, signal: init?.signal }).catch(() => null);
+  if (!put?.ok) throw new ApiClientError(502, "UPLOAD_FAILED", "The upload was interrupted. Check your connection and try again.");
+  return apiPost<AgentDocument>(`/api/agents/documents/${encodeURIComponent(slot.id)}`, { name }, init);
 }

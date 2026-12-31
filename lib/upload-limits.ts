@@ -19,8 +19,24 @@ export const PHOTO_EXTENSIONS: Record<string, string> = {
   "image/webp": "webp",
 };
 
-/** Pictures one message to the brand agent may carry. Each is a photo as above. */
+/** Pictures one message to the brand or Catalog agent may carry. Each is a photo as above. */
 export const MAX_CHAT_PICTURES = 6;
+
+/** Documents one message to those agents may carry (D176), and how large each may be. */
+export const MAX_CHAT_DOCUMENTS = 4;
+export const MAX_CHAT_DOCUMENT_BYTES = 20 * MB;
+/** By the end of the file's name: a computer without Office gives a Word file no type at all. */
+export const CHAT_DOCUMENT_TYPES: Record<string, { mediaType: string; label: string }> = {
+  pdf: { mediaType: "application/pdf", label: "PDF" },
+  docx: { mediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", label: "Word document" },
+  xlsx: { mediaType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", label: "Excel workbook" },
+  pptx: { mediaType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", label: "PowerPoint presentation" },
+  rtf: { mediaType: "application/rtf", label: "Rich text" },
+  csv: { mediaType: "text/csv", label: "CSV" },
+  tsv: { mediaType: "text/tab-separated-values", label: "TSV" },
+  txt: { mediaType: "text/plain", label: "Text" },
+  md: { mediaType: "text/markdown", label: "Markdown" },
+};
 
 /**
  * One file a merchant sells. Storage itself takes far more; this bounds what
@@ -47,5 +63,7 @@ export function limitLabel(bytes: number): string {
 /** Said beside every photo upload. */
 export const PHOTO_LIMIT_TEXT = `PNG, JPG or WebP, up to ${limitLabel(MAX_PHOTO_BYTES)} each.`;
 
-/** Said beside the brand agent's attach button. */
-export const CHAT_PICTURES_TEXT = `Up to ${MAX_CHAT_PICTURES} pictures a message. ${PHOTO_LIMIT_TEXT}`;
+/** Said beside the agents' attach button. */
+export const CHAT_FILES_TEXT =
+  `Up to ${MAX_CHAT_PICTURES} pictures and ${MAX_CHAT_DOCUMENTS} documents a message. ${PHOTO_LIMIT_TEXT} ` +
+  `PDF, Word, Excel, PowerPoint, CSV or text, up to ${limitLabel(MAX_CHAT_DOCUMENT_BYTES)} each.`;

@@ -24,6 +24,12 @@ describe("kindOf", () => {
     }
   });
 
+  it("knows a document given to an agent, and its text beside it", () => {
+    for (const name of [`${UUID}.pdf`, `${UUID}.pdf.json`, `${UUID}.md.json`]) expect(kindOf(PRIVATE_BUCKET, `org_1/agent-documents/${UUID}/${name}`).kind).toBe("document");
+    for (const path of [`org_1/agent-documents/${UUID}.pdf`, `org_1/agent-documents/${UUID}/notes.pdf`]) expect(kindOf(PRIVATE_BUCKET, path).kind).toBe("unknown");
+    expect(kindOf(PUBLIC_BUCKET, `org_1/agent-documents/${UUID}/${UUID}.pdf`).kind).toBe("unknown");
+  });
+
   it("does not claim to know anything else", () => {
     for (const path of ["logo.png", "org_1/logo.png", `org_1/new-folder/${UUID}.png`, `org_1/${UUID}.png/x`, "org_1/files/", ""]) {
       expect(kindOf(PUBLIC_BUCKET, path).kind).toBe("unknown");

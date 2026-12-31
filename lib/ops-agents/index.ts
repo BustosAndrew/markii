@@ -13,7 +13,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { ApiError, badRequest } from "../api";
-import { MAX_CHAT_PICTURES, PHOTO_EXTENSIONS } from "../upload-limits";
+import { CHAT_DOCUMENT_TYPES, MAX_CHAT_DOCUMENTS, MAX_CHAT_PICTURES, PHOTO_EXTENSIONS } from "../upload-limits";
 import type { AuthContext } from "../auth/session";
 import { roleHasPermission } from "../auth/permissions";
 import { acquireAgentLease, AGENT_LEASE_RENEW_MS, releaseAgentLease, renewAgentLease } from "../builder/lease";
@@ -21,11 +21,12 @@ import { AGENT_KINDS, type AgentKind } from "../db";
 import { assistantInstructions, assistantTools } from "./assistant/agent";
 import { helpTopics } from "./assistant/help";
 import { brandInstructions, brandTools } from "./brand/agent";
-import { assertOwnAttachments, withPicturesForModel } from "./brand/attachments";
+import { assertOwnAttachments, isDocument, withAttachmentsForModel } from "./brand/attachments";
 import { brandSite, editorContextSchema, liveContext, type EditorContext } from "./brand/context";
 import { previousTurnStart } from "./brand/format";
 import { catalogInstructions, catalogTools } from "./catalog/agent";
 import { listStores } from "./catalog/reads";
+import { DOCUMENT_URL } from "./documents/store";
 import { setupLines } from "./guide-tools";
 import type { TurnContext } from "./propose-tools";
 import { proposalOutcomes } from "./proposals";
@@ -186,11 +187,18 @@ const picturePart = z.object({
   url: z.string().url().max(2_000),
   filename: z.string().max(200).optional(),
 });
+/** A document already uploaded and read (D176), by the name `POST /api/agents/documents/:id` gave it. */
+const documentPart = z.object({
+  type: z.literal("file"),
+  mediaType: z.enum(Object.values(CHAT_DOCUMENT_TYPES).map((t) => t.mediaType) as [string, ...string[]]),
+  url: z.string().regex(DOCUMENT_URL),
+  filename: z.string().max(200).optional(),
+});
 
 /**
  * The merchant's new message — and only that.
  *
- * Text and picture parts only, role `user` only. The history comes from the database, so
+ * Text, picture and document parts only, role `user` only. The history comes from the database, so
  * a client cannot submit an assistant turn, a tool call, or a tool result: the
  * model only ever sees what this server recorded.
  */
@@ -209,10 +217,11 @@ export const chatTurnSchema = z.object({
     id: z.string().min(1).max(100),
     role: z.literal("user"),
     parts: z
-      .array(z.discriminatedUnion("type", [textPart, picturePart]))
+      .array(z.union([textPart, picturePart, documentPart]))
       .min(1)
-      .max(10 + MAX_CHAT_PICTURES)
-      .refine((parts) => parts.filter((p) => p.type === "file").length <= MAX_CHAT_PICTURES, `Attach at most ${MAX_CHAT_PICTURES} pictures to a message.`),
+      .max(10 + MAX_CHAT_PICTURES + MAX_CHAT_DOCUMENTS)
+      .refine((parts) => parts.filter((p) => p.type === "file" && !isDocument(p)).length <= MAX_CHAT_PICTURES, `Attach at most ${MAX_CHAT_PICTURES} pictures to a message.`)
+      .refine((parts) => parts.filter(isDocument).length <= MAX_CHAT_DOCUMENTS, `Attach at most ${MAX_CHAT_DOCUMENTS} documents to a message.`),
   }),
 });
 
@@ -260,11 +269,12 @@ export async function runAgentTurn(
   }
 
   if (agent === "assistant" && body.message.parts.some((p) => p.type === "file")) {
-    throw badRequest("The assistant does not take pictures. The Catalog and Brand agents do.");
+    throw badRequest("The assistant does not take files. The Catalog and Brand agents do.");
   }
   assertOwnAttachments(body.message.parts, orgId);
 
-  const firstText = body.message.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n").trim() || "Pictures";
+  const names = body.message.parts.flatMap((p) => (p.type === "file" && isDocument(p) && p.filename ? [p.filename] : []));
+  const firstText = body.message.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n").trim() || names.join(", ") || "Pictures";
   const session = body.sessionId
     ? await ownedSession(body.sessionId, { orgId, userId })
     : await createSession({ orgId, userId, agent, siteId: site?.id ?? null, title: titleFrom(firstText) });
@@ -384,7 +394,7 @@ export async function runAgentTurn(
       tools: tools as unknown as Parameters<typeof validateUIMessages>[0]["tools"],
     });
     // A stopped reply can end on a tool call that never got its result, which the API refuses.
-    modelMessages = await convertToModelMessages(await withPicturesForModel(withoutThinking(messages), agent === "brand"), { tools, ignoreIncompleteToolCalls: true });
+    modelMessages = await convertToModelMessages(await withAttachmentsForModel(withoutThinking(messages), { orgId, userId }, agent === "brand"), { tools, ignoreIncompleteToolCalls: true });
   } catch (e) {
     // The lease would otherwise be renewed for as long as this server ran.
     await finish();

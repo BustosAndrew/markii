@@ -40,7 +40,8 @@ vi.mock("../../storage", async (importOriginal) => ({
 }));
 vi.mock("./picture-files", () => ({
   SHEET_SIZE: 12,
-  contactSheet: async () => ({ jpeg: Buffer.from("sheet"), unopened: [2] }),
+  // The second would not open.
+  contactSheet: async (items: unknown[]) => ({ jpeg: Buffer.from("sheet"), pictures: items.map((_, i) => (i === 1 ? null : {})) }),
   smallPicture: async () => ({ jpeg: Buffer.from("large"), width: 1200, height: 800 }),
 }));
 

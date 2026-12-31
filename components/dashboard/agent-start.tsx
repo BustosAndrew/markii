@@ -8,7 +8,7 @@ import { createSite } from "@/lib/api/sites";
 import { ApiClientError } from "@/lib/api/types";
 import { slugPart } from "@/lib/slug";
 import { leaveStartMessage } from "@/lib/start-message";
-import { AttachButton, AttachedPictures, PictureLimits, pastedPictures, useChatPictures } from "@/components/dashboard/chat-pictures";
+import { AttachButton, AttachedFiles, FileLimits, pastedFiles, useChatFiles } from "@/components/dashboard/chat-files";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
@@ -38,7 +38,7 @@ export function AgentStart() {
   const [address, setAddress] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pictures = useChatPictures();
+  const attached = useChatFiles();
   const starting = useRef(false);
 
   useEffect(() => {
@@ -59,7 +59,7 @@ export function AgentStart() {
       : !directory.allowance.allowed
         ? "This month's AI allowance is used, so the agent cannot start now. You can still create the store yourself."
         : null;
-  const ready = !!directory && !unavailable && !!name.trim() && !!about.trim() && !pictures.uploading && !busy;
+  const ready = !!directory && !unavailable && !!name.trim() && (!!about.trim() || attached.ready.length > 0) && !attached.uploading && !busy;
 
   async function start(event: React.FormEvent) {
     event.preventDefault();
@@ -78,7 +78,7 @@ export function AgentStart() {
         status: "draft",
       });
       // Not kept: the store exists and its chat opens empty, so nothing is lost but the typing.
-      leaveStartMessage(site.id, { text: about.trim(), files: pictures.ready });
+      leaveStartMessage(site.id, { text: about.trim(), files: attached.ready });
       router.push(`/dashboard/websites/${site.slug}/design`);
     } catch (e) {
       if (e instanceof ApiClientError && e.status === 409 && address === null) setAddress(`${slugPart(name, 60)}-2`);
@@ -119,25 +119,25 @@ export function AgentStart() {
             rows={6}
             value={about}
             maxLength={MAX_CHARS}
-            required
+            required={attached.items.length === 0}
             disabled={busy}
             placeholder="We pour soy candles by hand in small batches. Calm and natural, for people who like a quiet home. Three scents, 24 dollars each, delivered in the US."
             onChange={(e) => setAbout(e.target.value)}
             onPaste={(e) => {
-              const files = pastedPictures(e.clipboardData);
+              const files = pastedFiles(e.clipboardData);
               if (files.length === 0) return;
               e.preventDefault();
-              void pictures.add(files);
+              void attached.add(files);
             }}
           />
           <p className="mt-1.5 text-xs leading-5 text-muted">
-            What you sell, who it is for, how it should feel, and any prices you know. The agent asks for the rest.
+            What you sell, who it is for, how it should feel, and any prices you know. If it is already written down, add the file. The agent asks for the rest.
           </p>
-          <AttachedPictures pictures={pictures} disabled={busy} />
+          <AttachedFiles files={attached} disabled={busy} />
           <div className="mt-3">
-            <AttachButton pictures={pictures} disabled={busy} />
+            <AttachButton files={attached} disabled={busy} />
           </div>
-          <PictureLimits />
+          <FileLimits />
         </div>
 
         <ol className="list-decimal space-y-1.5 border-t border-border pl-5 pt-4 text-sm leading-6 text-muted">

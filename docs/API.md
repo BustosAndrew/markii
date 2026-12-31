@@ -4803,6 +4803,7 @@ Daily at `0 5 * * *`. Deletes stored files that nothing uses (`lib/storage/clean
   Undoing an older change can therefore bring back an address whose photo is gone.
 - **Theme, Next.js and store exports, and theme files uploaded but not imported**, after 2 days. Their links last a day at most.
 - **Sold files and marketplace themes** no row holds, after 2 days.
+- **Documents given to an agent** (§27), 30 days after they were attached, whatever still mentions them.
 
 A path it does not recognize, or a folder of an organization not in this database, is left alone and counted. If the
 database cannot be read, nothing is deleted. Runs stop after 200 seconds and start again the next night. Mints no actor.
@@ -5609,7 +5610,9 @@ One agent per area, sharing one chat surface, one proposal flow, one audit trail
 | Method | Route | Notes |
 |---|---|---|
 | `GET` | `/api/agents` | Directory (`id`, `name`, `description`, `beta`, **`href`** — the page an agent lives on, `null` for the dashboard-wide assistant), `configured` (Markii's deployment can call a model), and the org's `allowance`. Two facts, never merged. Since 2026-12-26 (D119) also `models` (`id`, `name`, `about`, `usage`) and `defaultModel` |
-| `POST` | `/api/agents/:agent/chat` | One turn. Body `{ sessionId?, model?, message }`; `model` is `"haiku"`, `"sonnet"` (when absent) or `"opus"`, anything else `400`, and may change at any message — the **new** message only, `role: "user"`, text parts, and pictures for `catalog` and `brand` ("Pictures" below). Streams an AI SDK UI message stream; a new session's id is in `x-agent-session-id`. `catalog.read` |
+| `POST` | `/api/agents/:agent/chat` | One turn. Body `{ sessionId?, model?, message }`; `model` is `"haiku"`, `"sonnet"` (when absent) or `"opus"`, anything else `400`, and may change at any message — the **new** message only, `role: "user"`, text parts, and pictures and documents for `catalog` and `brand` ("Pictures" and "Documents" below). Streams an AI SDK UI message stream; a new session's id is in `x-agent-session-id`. `catalog.read` |
+| `POST` | `/api/agents/documents` | D176. `{ name, sizeBytes }` → `201 { id, uploadUrl, method, headers }`: the browser `PUT`s the file there. `400` with `details.reason: "document_kind"` for a kind that cannot be read, its message saying what to save it as. `catalog.write` or `cms.write` |
+| `POST` | `/api/agents/documents/:id` | D176. `{ name }` → reads what arrived: `{ url, mediaType, name, label, size, hasText }`. `400` `document_unreadable` when it is locked, damaged or empty, `409` `not_uploaded` when it has not arrived. Safe to repeat. Same permission |
 | `GET` | `/api/agents/sessions` | The caller's own sessions, newest first. `?agent=catalog` narrows to one agent (unknown → `404`) — a panel should pass it, since a session only continues with the agent that started it (`409` otherwise) |
 | `GET` | `/api/agents/sessions/:id` | `messages` (`UIMessage[]`) and `proposals`. Another person's session is `404` |
 | `POST` | `/api/agents/proposals/:id/approve` | Re-runs the dry run as the approver; `409` with `details.status: "stale"` if the store changed; otherwise invokes **as the approver**. Returns `{ proposal, invocation: { id, undoable, diff } }` |
@@ -5823,15 +5826,33 @@ Markii's server, which refuses private addresses. The cart and account pages hav
 **Pictures** (D171, 2026-12-30). A message to `brand` or `catalog` may carry up to **6** `file` parts beside its text,
 or instead of it: `{ type: "file", mediaType, url, filename? }`, PNG, JPG or WebP, uploaded first through
 §4. An address outside the organization's own uploads is `400` with `details.reason: "outside_picture"`;
-the assistant answers `400` to any picture. The model sees them with that message only, and afterwards
+the assistant answers `400` to any file. The model sees them with that message only, and afterwards
 has their addresses. `list_pictures` shows what the store uses and the uploads it does not (those only
 to someone who can see every store), and `look_at_picture` opens one. **An agent's edit that adds a
 picture from anywhere else is refused** the same way; a person may still link to one. It cannot make or
 edit pictures.
 
-The three tools answer `{ status: "shown" }`, or `refused` / `unavailable` / `limit_reached` with a
+The three tools of its own answer `{ status: "shown" }`, or `refused` / `unavailable` / `limit_reached` with a
 `message`: **the picture and the addresses are never in the stream or the saved conversation**.
 `unavailable` means this deployment has no browser (`BROWSER_PATH` in `.env.example`).
+
+**Documents** (D176, 2026-12-30). A message to `brand` or `catalog` may also carry up to **4** documents of 20 MB each: PDF,
+DOCX, XLSX, PPTX, RTF, CSV, TSV, TXT or MD. Upload and read each through the two routes above, then send
+`{ type: "file", mediaType, url, filename? }` with the `url` and `mediaType` they answered. That `url` (`markii-document:…`)
+is a name, not an address. A document opens only for the person who added it and is deleted 30 days later, after which the agent
+says to attach it again. The text is kept, and the file itself only when there is something in it to look at: a PDF, or one with pictures.
+
+The model gets the start of the text with that message (24,000 characters, shared between them) and only the name afterwards.
+`read_document` gives the rest in parts, 8 a turn, and `see_document_pages` shows the pages of a PDF, 4 at a time and 12 a turn.
+Both answer `{ status }` like the looking tools: **what a document says is never in the stream or the saved conversation**, except
+where the agent repeats it. A workbook's hidden sheets are named and not read, and a PDF is read up to page 300.
+
+**Pictures in documents** (D177, 2026-12-31). In the text of a Word, PowerPoint or Excel file, `[picture 3]` marks where its third
+picture is; in a sheet, that is the row the picture's middle lies on. `size` counts them ("3 sheets, 14 pictures").
+`see_document_pictures` shows up to 12 together, or one larger, 8 times a turn. `use_document_pictures` copies them to the store's own
+pictures (60 a turn) and tells the model, and nobody else, their addresses: a copy is public once made, so the agent copies only what it is
+about to use. Each copy is written anew, without the part that was cropped away in Office or the camera's own notes such as the
+place. Not found: charts, drawn shapes, pictures only linked to, those in a slide's layout, and any in a PDF, whose pages are looked at instead.
 
 **Limits:** 30 steps and 16,000 output tokens per step (the others: 12 / 8,000); 12 looks a turn, over
 those three tools together; same allowance, choice of model and turn rate limit.

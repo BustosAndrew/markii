@@ -151,8 +151,8 @@ export function brandLook(input: { orgId: string; userId: string; scope: ReadSco
           if (page.length === 0) {
             return { status: "refused", message: all.length ? `There are only ${all.length}.` : "No pictures found. The merchant can attach some to a message here." };
           }
-          const { jpeg, unopened } = await contactSheet(page.map((p) => p.url), offset + 1);
-          const lines = page.map((p, i) => `${offset + i + 1}. ${p.url} — ${p.about}${unopened.includes(offset + i + 1) ? " (could not be opened)" : ""}`);
+          const { jpeg, pictures } = await contactSheet(page.map((p, i) => ({ n: offset + i + 1, open: (edge) => smallPicture(p.url, edge) })));
+          const lines = page.map((p, i) => `${offset + i + 1}. ${p.url} — ${p.about}${pictures[i] ? "" : " (could not be opened)"}`);
           const next = offset + page.length;
           return {
             text: [`Pictures ${offset + 1} to ${next} of ${all.length}.`, ...lines, ...(next < all.length ? [`More: offset ${next}.`] : [])].join("\n"),

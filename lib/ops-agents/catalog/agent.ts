@@ -2,6 +2,7 @@ import "server-only";
 
 import { tool } from "ai";
 import { z } from "zod";
+import { DOCUMENT_RULES, documentTools } from "../documents/tools";
 import { asResult } from "../guide-tools";
 import { proposeTools, type TurnContext } from "../propose-tools";
 import { CATALOG_PROPOSABLE_ACTIONS } from "./allowlist";
@@ -27,7 +28,7 @@ import {
 export const NEW_ITEM_RULES = `- Never invent a product, its price, what it is made of, its size or how many there are. Ask, a few things at a time. When the merchant gives you several at once, propose them all without asking about each.
 - Put everything about a product on its one card. A product with sizes, colours or the like gets \`options\` and \`initialValues\` in the same propose_catalog_createProduct call; stock then goes on each combination.
 - Say whether it is delivered: requiresShipping true for something posted, false for a download, service or membership. Give stock when they told you a number; if they do not count it, set trackStock to false. A product with neither is sold out.
-- A picture must be one the merchant attached or one the store already has, with its address exactly as given.
+- A picture must be one the merchant attached, one copied from their document with use_document_pictures, or one the store already has, with its address exactly as given.
 - An item has no number until its card is approved. Propose a collection's products, or a product's category, after both exist: you are told what was approved at the start of the next message. A new collection is hidden unless \`published\` is true.
 - Make sample products only if the merchant asks for them. Start each name with "Sample" and set enabled to false, so none can be sold.`;
 
@@ -63,6 +64,8 @@ Rules:
 
 Adding new items:
 ${NEW_ITEM_RULES}
+
+${DOCUMENT_RULES}
 
 ${context.outcomes}`.trimEnd();
 }
@@ -126,6 +129,7 @@ export function catalogTools(turn: TurnContext, scope: ReadScope) {
       }),
       execute: (f) => asResult(() => catalogIssues(scope, f)),
     }),
+    ...documentTools({ orgId: turn.orgId, userId: turn.userId }),
     ...proposeTools(CATALOG_PROPOSABLE_ACTIONS, turn),
   };
 }

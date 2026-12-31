@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { zip } from "@/lib/zip";
 import { Cleanup, Client, createTestStore, signUpMerchant, sql } from "./helpers";
 
 /**
@@ -364,6 +365,77 @@ describe("brand agent", () => {
     expect(JSON.parse(attached.text).error.details).toMatchObject({ reason: "outside_picture" });
     expect(await leaseReleased()).toBe(true);
   });
+
+  /** D176: the browser's own three steps, against real storage rules. */
+  it("reads a document the merchant attached, which no one else can open, and keeps none of its words", async () => {
+    const words = "Fig candle, 24.00, secret supplier Hartwell";
+    const add = async (name: string, body: string | Buffer<ArrayBuffer>) => {
+      const slot = await merchant.post("/api/agents/documents", { name, sizeBytes: Buffer.byteLength(body) });
+      expect(slot.status, JSON.stringify(slot.json)).toBe(201);
+      expect((await fetch(slot.json.uploadUrl, { method: "PUT", headers: slot.json.headers, body })).ok).toBe(true);
+      return { id: slot.json.id as string, read: await merchant.post(`/api/agents/documents/${slot.json.id}`, { name }) };
+    };
+    const { id, read } = await add("prices.csv", words);
+    expect(read.status, JSON.stringify(read.json)).toBe(200);
+    expect(read.json).toMatchObject({ mediaType: "text/csv", name: "prices.csv", label: "CSV", hasText: true });
+    // Asked again, as after a lost answer, it says the same.
+    expect((await merchant.post(`/api/agents/documents/${id}`, { name: "prices.csv" })).json).toEqual(read.json);
+
+    const res = await merchant.postRaw("/api/agents/brand/chat", {
+      context: { siteId, pageId: homeId },
+      message: {
+        ...userMessage(""),
+        parts: [
+          { type: "text", text: mock({ toolCalls: [{ toolName: "read_document", input: { document: id } }, { toolName: "see_document_pages", input: { document: id, page: 1 } }], text: "Read it." }) },
+          { type: "file", mediaType: read.json.mediaType, url: read.json.url, filename: "prices.csv" },
+        ],
+      },
+    });
+    expect(res.status, res.text.slice(0, 300)).toBe(200);
+    expect(res.text).toContain('"status":"shown"');
+    expect(res.text).toContain("Only a PDF's pages can be seen");
+    expect(await leaseReleased()).toBe(true);
+    const [row] = await sql`select messages::text as messages from agent_sessions where id = ${res.headers.get("x-agent-session-id")}`;
+    expect(row.messages).toContain(read.json.url);
+    expect(row.messages).not.toContain("Hartwell");
+
+    // D177: a picture in a Word file reaches the store's own pictures, and its address stays out of the conversation.
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const word = Buffer.from(
+      zip([
+        { path: "word/document.xml", data: '<w:p><w:r><w:t>Fig</w:t></w:r><pic:blipFill><a:blip r:embed="a"/></pic:blipFill></w:p>' },
+        { path: "word/_rels/document.xml.rels", data: '<Relationships><Relationship Id="a" Target="media/a.png"/></Relationships>' },
+        { path: "word/media/a.png", data: png },
+      ]),
+    );
+    const lookbook = await add("lookbook.docx", word);
+    expect(lookbook.read.json).toMatchObject({ label: "Word document", size: "1 picture" });
+    const used = await merchant.postRaw("/api/agents/brand/chat", {
+      context: { siteId, pageId: homeId },
+      message: {
+        ...userMessage(""),
+        parts: [
+          { type: "text", text: mock({ toolCalls: ["see_document_pictures", "use_document_pictures"].map((toolName) => ({ toolName, input: { document: lookbook.id, pictures: [1] } })), text: "Copied it." }) },
+          { type: "file", mediaType: lookbook.read.json.mediaType, url: lookbook.read.json.url, filename: "lookbook.docx" },
+        ],
+      },
+    });
+    expect(used.status, used.text.slice(0, 300)).toBe(200);
+    expect(used.text.match(/"status":"shown"/g)).toHaveLength(2);
+    expect(used.text).not.toContain("product-photos");
+    expect(await leaseReleased()).toBe(true);
+
+    const bad = await add("broken.docx", "not a Word file");
+    expect(bad.read.status).toBe(400);
+    expect(bad.read.json.error.details).toMatchObject({ reason: "document_unreadable" });
+    expect((await merchant.post("/api/agents/documents", { name: "old.doc", sizeBytes: 5 })).json.error.message).toContain(".docx");
+    // Someone of another organization who learned the id finds nothing there.
+    const stranger = new Client();
+    cleanup.merchantEmails.push((await signUpMerchant(stranger, "branddocs")).email);
+    const taken = await stranger.post(`/api/agents/documents/${id}`, { name: "prices.csv" });
+    expect(taken.status).toBe(409);
+    expect(JSON.stringify(taken.json)).not.toContain("Hartwell");
+  }, 60_000);
 
   /**
    * D172, D173. A proposed create was refused as stale every time, because the
