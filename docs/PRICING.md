@@ -93,9 +93,9 @@ commerce and $79–105 for mid-tier; Markii undercuts both, hardest in the middl
 | Monthly delivery (egress) | 50 GB | 250 GB | 1 TB |
 | Abandoned carts kept for up to (D80; the merchant chooses, default 30) | 90 days | 180 days | 365 days |
 | AI agents, per month (beta, D119; one allowance shared by the team) | 1M Sonnet tokens | 3M Sonnet tokens | 10M Sonnet tokens |
-| **Markii fee threshold** (net sales per calendar year, **physical and digital together**, D120) | $1k | $50k | $100k |
-| **Fee above threshold — physical goods** | 1.5% | 0.5% | 0.25% |
-| **Fee above threshold — digital goods & memberships** | 3% | 1.5% | 0.5% |
+| **Markii fee threshold** (net sales per calendar year, **physical and digital together**, D120, D179) | $500 | $10k | $30k |
+| **Fee above threshold — physical goods** (D179) | 1.5% | 1% | 0.75% |
+| **Fee above threshold — digital goods & memberships** (D179) | 3% | 2% | 1.5% |
 | **Platform fee on any payment provider** | **0%** | **0%** | **0%** |
 | Site builder, custom code, agent-native editing | ✅ | ✅ | ✅ |
 | **API + MCP access** | ✅ | ✅ | ✅ |
@@ -133,7 +133,7 @@ Reasoning behind each number:
   **2% store fee and 7% on digital** — and comes in at roughly half the $29 market rate for a
   fee-free commerce tier.
 - **Growth $39 annual / $49 monthly** is half of Shopify Grow ($79/$105) and BigCommerce Growth
-  ($79/$105), and undercuts Squarespace Plus ($49/$65) while carrying no digital-goods fee.
+  ($79/$105), and undercuts Squarespace Plus ($49/$65) with no digital-goods fee below the threshold.
 - **Scale $99 annual / $129 monthly** is one third of Shopify Advanced ($299/$399) and matches
   Squarespace Advanced ($99) at a lower monthly ($129 vs $139).
 - **Unlimited seats on every plan.** Squarespace and BigCommerce already do this, so it is clearly
@@ -151,14 +151,14 @@ Reasoning behind each number:
   tier. Severity outranks plan: a Starter merchant with a broken checkout is served before a Scale
   merchant with a styling question (`docs/DECISIONS.md` §G4).
 - **Digital goods are priced against the one punitive competitor fee.** Squarespace charges 5% on
-  digital goods and memberships at $29/mo and 0% only at $99/mo; Markii charges 3% / 1.5% / 0.5%,
-  and only on digital sales above the threshold (D39). It targets a definable audience —
+  digital goods and memberships at $29/mo and 0% only at $99/mo; Markii charges 3% / 2% / 1.5%,
+  and only on digital sales above the threshold (D179). It targets a definable audience —
   creators, membership sites, digital-product sellers. *Corrected 2026-10-17: this bullet said "0%
   on digital goods", D1's position, which D39 replaced.*
-- **Thresholds are $1k / $50k / $100k, a year for physical and digital together** (D39, D120 —
-  *corrected 2026-10-17; this bullet still quoted D1's superseded $150k/$750k/$3M*). They are a
+- **Thresholds are $500 / $10k / $30k, a year for physical and digital together** (D179, owner
+  2026-12-31; $1k / $50k / $100k until then, D39, D120). They are a
   fee line, not a cap: BigCommerce forces a plan upgrade at $30k/$100k, while above Markii's
-  threshold a merchant pays the marginal fee and the upgrade stays their choice. At $1k, Starter's
+  threshold a merchant pays the marginal fee and the upgrade stays their choice. At $500, Starter's
   line is crossed by essentially every real merchant — D39 records that "no fee until you're big"
   is no longer the claim.
 - **Storefront count is the remaining upsell lever** — defensible because each store carries real
@@ -285,16 +285,15 @@ markii_fee = round_half_even(physical_part × physical_rate)
 merchant crosses, only the sliver past the threshold is charged, never the whole month and never
 retroactively.
 
-**Worked example** (Growth, physical goods: $50k threshold, 0.5%): merchant enters the month at
-$30k for the year and sells $60k. `excess_at_end = 40k`, `excess_at_start = 0`, `billable = 40k`, fee =
-**$200**. The first $20k of that month is still free. (Corrected 2026-10-17 from D1's $750k / 0.4%
-figures, which D39 superseded; `lib/billing/fees.test.ts` reproduces this version.)
+**Worked example** (Growth, physical goods: $10k threshold, 1%): merchant enters the month at
+$4k for the year and sells $16k. `excess_at_end = 10k`, `excess_at_start = 0`, `billable = 10k`, fee =
+**$100**. The first $6k of that month is still free. (`lib/billing/fees.test.ts` reproduces this.)
 
-**Both kinds** (Growth): $40k physical and $40k digital in the first month is $80k, so $30k is billable,
-$15k of each: $75 at 0.5% plus $225 at 1.5%, **$300**. Nothing says which kind crossed the line, so the
+**Both kinds** (Growth): $8k physical and $8k digital in the first month is $16k, so $6k is billable,
+$3k of each: $30 at 1% plus $60 at 2%, **$90**. Nothing says which kind crossed the line, so the
 part above it is shared out by how much of each was sold.
 
-For scale: the same merchant on **Shopify Grow** using Stripe would pay 1% on *all* $60k — **$600**
+For scale: the same merchant on **Shopify Grow** using Stripe would pay 1% on *all* $16k — **$160**
 that month, every month, with no threshold at all. That contrast is the product.
 
 ### 4.4 Adjustments and edge cases

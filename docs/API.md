@@ -2551,16 +2551,16 @@ from Stripe's dashboard.
 ```json
 {
   "currency": "USD",
-  "yearNetSalesMinor": 4820000,
+  "yearNetSalesMinor": 940000,
   "year": { "start": "2026-01-01T00:00:00.000Z", "end": "2027-01-01T00:00:00.000Z" },
   "yearAsOf": "2026-07-20T02:00:11.000Z",
-  "thresholdMinor": 5000000,
-  "overageRateBps": { "physical": 50, "digital": 150 },
+  "thresholdMinor": 1000000,
+  "overageRateBps": { "physical": 100, "digital": 200 },
   "byClass": [
-    { "productClass": "physical", "yearNetSalesMinor": 4200000, "overageRateBps": 50,
+    { "productClass": "physical", "yearNetSalesMinor": 720000, "overageRateBps": 100,
       "periodNetSalesMinor": 400000, "billableThisPeriodMinor": 0,
       "feeAccruedMinor": 0, "projectedPeriodFeeMinor": null },
-    { "productClass": "digital", "yearNetSalesMinor": 620000, "overageRateBps": 150,
+    { "productClass": "digital", "yearNetSalesMinor": 220000, "overageRateBps": 200,
       "periodNetSalesMinor": 120000, "billableThisPeriodMinor": 0,
       "feeAccruedMinor": 0, "projectedPeriodFeeMinor": null }
   ],
@@ -2610,8 +2610,8 @@ shows *not yet measured*, never `0`.
   threshold, so they are excluded **and counted**, making the gap visible rather than silent.
 
 **The engine is exact and tested against the published example.** `lib/billing/fees.test.ts`
-reproduces §4.3's worked case verbatim — Growth physical, $50k threshold at 0.5% (D39), enters at
-$30k for the year, sells $60k → $40k billable, **$200**. (It used D1's $750k / 0.4% until 2026-10-17.) If that test ever fails, either the code or the published pricing is wrong.
+reproduces §4.3's worked case verbatim — Growth physical, $10k threshold at 1% (D179), enters at
+$4k for the year, sells $16k → $10k billable, **$100**. If that test ever fails, either the code or the published pricing is wrong.
 Rounding is **half-even**: half-up would bias every fee upward by half a minor unit on average,
 systematically in Markii's favour across every merchant and month.
 

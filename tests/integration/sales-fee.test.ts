@@ -22,8 +22,8 @@ const OPERATOR_DOMAIN = (process.env.PLATFORM_OPERATOR_EMAILS ?? "")
   .find((s) => s.startsWith("@"))
   ?.slice(1);
 
-/** 1,000.00 a class before any fee; 1.5% physical and 3% digital above it. */
-const STARTER_THRESHOLD = 100_000;
+/** 500.00 a year before any fee; 1.5% physical and 3% digital above it. */
+const STARTER_THRESHOLD = 50_000;
 const TERMS = {
   monthlyPriceMinor: 49_900,
   gmvThresholdMinor: 200_000,
@@ -123,18 +123,18 @@ describe("closing a month", () => {
   it("bills nothing more once every sale has settled its own fee", async () => {
     await resetLedger();
     await setPlan("starter");
-    await seedSale(150_000, 750);
+    await seedSale(150_000, 1_500);
     const row = await closeLastMonth();
-    expect(row).toMatchObject({ taken_at_sale_minor: 750, fee_minor: 0, billable_minor: 50_000 });
+    expect(row).toMatchObject({ taken_at_sale_minor: 1_500, fee_minor: 0, billable_minor: 100_000 });
     expect(row.invoiced).toBe(true);
     expect(row.stripe_invoice_item_id).toBeNull();
   });
 
   it("bills only what is left of a month the change landed in", async () => {
     await resetLedger();
-    await seedSale(150_000, null); // before the change: 1.5% of 500.00 = 7.50
+    await seedSale(150_000, null); // before the change: 1.5% of 1,000.00 = 15.00
     await seedSale(20_000, 300); // after it, and already paid
-    expect(await closeLastMonth()).toMatchObject({ taken_at_sale_minor: 300, fee_minor: 750 });
+    expect(await closeLastMonth()).toMatchObject({ taken_at_sale_minor: 300, fee_minor: 1_500 });
   });
 
   it("does not bill a sale settled at zero", async () => {
@@ -147,25 +147,25 @@ describe("closing a month", () => {
     await resetLedger();
     await seedSale(900_000, 0, new Date(Date.UTC(lastMonth.getUTCFullYear(), 0, 1) - 1));
     await seedSale(150_000, null);
-    expect(await closeLastMonth()).toMatchObject({ billable_minor: 50_000, fee_minor: 750, t12_net_sales_minor: 150_000 });
+    expect(await closeLastMonth()).toMatchObject({ billable_minor: 100_000, fee_minor: 1_500, t12_net_sales_minor: 150_000 });
   });
 
   /**
    * The month splits what is above the line by how much of each kind was sold, and
    * the sales split it as they came. Billing each kind for its own gap would charge
-   * 3.81 here for prints although the downloads already paid 6.00.
+   * 3.38 here for prints although the downloads already paid 6.00.
    */
   it("never bills one kind for what the other already paid", async () => {
     await resetLedger();
-    await seedSale(100_000, 0);
+    await seedSale(50_000, 0);
     await seedSale(20_000, 600, lastMonth, "digital");
     await seedSale(10_000, null);
     await closeLastMonth();
     const rows = await sql`select product_class, billable_minor, fee_minor from fee_assessments
       where org_id = ${orgId} order by product_class`;
     expect(rows.map((r) => ({ ...r }))).toEqual([
-      { product_class: "digital", billable_minor: 4_615, fee_minor: 0 },
-      { product_class: "physical", billable_minor: 25_385, fee_minor: 0 },
+      { product_class: "digital", billable_minor: 7_500, fee_minor: 0 },
+      { product_class: "physical", billable_minor: 22_500, fee_minor: 0 },
     ]);
   });
 
@@ -479,7 +479,7 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
 
   it("takes its share of the part above, charges the shopper no more, and returns it with a refund", async () => {
     await resetLedger();
-    /** 950.00 sold, then 190.00: 140.00 of it is above the line, and 1.5% of that is 2.10. */
+    /** 450.00 sold, then 190.00: 140.00 of it is above the line, and 1.5% of that is 2.10. */
     await seedSale(STARTER_THRESHOLD - 5_000, 0, earlier);
     const { orderId, intent, totalMinor } = await buy(5);
     expect(totalMinor).toBe(19_000);
@@ -549,7 +549,7 @@ describe.skipIf(!STRIPE_ENABLED)("a card sale above the threshold", () => {
       expect(sold).toMatchObject({ amount_minor: 3_800, currency: "EUR", fee_minor: 57, fx_rate: rate.per_usd });
       expect(sold.converted_minor).toBe(Math.round(3_800 / Number(rate.per_usd)));
       expect(sold.fee_converted_minor).toBe(Math.round(57 / Number(rate.per_usd)));
-      expect(JSON.stringify((await merchant.get(`/api/orders/${orderId}`)).json)).toContain("above your $1,000.00 yearly threshold");
+      expect(JSON.stringify((await merchant.get(`/api/orders/${orderId}`)).json)).toContain("above your $500.00 yearly threshold");
 
       /** The rate moves before the refund, which still uses the sale's, so nothing is left counted. */
       await sql`update exchange_rates set per_usd = per_usd * 2 where currency = 'EUR'`;

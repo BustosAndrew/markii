@@ -186,7 +186,7 @@ and every one of them attaches a catch at it.
 - "0% on digital products and memberships below your plan's threshold. Squarespace charges 5% at
   $29/mo and only drops to 0% at $99/mo."
 - *Corrected 2026-10-17 to "below the threshold": these two said "until you're doing real volume"
-  and an unqualified "0% on digital", D1's position. D39 set thresholds of $1k / $50k / $100k and
+  and an unqualified "0% on digital", D1's position. The thresholds are $500 / $10k / $30k (D179), with
   a digital rate above them, so the Starter line is crossed by almost every real merchant.*
 - "Unlimited staff seats on every plan. Shopify Basic includes none; Wix Core includes five."
 - "API and MCP access on every plan. Squarespace Basic has no API integrations at all."

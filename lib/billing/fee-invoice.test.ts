@@ -100,7 +100,7 @@ describe("feeLineDescription", () => {
     expect(line).toContain("2026-07-01");
     expect(line).toContain("2026-08-01");
     expect(line).toContain("physical");
-    // 50_000_00 minor units is $50,000.00 — the Growth threshold, not $500.
+    // 50_000_00 minor units is $50,000.00, not $500.
     expect(line).toContain("$50000.00");
     expect(line).toContain("$2500.00"); // the billable slice above it
     expect(line).toContain("0.50%"); // 50 bps, not "50%"

@@ -145,7 +145,7 @@ describe("cron billing sweep", () => {
     });
 
     /**
-     * Both amounts sit **above** the starter plan's $1,000 threshold on purpose.
+     * Both amounts sit **above** the starter plan's $500 threshold on purpose.
      * Under it the fee is zero, and a zero fee is *settled* rather than skipped
      * — which would quietly test the opposite of the refusal asserted below.
      */
@@ -172,13 +172,13 @@ describe("cron billing sweep", () => {
       expect(Number(physical.period_net_sales_minor)).toBe(2_500_00);
       expect(Number(digital.period_net_sales_minor)).toBe(1_500_00);
 
-      // $4,000 together is $3,000 over the $1,000 threshold (D120), split 5 to 3
-      // as they sold: $1,875 at 150bps and $1,125 at 300bps. A blended rate
+      // $4,000 together is $3,500 over the $500 threshold (D120, D179), split 5 to 3
+      // as they sold: $2,187.50 at 150bps and $1,312.50 at 300bps. A blended rate
       // would be a number nobody is charged (D39).
-      expect(Number(physical.billable_minor)).toBe(1_875_00);
-      expect(Number(digital.billable_minor)).toBe(1_125_00);
-      expect(Number(physical.fee_minor)).toBe(28_12);
-      expect(Number(digital.fee_minor)).toBe(33_75);
+      expect(Number(physical.billable_minor)).toBe(2_187_50);
+      expect(Number(digital.billable_minor)).toBe(1_312_50);
+      expect(Number(physical.fee_minor)).toBe(32_81);
+      expect(Number(digital.fee_minor)).toBe(39_38);
 
       // Closing measures. It must never mark anything billed.
       for (const row of rows) expect(row.invoiced).toBe(false);

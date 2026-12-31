@@ -29,7 +29,7 @@ export type Entitlements = {
    * Basis points on the slice **above** the threshold only. 150 = 1.50%.
    *
    * **The threshold is one for everything sold**, counted from January 1 (D120): a
-   * merchant with $40k physical and $40k digital on Growth is $30k over the $50k
+   * merchant with $8k physical and $8k digital on Growth is $6k over the $10k
    * line. The part over it is split between the two by how much of each was sold.
    *
    * The rates differ because the competition differs (`docs/COMPETITORS.md`):
@@ -65,7 +65,7 @@ const PLANS: Record<PublicPlanId, PlanSpec> = {
   starter: {
     storeLimit: 1,
     staffSeatLimit: null,
-    gmvThresholdMinor: 1_000_00,
+    gmvThresholdMinor: 500_00,
     overageRateBps: { physical: 150, digital: 300 },
     media: { storageGb: 10, monthlyEgressGb: 50 },
     abandonedCartMaxDays: 90,
@@ -77,8 +77,8 @@ const PLANS: Record<PublicPlanId, PlanSpec> = {
   growth: {
     storeLimit: 3,
     staffSeatLimit: null,
-    gmvThresholdMinor: 50_000_00,
-    overageRateBps: { physical: 50, digital: 150 },
+    gmvThresholdMinor: 10_000_00,
+    overageRateBps: { physical: 100, digital: 200 },
     media: { storageGb: 50, monthlyEgressGb: 250 },
     abandonedCartMaxDays: 180,
     aiSonnetTokensPerMonth: 3_000_000,
@@ -89,8 +89,8 @@ const PLANS: Record<PublicPlanId, PlanSpec> = {
   scale: {
     storeLimit: 10,
     staffSeatLimit: null,
-    gmvThresholdMinor: 100_000_00,
-    overageRateBps: { physical: 25, digital: 50 },
+    gmvThresholdMinor: 30_000_00,
+    overageRateBps: { physical: 75, digital: 150 },
     media: { storageGb: 250, monthlyEgressGb: 1024 },
     abandonedCartMaxDays: 365,
     aiSonnetTokensPerMonth: 10_000_000,

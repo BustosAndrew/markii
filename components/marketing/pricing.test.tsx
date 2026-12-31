@@ -94,13 +94,13 @@ it("keeps the panel on the SVG timeline through the two payments and loop bounda
 it("estimates one fee from both kinds of sale and withholds a total for invalid amounts", () => {
   render(<PricingPage />);
   const digital = screen.getByLabelText("Downloads and memberships (USD)");
-  // $1,568 is $568 over: $386.88 of it prints and $181.12 downloads.
-  expect(screen.getByText("1.5% on $386.88 above the threshold = $5.80")).toBeTruthy();
-  expect(screen.getByText("3% on $181.12 above the threshold = $5.43")).toBeTruthy();
-  expect(screen.getByText("$11.23")).toBeTruthy();
+  // $1,568 is $1,068 over: $727.44 of it prints and $340.56 downloads.
+  expect(screen.getByText("1.5% on $727.44 above the threshold = $10.91")).toBeTruthy();
+  expect(screen.getByText("3% on $340.56 above the threshold = $10.22")).toBeTruthy();
+  expect(screen.getByText("$21.13")).toBeTruthy();
   fireEvent.change(digital, { target: { value: "0" } });
-  expect(screen.getByText("1.5% on $68.00 above the threshold = $1.02")).toBeTruthy();
-  expect(screen.getByText("$1.02")).toBeTruthy();
+  expect(screen.getByText("1.5% on $568.00 above the threshold = $8.52")).toBeTruthy();
+  expect(screen.getByText("$8.52")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /growth/i }));
   expect(screen.getByText("$0.00")).toBeTruthy();
   fireEvent.change(digital, { target: { value: "-12" } });

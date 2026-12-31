@@ -302,8 +302,8 @@ describe("billing", () => {
     const res = await merchant.get("/api/billing/subscription");
     expect(res.status).toBe(200);
     expect(res.json.planId).toBe("starter");
-    // D39: one threshold a year for everything sold (D120), and a rate per class.
-    expect(res.json.entitlements.gmvThresholdMinor).toBe(1_000_00);
+    // One threshold a year for everything sold (D120, D179), and a rate per class.
+    expect(res.json.entitlements.gmvThresholdMinor).toBe(500_00);
     expect(res.json.entitlements.overageRateBps).toEqual({ physical: 150, digital: 300 });
     // A fabricated `active` subscription is the most consequential lie
     // available here — a merchant would think they were covered.

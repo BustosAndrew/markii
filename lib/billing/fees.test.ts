@@ -46,19 +46,19 @@ describe("roundHalfEven", () => {
 
 describe("computeThresholdFee", () => {
   it("reproduces the worked example from docs/PRICING.md §4.3", () => {
-    // Growth, physical goods: $50k a year, 0.5% (D39, D120). Merchant enters the
-    // month at $30k for the year and sells $60k: billable $40k, fee $200. The first $20k
+    // Growth, physical goods: $10k a year, 1% (D120, D179). Merchant enters the
+    // month at $4k for the year and sells $16k: billable $10k, fee $100. The first $6k
     // that month is free.
     const result = computeThresholdFee({
-      yearNetSalesMinor: 90_000_00,
-      periodNetSalesMinor: { physical: 60_000_00, digital: 0 },
-      thresholdMinor: 50_000_00,
-      overageRateBps: { physical: 50, digital: 300 },
+      yearNetSalesMinor: 20_000_00,
+      periodNetSalesMinor: { physical: 16_000_00, digital: 0 },
+      thresholdMinor: 10_000_00,
+      overageRateBps: { physical: 100, digital: 200 },
     });
-    expect(result.excessAtEndMinor).toBe(40_000_00);
+    expect(result.excessAtEndMinor).toBe(10_000_00);
     expect(result.excessAtStartMinor).toBe(0);
-    expect(result.billableMinor).toBe(40_000_00);
-    expect(result.feeMinor).toBe(200_00);
+    expect(result.billableMinor).toBe(10_000_00);
+    expect(result.feeMinor).toBe(100_00);
   });
 
   /**
@@ -68,8 +68,8 @@ describe("computeThresholdFee", () => {
    */
   it("uses the Growth plan's real physical threshold and rate in that example", () => {
     const growth = planCatalog().find((p) => p.planId === "growth")!;
-    expect(growth.gmvThresholdMinor).toBe(50_000_00);
-    expect(growth.overageRateBps.physical).toBe(50);
+    expect(growth.gmvThresholdMinor).toBe(10_000_00);
+    expect(growth.overageRateBps.physical).toBe(100);
   });
 
   it("charges nothing below the threshold", () => {
@@ -287,33 +287,33 @@ describe("projectPeriodFee", () => {
 });
 
 describe("suggestUpgrade", () => {
-  /** The real catalog (D39). The two kinds share a threshold and differ in rate. */
+  /** The real catalog (D179). The two kinds share a threshold and differ in rate. */
   const candidates = planCatalog();
   const on = (planId: string) => candidates.find((c) => c.planId === planId)!;
   const suggest = (planId: string, physical: number, digital = 0) =>
     suggestUpgrade({ current: on(planId), annualNetSalesMinor: { physical, digital }, candidates });
 
   it("suggests an upgrade that would genuinely cost the merchant less", () => {
-    // Starter at $200k physical: 1.5% of $199k = $2,985/yr. Growth cuts that to
-    // 0.5% of $150k = $750 for $360/yr more subscription — a $1,875 saving,
-    // against Scale's $1,415, so the middle plan is genuinely the right answer.
-    expect(suggest("starter", 200_000_00)).toMatchObject({ planId: "growth", projectedAnnualSavingMinor: 1_875_00 });
+    // Starter at $200k physical: 1.5% of $199.5k = $2,992.50/yr. Growth cuts that to
+    // 1% of $190k = $1,900 for $360/yr more subscription — a $732.50 saving,
+    // against Scale's $397.50, so the middle plan is genuinely the right answer.
+    expect(suggest("starter", 200_000_00)).toMatchObject({ planId: "growth", projectedAnnualSavingMinor: 732_50 });
   });
 
   it("suggests nothing when upgrading would cost more", () => {
-    // $20k physical on Starter is $285/yr in fees. Growth erases them but costs
+    // $20k physical on Starter is $292.50/yr in fees. Growth cuts them to $100 but costs
     // $360/yr more, so the honest answer is to stay put — even though the
     // upgrade does reduce the fee, which is the trap this guards.
     expect(suggest("starter", 20_000_00)).toBeNull();
   });
 
   it("counts both kinds, each at its own rate", () => {
-    // The same $20k as downloads is $570/yr on Starter, which Growth does beat.
-    expect(suggest("starter", 0, 20_000_00)).toMatchObject({ planId: "growth", projectedAnnualSavingMinor: 210_00 });
+    // The same $20k as downloads is $585/yr on Starter, which Growth does beat.
+    expect(suggest("starter", 0, 20_000_00)).toMatchObject({ planId: "growth", projectedAnnualSavingMinor: 25_00 });
   });
 
   it("picks the plan with the largest saving, not merely the next one up", () => {
-    // At $2M, Scale saves $23,915 against Growth's $19,875. Suggesting the
+    // At $2M, Scale saves $13,897.50 against Growth's $9,732.50. Suggesting the
     // smaller step would keep more Markii revenue and cost the merchant money.
     expect(suggest("starter", 2_000_000_00)?.planId).toBe("scale");
   });

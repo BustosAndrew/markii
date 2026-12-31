@@ -9,7 +9,7 @@ import type { ProductClass } from "../commerce/product-class";
  *
  * **The fee is marginal.** Only the slice of *this period's* sales that sits
  * above the threshold is billable — never the whole month, and never
- * retroactively. A Growth merchant crossing $50k mid-month pays on the part past
+ * retroactively. A Growth merchant crossing $10k mid-month pays on the part past
  * the line, not on everything they sold that month.
  *
  * Everything here is integer minor units. No float ever reaches a total (D31).
